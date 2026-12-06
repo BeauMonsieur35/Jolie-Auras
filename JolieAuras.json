@@ -1,6 +1,7 @@
 {
   "Author": "BeauMonsieur",
   "Name": "JolieAuras",
+  "IconUrl": "https://raw.githubusercontent.com/BeauMonsieur35/Jolie-Auras/main/icon.png",
   "Punchline": "Suivi de sorts et d'effets par groupes aimantés.",
   "Description": "Suivi des recharges, buffs et débuffs en icônes personnalisables, avec profils par personnage et réglages par job.",
   "Tags": [ "auras", "cooldown", "buffs", "debuffs", "hotbar", "tracker", "ui" ]
