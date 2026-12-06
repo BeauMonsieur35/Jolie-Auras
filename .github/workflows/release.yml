@@ -25,6 +25,12 @@ jobs:
           if (($tag -split '\.').Count -eq 3) { $tag = "$tag.0" }
           "VERSION=$tag" >> $env:GITHUB_ENV
 
+      - name: Télécharger Dalamud
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
+          Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev\"
+
       - name: Compiler
         shell: pwsh
         run: dotnet build JolieAuras.csproj -c Release -p:Version=$env:VERSION
