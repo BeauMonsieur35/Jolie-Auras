@@ -1,22 +1,28 @@
-[
-  {
-    "Author": "BeauMonsieur",
-    "Name": "JolieAuras",
-    "InternalName": "JolieAuras",
-    "AssemblyVersion": "0.17.1.0",
-    "Description": "Suivi des recharges, buffs et débuffs en icônes personnalisables, avec profils par personnage et réglages par job.",
-    "Punchline": "Suivi de sorts et d'effets par groupes aimantés.",
-    "ApplicableVersion": "any",
-    "RepoUrl": "https://github.com/BeauMonsieur35/Jolie-Auras",
-    "IconUrl": "https://raw.githubusercontent.com/BeauMonsieur35/Jolie-Auras/main/icon.png",
-    "Tags": [ "auras", "cooldown", "buffs", "debuffs", "hotbar", "tracker", "ui" ],
-    "DalamudApiLevel": 15,
-    "LoadPriority": 0,
-    "IsHide": false,
-    "IsTestingExclusive": false,
-    "DownloadLinkInstall": "https://github.com/BeauMonsieur35/Jolie-Auras/releases/latest/download/JolieAuras.zip",
-    "DownloadLinkTesting": "https://github.com/BeauMonsieur35/Jolie-Auras/releases/latest/download/JolieAuras.zip",
-    "DownloadLinkUpdate": "https://github.com/BeauMonsieur35/Jolie-Auras/releases/latest/download/JolieAuras.zip",
-    "LastUpdate": "1796583921"
-  }
-]
+[{
+  "Author": "BeauMonsieur",
+  "Name": "JolieAuras",
+  "InternalName": "JolieAuras",
+  "AssemblyVersion": "0.17.2.0",
+  "Description": "Suivi des recharges, buffs et débuffs en icônes personnalisables, avec profils par personnage et réglages par job.",
+  "Punchline": "Suivi de sorts et d'effets par groupes aimantés.",
+  "ApplicableVersion": "any",
+  "RepoUrl": "https://github.com/BeauMonsieur35/Jolie-Auras",
+  "IconUrl": "https://raw.githubusercontent.com/BeauMonsieur35/Jolie-Auras/main/icon.png",
+  "Tags": [
+    "auras",
+    "cooldown",
+    "buffs",
+    "debuffs",
+    "hotbar",
+    "tracker",
+    "ui"
+  ],
+  "DalamudApiLevel": 15,
+  "LoadPriority": 0,
+  "IsHide": false,
+  "IsTestingExclusive": false,
+  "DownloadLinkInstall": "https://github.com/BeauMonsieur35/Jolie-Auras/releases/latest/download/JolieAuras.zip",
+  "DownloadLinkTesting": "https://github.com/BeauMonsieur35/Jolie-Auras/releases/latest/download/JolieAuras.zip",
+  "DownloadLinkUpdate": "https://github.com/BeauMonsieur35/Jolie-Auras/releases/latest/download/JolieAuras.zip",
+  "LastUpdate": "1796585466"
+}]
