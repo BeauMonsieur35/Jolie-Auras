@@ -56,7 +56,8 @@ jobs:
           $json = Get-Content repo.json -Raw | ConvertFrom-Json
           $json[0].AssemblyVersion = $env:VERSION
           $json[0].LastUpdate = [string][int][double]::Parse((Get-Date -UFormat %s))
-          ConvertTo-Json -InputObject $json -Depth 6 | Set-Content repo.json -Encoding utf8
+          $entry = ConvertTo-Json -InputObject $json[0] -Depth 6
+          "[" + $entry + "]" | Set-Content repo.json -Encoding utf8
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add repo.json
