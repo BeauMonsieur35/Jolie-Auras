@@ -501,7 +501,7 @@ public sealed class Overlay
         var shade = state.Active || highlighted || (cooling && Config.Sweep) ? 1f : 0.35f;
         if (state.Unavailable) shade = 0.7f; // non appris : niveaux de gris
         else if (state.Unusable && !cooling) shade = MathF.Min(shade, 0.45f); // ressource manquante : couleurs conservées
-        if (gcdActive && Config.GcdDarken && casting) shade = MathF.Min(shade, 0.6f);
+        if ((gcdActive || state.CastBlocked) && Config.GcdDarken && casting) shade = MathF.Min(shade, 0.6f);
         var alpha = Config.FadeOnCooldown && !state.Active ? Config.FadeAlpha : 1f;
         var tint = new Vector4(shade, shade, shade, alpha);
         var color = ImGui.GetColorU32(tint);

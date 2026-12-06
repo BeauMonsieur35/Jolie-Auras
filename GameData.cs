@@ -8,7 +8,7 @@ using StatusRow = Lumina.Excel.Sheets.Status;
 
 namespace JolieAuras;
 
-public readonly record struct State(bool Active, float Remaining, int Charges, uint IconId, string Name, bool Highlighted = false, bool OutOfRange = false, float Duration = 0, bool Unavailable = false, bool HasCharges = false, uint Id = 0, bool Unusable = false, float GcdRemaining = 0, float GcdDuration = 0, int MpCost = 0, bool LackMp = false, int CostBase = 0, int CostReal = 0, int CostType = 0, int CostValue = 0);
+public readonly record struct State(bool Active, float Remaining, int Charges, uint IconId, string Name, bool Highlighted = false, bool OutOfRange = false, float Duration = 0, bool Unavailable = false, bool HasCharges = false, uint Id = 0, bool Unusable = false, float GcdRemaining = 0, float GcdDuration = 0, int MpCost = 0, bool LackMp = false, int CostBase = 0, int CostReal = 0, int CostType = 0, int CostValue = 0, bool CastBlocked = false);
 public readonly record struct SearchResult(uint Id, uint IconId, string Name);
 
 public sealed class GameData
@@ -515,7 +515,12 @@ public sealed class GameData
         var status = manager->GetActionStatus(ActionType.Action, id, outOfRange ? 0xE000_0000u : target?.EntityId ?? 0xE000_0000u, false, false);
         var unusable = status != 0;
 
-        return new State(ready, remaining, charges, row.Icon, row.Name.ExtractText(), highlighted, outOfRange, duration, HasCharges: max > 1, Id: id, Unusable: unusable, GcdRemaining: gcdRemaining, GcdDuration: gcdDuration, MpCost: cost, LackMp: lack, CostBase: costBase, CostReal: costReal, CostType: row.PrimaryCostType, CostValue: row.PrimaryCostValue);
+        // Bloquée seulement par l'incantation en cours (même règle que la barre du jeu : les actions utilisables en cast restent claires).
+        var castBlocked = false;
+        if (!unusable && player.IsCasting)
+            castBlocked = manager->GetActionStatus(ActionType.Action, id, outOfRange ? 0xE000_0000u : target?.EntityId ?? 0xE000_0000u, false, true) != 0;
+
+        return new State(ready, remaining, charges, row.Icon, row.Name.ExtractText(), highlighted, outOfRange, duration, HasCharges: max > 1, Id: id, Unusable: unusable, GcdRemaining: gcdRemaining, GcdDuration: gcdDuration, MpCost: cost, LackMp: lack, CostBase: costBase, CostReal: costReal, CostType: row.PrimaryCostType, CostValue: row.PrimaryCostValue, CastBlocked: castBlocked);
     }
 
     private static bool IsOutOfRange(ActionRow row, IBattleChara player, IBattleChara? target)
