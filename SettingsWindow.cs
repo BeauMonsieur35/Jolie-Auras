@@ -450,6 +450,15 @@ public sealed class SettingsWindow
         var y = Config.CooldownY;
         if (ImGui.SliderInt("Décalage vertical##cd", ref y, -40, 40)) { Config.CooldownY = y; changed = true; }
 
+        var cdFont = Config.CooldownFont;
+        if (FontCombo("cd", ref cdFont)) { Config.CooldownFont = cdFont; changed = true; }
+
+        var cdOutline = Config.CooldownOutline;
+        var cdOutlineColor = Config.CooldownOutlineColor;
+        var cdOutlineWidth = Config.CooldownOutlineWidth;
+        if (OutlineEdit("cd", "Contour", ref cdOutline, "Couleur du contour", ref cdOutlineColor, ref cdOutlineWidth))
+        { Config.CooldownOutline = cdOutline; Config.CooldownOutlineColor = cdOutlineColor; Config.CooldownOutlineWidth = cdOutlineWidth; changed = true; }
+
         var byTime = Config.CooldownByTime;
         if (ImGui.Checkbox("Couleur selon le temps restant", ref byTime)) { Config.CooldownByTime = byTime; changed = true; }
 
@@ -484,6 +493,21 @@ public sealed class SettingsWindow
         var lackColor = Config.CostLackColor;
         if (ImGui.ColorEdit4("Couleur (mana manquante ou hors de portée)##co", ref lackColor)) { Config.CostLackColor = lackColor; changed = true; }
 
+        var coFont = Config.CostFont;
+        if (FontCombo("co", ref coFont)) { Config.CostFont = coFont; changed = true; }
+
+        var coOutline = Config.CostOutline;
+        var coOutlineColor = Config.CostOutlineColor;
+        var coOutlineWidth = Config.CostOutlineWidth;
+        if (OutlineEdit("co", "Contour", ref coOutline, "Couleur du contour (normal)", ref coOutlineColor, ref coOutlineWidth))
+        { Config.CostOutline = coOutline; Config.CostOutlineColor = coOutlineColor; Config.CostOutlineWidth = coOutlineWidth; changed = true; }
+
+        if (Config.CostOutline)
+        {
+            var lackOutline = Config.CostLackOutlineColor;
+            if (ImGui.ColorEdit4("Couleur du contour (mana manquante ou hors de portée)##co", ref lackOutline)) { Config.CostLackOutlineColor = lackOutline; changed = true; }
+        }
+
         var costSize = Config.CostSize;
         if (ImGui.SliderInt("Taille (%)##co", ref costSize, 50, 200)) { Config.CostSize = costSize; changed = true; }
 
@@ -497,6 +521,18 @@ public sealed class SettingsWindow
         var stackColor = Config.StackColor;
         if (ImGui.ColorEdit4("Couleur##st", ref stackColor)) { Config.StackColor = stackColor; changed = true; }
 
+        var stFont = Config.StackFont;
+        if (FontCombo("st", ref stFont)) { Config.StackFont = stFont; changed = true; }
+
+        if (Config.CooldownFont == Fonts.Expressway || Config.CostFont == Fonts.Expressway || Config.StackFont == Fonts.Expressway)
+            ExpresswayInfo();
+
+        var stOutline = Config.StackOutline;
+        var stOutlineColor = Config.StackOutlineColor;
+        var stOutlineWidth = Config.StackOutlineWidth;
+        if (OutlineEdit("st", "Contour", ref stOutline, "Couleur du contour", ref stOutlineColor, ref stOutlineWidth))
+        { Config.StackOutline = stOutline; Config.StackOutlineColor = stOutlineColor; Config.StackOutlineWidth = stOutlineWidth; changed = true; }
+
         var sx = Config.StackX;
         if (ImGui.SliderInt("Décalage horizontal##st", ref sx, -40, 40)) { Config.StackX = sx; changed = true; }
 
@@ -504,6 +540,51 @@ public sealed class SettingsWindow
         if (ImGui.SliderInt("Décalage vertical##st", ref sy, -40, 40)) { Config.StackY = sy; changed = true; }
 
         if (changed) plugin.Save();
+    }
+
+    // Liste de choix de la police d'un texte. Renvoie vrai si elle a changé.
+    private static bool FontCombo(string id, ref string current)
+    {
+        var selected = current;
+        var label = Fonts.Choices.FirstOrDefault(c => c.Name == selected).Label ?? current;
+        var changed = false;
+        if (ImGui.BeginCombo($"Police##{id}f", label))
+        {
+            foreach (var (name, text) in Fonts.Choices)
+            {
+                if (!ImGui.Selectable(text, name == current)) continue;
+                current = name;
+                changed = true;
+            }
+
+            ImGui.EndCombo();
+        }
+
+        return changed;
+    }
+
+    // Où trouver Expressway : affiché sous la liste quand elle est choisie.
+    private void ExpresswayInfo()
+    {
+        var found = Fonts.FindExpressway(Config.ExpresswayPath);
+        if (found != null)
+            ImGui.TextDisabled($"Expressway trouvée : {Path.GetFileName(found)}");
+        else
+            ImGui.TextColored(new Vector4(1f, 0.6f, 0.3f, 1), "Expressway est introuvable : la police du jeu est utilisée à la place.");
+
+        var path = Config.ExpresswayPath;
+        if (ImGui.InputText("Fichier d'Expressway (facultatif)##exp", ref path, 260)) { Config.ExpresswayPath = path; plugin.Save(); }
+    }
+
+    // Case « contour », puis couleur et épaisseur quand il est actif. Renvoie vrai si quelque chose a changé.
+    private static bool OutlineEdit(string id, string label, ref bool on, string colorLabel, ref Vector4 color, ref int width)
+    {
+        var changed = ImGui.Checkbox($"{label}##{id}o", ref on);
+        if (!on) return changed;
+
+        changed |= ImGui.ColorEdit4($"{colorLabel}##{id}oc", ref color);
+        changed |= ImGui.SliderInt($"Épaisseur du contour##{id}ow", ref width, 1, 4);
+        return changed;
     }
 
     private void DrawStyle()

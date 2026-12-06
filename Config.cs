@@ -142,6 +142,24 @@ public sealed class Config : IPluginConfiguration
     public int CostX { get; set; }
     public int CostY { get; set; }
 
+    // Police de chaque texte (nom d'une police du jeu, ou « Expressway »), et fichier d'Expressway si elle n'est pas dans les polices de Windows.
+    public string CooldownFont { get; set; } = "TrumpGothic";
+    public string CostFont { get; set; } = "Axis";
+    public string StackFont { get; set; } = "MiedingerMid";
+    public string ExpresswayPath { get; set; } = "";
+
+    // Contour des textes : actif, couleur et épaisseur (1 = comme avant).
+    public bool CooldownOutline { get; set; } = true;
+    public Vector4 CooldownOutlineColor { get; set; } = new(0, 0, 0, 1);
+    public int CooldownOutlineWidth { get; set; } = 1;
+    public bool CostOutline { get; set; } = true;
+    public Vector4 CostOutlineColor { get; set; } = new(0.6f, 0.31f, 0.56f, 1);
+    public Vector4 CostLackOutlineColor { get; set; } = new(0.45f, 0.04f, 0.04f, 1);
+    public int CostOutlineWidth { get; set; } = 1;
+    public bool StackOutline { get; set; } = true;
+    public Vector4 StackOutlineColor { get; set; } = new(0.7f, 0.33f, 0.05f, 1);
+    public int StackOutlineWidth { get; set; } = 1;
+
     // Texte des stacks.
     public Vector4 StackColor { get; set; } = Vector4.One;
     public int StackX { get; set; }

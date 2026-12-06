@@ -566,7 +566,7 @@ public sealed class Overlay
 
         if (state.Remaining > 0)
         {
-            using var font = fonts.Push(GameFontFamily.TrumpGothic, group.IconSize * 0.68f);
+            using var font = fonts.Push(Config.CooldownFont, GameFontFamily.TrumpGothic, group.IconSize * 0.68f, Config.ExpresswayPath);
             var seconds = (int)MathF.Ceiling(state.Remaining);
             var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
             // Les décalages sont proportionnels à la taille de l'icône (44 = taille de base).
@@ -574,7 +574,7 @@ public sealed class Overlay
             // Le texte peut déborder de l'icône (donc de la fenêtre du groupe) s'il est décalé.
             var room = size * 0.6f;
             draw.PushClipRect(at - room, at + size + room, false);
-            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + shift, text, new Vector4(0, 0, 0, 1), 1, CooldownColor(state.Remaining));
+            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + shift, text, Config.CooldownOutlineColor, Config.CooldownOutline ? Config.CooldownOutlineWidth : 0, CooldownColor(state.Remaining));
             draw.PopClipRect();
         }
 
@@ -586,7 +586,7 @@ public sealed class Overlay
     // Coût en mana, en bas de l'icône : rose si tout va bien, rouge si la mana manque ou si la cible est trop loin.
     private void DrawCost(Group group, State state, Vector2 at, Vector2 size)
     {
-        using var font = fonts.Push(GameFontFamily.Axis, group.IconSize * 0.34f * Config.CostSize / 100f);
+        using var font = fonts.Push(Config.CostFont, GameFontFamily.Axis, group.IconSize * 0.34f * Config.CostSize / 100f, Config.ExpresswayPath);
         var text = Config.CostDebug ? $"{state.CostType}:{state.CostValue}/{state.CostReal}" : state.MpCost < 0 ? "Tout" : state.MpCost.ToString();
         var unit = size.X / 44f;
         var textSize = ImGui.CalcTextSize(text);
@@ -597,8 +597,9 @@ public sealed class Overlay
         var draw = ImGui.GetWindowDrawList();
         draw.PushClipRect(at - size * 0.6f, at + size * 1.6f, false);
         var red = state.LackMp || state.OutOfRange;
-        var edge = red ? new Vector4(0.45f, 0.04f, 0.04f, 1) : new Vector4(0.6f, 0.31f, 0.56f, 1);
-        Outlined(pos, text, edge, MathF.Max(1, MathF.Round(size.X / 44)), red ? Config.CostLackColor : Config.CostColor);
+        var edge = red ? Config.CostLackOutlineColor : Config.CostOutlineColor;
+        var thick = Config.CostOutline ? Config.CostOutlineWidth * MathF.Max(1, MathF.Round(size.X / 44)) : 0;
+        Outlined(pos, text, edge, thick, red ? Config.CostLackColor : Config.CostColor);
         draw.PopClipRect();
     }
 
@@ -771,14 +772,14 @@ public sealed class Overlay
     // Comme sur la barre d'action : dans le coin, en débordant un peu, proportionnel à l'icône.
     private void DrawCharges(Group group, int charges, Vector2 at, Vector2 size)
     {
-        using var font = fonts.Push(GameFontFamily.MiedingerMid, group.IconSize * 0.42f);
+        using var font = fonts.Push(Config.StackFont, GameFontFamily.MiedingerMid, group.IconSize * 0.42f, Config.ExpresswayPath);
         var text = charges.ToString();
         var shift = new Vector2(Config.StackX, Config.StackY) * (size.X / 44f);
         var corner = at + size + new Vector2(size.X * 0.04f, size.Y * 0.09f) + shift;
         var draw = ImGui.GetWindowDrawList();
 
         draw.PushClipRect(at - size * 0.15f - new Vector2(60) * (size.X / 44f), at + size * 1.15f + new Vector2(60) * (size.X / 44f), false);
-        Outlined(corner - ImGui.CalcTextSize(text), text, new Vector4(0.7f, 0.33f, 0.05f, 1), MathF.Max(1, MathF.Round(size.X / 40)), Config.StackColor);
+        Outlined(corner - ImGui.CalcTextSize(text), text, Config.StackOutlineColor, Config.StackOutline ? Config.StackOutlineWidth * MathF.Max(1, MathF.Round(size.X / 40)) : 0, Config.StackColor);
         draw.PopClipRect();
     }
 
@@ -846,9 +847,17 @@ public sealed class Overlay
     private static void Outlined(Vector2 at, string text, Vector4 edge, float width, Vector4 fill)
     {
         var draw = ImGui.GetWindowDrawList();
-        var outline = ImGui.GetColorU32(edge);
-        foreach (var offset in new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1) })
-            draw.AddText(at + offset * width, outline, text);
+        if (width > 0)
+        {
+            var outline = ImGui.GetColorU32(edge);
+            // Au-delà d'un pixel, les diagonales évitent les trous dans le contour.
+            var offsets = width > 1
+                ? new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1), new Vector2(-1, -1), new Vector2(1, -1), new Vector2(-1, 1), new Vector2(1, 1) }
+                : new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1) };
+            foreach (var offset in offsets)
+                draw.AddText(at + offset * width, outline, text);
+        }
+
         draw.AddText(at, ImGui.GetColorU32(fill), text);
     }
 

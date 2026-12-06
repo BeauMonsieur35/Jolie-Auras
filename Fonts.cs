@@ -1,27 +1,92 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.GameFonts;
 using Dalamud.Interface.ManagedFontAtlas;
+using Dalamud.Interface.Utility;
 
 namespace JolieAuras;
 
-// Polices du jeu, à la taille demandée par chaque groupe.
+// Polices à la taille demandée par chaque groupe : celles du jeu, ou Expressway si elle est installée sur l'ordinateur.
 public sealed class Fonts : IDisposable
 {
-    private readonly Dictionary<(GameFontFamily Family, int Size), IFontHandle> handles = new();
+    public const string Expressway = "Expressway";
 
-    public IDisposable Push(GameFontFamily family, float size)
+    // Choix proposés dans les réglages (nom enregistré, nom affiché).
+    public static readonly (string Name, string Label)[] Choices =
     {
-        var key = (family, Math.Max(8, (int)MathF.Round(size)));
+        ("TrumpGothic", "Trump Gothic (jeu)"),
+        ("Axis", "Axis (jeu)"),
+        ("MiedingerMid", "Miedinger (jeu)"),
+        ("Meidinger", "Meidinger gras (jeu)"),
+        ("Jupiter", "Jupiter (jeu)"),
+        ("JupiterNumeric", "Jupiter chiffres (jeu)"),
+        (Expressway, "Expressway (police installée)"),
+    };
+
+    private readonly Dictionary<(string Font, int Size), IFontHandle> handles = new();
+
+    private static GameFontFamily? Family(string name) => Enum.TryParse<GameFontFamily>(name, out var family) ? family : null;
+
+    // Fichier d'Expressway : celui indiqué, sinon le premier trouvé dans les polices de Windows.
+    private static string? cachedFile;
+    private static string cachedFor = "\0";
+    private static DateTime cachedAt;
+
+    public static string? FindExpressway(string custom)
+    {
+        // La recherche parcourt des dossiers : on garde le résultat quelques secondes.
+        if (custom == cachedFor && DateTime.UtcNow - cachedAt < TimeSpan.FromSeconds(5)) return cachedFile;
+        cachedFor = custom;
+        cachedAt = DateTime.UtcNow;
+        return cachedFile = Search(custom);
+    }
+
+    private static string? Search(string custom)
+    {
+        if (!string.IsNullOrWhiteSpace(custom) && File.Exists(custom)) return custom;
+
+        var folders = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.Fonts),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts"),
+        };
+
+        var files = new List<string>();
+        foreach (var folder in folders)
+        {
+            if (!Directory.Exists(folder)) continue;
+            foreach (var pattern in new[] { "*.ttf", "*.otf" })
+                files.AddRange(Directory.EnumerateFiles(folder, pattern).Where(f => Path.GetFileName(f).Contains("expressway", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        // Les variantes italique, fine ou condensée sont écartées ; le gras passe en premier (plus lisible sur une icône).
+        static bool Plain(string file) => !new[] { "italic", "oblique", "light", "thin", "cond", "ital" }
+            .Any(word => Path.GetFileName(file).Contains(word, StringComparison.OrdinalIgnoreCase));
+        return files.Where(Plain).OrderByDescending(f => Path.GetFileName(f).Contains("bold", StringComparison.OrdinalIgnoreCase)).FirstOrDefault()
+               ?? files.FirstOrDefault();
+    }
+
+    public IDisposable Push(string name, GameFontFamily fallback, float size, string customPath = "")
+    {
+        var pixels = Math.Max(8, (int)MathF.Round(size));
+        var file = name == Expressway ? FindExpressway(customPath) : null;
+        // Police absente : on garde celle du jeu prévue par défaut pour ce texte.
+        var font = file != null ? $"{Expressway}|{file}" : (Family(name) ?? fallback).ToString();
+        var key = (font, pixels);
+
         if (!handles.TryGetValue(key, out var handle))
         {
             // Pendant qu'on fait glisser un curseur, on réutilise une police déjà prête.
-            var close = handles.Where(h => h.Key.Family == family)
-                .OrderBy(h => Math.Abs(h.Key.Size - key.Item2))
+            var close = handles.Where(h => h.Key.Font == font)
+                .OrderBy(h => Math.Abs(h.Key.Size - pixels))
                 .Select(h => h.Value)
                 .FirstOrDefault();
             if (close != null && ImGui.IsMouseDown(ImGuiMouseButton.Left)) return close.Push();
 
-            handle = Plugin.PluginInterface.UiBuilder.FontAtlas.NewGameFontHandle(new GameFontStyle(family, key.Item2));
+            if (file != null)
+                handle = Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e =>
+                    e.OnPreBuild(toolkit => toolkit.AddFontFromFile(file, new SafeFontConfig { SizePx = pixels })));
+            else
+                handle = Plugin.PluginInterface.UiBuilder.FontAtlas.NewGameFontHandle(new GameFontStyle(Family(name) ?? fallback, pixels));
             handles[key] = handle;
         }
 
