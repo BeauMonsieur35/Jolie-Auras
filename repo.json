@@ -8,6 +8,7 @@
     "Punchline": "Suivi de sorts et d'effets par groupes aimantés.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/BeauMonsieur35/Jolie-Auras",
+    "IconUrl": "https://raw.githubusercontent.com/BeauMonsieur35/Jolie-Auras/main/icon.png",
     "Tags": [ "auras", "cooldown", "buffs", "debuffs", "hotbar", "tracker", "ui" ],
     "DalamudApiLevel": 15,
     "LoadPriority": 0,

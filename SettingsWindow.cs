@@ -104,6 +104,9 @@ public sealed class SettingsWindow
 
                 ImGui.EndTabBar();
             }
+
+            // Une seule image suffit à ramener sur l'onglet des groupes : sinon il reste forcé et les autres onglets clignotent.
+            focused = null;
         }
 
         ImGui.End();
