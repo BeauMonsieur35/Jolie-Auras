@@ -1,0 +1,187 @@
+#pragma warning disable // IUnlockState est encore marqué expérimental
+using Dalamud.Game.Command;
+using Dalamud.IoC;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using Newtonsoft.Json;
+
+namespace JolieAuras;
+
+public sealed class Plugin : IDalamudPlugin
+{
+    private const string Command = "/jolieauras";
+    private const string ShortCommand = "/ja";
+
+    [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
+    [PluginService] internal static ICommandManager Commands { get; private set; } = null!;
+    [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
+    [PluginService] internal static ITextureProvider Textures { get; private set; } = null!;
+    [PluginService] internal static IObjectTable Objects { get; private set; } = null!;
+    [PluginService] internal static ITargetManager Targets { get; private set; } = null!;
+    [PluginService] internal static ICondition Condition { get; private set; } = null!;
+
+    [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+    [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
+    [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
+    [PluginService] internal static IUnlockState Unlocks { get; private set; } = null!;
+
+    [PluginService] internal static ISeStringEvaluator Evaluator { get; private set; } = null!;
+
+    public Config Config { get; }
+    public GameData Data { get; }
+    public SettingsWindow Settings { get; }
+    private readonly Overlay overlay;
+    private readonly Hotbars hotbars = new();
+
+    // Profil du personnage connecté, et identifiant de ce personnage (0 = personne).
+    public Profile Profile { get; private set; } = null!;
+    public ulong CharacterId { get; private set; }
+    public List<Group> Groups => Profile.Groups;
+
+    public Plugin()
+    {
+        Config = LoadConfig();
+        Data = new GameData(DataManager);
+        Settings = new SettingsWindow(this);
+        overlay = new Overlay(this);
+        // Le personnage ne se lit que pendant le dessin (thread principal) ; en attendant, profil par défaut.
+        Profile = Config.Profiles.FirstOrDefault(p => p.Key == Config.DefaultProfile) ?? Config.Profiles[0];
+
+        Commands.AddHandler(Command, new CommandInfo((_, _) => Open()) { HelpMessage = "Ouvre les réglages." });
+        Commands.AddHandler(ShortCommand, new CommandInfo((_, _) => Open()) { HelpMessage = "Ouvre les réglages (raccourci)." });
+        PluginInterface.UiBuilder.Draw += Draw;
+        PluginInterface.UiBuilder.OpenConfigUi += Open;
+        PluginInterface.UiBuilder.OpenMainUi += Open;
+    }
+
+    private Config LoadConfig()
+    {
+        var config = PluginInterface.GetPluginConfig() as Config ?? ImportOldConfig();
+        var fresh = config == null;
+        config ??= new Config { Version = 4 };
+
+        if (!fresh && config.Version < 2)
+        {
+            // La poignée et le bouton + ne comptent plus dans la disposition : les icônes gardent leur place.
+            foreach (var group in config.Groups)
+                group.Position += (Overlay.BoxSize(group, group.Entries.Count + 2) - Overlay.BoxSize(group, Math.Max(group.Entries.Count, 1))) / 2;
+        }
+
+        if (config.Profiles.Count == 0)
+        {
+            // Les groupes déjà créés passent dans un profil « Défaut » ; sinon un seul groupe vide.
+            var groups = config.Groups.Count > 0 ? config.Groups : new List<Group> { new() { Name = "Groupe 1" } };
+            var profile = new Profile { Name = "Défaut", Groups = groups };
+            config.Profiles.Add(profile);
+            config.DefaultProfile = profile.Key;
+            config.Groups = new List<Group>();
+        }
+
+        config.Tiers ??= Config.DefaultTiers();
+        if (config.Version < 4)
+        {
+            // Couleurs du coût en mana relevées sur la barre d'action du jeu.
+            config.CostColor = Config.DefaultCostColor;
+            config.CostLackColor = Config.DefaultCostLack;
+        }
+
+        config.Version = 4;
+        PluginInterface.SavePluginConfig(config);
+        return config;
+    }
+
+    // Reprend la configuration des anciens noms du plugin (JolieAura, PistoAuras).
+    private static Config? ImportOldConfig()
+    {
+        foreach (var oldName in new[] { "JolieAura", "PistoAuras" })
+        {
+            try
+            {
+                var folder = PluginInterface.ConfigDirectory.Parent;
+                var file = folder == null ? string.Empty : Path.Combine(folder.FullName, oldName + ".json");
+                if (!File.Exists(file)) continue;
+
+                // Le fichier cite les types par leur ancien nom : on le met à jour avant de le lire.
+                var text = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(file), oldName + "(?!s)", "JolieAuras");
+                if (oldName == "JolieAura") text = text.Replace("JolieAurass", "JolieAuras");
+                var settings = new JsonSerializerSettings
+                {
+                    TypeNameHandling = TypeNameHandling.Objects,
+                    ObjectCreationHandling = ObjectCreationHandling.Replace,
+                };
+                var config = JsonConvert.DeserializeObject<Config>(text, settings);
+                if (config != null) return config;
+            }
+            catch (Exception exception)
+            {
+                Log.Warning(exception, $"Impossible de reprendre la configuration de {oldName}.");
+            }
+        }
+
+        return null;
+    }
+
+    // Le profil suit le personnage connecté ; sans choix, c'est le profil par défaut.
+    private void ResolveProfile()
+    {
+        var id = ContentId();
+        Profile? found = null;
+        if (id != 0 && Config.Assignments.TryGetValue(id, out var key))
+            found = Config.Profiles.FirstOrDefault(p => p.Key == key);
+        found ??= Config.Profiles.FirstOrDefault(p => p.Key == Config.DefaultProfile) ?? Config.Profiles[0];
+
+        Profile = found;
+        CharacterId = id;
+
+        if (id != 0 && Objects.LocalPlayer is { } player)
+        {
+            var name = player.Name.TextValue;
+            if (!Config.Characters.TryGetValue(id, out var known) || known != name)
+            {
+                Config.Characters[id] = name;
+                Save();
+            }
+        }
+    }
+
+    private static unsafe ulong ContentId()
+    {
+        var state = PlayerState.Instance();
+        return state == null ? 0 : state->ContentId;
+    }
+
+    // Le personnage connecté utilise désormais ce profil.
+    public void Assign(Profile profile)
+    {
+        if (CharacterId != 0) Config.Assignments[CharacterId] = profile.Key;
+        else Config.DefaultProfile = profile.Key;
+        Profile = profile;
+        Save();
+    }
+
+    public void Save() => PluginInterface.SavePluginConfig(Config);
+
+    private void Open() => Settings.IsOpen = true;
+
+    private void Draw()
+    {
+        ResolveProfile();
+        hotbars.Update(Config);
+        overlay.Draw();
+        Settings.Draw();
+    }
+
+    public void Dispose()
+    {
+        PluginInterface.UiBuilder.Draw -= Draw;
+        PluginInterface.UiBuilder.OpenConfigUi -= Open;
+        PluginInterface.UiBuilder.OpenMainUi -= Open;
+        Commands.RemoveHandler(Command);
+        Commands.RemoveHandler(ShortCommand);
+        overlay.Dispose();
+        Settings.Dispose();
+        hotbars.Dispose();
+        Save();
+    }
+}

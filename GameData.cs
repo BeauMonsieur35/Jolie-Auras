@@ -1,0 +1,553 @@
+#pragma warning disable // IUnlockState est encore marqué expérimental
+using Dalamud.Game;
+using Dalamud.Game.ClientState.Objects.Types;
+using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using ActionRow = Lumina.Excel.Sheets.Action;
+using StatusRow = Lumina.Excel.Sheets.Status;
+
+namespace JolieAuras;
+
+public readonly record struct State(bool Active, float Remaining, int Charges, uint IconId, string Name, bool Highlighted = false, bool OutOfRange = false, float Duration = 0, bool Unavailable = false, bool HasCharges = false, uint Id = 0, bool Unusable = false, float GcdRemaining = 0, float GcdDuration = 0, int MpCost = 0, bool LackMp = false, int CostBase = 0, int CostReal = 0, int CostType = 0, int CostValue = 0);
+public readonly record struct SearchResult(uint Id, uint IconId, string Name);
+
+public sealed class GameData
+{
+    private readonly IDataManager data;
+    private readonly List<SearchResult> actions = new();
+    private readonly List<SearchResult> statuses = new();
+    private readonly Dictionary<uint, HashSet<uint>> sameName = new();
+    private readonly Dictionary<uint, List<uint>> nextInCombo = new();
+    private readonly Dictionary<uint, List<SearchResult>> jobActions = new();
+    private readonly Dictionary<uint, List<SearchResult>> jobStatuses = new();
+    // Catégories du jeu pour chaque effet regroupé : 1 = bénéfique, 2 = nuisible.
+    private readonly Dictionary<uint, HashSet<byte>> statusCategories = new();
+
+    public GameData(IDataManager data)
+    {
+        this.data = data;
+
+        foreach (var row in data.GetExcelSheet<ActionRow>())
+        {
+            var name = row.Name.ExtractText();
+            if (name.Length > 0 && row.IsPlayerAction && !row.IsPvP)
+            {
+                actions.Add(new SearchResult(row.RowId, row.Icon, name));
+
+                var previous = row.ActionCombo.RowId;
+                if (previous != 0)
+                {
+                    if (!nextInCombo.TryGetValue(previous, out var list)) nextInCombo[previous] = list = new List<uint>();
+                    list.Add(row.RowId);
+                }
+            }
+        }
+
+        // Plusieurs effets portent le même nom : on les regroupe.
+        var named = data.GetExcelSheet<StatusRow>()
+            .Where(r => r.Icon != 0 && r.Name.ExtractText().Length > 0)
+            .GroupBy(r => r.Name.ExtractText());
+
+        foreach (var group in named)
+        {
+            var ids = group.Select(r => r.RowId).ToHashSet();
+            foreach (var id in ids) sameName[id] = ids;
+            var first = group.First();
+            statuses.Add(new SearchResult(first.RowId, first.Icon, group.Key));
+            statusCategories[first.RowId] = group.Select(r => r.StatusCategory).ToHashSet();
+        }
+    }
+
+    private List<(uint Id, string Name, string Category)>? jobs;
+
+    public static readonly string[] Categories =
+        { "Tanks", "Soigneurs", "DPS mêlée", "DPS à distance physique", "DPS à distance magique", "Jobs limités", "Artisanat", "Récolte" };
+
+    private static int CategoryOf(uint id, bool job, byte role) => id switch
+    {
+        19 or 21 or 32 or 37 => 0,
+        24 or 28 or 33 or 40 => 1,
+        20 or 22 or 30 or 34 or 39 or 41 => 2,
+        23 or 31 or 38 => 3,
+        25 or 27 or 35 or 42 => 4,
+        36 => 5,
+        >= 8 and <= 15 => 6,
+        >= 16 and <= 18 => 7,
+        // Job plus récent que cette liste : on le range selon son rôle.
+        _ when job => role switch { 1 => 0, 4 => 1, 2 => 2, 3 => 3, _ => -1 },
+        _ => -1,
+    };
+
+    // Les jobs du jeu (sans les classes de base), rangés par catégorie puis par nom.
+    public List<(uint Id, string Name, string Category)> Jobs()
+    {
+        if (jobs != null) return jobs;
+
+        var list = new List<(uint Id, string Name, int Order)>();
+        foreach (var row in data.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>())
+        {
+            var name = row.Name.ExtractText();
+            if (name.Length == 0) continue;
+            var order = CategoryOf(row.RowId, row.JobIndex > 0, row.Role);
+            if (order < 0) continue;
+            list.Add((row.RowId, char.ToUpper(name[0]) + name[1..], order));
+        }
+
+        return jobs = list.OrderBy(j => j.Order).ThenBy(j => j.Name)
+            .Select(j => (j.Id, j.Name, Categories[j.Order])).ToList();
+    }
+
+    // Abréviation officielle du job, dans la langue du jeu (AST, PLD...).
+    public string JobAbbreviation(uint id) =>
+        id != 0 && data.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(id, out var job) && job.Abbreviation.ExtractText() is { Length: > 0 } abbreviation
+            ? abbreviation
+            : JobName(id);
+
+    public string JobName(uint id) =>
+        id == 0 ? "Tous les jobs" : Jobs().FirstOrDefault(j => j.Id == id).Name ?? $"Job {id}";
+
+    // Recherche limitée à ton job et à son rôle ; les effets peuvent être élargis à tout le jeu.
+    public IEnumerable<SearchResult> Search(Kind kind, string text, uint job, bool all)
+    {
+        var source = kind == Kind.Cooldown ? JobActions(job) : all ? statuses : JobStatuses(job);
+        return source
+            .Where(r => Matches(kind, r))
+            .Where(r => r.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase))
+            .Take(60);
+    }
+
+    // Actions du job et de son rôle, triées par niveau.
+    public List<SearchResult> JobActions(uint jobId)
+    {
+        if (jobId == 0) return new List<SearchResult>();
+        if (jobActions.TryGetValue(jobId, out var cached)) return cached;
+
+        var job = data.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>(ClientLanguage.English).GetRow(jobId).Abbreviation.ExtractText();
+        var categories = data.GetExcelSheet<Lumina.Excel.Sheets.ClassJobCategory>(ClientLanguage.English);
+        var sheet = data.GetExcelSheet<ActionRow>();
+
+        var result = actions
+            .Where(a =>
+            {
+                var row = sheet.GetRow(a.Id);
+                return row.ClassJobLevel > 0
+                    && categories.TryGetRow(row.ClassJobCategory.RowId, out var category)
+                    && category.Name.ExtractText().Split(' ').Contains(job);
+            })
+            .OrderBy(a => sheet.GetRow(a.Id).ClassJobLevel)
+            .ToList();
+        return jobActions[jobId] = result;
+    }
+
+    // Niveau d'acquisition de l'action, et si elle est partagée par tout un rôle (tank, soigneur...) plutôt que propre au job.
+    public (uint Level, bool Role) ActionInfo(uint id)
+    {
+        var sheet = data.GetExcelSheet<ActionRow>();
+        if (!sheet.TryGetRow(id, out var row)) return (0, false);
+        var categories = data.GetExcelSheet<Lumina.Excel.Sheets.ClassJobCategory>(ClientLanguage.English);
+        var shared = categories.TryGetRow(row.ClassJobCategory.RowId, out var category)
+                     && category.Name.ExtractText().Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 3;
+        return (row.ClassJobLevel, shared);
+    }
+
+    // Les buffs ne proposent que des effets bénéfiques, les débuffs que des effets nuisibles.
+    public bool Matches(Kind kind, SearchResult result)
+    {
+        if (kind == Kind.Cooldown) return true;
+        return statusCategories.TryGetValue(result.Id, out var set) && set.Contains((byte)(kind == Kind.Debuff ? 2 : 1));
+    }
+
+    // Effets qui portent le même nom qu'une action du job (liste forcément incomplète).
+    public List<SearchResult> JobStatuses(uint jobId)
+    {
+        if (jobStatuses.TryGetValue(jobId, out var cached)) return cached;
+        var names = JobActions(jobId).Select(a => a.Name).ToHashSet();
+        return jobStatuses[jobId] = statuses.Where(s => names.Contains(s.Name)).ToList();
+    }
+
+    public (string Description, float Recast) Describe(Kind kind, uint id)
+    {
+        if (kind != Kind.Cooldown)
+        {
+            return data.GetExcelSheet<StatusRow>().TryGetRow(id, out var status)
+                ? (Plugin.Evaluator.Evaluate(status.Description).ExtractText(), 0)
+                : (string.Empty, 0);
+        }
+
+        var recast = data.GetExcelSheet<ActionRow>().TryGetRow(id, out var action) ? action.Recast100ms / 10f : 0;
+        var text = data.GetExcelSheet<Lumina.Excel.Sheets.ActionTransient>().TryGetRow(id, out var transient)
+            ? Plugin.Evaluator.Evaluate(transient.Description).ExtractText()
+            : string.Empty;
+        return (text, recast);
+    }
+
+    // Retrouve un identifiant à partir du nom anglais, quelle que soit la langue du jeu.
+    public uint? FindByEnglishName(Kind kind, string name)
+    {
+        if (kind == Kind.Cooldown)
+        {
+            foreach (var row in data.GetExcelSheet<ActionRow>(ClientLanguage.English))
+                if (row.IsPlayerAction && !row.IsPvP && row.Name.ExtractText() == name)
+                    return row.RowId;
+        }
+        else
+        {
+            foreach (var row in data.GetExcelSheet<StatusRow>(ClientLanguage.English))
+                if (row.Icon != 0 && row.Name.ExtractText() == name)
+                    return row.RowId;
+        }
+
+        return null;
+    }
+
+    public State Read(Entry entry, IBattleChara player, IBattleChara? target)
+    {
+        if (entry.Kind != Kind.Cooldown) return ReadStatus(entry, player, target);
+
+        var first = ReadCooldown(entry.Id, entry.FollowCombo, entry.NoAuto, player, target);
+        if (entry.Alternate == 0) return first;
+
+        // Deux actions sur un bouton : la seconde remplace la première dès qu'elle est utilisable.
+        var second = ReadCooldown(entry.Alternate, entry.FollowCombo, entry.NoAuto, player, target);
+        return Usable(second) ? second : first;
+    }
+
+    private static bool Usable(State state) => !state.Unavailable && !state.Unusable;
+
+    // --- Lignées d'actions : les versions qui s'améliorent avec le niveau (Ruine, Ruine III...) ne forment qu'une icône.
+    private uint lineageJob;
+    private uint lineageLevel;
+    private readonly Dictionary<uint, uint> rootOf = new();
+    private readonly Dictionary<uint, List<uint>> lineageMembers = new();
+
+    private string NameOf(uint id) =>
+        data.GetExcelSheet<ActionRow>().TryGetRow(id, out var row) ? row.Name.ExtractText() : $"#{id}";
+
+    // Le jeu ne remplace les actions que pour le job joué : les lignées ne se calculent donc que pour lui.
+    private unsafe void EnsureLineage(IBattleChara player)
+    {
+        var job = player.ClassJob.RowId;
+        if (lineageJob == job && lineageLevel == player.Level) return;
+        lineageJob = job;
+        lineageLevel = player.Level;
+        rootOf.Clear();
+        lineageMembers.Clear();
+
+        var manager = ActionManager.Instance();
+        if (manager == null) return;
+
+        var sheet = data.GetExcelSheet<ActionRow>();
+        var parent = new Dictionary<uint, uint>();
+        uint Find(uint x)
+        {
+            while (parent.TryGetValue(x, out var up) && up != x) x = up;
+            return x;
+        }
+
+        foreach (var result in JobActions(job))
+        {
+            var adjusted = manager->GetAdjustedActionId(result.Id);
+            if (adjusted == result.Id) continue;
+            if (!sheet.TryGetRow(result.Id, out var from) || !sheet.TryGetRow(adjusted, out var to)) continue;
+
+            // Une vraie amélioration : niveau plus haut, même type et même recharge (pas une action d'enchaînement).
+            if (!IsUpgrade(from, to)) continue;
+
+            parent.TryAdd(result.Id, result.Id);
+            parent.TryAdd(adjusted, adjusted);
+            parent[Find(result.Id)] = Find(adjusted);
+        }
+
+        // Remplacements connus dont les noms n'ont rien en commun (Suppuration -> Nécrose) : le jeu ne les montre qu'au niveau requis.
+        var english = data.GetExcelSheet<ActionRow>(ClientLanguage.English);
+        var jobIds = JobActions(job).Select(r => r.Id).ToList();
+        List<uint> IdsNamed(string name) => jobIds.Where(id => english.TryGetRow(id, out var r) && r.Name.ExtractText() == name).ToList();
+        foreach (var (oldName, newName) in KnownUpgrades)
+        {
+            foreach (var oldId in IdsNamed(oldName))
+            {
+                foreach (var newId in IdsNamed(newName))
+                {
+                    if (!sheet.TryGetRow(oldId, out var o) || !sheet.TryGetRow(newId, out var n) || n.ClassJobLevel <= o.ClassJobLevel) continue;
+                    parent.TryAdd(oldId, oldId);
+                    parent.TryAdd(newId, newId);
+                    parent[Find(oldId)] = Find(newId);
+                }
+            }
+        }
+
+        // Versions trop hautes pour être vues par le jeu à ton niveau (Invocation d'Ifrit II) :
+        // on les rattache à la version de même nom, suivie d'un chiffre romain ou arabe.
+        var all = JobActions(job);
+        var inLineage = parent.Keys.ToHashSet();
+        foreach (var upper in all)
+        {
+            if (!sheet.TryGetRow(upper.Id, out var to)) continue;
+            foreach (var lower in all)
+            {
+                if (lower.Id == upper.Id || !inLineage.Contains(lower.Id) || !sheet.TryGetRow(lower.Id, out var from)) continue;
+                if (!upper.Name.StartsWith(lower.Name + " ", StringComparison.CurrentCulture)) continue;
+                var suffix = upper.Name[(lower.Name.Length + 1)..];
+                if (!System.Text.RegularExpressions.Regex.IsMatch(suffix, @"^([IVX]+|\d+)$")) continue;
+                // Seulement pour les versions que le jeu ne peut pas encore proposer à ce niveau.
+                if (to.ClassJobLevel <= player.Level || !IsUpgrade(from, to) || to.Cast100ms != from.Cast100ms) continue;
+
+                parent.TryAdd(upper.Id, upper.Id);
+                parent[Find(lower.Id)] = Find(upper.Id);
+            }
+        }
+
+        foreach (var group in parent.Keys.GroupBy(Find))
+        {
+            var ordered = group.Where(id => sheet.TryGetRow(id, out _)).OrderBy(id => sheet.GetRow(id).ClassJobLevel).ThenBy(id => id).ToList();
+            if (ordered.Count < 2) continue;
+            lineageMembers[ordered[0]] = ordered;
+            foreach (var id in ordered.Skip(1)) rootOf[id] = ordered[0];
+        }
+    }
+
+    // Anciennes actions remplacées par une nouvelle de nom différent (noms anglais, vérifiés sur le job au moment du calcul).
+    private static readonly (string Old, string New)[] KnownUpgrades =
+    {
+        // Invocateur
+        ("Fester", "Necrotize"), ("Outburst", "Tri-disaster"), ("Summon Bahamut", "Summon Solar Bahamut"),
+        // Soigneurs
+        ("Aero II", "Dia"), ("Bio II", "Biolysis"),
+        // Mage rouge
+        ("Scatter", "Impact"),
+        // Barde
+        ("Heavy Shot", "Burst Shot"), ("Quick Nock", "Ladonsbane"), ("Venomous Bite", "Caustic Bite"), ("Windbite", "Stormbite"),
+        // Machiniste
+        ("Hot Shot", "Air Anchor"), ("Split Shot", "Heated Split Shot"), ("Slug Shot", "Heated Slug Shot"), ("Clean Shot", "Heated Clean Shot"),
+        ("Gauss Round", "Double Check"), ("Ricochet", "Checkmate"),
+        // Dragoon
+        ("Jump", "High Jump"), ("Doom Spike", "Draconian Fury"),
+        // Tanks
+        ("Requiescat", "Imperator"), ("Sheltron", "Holy Sheltron"), ("Sentinel", "Guardian"),
+        ("Raw Intuition", "Bloodwhetting"), ("Vengeance", "Damnation"), ("Steel Cyclone", "Decimate"),
+        ("Edge of Darkness", "Edge of Shadow"), ("Shadow Wall", "Shadowed Vigil"),
+        ("Heart of Stone", "Heart of Corundum"), ("Nebula", "Great Nebula"),
+    };
+
+    private bool IsDraw(uint id) =>
+        data.GetExcelSheet<ActionRow>(ClientLanguage.English).TryGetRow(id, out var row)
+        && row.Name.ExtractText() is "Astral Draw" or "Umbral Draw";
+
+    private static bool IsUpgrade(ActionRow from, ActionRow to) =>
+        to.ClassJobLevel > from.ClassJobLevel && to.Recast100ms == from.Recast100ms && to.ActionCategory.RowId == from.ActionCategory.RowId
+        && to.CastType == from.CastType && to.EffectRange == from.EffectRange && to.CanTargetHostile == from.CanTargetHostile;
+
+    // Dans la liste d'ajout : une ligne par lignée, qui en nomme toutes les versions.
+    public IEnumerable<SearchResult> Collapse(IEnumerable<SearchResult> results, uint job)
+    {
+        var player = Plugin.Objects.LocalPlayer;
+        if (player == null || player.ClassJob.RowId != job) return results;
+
+        EnsureLineage(player);
+        return results
+            .Where(r => !rootOf.ContainsKey(r.Id))
+            .Select(r => lineageMembers.TryGetValue(r.Id, out var members)
+                ? r with { Name = string.Join(" / ", members.Select(NameOf)) }
+                : r)
+            .ToList();
+    }
+
+    // Nom d'une entrée : pour une lignée, toutes ses versions.
+    public string EntryName(Entry entry)
+    {
+        if (entry.Kind != Kind.Cooldown) return data.GetExcelSheet<StatusRow>().TryGetRow(entry.Id, out var status) ? status.Name.ExtractText() : $"#{entry.Id}";
+
+        var id = rootOf.TryGetValue(entry.Id, out var root) ? root : entry.Id;
+        var name = lineageMembers.TryGetValue(id, out var members) ? string.Join(" / ", members.Select(NameOf)) : NameOf(id);
+        return entry.Alternate == 0 ? name : $"{name}  ou  {NameOf(entry.Alternate)}";
+    }
+
+    public uint IconOf(Entry entry)
+    {
+        if (entry.Kind == Kind.Cooldown)
+            return data.GetExcelSheet<ActionRow>().TryGetRow(entry.Id, out var action) ? (uint)action.Icon : 0u;
+        return data.GetExcelSheet<StatusRow>().TryGetRow(entry.Id, out var status) ? (uint)status.Icon : 0u;
+    }
+
+    // Étape suivante du combo en cours, si elle appartient à la suite qui part de ce sort.
+    private uint ComboStep(uint baseId, uint last)
+    {
+        var queue = new Queue<uint>();
+        var seen = new HashSet<uint>();
+        queue.Enqueue(baseId);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!seen.Add(current) || !nextInCombo.TryGetValue(current, out var next)) continue;
+            if (current == last) return next[0];
+            foreach (var id in next) queue.Enqueue(id);
+        }
+
+        return baseId;
+    }
+
+    private unsafe State ReadCooldown(uint baseId, bool followCombo, bool noAuto, IBattleChara player, IBattleChara? target)
+    {
+        var manager = ActionManager.Instance();
+        EnsureLineage(player);
+        // Une version améliorée enregistrée revient à la version de base si le niveau ne permet plus de l'utiliser.
+        var start = rootOf.TryGetValue(baseId, out var root) ? root : baseId;
+        var wanted = start;
+        if (followCombo && manager->Combo.Timer > 0)
+            wanted = ComboStep(wanted, manager->Combo.Action);
+        var id = manager->GetAdjustedActionId(wanted);
+        // Remplacement automatique du jeu (Flux astral, etc.) : actif par défaut. Si tu le coupes pour cette icône,
+        // seules les améliorations de niveau restent automatiques ; le reste se choisit avec « Action de remplacement ».
+        if (noAuto && id != wanted && wanted == start
+            && data.GetExcelSheet<ActionRow>().TryGetRow(wanted, out var plain) && data.GetExcelSheet<ActionRow>().TryGetRow(id, out var swapped)
+            && !IsUpgrade(plain, swapped))
+            id = wanted;
+        // Atouts (Astrologue) : le jeu les remplace par Tirage astral/ombral quand aucune carte n'est tirée ; on ne le suit pas.
+        if (id != wanted && IsDraw(id) && !IsDraw(wanted)) id = wanted;
+        if (!data.GetExcelSheet<ActionRow>().TryGetRow(id, out var row))
+            return new State(false, 0, 0, 0, "?");
+
+        // Pas encore appris, ou niveau trop bas (synchronisation comprise) : aucune règle ne s'applique.
+        if (row.ClassJobLevel > player.Level
+            || (row.UnlockLink.RowId != 0 && !Plugin.Unlocks.IsActionUnlocked(row)))
+            return new State(false, 0, 0, row.Icon, row.Name.ExtractText(), Unavailable: true, Id: id);
+
+        var max = ActionManager.GetMaxCharges(id, player.Level);
+        var total = manager->GetRecastTime(ActionType.Action, id);
+        var elapsed = manager->GetRecastTimeElapsed(ActionType.Action, id);
+        var charges = max > 1 ? (int)manager->GetCurrentCharges(id) : 0;
+        var remaining = elapsed > 0 ? Math.Max(0, total - elapsed) : 0;
+
+        var duration = total;
+
+        if (max > 1 && elapsed > 0)
+        {
+            var one = ActionManager.GetAdjustedRecastTime(ActionType.Action, id) / 1000f;
+            if (one > 0)
+            {
+                remaining = one - (elapsed % one);
+                duration = one;
+            }
+        }
+
+        // La recharge globale (GCD) ne compte pas comme une indisponibilité.
+        var ready = max > 1 ? charges > 0 : remaining <= 0 || total <= 2.6f;
+        if (max <= 1 && ready) remaining = 0;
+
+        // Même indication que les pointillés des barres d'action (combos, procs).
+        // Recharge globale (groupe 58) : sert au balayage et à l'assombrissement des actions de GCD.
+        var gcdRemaining = 0f;
+        var gcdDuration = 0f;
+        if (max <= 1 && row.CooldownGroup == 58)
+        {
+            // Une action de GCD pure : sa propre recharge est la recharge globale.
+            if (elapsed > 0 && total > elapsed)
+            {
+                gcdDuration = total;
+                gcdRemaining = total - elapsed;
+            }
+
+            ready = true;
+            remaining = 0;
+        }
+        else if (row.AdditionalCooldownGroup == 58)
+        {
+            // Action avec sa propre recharge : on lit la recharge globale à part (l'indice peut être décalé d'un).
+            foreach (var group in new[] { 57, 58 })
+            {
+                var gcd = manager->GetRecastGroupDetail(group);
+                if (gcd == null || !Convert.ToBoolean(gcd->IsActive) || gcd->Total <= 0 || gcd->Total > 5) continue;
+                gcdDuration = gcd->Total;
+                gcdRemaining = Math.Max(0, gcd->Total - gcd->Elapsed);
+                break;
+            }
+        }
+
+        // Coût en mana (type 3 de la feuille des actions, en centaines) ; 0 pour tout le reste = « Tout ».
+        var cost = 0;
+        var lack = false;
+        var costBase = 0;
+        var costReal = 0;
+        if (row.PrimaryCostType != 0 && row.PrimaryCostType != 3 && row.PrimaryCostType != 4)
+            costReal = ActionManager.GetActionCost(ActionType.Action, id, 0, 0, 0, 0); // pour le diagnostic seulement
+        if (row.PrimaryCostType == 4)
+        {
+            // Type 4 (Brasier, Brasier de feu du désespoir...) : toute la mana, avec un minimum de valeur x 100.
+            cost = -1;
+            lack = player.CurrentMp < row.PrimaryCostValue * 100;
+        }
+
+        if (row.PrimaryCostType == 3)
+        {
+            var baseCost = row.PrimaryCostValue * 100;
+            var actual = ActionManager.GetActionCost(ActionType.Action, id, 0, 0, 0, 0);
+            costBase = baseCost;
+            costReal = actual;
+
+            // « Tout » seulement pour un coût spécial (10000) ; un sort au coût fixe n'affiche jamais « Tout »,
+            // même si son coût (doublé ou triplé par l'état du jeu) égale ta mana du moment. Brasier : type 4, vu plus haut.
+            var all = baseCost == 0 || baseCost >= 10000 || actual >= 10000;
+            if (all)
+            {
+                cost = -1;
+                lack = player.CurrentMp == 0;
+            }
+            else
+            {
+                // Coût réel du moment : s'il est réduit ou annulé, le texte disparaît.
+                if (actual > 0 && actual < 100) actual *= 100;
+                if (actual >= baseCost)
+                {
+                    cost = actual;
+                    lack = player.CurrentMp < actual;
+                }
+            }
+        }
+
+        var highlighted = Convert.ToBoolean(manager->IsActionHighlighted(ActionType.Action, id));
+
+        highlighted |= wanted != start;
+
+        var outOfRange = IsOutOfRange(row, player, target);
+
+        // Le jeu refuse le sort pour une autre raison que la recharge (ressource, état...) : on l'assombrit.
+        // Hors de portée, on interroge sans cible : la portée ne doit pas changer l'assombrissement.
+        var status = manager->GetActionStatus(ActionType.Action, id, outOfRange ? 0xE000_0000u : target?.EntityId ?? 0xE000_0000u, false, false);
+        var unusable = status != 0;
+
+        return new State(ready, remaining, charges, row.Icon, row.Name.ExtractText(), highlighted, outOfRange, duration, HasCharges: max > 1, Id: id, Unusable: unusable, GcdRemaining: gcdRemaining, GcdDuration: gcdDuration, MpCost: cost, LackMp: lack, CostBase: costBase, CostReal: costReal, CostType: row.PrimaryCostType, CostValue: row.PrimaryCostValue);
+    }
+
+    private static bool IsOutOfRange(ActionRow row, IBattleChara player, IBattleChara? target)
+    {
+        if (target == null || !row.CanTargetHostile || row.Range == 0) return false;
+
+        // -1 = portée de l'arme : 3 m au corps à corps, 25 m à distance.
+        var range = row.Range > 0 ? row.Range : player.ClassJob.Value.Role == 3 ? 25 : 3;
+        var dx = player.Position.X - target.Position.X;
+        var dz = player.Position.Z - target.Position.Z;
+        var distance = MathF.Sqrt(dx * dx + dz * dz) - player.HitboxRadius - target.HitboxRadius;
+        return distance > range;
+    }
+
+    private State ReadStatus(Entry entry, IBattleChara player, IBattleChara? target)
+    {
+        if (!data.GetExcelSheet<StatusRow>().TryGetRow(entry.Id, out var row))
+            return new State(false, 0, 0, 0, "?");
+
+        var name = row.Name.ExtractText();
+        var holder = entry.Kind == Kind.Buff ? player : target;
+        if (holder != null && sameName.TryGetValue(entry.Id, out var ids))
+        {
+            foreach (var status in holder.StatusList)
+            {
+                if (!ids.Contains(status.StatusId)) continue;
+                // Sur la cible, on ne suit que ses propres débuffs.
+                if (entry.Kind == Kind.Debuff && status.SourceId != player.EntityId) continue;
+                return new State(true, Math.Abs(status.RemainingTime), 0, row.Icon, name, Id: entry.Id);
+            }
+        }
+
+        return new State(false, 0, 0, row.Icon, name, Id: entry.Id);
+    }
+}

@@ -1,0 +1,86 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Conditions;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+
+namespace JolieAuras;
+
+// Affichage des dix barres d'action du jeu, par transparence : les raccourcis restent actifs.
+public sealed unsafe class Hotbars : IDisposable
+{
+    // Opacité d'origine des barres que le plugin a modifiées.
+    private readonly Dictionary<int, byte> original = new();
+
+    private static AtkUnitBase* Find(string name) => (AtkUnitBase*)Plugin.GameGui.GetAddonByName(name).Address;
+
+    private static AtkUnitBase* Bar(int index) => Find(index == 0 ? "_ActionBar" : $"_ActionBar{index:00}");
+
+    private const int InventoryKey = 100;
+    private const string InventoryAddon = "_BagWidget";
+
+    public void Update(Config config)
+    {
+        // Pendant la modification de la disposition du HUD, tout doit rester visible.
+        var layout = Find("_HudLayoutScreen");
+        var editing = layout != null && layout->IsVisible;
+        var combat = Plugin.Condition[ConditionFlag.InCombat];
+
+        for (var i = 0; i < config.Bars.Length; i++)
+            Apply(i, Bar(i), config.Bars[i], editing, combat);
+
+        Apply(InventoryKey, Find(InventoryAddon), config.InventoryMode, editing, combat);
+    }
+
+    private void Apply(int key, AtkUnitBase* addon, BarMode mode, bool editing, bool combat)
+    {
+        if (addon == null || addon->RootNode == null) return;
+
+        if (mode == BarMode.Normal || editing)
+        {
+            Restore(key, addon);
+            return;
+        }
+
+        var visible = mode switch
+        {
+            BarMode.Combat => combat || Hovered(addon),
+            BarMode.Hover => Hovered(addon),
+            _ => false,
+        };
+
+        if (visible)
+        {
+            Restore(key, addon);
+        }
+        else
+        {
+            if (!original.ContainsKey(key)) original[key] = addon->RootNode->Color.A;
+            addon->RootNode->Color.A = 0;
+        }
+    }
+
+    private static bool Hovered(AtkUnitBase* bar)
+    {
+        var min = ImGui.GetMainViewport().Pos + new Vector2(bar->X, bar->Y);
+        var max = min + new Vector2(bar->RootNode->Width, bar->RootNode->Height) * bar->Scale;
+        var mouse = ImGui.GetMousePos();
+        return mouse.X >= min.X && mouse.X <= max.X && mouse.Y >= min.Y && mouse.Y <= max.Y;
+    }
+
+    private void Restore(int index, AtkUnitBase* bar)
+    {
+        if (original.Remove(index, out var alpha)) bar->RootNode->Color.A = alpha;
+    }
+
+    public void Dispose()
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            var bar = Bar(i);
+            if (bar != null && bar->RootNode != null) Restore(i, bar);
+        }
+
+        var inventory = Find(InventoryAddon);
+        if (inventory != null && inventory->RootNode != null) Restore(InventoryKey, inventory);
+    }
+}

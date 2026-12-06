@@ -1,0 +1,930 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Game.Addon.Lifecycle;
+using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Types;
+using Dalamud.Interface.GameFonts;
+using Dalamud.Interface.Textures;
+using Dalamud.Interface.Utility;
+using FFXIVClientStructs.FFXIV.Client.Enums;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+using ActionManager = FFXIVClientStructs.FFXIV.Client.Game.ActionManager;
+
+namespace JolieAuras;
+
+public sealed class Overlay
+{
+    private const float SnapDistance = 35;
+
+    private readonly Plugin plugin;
+    private readonly Dictionary<Guid, (Vector2 Pos, Vector2 Size)> boxes = new();
+    private System.Action? pending;
+    private Guid? dragging;
+    private readonly Fonts fonts = new();
+    private readonly GrayIcons gray = new();
+    private Vector2 dragRaw;
+    private Entry? dragEntry;
+    private bool casting;
+    private bool tooltipThisFrame;
+    private bool gameTooltipShown;
+    private readonly Dictionary<uint, double> flashes = new();
+    private readonly Dictionary<int, (bool Active, float Elapsed)> recasts = new();
+    private Group? dragFrom;
+
+    public Overlay(Plugin plugin)
+    {
+        this.plugin = plugin;
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, "ActionDetail", OnTooltipPreDraw);
+    }
+
+    public void Dispose()
+    {
+        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PreDraw, "ActionDetail", OnTooltipPreDraw);
+        HideGameTooltip();
+        fonts.Dispose();
+        gray.Dispose();
+    }
+
+    private Config Config => plugin.Config;
+
+    private sealed record Slot(Entry Entry, State State, bool Visible);
+
+    public void Draw()
+    {
+        var player = Plugin.Objects.LocalPlayer;
+        if (player == null
+            || Plugin.Condition[ConditionFlag.WatchingCutscene]
+            || Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent])
+            return;
+
+        // Fin de l'assombrissement un peu avant la fin de l'incantation, comme sur la barre du jeu.
+        casting = player.IsCasting && player.TotalCastTime > 0
+                  && player.CurrentCastTime / player.TotalCastTime < Config.DarkenEnd / 100f;
+        tooltipThisFrame = false;
+        if (Config.Flash) DetectUse();
+        if (!Config.Locked && Config.ShowGrid) DrawGrid();
+        if (!Config.Locked && Config.TooltipFrame) DrawTooltipFrame();
+
+        var target = Plugin.Targets.Target as IBattleChara;
+        var slots = new Dictionary<Guid, List<Slot>>();
+        var shown = new List<Group>();
+
+        foreach (var group in plugin.Groups)
+        {
+            if (group.JobId != 0 && group.JobId != player.ClassJob.RowId) continue;
+            if (Config.Locked && group.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat]) continue;
+
+            var list = new List<Slot>();
+            foreach (var entry in group.Entries)
+            {
+                var state = plugin.Data.Read(entry, player, target);
+                // « Seulement si utilisable » : prêt et lançable (ressource, condition), sinon l'icône disparaît.
+                var visible = !Config.Locked || (entry.Visibility == Visibility.WhenUsable
+                    ? state.Active && !state.Unavailable && !state.Unusable && !state.LackMp
+                    : state.Unavailable || entry.Visibility switch
+                    {
+                        Visibility.WhenActive => state.Active,
+                        Visibility.WhenInactive => !state.Active,
+                        _ => true,
+                    });
+                if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible));
+            }
+
+            slots[group.Key] = list;
+            shown.Add(group);
+        }
+
+        boxes.Clear();
+        foreach (var group in shown) Layout(group, slots, new HashSet<Guid>());
+
+        // Joué (verrouillé) : un groupe s'efface tant qu'une fenêtre du jeu le recouvre.
+        var covers = Config.Locked && Config.AvoidWindows ? GameWindows() : new List<(Vector2 Min, Vector2 Max)>();
+        var origin = ImGui.GetMainViewport().Pos;
+        foreach (var group in shown)
+        {
+            var (pos, size) = boxes[group.Key];
+            var min = origin + pos;
+            var max = min + size;
+            if (covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y)) continue;
+            DrawGroup(group, slots[group.Key]);
+        }
+
+        if (dragEntry != null) HandleEntryDrag(shown, slots);
+
+        // L'infobulle du jeu disparaît dès que la souris quitte l'icône.
+        if (!tooltipThisFrame) HideGameTooltip();
+
+        // Les suppressions et déplacements sont appliqués après le dessin.
+        if (pending != null)
+        {
+            pending();
+            pending = null;
+            plugin.Save();
+        }
+    }
+
+    // Fenêtres du jeu qui peuvent recouvrir les groupes.
+    private static readonly string[] WindowNames =
+    {
+        "Inventory", "InventoryLarge", "InventoryExpansion", "InventoryBuddy", "InventoryRetainer", "InventoryRetainerLarge",
+        "Character", "CharacterStatus", "ArmouryBoard", "AreaMap", "Journal", "JournalDetail", "RecipeNote", "FreeCompany",
+        "ContentsFinder", "Teleport", "Shop", "ShopExchangeItem", "ItemSearch", "SystemMenu", "ConfigSystem", "ConfigCharacter",
+        "ActionMenu", "MountNoteBook", "MinionNoteBook", "MonsterNote", "Achievement", "SocialList", "LookingForGroup",
+        "RetainerList", "Bank", "GoldSaucerInfo", "MiragePrismPrismBox", "Orchestrion", "Fashion",
+    };
+
+    private static unsafe List<(Vector2 Min, Vector2 Max)> GameWindows()
+    {
+        var result = new List<(Vector2 Min, Vector2 Max)>();
+        var viewport = ImGui.GetMainViewport().Pos;
+        foreach (var name in WindowNames)
+        {
+            var addon = (FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)Plugin.GameGui.GetAddonByName(name).Address;
+            if (addon == null || addon->RootNode == null || !addon->IsVisible) continue;
+            var min = viewport + new Vector2(addon->X, addon->Y);
+            result.Add((min, min + new Vector2(addon->RootNode->Width, addon->RootNode->Height) * addon->Scale));
+        }
+
+        return result;
+    }
+
+    // Glisser une icône : elle se range à l'endroit où on la lâche, dans ce groupe ou un autre.
+    private void HandleEntryDrag(List<Group> shown, Dictionary<Guid, List<Slot>> slots)
+    {
+        var entry = dragEntry!;
+        var from = dragFrom!;
+        var mouse = ImGui.GetMousePos();
+        var origin = ImGui.GetMainViewport().Pos;
+        var scale = ImGuiHelpers.GlobalScale;
+        var foreground = ImGui.GetForegroundDrawList();
+
+        Group? target = null;
+        var index = 0;
+        var mark = (A: Vector2.Zero, B: Vector2.Zero);
+
+        foreach (var group in shown)
+        {
+            var (pos, size) = boxes[group.Key];
+            var step = (group.IconSize + group.Spacing) * scale;
+            var min = origin + pos - new Vector2(step / 2);
+            var max = origin + pos + size + new Vector2(step / 2);
+            if (mouse.X < min.X || mouse.X > max.X || mouse.Y < min.Y || mouse.Y > max.Y) continue;
+
+            target = group;
+            var count = group.Entries.Count;
+            var icon = group.IconSize * scale;
+            var gap = group.Spacing * scale;
+            var best = float.MaxValue;
+            index = count;
+
+            for (var i = 0; i < count; i++)
+            {
+                var at = origin + pos + ItemOffset(group, count, i);
+                var distance = Vector2.Distance(mouse, at + new Vector2(icon / 2));
+                if (distance >= best) continue;
+                best = distance;
+                var along = group.Vertical ? mouse.Y - (at.Y + icon / 2) : mouse.X - (at.X + icon / 2);
+                index = along > 0 ? i + 1 : i;
+            }
+
+            // Repère : un trait juste avant l'icône visée, ou après la dernière.
+            Vector2 edge;
+            if (count == 0) edge = origin + pos;
+            else if (index < count) edge = origin + pos + ItemOffset(group, count, index);
+            else
+            {
+                edge = origin + pos + ItemOffset(group, count, count - 1);
+                edge += group.Vertical ? new Vector2(0, icon + gap) : new Vector2(icon + gap, 0);
+            }
+
+            var shift = gap / 2;
+            mark = group.Vertical
+                ? (new Vector2(edge.X, edge.Y - shift), new Vector2(edge.X + icon, edge.Y - shift))
+                : (new Vector2(edge.X - shift, edge.Y), new Vector2(edge.X - shift, edge.Y + icon));
+            break;
+        }
+
+        if (target != null)
+            foreground.AddLine(mark.A, mark.B, ImGui.GetColorU32(new Vector4(0.25f, 0.8f, 1f, 1f)), 3f);
+
+        // L'icône suit la souris.
+        var state = slots.TryGetValue(from.Key, out var list) ? list.FirstOrDefault(x => x.Entry == entry)?.State : null;
+        if (state != null)
+        {
+            var half = new Vector2(from.IconSize * scale / 2);
+            var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(state.Value.IconId)).GetWrapOrEmpty();
+            foreground.AddImage(texture.Handle, mouse - half, mouse + half, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, 0.75f)));
+        }
+
+        if (ImGui.IsMouseDown(ImGuiMouseButton.Left)) return;
+
+        var destination = target;
+        var position = index;
+        dragEntry = null;
+        dragFrom = null;
+        if (destination == null) return;
+
+        pending = () =>
+        {
+            var old = from.Entries.IndexOf(entry);
+            if (old < 0) return;
+            from.Entries.RemoveAt(old);
+            if (destination == from && old < position) position--;
+            destination.Entries.Insert(Math.Clamp(position, 0, destination.Entries.Count), entry);
+        };
+    }
+
+    // Nombre d'icônes par ligne : tout sur une ligne, ou la limite du groupe.
+    private static int PerLine(Group group, int total) =>
+        group.MaxPerLine > 0 ? Math.Min(group.MaxPerLine, Math.Max(total, 1)) : Math.Max(total, 1);
+
+    internal static Vector2 BoxSize(Group group, int total)
+    {
+        if (total <= 0) return Vector2.Zero;
+
+        var scale = ImGuiHelpers.GlobalScale;
+        var icon = group.IconSize * scale;
+        var gap = group.Spacing * scale;
+        var per = PerLine(group, total);
+        var lines = (total + per - 1) / per;
+        var along = per * icon + (per - 1) * gap;
+        var across = lines * icon + (lines - 1) * gap;
+        return group.Vertical ? new Vector2(across, along) : new Vector2(along, across);
+    }
+
+    private static float Factor(Group group) => group.Align switch { Align.Start => 0f, Align.End => 1f, _ => 0.5f };
+
+    // Position d'une icône dans le groupe ; la dernière ligne, incomplète, suit l'alignement choisi.
+    private static Vector2 ItemOffset(Group group, int total, int index)
+    {
+        var step = (group.IconSize + group.Spacing) * ImGuiHelpers.GlobalScale;
+        var per = PerLine(group, total);
+        var lines = (total + per - 1) / per;
+        var line = index / per;
+        var inLine = line == lines - 1 ? total - per * (lines - 1) : per;
+        var along = index % per * step + (per - inLine) * step * Factor(group);
+        var across = line * step;
+        return group.Vertical ? new Vector2(across, along) : new Vector2(along, across);
+    }
+
+    private (Vector2 Pos, Vector2 Size) Layout(Group group, Dictionary<Guid, List<Slot>> slots, HashSet<Guid> seen)
+    {
+        if (boxes.TryGetValue(group.Key, out var known)) return known;
+
+        var count = slots[group.Key].Count;
+        var size = BoxSize(group, Config.Locked ? count : Math.Max(count, 1));
+        // Le groupe reste ancré au même endroit (centre, début ou fin selon l'alignement), que des icônes soient masquées ou non.
+        var pos = group.Position + (BoxSize(group, Math.Max(group.Entries.Count, 1)) - size) * Factor(group);
+
+        var parent = plugin.Groups.FirstOrDefault(g => g.Key == group.Parent);
+
+        if (parent != null && slots.ContainsKey(parent.Key) && seen.Add(group.Key))
+        {
+            var p = Layout(parent, slots, seen);
+            var gap = group.Spacing * ImGuiHelpers.GlobalScale;
+            var center = p.Pos + p.Size / 2;
+            pos = group.Side switch
+            {
+                Side.Above => new Vector2(center.X - size.X / 2, p.Pos.Y - size.Y - gap),
+                Side.Below => new Vector2(center.X - size.X / 2, p.Pos.Y + p.Size.Y + gap),
+                Side.Left => new Vector2(p.Pos.X - size.X - gap, center.Y - size.Y / 2),
+                _ => new Vector2(p.Pos.X + p.Size.X + gap, center.Y - size.Y / 2),
+            };
+        }
+
+        return boxes[group.Key] = (pos, size);
+    }
+
+    private void DrawGroup(Group group, List<Slot> list)
+    {
+        var (pos, size) = boxes[group.Key];
+        if (size.X <= 0 || size.Y <= 0) return;
+
+        var icon = new Vector2(group.IconSize * ImGuiHelpers.GlobalScale);
+        var origin = ImGui.GetMainViewport().Pos + pos;
+
+        var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove
+                    | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav;
+        if (Config.Locked) flags |= ImGuiWindowFlags.NoInputs;
+
+        ImGuiHelpers.ForceNextWindowMainViewport();
+        // Déverrouillé, la fenêtre déborde de chaque côté pour la poignée et le bouton +.
+        var scale = ImGuiHelpers.GlobalScale;
+        var step = (group.IconSize + group.Spacing) * scale;
+        var way = group.Vertical ? new Vector2(0, 1) : new Vector2(1, 0);
+        ImGui.SetNextWindowPos(Config.Locked ? origin : origin - way * step, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(Config.Locked ? size : size + way * step * 2, ImGuiCond.Always);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
+
+        if (ImGui.Begin($"##jolie{group.Key}", flags))
+        {
+            var total = list.Count;
+            var index = 0;
+            if (!Config.Locked) DrawHandle(group, origin - way * step, icon);
+
+            foreach (var slot in list)
+            {
+                var at = origin + ItemOffset(group, total, index++);
+                if (slot.Visible) DrawIcon(group, slot, at, icon);
+                if (slot.Visible && Config.Locked && Config.Tooltips) Tooltip(slot, at, icon);
+                if (!Config.Locked) EntryMenu(group, slot, at, icon);
+            }
+
+            if (!Config.Locked)
+            {
+                var along = group.Vertical ? size.Y : size.X;
+                ImGui.SetCursorScreenPos(origin + way * (along + group.Spacing * scale));
+                if (StrongButton($"+##{group.Key}", icon)) plugin.Settings.OpenPicker(group);
+            }
+        }
+
+        ImGui.End();
+        ImGui.PopStyleVar(2);
+    }
+
+    // Bouton bien visible (poignée et +) : fond bleu plein, liseré clair, symbole blanc agrandi.
+    private static bool StrongButton(string label, Vector2 size)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.08f, 0.28f, 0.5f, 0.95f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.2f, 0.5f, 0.85f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.3f, 0.6f, 1f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.Border, new Vector4(0.75f, 0.9f, 1f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.Text, Vector4.One);
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1.5f);
+        ImGui.SetWindowFontScale(1.5f);
+        var pressed = ImGui.Button(label, size);
+        ImGui.SetWindowFontScale(1f);
+        ImGui.PopStyleVar();
+        ImGui.PopStyleColor(5);
+        return pressed;
+    }
+
+    private void DrawHandle(Group group, Vector2 at, Vector2 icon)
+    {
+        ImGui.SetCursorScreenPos(at);
+        StrongButton($"::##h{group.Key}", icon);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{group.Name} : cliquer pour régler, glisser pour déplacer");
+
+        if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+        {
+            if (dragging != group.Key)
+            {
+                dragging = group.Key;
+                group.Parent = null; // glisser un groupe le détache
+                dragRaw = boxes[group.Key].Pos + ImGui.GetMouseDragDelta(ImGuiMouseButton.Left);
+            }
+            else
+            {
+                dragRaw += ImGui.GetIO().MouseDelta;
+            }
+
+            group.Position = Config.SnapToGrid ? SnapToGrid(dragRaw, boxes[group.Key].Size) : dragRaw;
+        }
+
+        if (!ImGui.IsItemDeactivated()) return;
+
+        if (dragging == group.Key)
+        {
+            TrySnap(group);
+            dragging = null;
+            plugin.Save();
+        }
+        else if (ImGui.IsItemHovered())
+        {
+            plugin.Settings.Focus(group);
+        }
+    }
+
+    // Grille centrée sur l'écran : le centre du groupe s'aimante aux traits.
+    private Vector2 SnapToGrid(Vector2 pos, Vector2 size)
+    {
+        var screen = ImGui.GetMainViewport().Size;
+        var step = Math.Max(10, Config.GridSize);
+        var threshold = 10 * ImGuiHelpers.GlobalScale;
+
+        float Snap(float center, float middle)
+        {
+            var line = middle + MathF.Round((center - middle) / step) * step;
+            return MathF.Abs(center - line) <= threshold ? line : center;
+        }
+
+        var center = pos + size / 2;
+        var snapped = new Vector2(Snap(center.X, screen.X / 2), Snap(center.Y, screen.Y / 2));
+        return snapped - size / 2;
+    }
+
+    private void DrawGrid()
+    {
+        var viewport = ImGui.GetMainViewport();
+        var draw = ImGui.GetBackgroundDrawList();
+        var origin = viewport.Pos;
+        var size = viewport.Size;
+        var center = origin + size / 2;
+        var step = Math.Max(10, Config.GridSize);
+        var faint = ImGui.GetColorU32(new Vector4(1, 1, 1, 0.09f));
+        var accent = ImGui.GetColorU32(new Vector4(0.25f, 0.8f, 1, 0.7f));
+
+        for (var k = 1; k * step < size.X / 2; k++)
+        {
+            draw.AddLine(new Vector2(center.X - k * step, origin.Y), new Vector2(center.X - k * step, origin.Y + size.Y), faint);
+            draw.AddLine(new Vector2(center.X + k * step, origin.Y), new Vector2(center.X + k * step, origin.Y + size.Y), faint);
+        }
+
+        for (var k = 1; k * step < size.Y / 2; k++)
+        {
+            draw.AddLine(new Vector2(origin.X, center.Y - k * step), new Vector2(origin.X + size.X, center.Y - k * step), faint);
+            draw.AddLine(new Vector2(origin.X, center.Y + k * step), new Vector2(origin.X + size.X, center.Y + k * step), faint);
+        }
+
+        draw.AddLine(new Vector2(center.X, origin.Y), new Vector2(center.X, origin.Y + size.Y), accent, 1.5f);
+        draw.AddLine(new Vector2(origin.X, center.Y), new Vector2(origin.X + size.X, center.Y), accent, 1.5f);
+    }
+
+    private void TrySnap(Group group)
+    {
+        var (pos, size) = boxes[group.Key];
+        var best = SnapDistance * ImGuiHelpers.GlobalScale;
+
+        foreach (var other in plugin.Groups)
+        {
+            if (other.Key == group.Key || !boxes.TryGetValue(other.Key, out var o) || IsChildOf(other, group)) continue;
+
+            var half = size / 2;
+            var oHalf = o.Size / 2;
+            var center = pos + half;
+            var oCenter = o.Pos + oHalf;
+
+            foreach (var side in Enum.GetValues<Side>())
+            {
+                var offset = side switch
+                {
+                    Side.Above => new Vector2(0, -(oHalf.Y + half.Y)),
+                    Side.Below => new Vector2(0, oHalf.Y + half.Y),
+                    Side.Left => new Vector2(-(oHalf.X + half.X), 0),
+                    _ => new Vector2(oHalf.X + half.X, 0),
+                };
+                var distance = Vector2.Distance(center, oCenter + offset);
+                if (distance >= best) continue;
+                best = distance;
+                group.Parent = other.Key;
+                group.Side = side;
+            }
+        }
+    }
+
+    private bool IsChildOf(Group group, Group ancestor)
+    {
+        var seen = new HashSet<Guid>();
+        var current = group;
+        while (current?.Parent is { } parent && seen.Add(parent))
+        {
+            if (parent == ancestor.Key) return true;
+            current = plugin.Groups.FirstOrDefault(g => g.Key == parent);
+        }
+
+        return false;
+    }
+
+    private void DrawIcon(Group group, Slot slot, Vector2 at, Vector2 size)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var state = slot.State;
+        var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(state.IconId)).GetWrapOrEmpty();
+        if (state.Unavailable && gray.Get(state.IconId) is { } grey) texture = grey;
+        var highlighted = Config.Highlight && state.Highlighted;
+        var cooling = slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
+        // Avec le balayage, c'est lui qui assombrit l'icône en recharge.
+        // Recharge globale en cours sur une action prête (jamais par-dessus sa propre recharge).
+        var gcdActive = Config.GcdSweep && !state.Unavailable && !cooling && state.GcdRemaining > 0 && state.GcdDuration > 0;
+        var shade = state.Active || highlighted || (cooling && Config.Sweep) ? 1f : 0.35f;
+        if (state.Unavailable) shade = 0.7f; // non appris : niveaux de gris
+        else if (state.Unusable && !cooling) shade = MathF.Min(shade, 0.45f); // ressource manquante : couleurs conservées
+        if (gcdActive && Config.GcdDarken && casting) shade = MathF.Min(shade, 0.6f);
+        var alpha = Config.FadeOnCooldown && !state.Active ? Config.FadeAlpha : 1f;
+        var tint = new Vector4(shade, shade, shade, alpha);
+        var color = ImGui.GetColorU32(tint);
+
+        var cooldown = slot.Entry.Kind == Kind.Cooldown;
+        if (Config.Mask)
+        {
+            // Même découpe carrée pour tous ; les icônes d'effet sont recadrées sur leur centre.
+            var uv0 = cooldown ? new Vector2(0.04f, 0.04f) : new Vector2(0.12f, 0.21f);
+            var uv1 = cooldown ? new Vector2(0.96f, 0.96f) : new Vector2(0.88f, 0.79f);
+            draw.AddImage(texture.Handle, at, at + size, uv0, uv1, color);
+        }
+        else
+        {
+            // Design de base : les icônes d'effet sont plus hautes que larges (3:4).
+            var margin = cooldown ? Vector2.Zero : new Vector2(size.X / 8, 0);
+            draw.AddImage(texture.Handle, at + margin, at + size - margin, Vector2.Zero, Vector2.One, color);
+        }
+
+        if (Config.Sweep && slot.Entry.Kind == Kind.Cooldown && state.Remaining > 0 && state.Duration > 0)
+            DrawSweep(at, size, Math.Clamp(1 - state.Remaining / state.Duration, 0, 1));
+
+        // Recharge globale : seulement sur une action prête, jamais par-dessus sa propre recharge.
+        if (gcdActive)
+            DrawSweep(at, size, Math.Clamp(1 - state.GcdRemaining / state.GcdDuration, 0, 1));
+
+        // Flash blanc à l'utilisation : un halo qui part du centre, grandit et s'estompe.
+        if (Config.Flash && (flashes.TryGetValue(state.Id, out var started) || flashes.TryGetValue(slot.Entry.Id, out started)))
+        {
+            var age = (float)(ImGui.GetTime() - started);
+            const float length = 0.28f;
+            if (age is >= 0 and < length)
+            {
+                var t = age / length;
+                var center = at + size / 2;
+                var radius = size.X * (0.12f + 0.42f * t);
+                var strength = Config.FlashIntensity / 100f * (1 - t);
+                draw.PushClipRect(at, at + size, true);
+                for (var layer = 0; layer < 6; layer++)
+                {
+                    var r = radius * (1 - layer * 0.15f);
+                    draw.AddCircleFilled(center, r, ImGui.GetColorU32(new Vector4(1, 1, 1, Math.Clamp(strength * 0.38f, 0, 1))), 32);
+                }
+
+                draw.PopClipRect();
+            }
+        }
+
+        if (Config.Mask) DrawPart(at, size, 0, 0);
+
+        // Huit images d'animation : colonnes 2 à 4 de la texture, ligne par ligne.
+        if (highlighted)
+        {
+            var step = (int)(ImGui.GetTime() * Config.HighlightSpeed) % 8;
+            DrawPart(at, size, 2 + step % 3, step / 3);
+        }
+
+        // Pour une action qui coûte de la mana, la portée se lit sur le coût (en rouge), pas par une croix.
+        var costShown = Config.ShowCost && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
+                        && (state.MpCost != 0 || (Config.CostDebug && state.CostType != 0));
+        if (state.OutOfRange && !costShown) DrawPart(at, size, 1, 1);
+
+        if (state.Remaining > 0)
+        {
+            using var font = fonts.Push(GameFontFamily.TrumpGothic, group.IconSize * 0.68f);
+            var seconds = (int)MathF.Ceiling(state.Remaining);
+            var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
+            // Les décalages sont proportionnels à la taille de l'icône (44 = taille de base).
+            var shift = new Vector2(Config.CooldownX, Config.CooldownY) * (size.X / 44f);
+            // Le texte peut déborder de l'icône (donc de la fenêtre du groupe) s'il est décalé.
+            var room = size * 0.6f;
+            draw.PushClipRect(at - room, at + size + room, false);
+            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + shift, text, new Vector4(0, 0, 0, 1), 1, CooldownColor(state.Remaining));
+            draw.PopClipRect();
+        }
+
+        if (state.HasCharges) DrawCharges(group, state.Charges, at, size);
+
+        if (costShown) DrawCost(group, state, at, size);
+    }
+
+    // Coût en mana, en bas de l'icône : rose si tout va bien, rouge si la mana manque ou si la cible est trop loin.
+    private void DrawCost(Group group, State state, Vector2 at, Vector2 size)
+    {
+        using var font = fonts.Push(GameFontFamily.Axis, group.IconSize * 0.34f * Config.CostSize / 100f);
+        var text = Config.CostDebug ? $"{state.CostType}:{state.CostValue}/{state.CostReal}" : state.MpCost < 0 ? "Tout" : state.MpCost.ToString();
+        var unit = size.X / 44f;
+        var textSize = ImGui.CalcTextSize(text);
+        // Coin inférieur gauche, à cheval sur la bordure du bas.
+        var pos = new Vector2(at.X + 1 * unit, at.Y + size.Y - textSize.Y * 0.85f)
+                  + new Vector2(Config.CostX, Config.CostY) * unit;
+
+        var draw = ImGui.GetWindowDrawList();
+        draw.PushClipRect(at - size * 0.6f, at + size * 1.6f, false);
+        var red = state.LackMp || state.OutOfRange;
+        var edge = red ? new Vector4(0.45f, 0.04f, 0.04f, 1) : new Vector4(0.6f, 0.31f, 0.56f, 1);
+        Outlined(pos, text, edge, MathF.Max(1, MathF.Round(size.X / 44)), red ? Config.CostLackColor : Config.CostColor);
+        draw.PopClipRect();
+    }
+
+    // Couleur du texte de recharge : celle du palier atteint, sinon la couleur de base.
+    private Vector4 CooldownColor(float remaining)
+    {
+        if (!Config.CooldownByTime || Config.Tiers == null) return Config.CooldownColor;
+
+        Tier? best = null;
+        foreach (var tier in Config.Tiers)
+            if (remaining <= tier.Seconds && (best == null || tier.Seconds < best.Seconds))
+                best = tier;
+        return best?.Color ?? Config.CooldownColor;
+    }
+
+    private uint gameTooltipId;
+
+    // Cadre à déplacer (déverrouillé) : l'infobulle s'affiche à partir de son coin supérieur gauche.
+    private void DrawTooltipFrame()
+    {
+        var origin = ImGui.GetMainViewport().Pos;
+        ImGui.SetNextWindowPos(origin + Config.TooltipAnchor, ImGuiCond.Appearing);
+        // Même taille que la vraie infobulle (relevée la dernière fois qu'elle s'est affichée).
+        if (seenSize.X > 50 && seenSize.Y > 50 && (MathF.Abs(seenSize.X - Config.TooltipW) > 1 || MathF.Abs(seenSize.Y - Config.TooltipH) > 1))
+        {
+            Config.TooltipW = seenSize.X;
+            Config.TooltipH = seenSize.Y;
+            plugin.Save();
+        }
+
+        ImGui.SetNextWindowSize(new Vector2(Config.TooltipW, Config.TooltipH), ImGuiCond.Always);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.1f, 0.25f, 0.35f, 0.75f));
+        if (ImGui.Begin("Cadre de l'infobulle###jolietooltip", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoResize))
+        {
+            ImGui.TextWrapped("Cadre de l'infobulle, à sa taille réelle : déplace-le, l'infobulle des actions s'affichera exactement ici.");
+            ImGui.TextWrapped("(Survole une icône une fois pour qu'il prenne la taille exacte.)");
+            var moved = ImGui.GetWindowPos() - origin;
+            if (moved != Config.TooltipAnchor)
+            {
+                Config.TooltipAnchor = moved;
+                if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) plugin.Save();
+            }
+        }
+
+        ImGui.End();
+        ImGui.PopStyleColor();
+    }
+    // Infobulle d'action du jeu, accrochée à une barre d'action existante ; faux si le jeu ne la montre pas.
+    private unsafe bool ShowGameTooltip(uint actionId)
+    {
+        var bar = (AtkUnitBase*)Plugin.GameGui.GetAddonByName("_ActionBar").Address;
+        var stage = AtkStage.Instance();
+        if (bar == null || bar->RootNode == null || stage == null) return false;
+        if (gameTooltipShown && gameTooltipId == actionId)
+        {
+            MoveGameTooltip();
+            return true;
+        }
+
+        var args = new AtkTooltipManager.AtkTooltipArgs();
+        args.ActionArgs.Id = (int)actionId;
+        args.ActionArgs.Flags = 1;
+        args.ActionArgs.Kind = DetailKind.Action;
+        stage->TooltipManager.ShowTooltip(AtkTooltipType.Action, bar->Id, bar->RootNode, &args);
+
+        gameTooltipShown = true;
+        gameTooltipId = actionId;
+        tooltipFrames = 0;
+        MoveGameTooltip();
+        return true;
+    }
+
+    private int tooltipFrames;
+    private bool tooltipMoves;
+    private Vector2 tooltipTarget;
+    private Vector2 seenSize;
+
+    // Calcule où l'infobulle doit être (cadre déplaçable, sinon près de la souris).
+    private void MoveGameTooltip()
+    {
+        tooltipMoves = Config.TooltipFrame || Config.TooltipNearMouse;
+        if (!tooltipMoves) return;
+        var from = Config.TooltipFrame ? Config.TooltipAnchor : ImGui.GetMousePos() - ImGui.GetMainViewport().Pos;
+        tooltipTarget = from + new Vector2(Config.TooltipX, Config.TooltipY);
+    }
+
+    // Juste avant que le jeu dessine l'infobulle : on la place alors, après son propre placement, pour qu'elle ne saute pas.
+    // Elle reste transparente les toutes premières images.
+    private unsafe void OnTooltipPreDraw(AddonEvent type, AddonArgs args)
+    {
+        if (!gameTooltipShown || !tooltipMoves) return;
+        var detail = (AtkUnitBase*)args.Addon.Address;
+        if (detail == null) return;
+
+        if (detail->RootNode != null && detail->RootNode->Width > 0)
+            seenSize = new Vector2(detail->RootNode->Width, detail->RootNode->Height) * detail->Scale;
+        detail->SetPosition((short)Math.Clamp(tooltipTarget.X, 0, short.MaxValue), (short)Math.Clamp(tooltipTarget.Y, 0, short.MaxValue));
+        if (detail->RootNode == null) return;
+        if (tooltipFrames < 2)
+        {
+            detail->RootNode->Color.A = 0;
+            tooltipFrames++;
+        }
+        else
+        {
+            detail->RootNode->Color.A = 255;
+        }
+    }
+
+    private unsafe void HideGameTooltip()
+    {
+        if (!gameTooltipShown) return;
+        gameTooltipShown = false;
+        var bar = (AtkUnitBase*)Plugin.GameGui.GetAddonByName("_ActionBar").Address;
+        var stage = AtkStage.Instance();
+        if (bar != null && stage != null) stage->TooltipManager.HideTooltip(bar->Id);
+    }
+
+    // Une action vient d'être utilisée quand l'un de ses groupes de recharge (GCD compris) redémarre.
+    private unsafe void DetectUse()
+    {
+        var manager = ActionManager.Instance();
+        if (manager == null) return;
+
+        var now = ImGui.GetTime();
+        var first = recasts.Count == 0; // premier passage : on note l'état sans rien déclencher
+        for (var group = 0; group < 80; group++)
+        {
+            var detail = manager->GetRecastGroupDetail(group);
+            if (detail == null) continue;
+
+            var active = Convert.ToBoolean(detail->IsActive);
+            recasts.TryGetValue(group, out var before);
+            if (!first && active && (!before.Active || detail->Elapsed + 0.05f < before.Elapsed) && detail->ActionId != 0)
+                flashes[detail->ActionId] = now;
+            recasts[group] = (active, detail->Elapsed);
+        }
+
+        foreach (var old in flashes.Where(f => now - f.Value > 1).Select(f => f.Key).ToList()) flashes.Remove(old);
+    }
+
+    // Testé à la position de la souris : la fenêtre verrouillée laisse passer les clics.
+    private void Tooltip(Slot slot, Vector2 at, Vector2 size)
+    {
+        var mouse = ImGui.GetMousePos();
+        if (mouse.X < at.X || mouse.Y < at.Y || mouse.X >= at.X + size.X || mouse.Y >= at.Y + size.Y) return;
+
+        tooltipThisFrame = true;
+        if (slot.Entry.Kind == Kind.Cooldown && ShowGameTooltip(slot.State.Id)) return;
+
+        var (description, recast) = plugin.Data.Describe(slot.Entry.Kind, slot.State.Id);
+        if (Config.TooltipFrame)
+            ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + Config.TooltipAnchor + new Vector2(Config.TooltipX, Config.TooltipY));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8));
+        ImGui.BeginTooltip();
+        ImGui.PushTextWrapPos(ImGui.GetFontSize() * 24);
+        ImGui.TextUnformatted(slot.State.Name);
+        if (recast > 0) ImGui.TextUnformatted($"Recharge : {recast:0.#} s");
+        if (description.Length > 0)
+        {
+            ImGui.Separator();
+            ImGui.TextUnformatted(description);
+        }
+
+        ImGui.PopTextWrapPos();
+        ImGui.EndTooltip();
+        ImGui.PopStyleVar();
+    }
+
+    // Comme sur la barre d'action : dans le coin, en débordant un peu, proportionnel à l'icône.
+    private void DrawCharges(Group group, int charges, Vector2 at, Vector2 size)
+    {
+        using var font = fonts.Push(GameFontFamily.MiedingerMid, group.IconSize * 0.42f);
+        var text = charges.ToString();
+        var shift = new Vector2(Config.StackX, Config.StackY) * (size.X / 44f);
+        var corner = at + size + new Vector2(size.X * 0.04f, size.Y * 0.09f) + shift;
+        var draw = ImGui.GetWindowDrawList();
+
+        draw.PushClipRect(at - size * 0.15f - new Vector2(60) * (size.X / 44f), at + size * 1.15f + new Vector2(60) * (size.X / 44f), false);
+        Outlined(corner - ImGui.CalcTextSize(text), text, new Vector4(0.7f, 0.33f, 0.05f, 1), MathF.Max(1, MathF.Round(size.X / 40)), Config.StackColor);
+        draw.PopClipRect();
+    }
+
+    // Un morceau de la texture de cadre du jeu, telle que les mods d'interface la remplacent.
+    // Elle mesure 852 x 288, en cases de 96 px dont l'icône occupe les 80 px du centre.
+    private static void DrawPart(Vector2 at, Vector2 size, int column, int row)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var texture = Plugin.Textures.GetFromGame("ui/uld/icona_frame_hr1.tex").GetWrapOrEmpty();
+        var sheet = new Vector2(852, 288);
+        var uv0 = new Vector2(column * 96, row * 96) / sheet;
+        var uv1 = uv0 + new Vector2(96) / sheet;
+        var pad = size * 0.1f;
+
+        // Le cadre déborde de l'icône, donc aussi de la fenêtre du groupe.
+        // Dans la case, le cadre est placé 2 px trop haut par rapport au centre : on compense.
+        var shift = new Vector2(0, size.Y * 2 / 80);
+        var min = at - pad + shift;
+        var max = at + size + pad + shift;
+        draw.PushClipRect(min, max, false);
+        draw.AddImage(texture.Handle, min, max, uv0, uv1);
+        draw.PopClipRect();
+    }
+
+    // Balayage en horloge : la partie sombre est ce qu'il reste à attendre.
+    private static void DrawSweep(Vector2 at, Vector2 size, float progress)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var center = at + size / 2;
+        var color = ImGui.GetColorU32(new Vector4(0, 0, 0, 0.65f));
+        var start = progress * MathF.Tau;
+
+        // Angle 0 en haut, sens horaire ; point correspondant sur le bord du carré.
+        Vector2 Edge(float angle)
+        {
+            var way = new Vector2(MathF.Sin(angle), -MathF.Cos(angle));
+            var reach = MathF.Min(
+                size.X / 2 / MathF.Max(MathF.Abs(way.X), 0.0001f),
+                size.Y / 2 / MathF.Max(MathF.Abs(way.Y), 0.0001f));
+            return center + way * reach;
+        }
+
+        // Deux morceaux d'un demi-tour au plus, pour que chaque forme reste convexe.
+        for (var half = 0; half < 2; half++)
+        {
+            var from = MathF.Max(start, half * MathF.PI);
+            var to = (half + 1) * MathF.PI;
+            if (from >= to) continue;
+
+            draw.PathLineTo(center);
+            draw.PathLineTo(Edge(from));
+            for (var corner = 0; corner < 4; corner++)
+            {
+                var angle = MathF.PI / 4 + corner * MathF.PI / 2;
+                if (angle > from && angle < to) draw.PathLineTo(Edge(angle));
+            }
+
+            draw.PathLineTo(Edge(to));
+            draw.PathFillConvex(color);
+        }
+
+        draw.AddLine(center, Edge(start), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.7f)), 1.5f);
+    }
+
+    private static void Outlined(Vector2 at, string text, Vector4 edge, float width, Vector4 fill)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var outline = ImGui.GetColorU32(edge);
+        foreach (var offset in new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1) })
+            draw.AddText(at + offset * width, outline, text);
+        draw.AddText(at, ImGui.GetColorU32(fill), text);
+    }
+
+    private void EntryMenu(Group group, Slot slot, Vector2 at, Vector2 size)
+    {
+        var entry = slot.Entry;
+        ImGui.SetCursorScreenPos(at);
+        ImGui.InvisibleButton($"##e{entry.Key}", size);
+        if (ImGui.IsItemHovered() && dragEntry == null) ImGui.SetTooltip($"{slot.State.Name} (glisser pour déplacer, clic droit pour le menu)");
+        if (dragEntry == null && ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+        {
+            dragEntry = entry;
+            dragFrom = group;
+        }
+
+        // La fenêtre du groupe n'a pas de marge : on en remet une pour le menu.
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8));
+        if (ImGui.BeginPopupContextItem($"menu{entry.Key}"))
+        {
+            MenuItems(group, slot);
+            ImGui.EndPopup();
+        }
+
+        ImGui.PopStyleVar();
+    }
+
+    private void MenuItems(Group group, Slot slot)
+    {
+        var entry = slot.Entry;
+
+        ImGui.TextUnformatted(slot.State.Name);
+        ImGui.Separator();
+
+        var active = entry.Kind == Kind.Cooldown ? "prêt" : "actif";
+        var inactive = entry.Kind == Kind.Cooldown ? "en recharge" : "absent";
+        if (ImGui.MenuItem("Toujours afficher (grisé sinon)")) pending = () => entry.Visibility = Visibility.Always;
+        if (ImGui.MenuItem($"Seulement si {active}")) pending = () => entry.Visibility = Visibility.WhenActive;
+        if (ImGui.MenuItem($"Seulement si {inactive}")) pending = () => entry.Visibility = Visibility.WhenInactive;
+        if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Seulement si utilisable")) pending = () => entry.Visibility = Visibility.WhenUsable;
+        ImGui.Separator();
+
+        if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Suivre le combo", string.Empty, entry.FollowCombo))
+            pending = () => entry.FollowCombo = !entry.FollowCombo;
+        if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Remplacement automatique du jeu", string.Empty, !entry.NoAuto))
+            pending = () => entry.NoAuto = !entry.NoAuto;
+
+        if (entry.Kind == Kind.Cooldown)
+        {
+            if (ImGui.MenuItem(entry.Alternate == 0 ? "Action de remplacement..." : "Changer l'action de remplacement..."))
+                pending = () => plugin.Settings.OpenPicker(group, entry);
+            if (entry.Alternate != 0 && ImGui.MenuItem("Retirer l'action de remplacement"))
+                pending = () => entry.Alternate = 0;
+        }
+
+        if (ImGui.MenuItem("Avancer")) pending = () => Shift(group, entry, -1);
+        if (ImGui.MenuItem("Reculer")) pending = () => Shift(group, entry, 1);
+
+        if (ImGui.BeginMenu("Déplacer vers"))
+        {
+            foreach (var other in plugin.Groups.Where(g => g.Key != group.Key))
+            {
+                if (ImGui.MenuItem($"{other.Name}##{other.Key}"))
+                    pending = () => { group.Entries.Remove(entry); other.Entries.Add(entry); };
+            }
+
+            ImGui.EndMenu();
+        }
+
+        if (ImGui.MenuItem("Retirer")) pending = () => group.Entries.Remove(entry);
+    }
+
+    private static void Shift(Group group, Entry entry, int delta)
+    {
+        var from = group.Entries.IndexOf(entry);
+        var to = Math.Clamp(from + delta, 0, group.Entries.Count - 1);
+        group.Entries.RemoveAt(from);
+        group.Entries.Insert(to, entry);
+    }
+}

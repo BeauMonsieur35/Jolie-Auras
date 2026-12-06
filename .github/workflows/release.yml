@@ -1,0 +1,58 @@
+name: Publier une version
+
+# Se lance quand tu pousses une étiquette de version, par exemple v0.18.0
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Numéro de version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          if (($tag -split '\.').Count -eq 3) { $tag = "$tag.0" }
+          "VERSION=$tag" >> $env:GITHUB_ENV
+
+      - name: Compiler
+        shell: pwsh
+        run: dotnet build JolieAuras.csproj -c Release -p:Version=$env:VERSION
+
+      - name: Archive du plugin
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Path bin\Release -Recurse -Filter latest.zip | Select-Object -First 1
+          if (-not $zip) { throw "latest.zip introuvable" }
+          Copy-Item $zip.FullName JolieAuras.zip
+
+      - name: Publier la version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" JolieAuras.zip --title "JolieAuras ${{ github.ref_name }}" --generate-notes
+
+      - name: Mettre à jour repo.json
+        shell: pwsh
+        run: |
+          git fetch origin main
+          git checkout main
+          $json = Get-Content repo.json -Raw | ConvertFrom-Json
+          $json[0].AssemblyVersion = $env:VERSION
+          $json[0].LastUpdate = [string][int][double]::Parse((Get-Date -UFormat %s))
+          ConvertTo-Json -InputObject $json -Depth 6 | Set-Content repo.json -Encoding utf8
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add repo.json
+          git commit -m "Version $env:VERSION"
+          git push origin main

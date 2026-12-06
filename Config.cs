@@ -1,0 +1,164 @@
+using System.Numerics;
+using Dalamud.Configuration;
+
+namespace JolieAuras;
+
+public enum Kind { Cooldown, Buff, Debuff }
+public enum Visibility { Always, WhenActive, WhenInactive, WhenUsable }
+public enum Side { Above, Below, Left, Right }
+public enum Align { Center, Start, End }
+public enum BarMode { Normal, Combat, Hover, Never }
+
+public sealed class Entry
+{
+    public Guid Key { get; set; } = Guid.NewGuid();
+    public Kind Kind { get; set; }
+    public uint Id { get; set; }
+    public Visibility Visibility { get; set; } = Visibility.Always;
+    public bool FollowCombo { get; set; } = true;
+    // Coché : le jeu ne change pas cette action tout seul (Suppuration ne devient pas Aspiration d'énergie).
+    public bool NoAuto { get; set; }
+    // Action de remplacement : affichée quand l'action principale n'est pas utilisable (0 = aucune).
+    public uint Alternate { get; set; }
+}
+
+public sealed class Group
+{
+    public Guid Key { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "Groupe";
+    public Vector2 Position { get; set; } = new(500, 400);
+    public bool Vertical { get; set; }
+    public float IconSize { get; set; } = 70;
+    public float Spacing { get; set; } = 4;
+    public bool Collapse { get; set; } = true;
+    public int MaxPerLine { get; set; }
+    public bool CombatOnly { get; set; }
+    public uint JobId { get; set; }
+    public Guid? Parent { get; set; }
+    public Side Side { get; set; } = Side.Below;
+    // Alignement des icônes : sur la dernière ligne incomplète, et quand le groupe rétrécit (icônes masquées).
+    public Align Align { get; set; } = Align.Center;
+    public List<Entry> Entries { get; set; } = new();
+
+    // Copie des groupes (nouvelles clés), éventuellement pour un autre job.
+    public static List<Group> CopyAll(IEnumerable<Group> source, uint? job = null)
+    {
+        var map = new Dictionary<Guid, Guid>();
+        var result = new List<Group>();
+        foreach (var g in source)
+        {
+            var copy = new Group
+            {
+                Name = g.Name,
+                Position = g.Position,
+                Vertical = g.Vertical,
+                IconSize = g.IconSize,
+                Spacing = g.Spacing,
+                Collapse = g.Collapse,
+                MaxPerLine = g.MaxPerLine,
+                CombatOnly = g.CombatOnly,
+                JobId = job ?? g.JobId,
+                Parent = g.Parent,
+                Side = g.Side,
+                Align = g.Align,
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate }).ToList(),
+            };
+            map[g.Key] = copy.Key;
+            result.Add(copy);
+        }
+
+        foreach (var copy in result)
+            if (copy.Parent is { } parent)
+                copy.Parent = map.TryGetValue(parent, out var renamed) ? renamed : null;
+
+        return result;
+    }
+}
+
+// Un profil : un ensemble de groupes, utilisable par plusieurs personnages.
+public sealed class Profile
+{
+    public Guid Key { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "Profil";
+    public List<Group> Groups { get; set; } = new();
+}
+
+// Au-dessous de ce temps restant (en secondes), le texte de recharge prend cette couleur.
+public sealed class Tier
+{
+    public float Seconds { get; set; }
+    public Vector4 Color { get; set; } = Vector4.One;
+}
+
+public sealed class Config : IPluginConfiguration
+{
+    public int Version { get; set; } = 1;
+    public bool Locked { get; set; }
+    public bool Mask { get; set; } = true;
+    public bool ShowGrid { get; set; } = true;
+    public bool SnapToGrid { get; set; } = true;
+    public int GridSize { get; set; } = 60;
+    public bool Sweep { get; set; } = true;
+    public bool FadeOnCooldown { get; set; }
+    public float FadeAlpha { get; set; } = 0.45f;
+    public bool Highlight { get; set; } = true;
+    public bool LongInMinutes { get; set; }
+    public bool Tooltips { get; set; } = true;
+    public bool GcdSweep { get; set; } = true;
+    public bool GcdDarken { get; set; } = true;
+    public int DarkenEnd { get; set; } = 89;
+    public bool GameTooltip { get; set; } = true;
+    // Taille de l'infobulle du jeu, relevée à son dernier affichage : sert à dimensionner le cadre déplaçable.
+    public float TooltipW { get; set; } = 556;
+    public float TooltipH { get; set; } = 458;
+    public bool Flash { get; set; } = true;
+    public int FlashIntensity { get; set; } = 100;
+    public bool TooltipNearMouse { get; set; } = true;
+    public bool TooltipFrame { get; set; } = true;
+    public Vector2 TooltipAnchor { get; set; } = new(700, 420);
+    public bool CostDebug { get; set; }
+    public int TooltipX { get; set; } = 20;
+    public int TooltipY { get; set; } = 20;
+    public bool AvoidWindows { get; set; } = true;
+    public int HighlightSpeed { get; set; } = 40;
+    public BarMode[] Bars { get; set; } = new BarMode[10];
+    public BarMode InventoryMode { get; set; }
+
+    // Texte de recharge.
+    public Vector4 CooldownColor { get; set; } = Vector4.One;
+    public int CooldownX { get; set; }
+    public int CooldownY { get; set; }
+    public bool CooldownByTime { get; set; }
+    // Nul tant qu'il n'a pas été créé : une liste déjà remplie serait doublée au chargement.
+    public List<Tier>? Tiers { get; set; }
+
+    // Coût en mana, en bas de l'icône.
+    public bool ShowCost { get; set; } = true;
+    public Vector4 CostColor { get; set; } = DefaultCostColor;
+    public Vector4 CostLackColor { get; set; } = DefaultCostLack;
+    public static readonly Vector4 DefaultCostColor = new(0.97f, 0.85f, 0.97f, 1);
+    public static readonly Vector4 DefaultCostLack = new(1f, 0.27f, 0.27f, 1);
+    public int CostSize { get; set; } = 100;
+    public int CostX { get; set; }
+    public int CostY { get; set; }
+
+    // Texte des stacks.
+    public Vector4 StackColor { get; set; } = Vector4.One;
+    public int StackX { get; set; }
+    public int StackY { get; set; }
+
+    // Profils, et profil utilisé par chaque personnage (identifiant du personnage).
+    public List<Profile> Profiles { get; set; } = new();
+    public Guid DefaultProfile { get; set; }
+    public Dictionary<ulong, Guid> Assignments { get; set; } = new();
+    public Dictionary<ulong, string> Characters { get; set; } = new();
+
+    // Anciennes versions : les groupes étaient directement ici. Repris dans un profil au chargement.
+    public List<Group> Groups { get; set; } = new();
+
+    public static List<Tier> DefaultTiers() => new()
+    {
+        new Tier { Seconds = 5, Color = new Vector4(1f, 0.25f, 0.25f, 1) },
+        new Tier { Seconds = 10, Color = new Vector4(1f, 0.65f, 0.1f, 1) },
+    };
+}
