@@ -35,10 +35,26 @@ public sealed class SettingsWindow
         editJob = (int)group.JobId;
     }
 
-    public void OpenPicker(Group group, Entry? alternateFor = null)
+    // Choisir l'icône repère d'un groupe : même liste que pour ajouter une icône, mais on ne garde que l'image.
+    private bool pickerGroupIcon;
+
+    private void OpenGroupIconPicker(Group group)
+    {
+        OpenPicker(group);
+        pickerGroupIcon = true;
+    }
+
+    // Le sélecteur sert à ajouter une icône, à choisir une action de remplacement, ou (glow) l'effet qui déclenche la surbrillance.
+    private bool pickerGlow;
+    private uint dragIcon;
+
+    public void OpenPicker(Group group, Entry? alternateFor = null, bool glow = false)
     {
         pickerGroup = group.Key;
         pickerEntry = alternateFor?.Key;
+        pickerGlow = glow;
+        pickerGroupIcon = false;
+        pickerBar = null;
         search = string.Empty;
     }
 
@@ -99,6 +115,12 @@ public sealed class SettingsWindow
                 if (ImGui.BeginTabItem("Options"))
                 {
                     DrawOptions();
+                    ImGui.EndTabItem();
+                }
+
+                if (ImGui.BeginTabItem("Experimental"))
+                {
+                    DrawExperimental();
                     ImGui.EndTabItem();
                 }
 
@@ -209,10 +231,35 @@ public sealed class SettingsWindow
         {
             var focus = focused == group.Key;
             if (focus) ImGui.SetNextItemOpen(true);
-            // Nom du groupe en doré.
-            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.82f, 0.35f, 1f));
-            var expanded = ImGui.CollapsingHeader($"{group.Name}###{group.Key}");
+            // Nom du groupe en doré (grisé si le groupe est désactivé), avec son icône repère juste devant.
+            var iconSide = ImGui.GetTextLineHeight();
+            var gap = group.Icon != 0 ? new string(' ', (int)MathF.Ceiling((iconSide + 4) / ImGui.CalcTextSize(" ").X)) : string.Empty;
+            var title = group.Enabled ? group.Name : $"{group.Name} (désactivé)";
+            ImGui.PushStyleColor(ImGuiCol.Text, group.Enabled ? new Vector4(1f, 0.82f, 0.35f, 1f) : new Vector4(0.6f, 0.6f, 0.6f, 1f));
+            var expanded = ImGui.CollapsingHeader($"{gap}{title}###{group.Key}");
             ImGui.PopStyleColor();
+
+            if (group.Icon != 0)
+            {
+                var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(group.Icon)).GetWrapOrEmpty();
+                var min = ImGui.GetItemRectMin();
+                // Après la flèche du dépliage.
+                var x = min.X + ImGui.GetFontSize() + ImGui.GetStyle().FramePadding.X * 2;
+                var y = min.Y + (ImGui.GetItemRectSize().Y - iconSide) / 2;
+                ImGui.GetWindowDrawList().AddImage(texture.Handle, new Vector2(x, y), new Vector2(x + iconSide, y + iconSide),
+                    Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, group.Enabled ? 1f : 0.45f)));
+            }
+
+            // Clic droit sur le nom ou l'icône : icône repère, désactiver ou supprimer tout le groupe.
+            if (ImGui.BeginPopupContextItem($"##head{group.Key}"))
+            {
+                if (ImGui.MenuItem("Choisir l'icône repère")) OpenGroupIconPicker(group);
+                if (group.Icon != 0 && ImGui.MenuItem("Retirer l'icône repère")) { group.Icon = 0; plugin.Save(); }
+                if (ImGui.MenuItem(group.Enabled ? "Désactiver le groupe" : "Activer le groupe")) { group.Enabled = !group.Enabled; plugin.Save(); }
+                ImGui.Separator();
+                if (ImGui.MenuItem("Supprimer le groupe (Ctrl + clic)") && ImGui.GetIO().KeyCtrl) delete = group;
+                ImGui.EndPopup();
+            }
             if (focus)
             {
                 ImGui.SetScrollHereY();
@@ -226,6 +273,153 @@ public sealed class SettingsWindow
         }
 
         return delete;
+    }
+
+    // --- Expérimental : barres de suivi, façon WeakAuras.
+    private int barJob = -1;
+    private uint barLastJob = uint.MaxValue;
+    private Guid? pickerBar;
+
+    private void OpenBarPicker(TrackerBar bar)
+    {
+        pickerGroup = null;
+        pickerEntry = null;
+        pickerGlow = false;
+        pickerGroupIcon = false;
+        pickerBar = bar.Key;
+        search = string.Empty;
+    }
+
+    private static readonly string[] BarSources = { "Une action, un buff ou un débuff", "Ma mana", "Mes points de vie" };
+
+    private void DrawExperimental()
+    {
+        ImGui.TextColored(new Vector4(1f, 0.7f, 0.3f, 1f), "Fonction en test : elle peut changer ou bouger d'une version à l'autre.");
+        ImGui.TextWrapped("Barres de suivi qui se vident, comme dans WeakAuras : le temps restant d'une recharge, d'un buff sur toi ou d'un débuff sur ta cible, ou ta mana et tes points de vie. Déverrouille pour les déplacer à la souris.");
+        ImGui.Separator();
+
+        var current = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
+        if (barJob < 0 || current != barLastJob)
+        {
+            barLastJob = current;
+            barJob = (int)current;
+        }
+
+        var job = (uint)barJob;
+        ImGui.SetNextItemWidth(220);
+        if (ImGui.BeginCombo("Job des barres##bars", plugin.Data.JobName(job)))
+        {
+            JobList(job, true, 0, id => barJob = (int)id);
+            ImGui.EndCombo();
+        }
+
+        if (ImGui.Button("Nouvelle barre"))
+        {
+            plugin.Bars.Add(new TrackerBar { JobId = job });
+            plugin.Save();
+        }
+
+        TrackerBar? delete = null;
+        foreach (var bar in plugin.Bars.Where(b => b.JobId == job).ToList())
+        {
+            ImGui.PushID(bar.Key.ToString());
+            var title = bar.Name.Length > 0 ? bar.Name
+                : bar.Source == BarSource.Mana ? "Mana"
+                : bar.Source == BarSource.Health ? "Points de vie"
+                : bar.Id != 0 ? plugin.Data.EntryName(new Entry { Kind = bar.Kind, Id = bar.Id }) : "Barre vide";
+            if (!bar.Enabled) title += " (désactivée)";
+            ImGui.PushStyleColor(ImGuiCol.Text, bar.Enabled ? new Vector4(1f, 0.82f, 0.35f, 1f) : new Vector4(0.6f, 0.6f, 0.6f, 1f));
+            var open = ImGui.CollapsingHeader($"{title}###bar");
+            ImGui.PopStyleColor();
+            if (open && DrawBarSettings(bar)) delete = bar;
+            ImGui.PopID();
+        }
+
+        if (delete != null)
+        {
+            plugin.Bars.Remove(delete);
+            plugin.Save();
+        }
+    }
+
+    // Réglages d'une barre. Renvoie vrai quand elle doit être supprimée.
+    private bool DrawBarSettings(TrackerBar bar)
+    {
+        var changed = false;
+
+        var enabled = bar.Enabled;
+        if (ImGui.Checkbox("Barre activée", ref enabled)) { bar.Enabled = enabled; changed = true; }
+
+        var source = (int)bar.Source;
+        if (ImGui.BeginCombo("Suivre", BarSources[source]))
+        {
+            for (var s = 0; s < BarSources.Length; s++)
+            {
+                if (!ImGui.Selectable(BarSources[s], s == source)) continue;
+                bar.Source = (BarSource)s;
+                changed = true;
+            }
+
+            ImGui.EndCombo();
+        }
+
+        if (bar.Source == BarSource.Action)
+        {
+            var what = bar.Id != 0 ? plugin.Data.EntryName(new Entry { Kind = bar.Kind, Id = bar.Id }) : "aucun";
+            var kind = bar.Kind switch { Kind.Cooldown => "recharge", Kind.Buff => "buff sur moi", _ => "débuff sur la cible" };
+            ImGui.TextUnformatted(bar.Id != 0 ? $"Suivi : {what} ({kind})" : "Rien de choisi pour l'instant.");
+            if (ImGui.Button(bar.Id != 0 ? "Changer##what" : "Choisir une action ou un effet##what")) OpenBarPicker(bar);
+        }
+
+        var name = bar.Name;
+        if (ImGui.InputTextWithHint("Nom affiché##bar", "Vide = le nom de l'action ou de l'effet", ref name, 40)) { bar.Name = name; changed = true; }
+
+        var width = (int)bar.Width;
+        if (ImGui.SliderInt("Largeur##bar", ref width, 60, 600)) { bar.Width = width; changed = true; }
+
+        var height = (int)bar.Height;
+        if (ImGui.SliderInt("Hauteur##bar", ref height, 10, 80)) { bar.Height = height; changed = true; }
+
+        var icon = bar.ShowIcon;
+        if (ImGui.Checkbox("Afficher l'icône##bar", ref icon)) { bar.ShowIcon = icon; changed = true; }
+        ImGui.SameLine();
+        var showName = bar.ShowName;
+        if (ImGui.Checkbox("Afficher le nom##bar", ref showName)) { bar.ShowName = showName; changed = true; }
+        ImGui.SameLine();
+        var showTime = bar.ShowTime;
+        if (ImGui.Checkbox("Afficher le temps##bar", ref showTime)) { bar.ShowTime = showTime; changed = true; }
+
+        if (bar.Source == BarSource.Action)
+        {
+            var hide = bar.HideWhenIdle;
+            if (ImGui.Checkbox("Masquer quand rien à suivre (effet absent, action prête)##bar", ref hide)) { bar.HideWhenIdle = hide; changed = true; }
+        }
+
+        var combat = bar.CombatOnly;
+        if (ImGui.Checkbox("Seulement en combat##bar", ref combat)) { bar.CombatOnly = combat; changed = true; }
+
+        var reverse = bar.Reverse;
+        if (ImGui.Checkbox("La barre se remplit au lieu de se vider##bar", ref reverse)) { bar.Reverse = reverse; changed = true; }
+
+        var color = bar.Color;
+        if (ImGui.ColorEdit4("Couleur de la barre##bar", ref color)) { bar.Color = color; changed = true; }
+        var back = bar.BackColor;
+        if (ImGui.ColorEdit4("Couleur du fond##bar", ref back)) { bar.BackColor = back; changed = true; }
+        var text = bar.TextColor;
+        if (ImGui.ColorEdit4("Couleur du texte##bar", ref text)) { bar.TextColor = text; changed = true; }
+
+        if (changed) plugin.Save();
+
+        if (ImGui.Button("Dupliquer##bar"))
+        {
+            var copy = TrackerBar.CopyAll(new[] { bar })[0];
+            copy.Position = bar.Position + new Vector2(0, bar.Height + 6);
+            plugin.Bars.Add(copy);
+            plugin.Save();
+        }
+
+        ImGui.SameLine();
+        return ImGui.Button("Supprimer la barre (Ctrl + clic)##bar") && ImGui.GetIO().KeyCtrl;
     }
 
     private void DrawProfiles()
@@ -243,9 +437,6 @@ public sealed class SettingsWindow
         }
 
         var current = plugin.Profile;
-        var name = current.Name;
-        if (ImGui.InputText("Nom du profil", ref name, 40)) { current.Name = name; plugin.Save(); }
-
         if (ImGui.Button("Nouveau profil"))
         {
             var job = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
@@ -259,9 +450,21 @@ public sealed class SettingsWindow
         }
 
         ImGui.SameLine();
+        if (ImGui.Button("Renommer##profil")) ImGui.OpenPopup("renommerprofil");
+        if (ImGui.BeginPopup("renommerprofil"))
+        {
+            var name = current.Name;
+            ImGui.SetNextItemWidth(260);
+            if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
+            if (ImGui.InputText("##nomprofil", ref name, 40)) { current.Name = name; plugin.Save(); }
+            if (ImGui.IsItemDeactivated() && ImGui.IsKeyPressed(ImGuiKey.Enter)) ImGui.CloseCurrentPopup();
+            ImGui.EndPopup();
+        }
+
+        ImGui.SameLine();
         if (ImGui.Button("Dupliquer"))
         {
-            var copy = new Profile { Name = $"{current.Name} (copie)", Groups = Group.CopyAll(current.Groups) };
+            var copy = new Profile { Name = $"{current.Name} (copie)", Groups = Group.CopyAll(current.Groups), Bars = TrackerBar.CopyAll(current.Bars) };
             Config.Profiles.Add(copy);
             plugin.Assign(copy);
         }
@@ -616,15 +819,6 @@ public sealed class SettingsWindow
         var sweep = Config.Sweep;
         if (ImGui.Checkbox("Balayage de recharge", ref sweep)) { Config.Sweep = sweep; changed = true; }
 
-        var fade = Config.FadeOnCooldown;
-        if (ImGui.Checkbox("Icône transparente quand indisponible", ref fade)) { Config.FadeOnCooldown = fade; changed = true; }
-
-        if (Config.FadeOnCooldown)
-        {
-            var alpha = Config.FadeAlpha;
-            if (ImGui.SliderFloat("Opacité", ref alpha, 0.1f, 0.9f)) { Config.FadeAlpha = alpha; changed = true; }
-        }
-
         var gcd = Config.GcdSweep;
         if (ImGui.Checkbox("Balayage du GCD (recharge globale)", ref gcd)) { Config.GcdSweep = gcd; changed = true; }
 
@@ -699,6 +893,10 @@ public sealed class SettingsWindow
 
         if (changed) plugin.Save();
 
+        // L'action de remplacement concerne l'icône choisie dans la mini-barre.
+        var forReplacement = group.Entries.FirstOrDefault(e => e.Key == selectedEntry && e.Kind == Kind.Cooldown);
+        if (forReplacement != null) ReplacementButtons(group, forReplacement);
+
         if (ImGui.Button("Ajouter un sort ou un effet")) OpenPicker(group);
         ImGui.SameLine();
         if (ImGui.Button("Renommer")) ImGui.OpenPopup("renommer");
@@ -762,8 +960,18 @@ public sealed class SettingsWindow
             ImGui.SetCursorScreenPos(pos);
             ImGui.InvisibleButton($"##mini{entry.Key}", size);
             if (ImGui.IsItemClicked()) selectedEntry = entry.Key;
-            if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) miniDrag = entry;
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(plugin.Data.EntryName(entry));
+            if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) { miniDrag = entry; dragIcon = iconId; }
+            if (ImGui.IsItemHovered() && miniDrag == null) ImGui.SetTooltip(plugin.Data.EntryName(entry));
+
+            // Clic droit : les mêmes réglages que sous la barre, avec « Retirer ».
+            if (ImGui.BeginPopupContextItem($"##ctx{entry.Key}"))
+            {
+                DrawEntryEditor(group, entry, true);
+                ImGui.EndPopup();
+            }
+
+            // L'icône qu'on déplace s'estompe sur place : elle est montrée sous le curseur.
+            if (miniDrag == entry) draw.AddRectFilled(pos, pos + size, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.6f)));
 
             rects.Add((pos, pos + size, i));
             if (selectedEntry == entry.Key)
@@ -772,6 +980,24 @@ public sealed class SettingsWindow
 
         if (group.Entries.Count > 0 && used + size.X <= width) ImGui.SameLine();
         if (ImGui.Button($"+##mini{group.Key}", size)) OpenPicker(group);
+
+        // L'icône déplacée suit le curseur, et la case visée est encadrée.
+        if (miniDrag != null && ImGui.IsMouseDown(ImGuiMouseButton.Left) && group.Entries.Contains(miniDrag))
+        {
+            var mouse = ImGui.GetMousePos();
+            foreach (var (min, max, _) in rects)
+            {
+                if (mouse.X < min.X || mouse.X > max.X || mouse.Y < min.Y || mouse.Y > max.Y) continue;
+                draw.AddRect(min, max, ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1f)), 0, ImDrawFlags.None, 2.5f);
+                break;
+            }
+
+            var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(dragIcon)).GetWrapOrEmpty();
+            var top = mouse - size / 2;
+            var front = ImGui.GetForegroundDrawList();
+            front.AddImage(texture.Handle, top, top + size, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, 0.85f)));
+            front.AddRect(top, top + size, ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1f)), 0, ImDrawFlags.None, 2f);
+        }
 
         // Glisser une icône sur une autre : elle prend sa place.
         if (miniDrag != null && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
@@ -798,6 +1024,27 @@ public sealed class SettingsWindow
         if (selected == null) return;
 
         ImGui.Spacing();
+        DrawEntryEditor(group, selected, false);
+        ImGui.Separator();
+    }
+
+    // Action de remplacement de l'icône : ajouter, changer ou retirer.
+    private void ReplacementButtons(Group group, Entry entry)
+    {
+        if (entry.Alternate == 0)
+        {
+            if (ImGui.Button("Ajouter une action de remplacement##alt")) OpenPicker(group, entry);
+            return;
+        }
+
+        if (ImGui.Button("Changer l'action de remplacement##alt")) OpenPicker(group, entry);
+        ImGui.SameLine();
+        if (ImGui.Button("Retirer le remplacement##alt")) { entry.Alternate = 0; plugin.Save(); }
+    }
+
+    // Réglages d'une icône (affichage, combo, remplacement, surbrillance, ordre, retrait) : sous la mini-barre et dans le menu du clic droit.
+    private void DrawEntryEditor(Group group, Entry selected, bool menu)
+    {
         ImGui.TextColored(new Vector4(0.45f, 0.8f, 1f, 1f), plugin.Data.EntryName(selected));
 
         var labels = selected.Kind == Kind.Cooldown ? VisibilityCooldown : VisibilityStatus;
@@ -813,6 +1060,14 @@ public sealed class SettingsWindow
             ImGui.EndCombo();
         }
 
+        var fade = selected.Fade;
+        if (ImGui.Checkbox("Icône transparente quand indisponible##sel", ref fade)) { selected.Fade = fade; plugin.Save(); }
+        if (selected.Fade)
+        {
+            var alpha = selected.FadeAlpha;
+            if (ImGui.SliderFloat("Opacité##sel", ref alpha, 0.1f, 0.9f)) { selected.FadeAlpha = alpha; plugin.Save(); }
+        }
+
         if (selected.Kind == Kind.Cooldown)
         {
             var follow = selected.FollowCombo;
@@ -821,79 +1076,84 @@ public sealed class SettingsWindow
             if (ImGui.Checkbox("Remplacement automatique du jeu##sel", ref auto)) { selected.NoAuto = !auto; plugin.Save(); }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Décoche pour qu'une action comme Suppuration ne se change pas d'elle-même en Aspiration d'énergie.");
 
-            if (selected.Alternate == 0)
-            {
-                if (ImGui.Button("Ajouter une action de remplacement")) OpenPicker(group, selected);
-            }
-            else
-            {
+            // Sous la mini-barre, les boutons de remplacement sont en bas avec les autres (voir DrawGroupSettings).
+            if (selected.Alternate != 0)
                 ImGui.TextUnformatted("Remplacée par : " + plugin.Data.EntryName(new Entry { Kind = Kind.Cooldown, Id = selected.Alternate }));
-                if (ImGui.Button("Changer##alt")) OpenPicker(group, selected);
-                ImGui.SameLine();
-                if (ImGui.Button("Retirer le remplacement")) { selected.Alternate = 0; plugin.Save(); }
-            }
+            if (menu) ReplacementButtons(group, selected);
         }
 
-        var position = group.Entries.IndexOf(selected);
-        if (ImGui.Button("Avancer##sel") && position > 0)
+        ImGui.Spacing();
+        ImGui.TextUnformatted("Surbrillance");
+        if (selected.Kind == Kind.Cooldown)
         {
-            group.Entries.RemoveAt(position);
-            group.Entries.Insert(position - 1, selected);
-            plugin.Save();
+            var glowUsable = selected.GlowUsable;
+            if (ImGui.Checkbox("Quand l'action est utilisable##sel", ref glowUsable)) { selected.GlowUsable = glowUsable; plugin.Save(); }
         }
 
-        ImGui.SameLine();
-        if (ImGui.Button("Reculer##sel") && position < group.Entries.Count - 1)
+        if (selected.GlowBuff == 0)
         {
-            group.Entries.RemoveAt(position);
-            group.Entries.Insert(position + 1, selected);
-            plugin.Save();
+            if (ImGui.Button("Quand un effet est présent : choisir##glow")) OpenPicker(group, selected, true);
+        }
+        else
+        {
+            var where = selected.GlowBuffOnTarget ? "sur la cible" : "sur moi";
+            ImGui.TextUnformatted($"Quand présent ({where}) : " + plugin.Data.EntryName(new Entry { Kind = Kind.Buff, Id = selected.GlowBuff }));
+            if (ImGui.Button("Changer##glow")) OpenPicker(group, selected, true);
+            ImGui.SameLine();
+            if (ImGui.Button("Retirer l'effet##glow")) { selected.GlowBuff = 0; plugin.Save(); }
         }
 
-        ImGui.SameLine();
+        // Retirer : seulement dans le menu du clic droit (l'ordre se règle en glissant les icônes).
+        if (!menu) return;
+        ImGui.Spacing();
         if (ImGui.Button("Retirer##sel"))
         {
-            group.Entries.Remove(selected);
+            // Appliqué après le dessin : la liste d'icônes est en cours de parcours.
+            later = () => group.Entries.Remove(selected);
             selectedEntry = null;
-            plugin.Save();
+            ImGui.CloseCurrentPopup();
         }
-
-        ImGui.Separator();
     }
 
     private void DrawPicker()
     {
-        var group = plugin.Groups.FirstOrDefault(g => g.Key == pickerGroup);
+        // Une barre de suivi choisit son action ou son effet avec la même liste : un groupe factice lui sert de support.
+        var bar = pickerBar is { } barKey ? plugin.Bars.FirstOrDefault(b => b.Key == barKey) : null;
+        var group = bar != null ? new Group { Name = "barre", JobId = bar.JobId } : plugin.Groups.FirstOrDefault(g => g.Key == pickerGroup);
         if (group == null) return;
 
         var open = true;
         pickerJob = group.JobId != 0 ? group.JobId : Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
         ImGui.SetNextWindowSize(new Vector2(560, 680), ImGuiCond.FirstUseEver);
         var forEntry = pickerEntry is { } key ? group.Entries.FirstOrDefault(e => e.Key == key) : null;
-        var title = forEntry != null ? $"Action de remplacement : {plugin.Data.EntryName(forEntry)}" : $"Ajouter à : {group.Name}";
+        var title = forEntry != null
+            ? (pickerGlow ? $"Effet de surbrillance : {plugin.Data.EntryName(forEntry)}" : $"Action de remplacement : {plugin.Data.EntryName(forEntry)}")
+            : bar != null ? "Barre de suivi : action ou effet"
+            : pickerGroupIcon ? $"Icône repère de : {group.Name}" : $"Ajouter à : {group.Name}";
         if (ImGui.Begin($"{title}###jolieaurapicker2", ref open))
         {
             ImGui.InputTextWithHint("##search", "Nom du sort ou de l'effet", ref search, 60);
 
             if (ImGui.BeginTabBar("kinds"))
             {
-                DrawTab(group, "Recharge", Kind.Cooldown, forEntry);
-                if (forEntry == null)
+                var glowFor = pickerGlow ? forEntry : null;
+                if (glowFor == null) DrawTab(group, "Recharge", Kind.Cooldown, forEntry);
+                if (forEntry == null || glowFor != null)
                 {
-                    DrawTab(group, "Buff sur moi", Kind.Buff, null);
-                    DrawTab(group, "Débuff sur la cible", Kind.Debuff, null);
+                    DrawTab(group, "Buff sur moi", Kind.Buff, null, glowFor);
+                    DrawTab(group, "Débuff sur la cible", Kind.Debuff, null, glowFor);
                 }
                 ImGui.EndTabBar();
             }
         }
 
         ImGui.End();
-        if (!open) { pickerGroup = null; pickerEntry = null; }
+        if (!open) { pickerGroup = null; pickerEntry = null; pickerGlow = false; pickerGroupIcon = false; pickerBar = null; }
     }
 
     private uint pickerJob;
 
-    private void DrawTab(Group group, string label, Kind kind, Entry? alternateFor)
+    private void DrawTab(Group group, string label, Kind kind, Entry? alternateFor, Entry? glowFor = null)
     {
         if (!ImGui.BeginTabItem(label)) return;
 
@@ -932,7 +1192,34 @@ public sealed class SettingsWindow
             var line = kind == Kind.Cooldown && info.Level > 0 ? $"Nv {info.Level}  {result.Name}" : result.Name;
             if (ImGui.Selectable($"{line}##{result.Id}"))
             {
-                if (alternateFor != null)
+                if (pickerBar is { } chosenBar)
+                {
+                    // L'onglet choisi donne le type : recharge, buff sur moi ou débuff sur la cible.
+                    var tracked = plugin.Bars.FirstOrDefault(b => b.Key == chosenBar);
+                    if (tracked != null)
+                    {
+                        tracked.Source = BarSource.Action;
+                        tracked.Kind = kind;
+                        tracked.Id = result.Id;
+                    }
+
+                    pickerBar = null;
+                }
+                else if (pickerGroupIcon)
+                {
+                    group.Icon = result.IconId;
+                    pickerGroup = null;
+                    pickerGroupIcon = false;
+                }
+                else if (glowFor != null)
+                {
+                    glowFor.GlowBuff = result.Id;
+                    glowFor.GlowBuffOnTarget = kind == Kind.Debuff;
+                    pickerGroup = null;
+                    pickerEntry = null;
+                    pickerGlow = false;
+                }
+                else if (alternateFor != null)
                 {
                     alternateFor.Alternate = result.Id;
                     pickerGroup = null;

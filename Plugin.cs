@@ -38,6 +38,7 @@ public sealed class Plugin : IDalamudPlugin
     public Profile Profile { get; private set; } = null!;
     public ulong CharacterId { get; private set; }
     public List<Group> Groups => Profile.Groups;
+    public List<TrackerBar> Bars => Profile.Bars;
 
     public Plugin()
     {
@@ -59,7 +60,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         var config = PluginInterface.GetPluginConfig() as Config ?? ImportOldConfig();
         var fresh = config == null;
-        config ??= new Config { Version = 4 };
+        config ??= new Config { Version = 5 };
 
         if (!fresh && config.Version < 2)
         {
@@ -86,7 +87,17 @@ public sealed class Plugin : IDalamudPlugin
             config.CostLackColor = Config.DefaultCostLack;
         }
 
-        config.Version = 4;
+        if (config.Version < 5 && config.FadeOnCooldown)
+        {
+            // La transparence se règle maintenant icône par icône : celles qui existent gardent l'ancien réglage.
+            foreach (var entry in config.Profiles.SelectMany(p => p.Groups).SelectMany(g => g.Entries))
+            {
+                entry.Fade = true;
+                entry.FadeAlpha = config.FadeAlpha;
+            }
+        }
+
+        config.Version = 5;
         PluginInterface.SavePluginConfig(config);
         return config;
     }

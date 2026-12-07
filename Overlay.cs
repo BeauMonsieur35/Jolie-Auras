@@ -31,10 +31,12 @@ public sealed class Overlay
     private readonly Dictionary<uint, double> flashes = new();
     private readonly Dictionary<int, (bool Active, float Elapsed)> recasts = new();
     private Group? dragFrom;
+    private readonly BarsOverlay bars;
 
     public Overlay(Plugin plugin)
     {
         this.plugin = plugin;
+        bars = new BarsOverlay(plugin);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, "ActionDetail", OnTooltipPreDraw);
     }
 
@@ -44,18 +46,22 @@ public sealed class Overlay
         HideGameTooltip();
         fonts.Dispose();
         gray.Dispose();
+        bars.Dispose();
     }
 
     private Config Config => plugin.Config;
 
-    private sealed record Slot(Entry Entry, State State, bool Visible);
+    private sealed record Slot(Entry Entry, State State, bool Visible, bool Glow = false);
 
     public void Draw()
     {
         var player = Plugin.Objects.LocalPlayer;
         if (player == null
             || Plugin.Condition[ConditionFlag.WatchingCutscene]
-            || Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent])
+            || Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent]
+            // Changement de zone : écran de chargement ou téléportation.
+            || Plugin.Condition[ConditionFlag.BetweenAreas]
+            || Plugin.Condition[ConditionFlag.BetweenAreas51])
             return;
 
         // Fin de l'assombrissement un peu avant la fin de l'incantation, comme sur la barre du jeu.
@@ -72,7 +78,7 @@ public sealed class Overlay
 
         foreach (var group in plugin.Groups)
         {
-            if (group.JobId != 0 && group.JobId != player.ClassJob.RowId) continue;
+            if (!group.Enabled || (group.JobId != 0 && group.JobId != player.ClassJob.RowId)) continue;
             if (Config.Locked && group.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat]) continue;
 
             var list = new List<Slot>();
@@ -88,7 +94,7 @@ public sealed class Overlay
                         Visibility.WhenInactive => !state.Active,
                         _ => true,
                     });
-                if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible));
+                if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible, plugin.Data.Glows(entry, state, player, target)));
             }
 
             slots[group.Key] = list;
@@ -109,6 +115,8 @@ public sealed class Overlay
             if (covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y)) continue;
             DrawGroup(group, slots[group.Key]);
         }
+
+        bars.Draw(player, target);
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);
 
@@ -493,7 +501,7 @@ public sealed class Overlay
         var state = slot.State;
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(state.IconId)).GetWrapOrEmpty();
         if (state.Unavailable && gray.Get(state.IconId) is { } grey) texture = grey;
-        var highlighted = Config.Highlight && state.Highlighted;
+        var highlighted = (Config.Highlight && state.Highlighted) || slot.Glow;
         var cooling = slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
         // Avec le balayage, c'est lui qui assombrit l'icône en recharge.
         // Recharge globale en cours sur une action prête (jamais par-dessus sa propre recharge).
@@ -502,7 +510,7 @@ public sealed class Overlay
         if (state.Unavailable) shade = 0.7f; // non appris : niveaux de gris
         else if (state.Unusable && !cooling) shade = MathF.Min(shade, 0.45f); // ressource manquante : couleurs conservées
         if ((gcdActive || state.CastBlocked) && Config.GcdDarken && casting) shade = MathF.Min(shade, 0.6f);
-        var alpha = Config.FadeOnCooldown && !state.Active ? Config.FadeAlpha : 1f;
+        var alpha = slot.Entry.Fade && !state.Active ? slot.Entry.FadeAlpha : 1f;
         var tint = new Vector4(shade, shade, shade, alpha);
         var color = ImGui.GetColorU32(tint);
 

@@ -214,6 +214,28 @@ public sealed class GameData
 
     private static bool Usable(State state) => !state.Unavailable && !state.Unusable;
 
+    // Surbrillance choisie pour cette icône : action utilisable, ou effet choisi présent (sur moi ou sur la cible).
+    public bool Glows(Entry entry, State state, IBattleChara player, IBattleChara? target)
+    {
+        if (entry.GlowUsable && entry.Kind == Kind.Cooldown && state.Active && !state.Unavailable && !state.Unusable && !state.LackMp)
+            return true;
+
+        if (entry.GlowBuff == 0) return false;
+        var holder = entry.GlowBuffOnTarget ? target : player;
+        if (holder == null) return false;
+
+        var ids = sameName.TryGetValue(entry.GlowBuff, out var group) ? group : new HashSet<uint> { entry.GlowBuff };
+        foreach (var status in holder.StatusList)
+        {
+            if (!ids.Contains(status.StatusId)) continue;
+            // Sur la cible, seulement tes propres effets.
+            if (entry.GlowBuffOnTarget && status.SourceId != player.EntityId) continue;
+            return true;
+        }
+
+        return false;
+    }
+
     // --- Lignées d'actions : les versions qui s'améliorent avec le niveau (Ruine, Ruine III...) ne forment qu'une icône.
     private uint lineageJob;
     private uint lineageLevel;

@@ -20,6 +20,13 @@ public sealed class Entry
     public bool NoAuto { get; set; }
     // Action de remplacement : affichée quand l'action principale n'est pas utilisable (0 = aucune).
     public uint Alternate { get; set; }
+    // Surbrillance : quand l'action est utilisable, et/ou quand un effet choisi est présent (0 = aucun ; sur moi, ou sur la cible).
+    // Icône transparente quand elle est indisponible, et son opacité.
+    public bool Fade { get; set; }
+    public float FadeAlpha { get; set; } = 0.45f;
+    public bool GlowUsable { get; set; }
+    public uint GlowBuff { get; set; }
+    public bool GlowBuffOnTarget { get; set; }
 }
 
 public sealed class Group
@@ -39,6 +46,9 @@ public sealed class Group
     // Alignement des icônes : sur la dernière ligne incomplète, et quand le groupe rétrécit (icônes masquées).
     public Align Align { get; set; } = Align.Center;
     public List<Entry> Entries { get; set; } = new();
+    // Icône repère à côté du nom dans les réglages (0 = aucune), et groupe désactivé (jamais affiché).
+    public uint Icon { get; set; }
+    public bool Enabled { get; set; } = true;
 
     // Copie des groupes (nouvelles clés), éventuellement pour un autre job.
     public static List<Group> CopyAll(IEnumerable<Group> source, uint? job = null)
@@ -61,7 +71,9 @@ public sealed class Group
                 Parent = g.Parent,
                 Side = g.Side,
                 Align = g.Align,
-                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate }).ToList(),
+                Icon = g.Icon,
+                Enabled = g.Enabled,
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget }).ToList(),
             };
             map[g.Key] = copy.Key;
             result.Add(copy);
@@ -81,6 +93,8 @@ public sealed class Profile
     public Guid Key { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "Profil";
     public List<Group> Groups { get; set; } = new();
+    // Barres de suivi (onglet Expérimental).
+    public List<TrackerBar> Bars { get; set; } = new();
 }
 
 // Au-dessous de ce temps restant (en secondes), le texte de recharge prend cette couleur.
@@ -99,6 +113,7 @@ public sealed class Config : IPluginConfiguration
     public bool SnapToGrid { get; set; } = true;
     public int GridSize { get; set; } = 60;
     public bool Sweep { get; set; } = true;
+    // Anciens réglages généraux : repris sur chaque icône au passage à la version 5, puis plus utilisés.
     public bool FadeOnCooldown { get; set; }
     public float FadeAlpha { get; set; } = 0.45f;
     public bool Highlight { get; set; } = true;
