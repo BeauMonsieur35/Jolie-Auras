@@ -20,6 +20,13 @@ public sealed unsafe class Hotbars : IDisposable
 
     public void Update(Config config)
     {
+        // Déconnecté : les barres vont être recréées par le jeu, les anciennes valeurs ne valent plus rien.
+        if (Plugin.Objects.LocalPlayer == null)
+        {
+            original.Clear();
+            return;
+        }
+
         // Pendant la modification de la disposition du HUD, tout doit rester visible.
         var layout = Find("_HudLayoutScreen");
         var editing = layout != null && layout->IsVisible;
@@ -54,7 +61,14 @@ public sealed unsafe class Hotbars : IDisposable
         }
         else
         {
-            if (!original.ContainsKey(key)) original[key] = addon->RootNode->Color.A;
+            // Une barre recréée à la reconnexion apparaît en fondu (opacité 0) : jamais 0 comme opacité d'origine,
+            // sinon le survol la remettrait à 0 et elle resterait invisible.
+            if (!original.ContainsKey(key))
+            {
+                var alpha = addon->RootNode->Color.A;
+                original[key] = alpha == 0 ? (byte)255 : alpha;
+            }
+
             addon->RootNode->Color.A = 0;
         }
     }

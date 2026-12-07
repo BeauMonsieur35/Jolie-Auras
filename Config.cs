@@ -28,10 +28,10 @@ public sealed class Group
     public string Name { get; set; } = "Groupe";
     public Vector2 Position { get; set; } = new(500, 400);
     public bool Vertical { get; set; }
-    public float IconSize { get; set; } = 70;
+    public float IconSize { get; set; } = 56;
     public float Spacing { get; set; } = 4;
     public bool Collapse { get; set; } = true;
-    public int MaxPerLine { get; set; }
+    public int MaxPerLine { get; set; } = 5;
     public bool CombatOnly { get; set; }
     public uint JobId { get; set; }
     public Guid? Parent { get; set; }

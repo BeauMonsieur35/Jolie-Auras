@@ -450,6 +450,13 @@ public sealed class SettingsWindow
         var y = Config.CooldownY;
         if (ImGui.SliderInt("Décalage vertical##cd", ref y, -40, 40)) { Config.CooldownY = y; changed = true; }
 
+        if (ImGui.SmallButton("Police et couleur par défaut##cd"))
+        {
+            Config.CooldownFont = "TrumpGothic";
+            Config.CooldownColor = Vector4.One;
+            changed = true;
+        }
+
         var cdFont = Config.CooldownFont;
         if (FontCombo("cd", ref cdFont)) { Config.CooldownFont = cdFont; changed = true; }
 
@@ -493,6 +500,14 @@ public sealed class SettingsWindow
         var lackColor = Config.CostLackColor;
         if (ImGui.ColorEdit4("Couleur (mana manquante ou hors de portée)##co", ref lackColor)) { Config.CostLackColor = lackColor; changed = true; }
 
+        if (ImGui.SmallButton("Police et couleurs par défaut##co"))
+        {
+            Config.CostFont = "Axis";
+            Config.CostColor = Config.DefaultCostColor;
+            Config.CostLackColor = Config.DefaultCostLack;
+            changed = true;
+        }
+
         var coFont = Config.CostFont;
         if (FontCombo("co", ref coFont)) { Config.CostFont = coFont; changed = true; }
 
@@ -520,6 +535,13 @@ public sealed class SettingsWindow
         Title("Texte des stacks");
         var stackColor = Config.StackColor;
         if (ImGui.ColorEdit4("Couleur##st", ref stackColor)) { Config.StackColor = stackColor; changed = true; }
+
+        if (ImGui.SmallButton("Police et couleur par défaut##st"))
+        {
+            Config.StackFont = "MiedingerMid";
+            Config.StackColor = Vector4.One;
+            changed = true;
+        }
 
         var stFont = Config.StackFont;
         if (FontCombo("st", ref stFont)) { Config.StackFont = stFont; changed = true; }
