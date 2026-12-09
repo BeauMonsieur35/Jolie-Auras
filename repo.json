@@ -2,7 +2,7 @@
   "Author": "BeauMonsieur",
   "Name": "JolieAuras",
   "InternalName": "JolieAuras",
-  "AssemblyVersion": "0.18.19.0",
+  "AssemblyVersion": "0.18.20.0",
   "Description": "Suivi des recharges, buffs et débuffs en icônes personnalisables, avec profils par personnage et réglages par job.",
   "Punchline": "Suivi de sorts et d'effets par groupes aimantés.",
   "ApplicableVersion": "any",
@@ -24,5 +24,5 @@
   "DownloadLinkInstall": "https://github.com/BeauMonsieur35/Jolie-Auras/releases/latest/download/JolieAuras.zip",
   "DownloadLinkTesting": "https://github.com/BeauMonsieur35/Jolie-Auras/releases/latest/download/JolieAuras.zip",
   "DownloadLinkUpdate": "https://github.com/BeauMonsieur35/Jolie-Auras/releases/latest/download/JolieAuras.zip",
-  "LastUpdate": "1796834406"
+  "LastUpdate": "1796836560"
 }]
