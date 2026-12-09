@@ -197,6 +197,14 @@ public sealed class Config : IPluginConfiguration
     public bool ShowButton { get; set; } = true;
     public int ButtonSize { get; set; } = 40;
     public Vector2 ButtonPos { get; set; } = new(20, 200);
+    // Rond autour du curseur : couleur selon la position par rapport à la cible (mêlée) et balayage du GCD.
+    public bool CursorRing { get; set; } = true;
+    public int CursorRingSize { get; set; } = 36;
+    public bool CursorRingGcd { get; set; } = true;
+    public Vector4 RingBackColor { get; set; } = new(0.25f, 0.9f, 0.3f, 1);
+    public Vector4 RingFlankColor { get; set; } = new(0.3f, 0.55f, 1f, 1);
+    public Vector4 RingFrontColor { get; set; } = new(1f, 0.25f, 0.25f, 1);
+    public Vector4 RingNoneColor { get; set; } = new(1f, 1f, 1f, 0.85f);
     public Vector4 CostColor { get; set; } = DefaultCostColor;
     public Vector4 CostLackColor { get; set; } = DefaultCostLack;
     public static readonly Vector4 DefaultCostColor = new(0.97f, 0.85f, 0.97f, 1);

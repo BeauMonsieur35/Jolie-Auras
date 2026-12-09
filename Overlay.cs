@@ -123,6 +123,7 @@ public sealed class Overlay
 
         DrawRoleReminder(player, covers);
         DrawButton(covers);
+        DrawCursorRing(player, target);
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);
 
@@ -699,6 +700,55 @@ public sealed class Overlay
 
         ImGui.End();
         ImGui.PopStyleVar(2);
+    }
+
+    // Rond qui suit le curseur : sa couleur donne ta position par rapport à la cible (jobs de mêlée : dos, flanc, face),
+    // et un arc clair balaie le rond pendant la recharge globale (GCD).
+    private unsafe void DrawCursorRing(IBattleChara player, IBattleChara? target)
+    {
+        if (!Config.CursorRing || !ImGui.IsMousePosValid()) return;
+        // Clic droit maintenu (rotation de la caméra) : le curseur du jeu disparaît, le rond aussi.
+        if (ImGui.IsMouseDown(ImGuiMouseButton.Right)) return;
+
+        var color = Config.RingNoneColor;
+        if (player.ClassJob.Value.Role == 2 && target != null && target.GameObjectId != player.GameObjectId && !target.IsDead)
+        {
+            // Angle entre l'orientation de la cible et la direction cible → joueur (0 = dos de la cible... ici face à 0).
+            var dx = player.Position.X - target.Position.X;
+            var dz = player.Position.Z - target.Position.Z;
+            var diff = MathF.Atan2(dx, dz) - target.Rotation;
+            while (diff > MathF.PI) diff -= 2 * MathF.PI;
+            while (diff < -MathF.PI) diff += 2 * MathF.PI;
+            var a = MathF.Abs(diff);
+            color = a < MathF.PI / 4 ? Config.RingFrontColor : a > 3 * MathF.PI / 4 ? Config.RingBackColor : Config.RingFlankColor;
+        }
+
+        var radius = Math.Clamp(Config.CursorRingSize, 16, 96) * ImGuiHelpers.GlobalScale / 2;
+        var thick = Math.Max(2f, radius * 0.16f);
+        var center = ImGui.GetMousePos() + new Vector2(radius * 0.4f, radius * 0.4f);
+        var draw = ImGui.GetForegroundDrawList();
+        var start = -MathF.PI / 2;
+
+        // Cercle de base (ombre fine puis couleur).
+        draw.PathArcTo(center, radius, 0, 2 * MathF.PI, 48);
+        draw.PathStroke(ImGui.GetColorU32(new Vector4(0, 0, 0, 0.55f)), ImDrawFlags.Closed, thick + 2);
+        draw.PathArcTo(center, radius, 0, 2 * MathF.PI, 48);
+        draw.PathStroke(ImGui.GetColorU32(color), ImDrawFlags.Closed, thick);
+
+        if (!Config.CursorRingGcd) return;
+        var manager = ActionManager.Instance();
+        if (manager == null) return;
+        foreach (var group in new[] { 57, 58 })
+        {
+            var gcd = manager->GetRecastGroupDetail(group);
+            if (gcd == null || !Convert.ToBoolean(gcd->IsActive) || gcd->Total <= 0 || gcd->Total > 5) continue;
+            var progress = Math.Clamp(gcd->Elapsed / gcd->Total, 0, 1);
+            if (progress <= 0.01f) return;
+            // Arc jaune clair, par-dessus le cercle, de midi dans le sens des aiguilles d'une montre.
+            draw.PathArcTo(center, radius, start, start + 2 * MathF.PI * progress, 48);
+            draw.PathStroke(ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1)), ImDrawFlags.None, thick);
+            return;
+        }
     }
 
     private Vector2 roleRaw;

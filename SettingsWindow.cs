@@ -1117,6 +1117,27 @@ public sealed partial class SettingsWindow
             if (Ui.Slider("buttonsize", "Taille du bouton", ref buttonSize, 16, 128)) { Config.ButtonSize = buttonSize; changed = true; }
         }
 
+        var ring = Config.CursorRing;
+        if (ImGui.Checkbox("Rond autour du curseur (position par rapport à la cible, GCD)", ref ring)) { Config.CursorRing = ring; changed = true; }
+        if (Config.CursorRing)
+        {
+            var ringSize = Config.CursorRingSize;
+            if (Ui.Slider("ringsize", "Taille du rond", ref ringSize, 16, 96)) { Config.CursorRingSize = ringSize; changed = true; }
+            var ringGcd = Config.CursorRingGcd;
+            if (ImGui.Checkbox("Balayage du GCD sur le rond", ref ringGcd)) { Config.CursorRingGcd = ringGcd; changed = true; }
+            var cBack = Config.RingBackColor;
+            if (ImGui.ColorEdit4("Dos##ring", ref cBack, ImGuiColorEditFlags.NoInputs)) { Config.RingBackColor = cBack; changed = true; }
+            ImGui.SameLine();
+            var cFlank = Config.RingFlankColor;
+            if (ImGui.ColorEdit4("Flanc##ring", ref cFlank, ImGuiColorEditFlags.NoInputs)) { Config.RingFlankColor = cFlank; changed = true; }
+            ImGui.SameLine();
+            var cFront = Config.RingFrontColor;
+            if (ImGui.ColorEdit4("Face##ring", ref cFront, ImGuiColorEditFlags.NoInputs)) { Config.RingFrontColor = cFront; changed = true; }
+            ImGui.SameLine();
+            var cNone = Config.RingNoneColor;
+            if (ImGui.ColorEdit4("Sans cible##ring", ref cNone, ImGuiColorEditFlags.NoInputs)) { Config.RingNoneColor = cNone; changed = true; }
+        }
+
         var avoid = Config.AvoidWindows;
         if (ImGui.Checkbox("Masquer les groupes et les barres sous les fenêtres du jeu", ref avoid)) { Config.AvoidWindows = avoid; changed = true; }
 
