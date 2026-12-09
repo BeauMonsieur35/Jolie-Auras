@@ -455,6 +455,54 @@ public sealed class GameData
         ("Raw Intuition", "Bloodwhetting"), ("Vengeance", "Damnation"), ("Steel Cyclone", "Decimate"),
         ("Edge of Darkness", "Edge of Shadow"), ("Shadow Wall", "Shadowed Vigil"),
         ("Heart of Stone", "Heart of Corundum"), ("Nebula", "Great Nebula"),
+        // --- Liste complète des améliorations (noms anglais) : chaque pas d'une lignée est une paire, les chaînes s'enchaînent.
+        // Paladin, Guerrier, Chevalier noir, Pistosabreur
+        ("Rage of Halone", "Royal Authority"), ("Spirits Within", "Expiacion"),
+        ("Inner Beast", "Fell Cleave"), ("Berserk", "Inner Release"),
+        ("Blood Weapon", "Delirium"), ("Flood of Darkness", "Flood of Shadow"),
+        ("Danger Zone", "Blasting Zone"),
+        // Mage blanc
+        ("Stone", "Stone II"), ("Stone II", "Stone III"), ("Stone III", "Stone IV"), ("Stone IV", "Glare"), ("Glare", "Glare III"),
+        ("Aero", "Aero II"), ("Holy", "Holy III"), ("Medica II", "Medica III"),
+        // Érudit
+        ("Bio", "Bio II"), ("Ruin", "Broil"), ("Broil", "Broil II"), ("Broil II", "Broil III"), ("Broil III", "Broil IV"),
+        ("Art of War", "Art of War II"), ("Succor", "Concitation"),
+        // Astromancien
+        ("Combust", "Combust II"), ("Combust II", "Combust III"),
+        ("Malefic", "Malefic II"), ("Malefic II", "Malefic III"), ("Malefic III", "Malefic IV"), ("Malefic IV", "Fall Malefic"),
+        ("Gravity", "Gravity II"), ("Aspected Helios", "Helios Conjunction"),
+        // Sage
+        ("Physis", "Physis II"), ("Dosis", "Dosis II"), ("Dosis II", "Dosis III"),
+        ("Phlegma", "Phlegma II"), ("Phlegma II", "Phlegma III"),
+        ("Eukrasian Dosis", "Eukrasian Dosis II"), ("Eukrasian Dosis II", "Eukrasian Dosis III"),
+        ("Dyskrasia", "Dyskrasia II"), ("Toxikon", "Toxikon II"), ("Eukrasian Prognosis", "Eukrasian Prognosis II"),
+        // Moine
+        ("Steel Peak", "Forbidden Chakra"), ("Howling Fist", "Enlightenment"), ("Flint Strike", "Rising Phoenix"),
+        ("Tornado Kick", "Phantom Rush"), ("Dragon Kick", "Leaping Opo"), ("True Strike", "Rising Raptor"),
+        ("Snap Punch", "Pouncing Coeurl"), ("Elixir Field", "Elixir Burst"),
+        ("Meditation", "Forbidden Meditation"), ("Inspirited Meditation", "Forbidden Meditation"),
+        ("Forbidden Meditation", "Enlightened Meditation"),
+        // Chevalier dragon
+        ("Full Thrust", "Heavens' Thrust"), ("Chaos Thrust", "Chaotic Spring"),
+        ("Vorpal Thrust", "Lance Barrage"), ("Disembowel", "Spiral Blow"),
+        // Ninja, Samouraï
+        ("Assassinate", "Dream Within a Dream"), ("Mug", "Dokumori"), ("Trick Attack", "Kunai's Bane"),
+        ("Third Eye", "Tengentsu"), ("Fuga", "Fuko"), ("Hakaze", "Gyofu"),
+        // Barde
+        ("Straight Shot", "Refulgent Arrow"), ("Quick Nock", "Shadowbite"), ("Shadowbite", "Ladonsbane"), ("Bloodletter", "Heartbreak Shot"),
+        // Machiniste
+        ("Heat Blast", "Blazing Shot"), ("Rook Autoturret", "Automaton Queen"), ("Rook Overdrive", "Queen Overdrive"), ("Spread Shot", "Scattergun"),
+        // Mage noir
+        ("Thunder", "Thunder III"), ("Thunder III", "High Thunder"), ("Thunder II", "Thunder IV"), ("Thunder IV", "High Thunder II"),
+        ("Fire II", "High Fire II"), ("Blizzard II", "High Blizzard II"),
+        // Invocateur
+        ("Ruin", "Ruin II"), ("Ruin II", "Ruin III"),
+        ("Summon Ruby", "Summon Ifrit"), ("Summon Ifrit", "Summon Ifrit II"),
+        ("Summon Topaz", "Summon Titan"), ("Summon Titan", "Summon Titan II"),
+        ("Summon Emerald", "Summon Garuda"), ("Summon Garuda", "Summon Garuda II"),
+        ("Aethercharge", "Dreadwyrm Trance"), ("Dreadwyrm Trance", "Summon Bahamut"),
+        // Mage rouge
+        ("Jolt", "Jolt II"), ("Jolt II", "Jolt III"), ("Verthunder", "Verthunder III"), ("Veraero", "Veraero III"),
     };
 
     private bool IsDraw(uint id) =>
@@ -530,6 +578,10 @@ public sealed class GameData
         var wanted = start;
         if (followCombo && manager->Combo.Timer > 0)
             wanted = ComboStep(wanted, manager->Combo.Action);
+        // Combo : si l'action suivante n'est pas débloquée (niveau, synchronisation), on garde l'action de base, sans surbrillance.
+        if (wanted != start && data.GetExcelSheet<ActionRow>().TryGetRow(wanted, out var step)
+            && (step.ClassJobLevel > player.Level || (step.UnlockLink.RowId != 0 && !Plugin.Unlocks.IsActionUnlocked(step))))
+            wanted = start;
         var id = manager->GetAdjustedActionId(wanted);
         // Remplacement automatique du jeu (Flux astral, etc.) : actif par défaut. Si tu le coupes pour cette icône,
         // seules les améliorations de niveau restent automatiques ; le reste se choisit avec « Action de remplacement ».

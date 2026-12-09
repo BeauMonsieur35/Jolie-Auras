@@ -122,7 +122,7 @@ public sealed class Overlay
             (min, max) => covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y));
 
         DrawRoleReminder(player, covers);
-        DrawButton();
+        DrawButton(covers);
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);
 
@@ -647,9 +647,10 @@ public sealed class Overlay
     }
 
     private bool buttonDragging;
+    private Vector2 buttonRaw;
 
     // Petit bouton à l'écran, avec l'icône du plugin : un clic ouvre ou ferme les réglages ; on le déplace en le glissant.
-    private void DrawButton()
+    private void DrawButton(List<(Vector2 Min, Vector2 Max)> covers)
     {
         if (!Config.ShowButton) return;
         var wrap = Plugin.Textures.GetFromManifestResource(typeof(Overlay).Assembly, "JolieAuras.images.icon.png").GetWrapOrDefault();
@@ -657,6 +658,11 @@ public sealed class Overlay
 
         var size = new Vector2(Math.Clamp(Config.ButtonSize, 16, 128) * ImGuiHelpers.GlobalScale);
         var viewport = ImGui.GetMainViewport();
+
+        // Le bouton passe devant l'interface fixe, mais s'efface derrière les fenêtres que tu ouvres (comme les groupes).
+        var rectMin = viewport.Pos + Config.ButtonPos;
+        var rectMax = rectMin + size;
+        if (covers.Any(c => rectMin.X < c.Max.X && rectMax.X > c.Min.X && rectMin.Y < c.Max.Y && rectMax.Y > c.Min.Y)) return;
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos + Config.ButtonPos);
         ImGui.SetNextWindowSize(size);
@@ -667,12 +673,20 @@ public sealed class Overlay
             var pos = ImGui.GetCursorScreenPos();
             ImGui.InvisibleButton("##jabtn", size);
             var hovered = ImGui.IsItemHovered();
-            ImGui.GetWindowDrawList().AddImage(wrap.Handle, pos, pos + size, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, hovered ? 1f : 0.8f)));
-            if (hovered) ImGui.SetTooltip("JolieAuras : clic pour ouvrir les réglages, glisser pour déplacer");
-            if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 4))
+            // Seulement le rond central de l'icône (sans le fond carré), découpé en cercle.
+            ImGui.GetWindowDrawList().AddImageRounded(wrap.Handle, pos, pos + size, new Vector2(0.14f), new Vector2(0.86f), ImGui.GetColorU32(new Vector4(1, 1, 1, hovered ? 1f : 0.85f)), size.X / 2);
+            if (hovered) ImGui.SetTooltip(Config.Locked ? "JolieAuras : clic pour ouvrir les réglages" : "JolieAuras : clic pour ouvrir ou fermer les réglages, glisser pour déplacer (sur la grille)");
+            // Déverrouillé seulement ; le bouton se pose toujours sur un point de la grille (centre de l'écran en repère).
+            if (!Config.Locked && ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 4))
             {
+                if (!buttonDragging) buttonRaw = Config.ButtonPos;
                 buttonDragging = true;
-                Config.ButtonPos += ImGui.GetIO().MouseDelta;
+                buttonRaw += ImGui.GetIO().MouseDelta;
+                var screen = viewport.Size;
+                var step = Math.Max(10, Config.GridSize);
+                float Snap(float center, float middle) => middle + MathF.Round((center - middle) / step) * step;
+                var center = buttonRaw + size / 2;
+                Config.ButtonPos = new Vector2(Snap(center.X, screen.X / 2), Snap(center.Y, screen.Y / 2)) - size / 2;
             }
 
             if (ImGui.IsItemDeactivated())
