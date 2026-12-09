@@ -672,7 +672,7 @@ public sealed partial class SettingsWindow
         var width = (int)bar.Width;
         if (ImGui.SliderInt("Largeur##bar", ref width, 60, 600)) { bar.Width = width; changed = true; }
         var height = (int)bar.Height;
-        if (ImGui.SliderInt("Hauteur##bar", ref height, 10, 80)) { bar.Height = height; changed = true; }
+        if (ImGui.SliderInt("Hauteur##bar", ref height, 2, 80)) { bar.Height = height; changed = true; }
         var scale = bar.Scale;
         if (ImGui.SliderInt("Échelle (%)##bar", ref scale, 50, 300)) { bar.Scale = scale; changed = true; }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Agrandit ou réduit la barre, l'icône, la bordure et les séparations. Le texte garde sa taille.");

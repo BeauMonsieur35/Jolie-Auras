@@ -58,6 +58,25 @@ public sealed class Fonts : IDisposable
                 files.AddRange(Directory.EnumerateFiles(folder, pattern).Where(f => Path.GetFileName(f).Contains("expressway", StringComparison.OrdinalIgnoreCase)));
         }
 
+        // Rien d'installé dans Windows : on prend l'Expressway livrée avec DelvUI (même police, même rendu).
+        if (files.Count == 0)
+        {
+            var roots = new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "XIVLauncher", "installedPlugins") };
+            var own = Plugin.PluginInterface.AssemblyLocation.Directory?.Parent?.Parent?.FullName;
+            if (own != null) roots.Insert(0, own);
+            foreach (var root in roots)
+            {
+                var delvui = Path.Combine(root, "DelvUI");
+                if (!Directory.Exists(delvui)) continue;
+                // La version la plus récente d'abord.
+                foreach (var version in Directory.EnumerateDirectories(delvui).OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase))
+                {
+                    var file = Path.Combine(version, "Media", "Fonts", "Expressway.ttf");
+                    if (File.Exists(file)) return file;
+                }
+            }
+        }
+
         // Les variantes italique, fine ou condensée sont écartées ; le gras passe en premier (plus lisible sur une icône).
         static bool Plain(string file) => !new[] { "italic", "oblique", "light", "thin", "cond", "ital" }
             .Any(word => Path.GetFileName(file).Contains(word, StringComparison.OrdinalIgnoreCase));
