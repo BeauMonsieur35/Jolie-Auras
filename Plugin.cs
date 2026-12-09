@@ -34,7 +34,6 @@ public sealed class Plugin : IDalamudPlugin
     public SettingsWindow Settings { get; }
     private readonly Overlay overlay;
     private readonly Hotbars hotbars = new();
-    private readonly AetherMap aether = new();
 
     // Profil du personnage connecté, et identifiant de ce personnage (0 = personne).
     public Profile Profile { get; private set; } = null!;
@@ -181,7 +180,6 @@ public sealed class Plugin : IDalamudPlugin
     {
         ResolveProfile();
         hotbars.Update(Config);
-        aether.Update(Config);
         overlay.Draw();
         Settings.Draw();
     }
@@ -196,7 +194,6 @@ public sealed class Plugin : IDalamudPlugin
         overlay.Dispose();
         Settings.Dispose();
         hotbars.Dispose();
-        aether.Dispose();
         Save();
     }
 }

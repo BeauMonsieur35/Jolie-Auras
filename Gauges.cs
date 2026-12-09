@@ -25,6 +25,9 @@ public static class Gauges
     private static GaugeDef Gauge(string id, uint job, string label, Func<IJobGauges, float> read) => new(id, job, label, GaugeUnit.Gauge, 100, read);
     private static GaugeDef Timer(string id, uint job, string label, float max, Func<IJobGauges, float> read) => new(id, job, label, GaugeUnit.Seconds, max, read);
 
+    // Maximum réel selon le niveau (synchronisation comprise) : Pistosabreur, 2 cartouches avant le niveau 88.
+    public static float MaxFor(GaugeDef def, int level) => def.Id == "gnb.ammo" ? (level >= 88 ? 3 : 2) : def.Max;
+
     public static readonly GaugeDef[] All =
     {
         // Tanks

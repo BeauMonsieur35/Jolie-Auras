@@ -1,3 +1,4 @@
+using System.Numerics;
 #pragma warning disable // IUnlockState est encore marqué expérimental
 using Dalamud.Game;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -214,26 +215,34 @@ public sealed class GameData
 
     private static bool Usable(State state) => !state.Unavailable && !state.Unusable;
 
-    // Surbrillance choisie pour cette icône : action utilisable, ou effet choisi présent (sur moi ou sur la cible).
-    public bool Glows(Entry entry, State state, IBattleChara player, IBattleChara? target)
+    // Surbrillance choisie pour cette icône : null si aucune, sinon sa couleur (effet présent prioritaire sur « utilisable »).
+    public Vector4? Glows(Entry entry, State state, IBattleChara player, IBattleChara? target)
     {
+        if (entry.GlowBuff != 0 && BuffLeft(entry.GlowBuff, entry.GlowBuffOnTarget, player, target) is not null)
+            return entry.GlowBuffColor;
+
         if (entry.GlowUsable && entry.Kind == Kind.Cooldown && state.Active && !state.Unavailable && !state.Unusable && !state.LackMp)
-            return true;
+            return entry.GlowUsableColor;
 
-        if (entry.GlowBuff == 0) return false;
-        var holder = entry.GlowBuffOnTarget ? target : player;
-        if (holder == null) return false;
+        return null;
+    }
 
-        var ids = sameName.TryGetValue(entry.GlowBuff, out var group) ? group : new HashSet<uint> { entry.GlowBuff };
+    // Temps restant d'un effet sur moi ou sur la cible (tes propres effets seulement) ; null s'il est absent.
+    public float? BuffLeft(uint id, bool onTarget, IBattleChara player, IBattleChara? target)
+    {
+        if (id == 0) return null;
+        var holder = onTarget ? target : player;
+        if (holder == null) return null;
+
+        var ids = sameName.TryGetValue(id, out var group) ? group : new HashSet<uint> { id };
         foreach (var status in holder.StatusList)
         {
             if (!ids.Contains(status.StatusId)) continue;
-            // Sur la cible, seulement tes propres effets.
-            if (entry.GlowBuffOnTarget && status.SourceId != player.EntityId) continue;
-            return true;
+            if (onTarget && status.SourceId != player.EntityId) continue;
+            return Math.Abs(status.RemainingTime);
         }
 
-        return false;
+        return null;
     }
 
     // --- Lignées d'actions : les versions qui s'améliorent avec le niveau (Ruine, Ruine III...) ne forment qu'une icône.

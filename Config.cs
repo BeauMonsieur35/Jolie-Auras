@@ -27,6 +27,13 @@ public sealed class Entry
     public bool GlowUsable { get; set; }
     public uint GlowBuff { get; set; }
     public bool GlowBuffOnTarget { get; set; }
+    // Couleur des surbrillances (blanc = celle du jeu). La surbrillance d'effet a sa propre couleur.
+    public Vector4 GlowUsableColor { get; set; } = Vector4.One;
+    public Vector4 GlowBuffColor { get; set; } = new(0.35f, 0.8f, 1f, 1f);
+    // Suivi de la durée d'un effet sur l'icône : le temps de l'effet remplace la recharge tant qu'il est actif (0 = aucun).
+    public uint TrackBuff { get; set; }
+    public bool TrackBuffOnTarget { get; set; }
+    public Vector4 TrackColor { get; set; } = new(0.45f, 1f, 0.55f, 1f);
 }
 
 public sealed class Group
@@ -80,7 +87,7 @@ public sealed class Group
                 DelvAnchor = g.DelvAnchor,
                 DelvSide = g.DelvSide,
                 DelvOffset = g.DelvOffset,
-                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget }).ToList(),
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor }).ToList(),
             };
             map[g.Key] = copy.Key;
             result.Add(copy);
@@ -121,8 +128,6 @@ public sealed class Config : IPluginConfiguration
     public int GridSize { get; set; } = 60;
     // Force de l'aimant entre deux groupes : distance à laquelle ils s'accrochent quand on lâche (0 = jamais).
     public int GroupSnap { get; set; } = 15;
-    // Vents éthérés pas encore obtenus, indiqués sur la carte du jeu.
-    public bool AetherOnMap { get; set; }
     // Les icônes apparaissent en fondu (jeu verrouillé).
     public bool FadeIn { get; set; }
     public bool Sweep { get; set; } = true;

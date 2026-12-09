@@ -80,7 +80,26 @@ public sealed class TrackerBar
     // Barre collée à un groupe d'icônes : même largeur, juste dessous ou dessus. Position (glisser) devient un décalage.
     public Guid? FollowGroup { get; set; }
     public bool FollowAbove { get; set; }
+    // Espace entre la barre et le groupe d'icônes.
+    public int FollowGap { get; set; }
     public Vector2 FollowOffset { get; set; }
+
+    // Excédent d'une jauge : quand la valeur dépasse le maximum de base (ex. cartouches en plus), la part en trop est dessinée d'une autre couleur.
+    public bool Overflow { get; set; }
+    public Vector4 OverflowColor { get; set; } = new(0.9f, 0.2f, 0.2f, 1f);
+
+    // Texte : le nom (ou texte libre) et le temps se placent chacun à leur façon (0 = centré, 1 = gauche, 2 = droite).
+    public int NameAlign { get; set; } = 1;
+    public int NameX { get; set; }
+    public int NameY { get; set; }
+    public int TimeAlign { get; set; } = 2;
+    public int TimeX { get; set; }
+    public int TimeY { get; set; }
+    public Vector4 TimeColor { get; set; } = Vector4.One;
+    public string TextFont { get; set; } = "Axis";
+    public bool TextOutline { get; set; } = true;
+    public Vector4 TextOutlineColor { get; set; } = new(0, 0, 0, 1);
+    public int TextOutlineWidth { get; set; } = 1;
 
     public static List<TrackerBar> CopyAll(IEnumerable<TrackerBar> source) => source.Select(b => new TrackerBar
     {
@@ -91,7 +110,8 @@ public sealed class TrackerBar
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
         Segmented = b.Segmented, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor,
-        LowEnabled = b.LowEnabled, LowPercent = b.LowPercent, LowColor = b.LowColor, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowOffset = b.FollowOffset,
+        LowEnabled = b.LowEnabled, LowPercent = b.LowPercent, LowColor = b.LowColor, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor,
+        NameAlign = b.NameAlign, NameX = b.NameX, NameY = b.NameY, TimeAlign = b.TimeAlign, TimeX = b.TimeX, TimeY = b.TimeY, TimeColor = b.TimeColor, TextFont = b.TextFont, TextOutline = b.TextOutline, TextOutlineColor = b.TextOutlineColor, TextOutlineWidth = b.TextOutlineWidth,
     }).ToList();
 }
 
@@ -141,6 +161,8 @@ public sealed class BarsOverlay : IDisposable
         float fraction;
         string time = string.Empty;
         var idle = false;
+        float gaugeMax = 0;
+        float overFraction = 0;
         var ready = false;
         uint iconId = 0;
         string label = bar.Name;
@@ -176,7 +198,9 @@ public sealed class BarsOverlay : IDisposable
                 try { value = def.Read(Plugin.JobGauges); }
                 catch { return; }
 
-                fraction = def.Max > 0 ? Math.Clamp(value / def.Max, 0, 1) : 0;
+                gaugeMax = Gauges.MaxFor(def, player.Level);
+                if (bar.Overflow && gaugeMax > 0) overFraction = Math.Clamp((value - gaugeMax) / gaugeMax, 0, 1);
+                fraction = gaugeMax > 0 ? Math.Clamp(value / gaugeMax, 0, 1) : 0;
                 idle = value <= 0;
                 if (label.Length == 0) label = def.Label;
                 time = def.Unit == GaugeUnit.Seconds
@@ -259,7 +283,8 @@ public sealed class BarsOverlay : IDisposable
         {
             following = true;
             size.X = box.Size.X;
-            var y = bar.FollowAbove ? box.Pos.Y - height : box.Pos.Y + box.Size.Y;
+            var gapPx = bar.FollowGap * ImGuiHelpers.GlobalScale;
+            var y = bar.FollowAbove ? box.Pos.Y - height - gapPx : box.Pos.Y + box.Size.Y + gapPx;
             origin = ImGui.GetMainViewport().Pos + new Vector2(box.Pos.X, y) + bar.FollowOffset;
         }
 
@@ -299,7 +324,8 @@ public sealed class BarsOverlay : IDisposable
             if (bar.Segmented)
             {
                 // Une case par part, toutes de même largeur sur la largeur réelle ; la dernière case pleine peut être partielle.
-                var count = Math.Clamp(bar.SegmentCount, 1, 30);
+                var dynamic = bar.Source == BarSource.Gauge && gaugeMax > 0 && Gauges.Find(bar.GaugeId)?.Unit == GaugeUnit.Count;
+                var count = Math.Clamp(dynamic ? (int)gaugeMax : bar.SegmentCount, 1, 30);
                 var gap = bar.SegmentGap * scale;
                 var cell = (inner - gap * (count - 1)) / count;
                 var full = ImGui.GetColorU32(fillColor);
@@ -310,6 +336,10 @@ public sealed class BarsOverlay : IDisposable
                     draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell, end.Y), empty);
                     var part = Math.Clamp(fraction * count - i, 0, 1);
                     if (part > 0) draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), full);
+                    var overPart = Math.Clamp(overFraction * count - i, 0, 1);
+                    if (overPart > 0) draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * overPart, end.Y), ImGui.GetColorU32(bar.OverflowColor));
+                    if (bar.Border && bar.BorderWidth > 0)
+                        draw.AddRect(new Vector2(x, left.Y), new Vector2(x + cell, end.Y), ImGui.GetColorU32(bar.BorderColor with { W = 1f }), 0, ImDrawFlags.None, Math.Max(1, bar.BorderWidth * scale));
                 }
             }
             else
@@ -322,12 +352,18 @@ public sealed class BarsOverlay : IDisposable
                     if (wrap != null) draw.AddImage(wrap.Handle, left, fillEnd, Vector2.Zero, new Vector2(fraction, 1), ImGui.GetColorU32(fillColor));
                     else draw.AddRectFilled(left, fillEnd, ImGui.GetColorU32(fillColor));
                 }
+                // Excédent : au-delà du maximum de base, la barre se repeint de la couleur d'excédent, par-dessus.
+                if (overFraction > 0) draw.AddRectFilled(left, new Vector2(left.X + inner * overFraction, end.Y), ImGui.GetColorU32(bar.OverflowColor));
 
                 // Traits de séparation : espacés à égale distance, sans couper le remplissage.
                 if (bar.Split && bar.SplitCount > 1)
                 {
                     var line = ImGui.GetColorU32(bar.SplitColor);
-                    var thickness = Math.Max(1, bar.SplitWidth * scale);
+                    // Traits pleins, de la couleur de la bordure (noire par défaut), jamais transparents.
+                    var borderOn = bar.Border && bar.BorderWidth > 0;
+                    var lineColor = borderOn ? bar.BorderColor with { W = 1f } : bar.SplitColor with { W = 1f };
+                    line = ImGui.GetColorU32(lineColor);
+                    var thickness = Math.Max(1, (borderOn ? bar.BorderWidth : bar.SplitWidth) * scale);
                     for (var i = 1; i < Math.Min(bar.SplitCount, 60); i++)
                     {
                         var x = left.X + inner * i / bar.SplitCount;
@@ -336,29 +372,41 @@ public sealed class BarsOverlay : IDisposable
                 }
             }
 
-            if (bar.Border && bar.BorderWidth > 0)
+            // Par segments : chaque case a sa propre bordure ; sinon une bordure autour de la barre.
+            if (bar.Border && bar.BorderWidth > 0 && !bar.Segmented)
                 draw.AddRect(origin, end, ImGui.GetColorU32(bar.BorderColor), 0, ImDrawFlags.None, Math.Max(1, bar.BorderWidth * scale));
 
-            using (fonts.Push("Axis", GameFontFamily.Axis, Math.Max(8, bar.TextSize) * textScale))
+            using (fonts.Push(bar.TextFont, GameFontFamily.Axis, Math.Max(8, bar.TextSize) * textScale, Config.ExpresswayPath))
             {
-                var text = ImGui.GetColorU32(bar.TextColor);
-                var shadow = ImGui.GetColorU32(new Vector4(0, 0, 0, 1));
                 var pad = 4 * scale;
-                draw.PushClipRect(left, end, true);
-                if (bar.ShowName && label.Length > 0)
+                var edge = bar.TextOutline ? bar.TextOutlineColor : new Vector4(0, 0, 0, 0);
+                var edgeWidth = bar.TextOutline ? bar.TextOutlineWidth : 0;
+                // Le texte peut déborder de la barre s'il est décalé.
+                draw.PushClipRect(left - new Vector2(60 * scale), end + new Vector2(60 * scale), false);
+
+                void Write(string value, int align, int dx, int dy, Vector4 color)
                 {
-                    var at = new Vector2(left.X + pad, origin.Y + (height - ImGui.CalcTextSize(label).Y) / 2);
-                    draw.AddText(at + Vector2.One, shadow, label);
-                    draw.AddText(at, text, label);
+                    var measured = ImGui.CalcTextSize(value);
+                    var x = align switch
+                    {
+                        0 => left.X + (end.X - left.X - measured.X) / 2,
+                        2 => end.X - pad - measured.X,
+                        _ => left.X + pad,
+                    };
+                    var at = new Vector2(x + dx * scale, origin.Y + (height - measured.Y) / 2 + dy * scale);
+                    if (edgeWidth > 0)
+                    {
+                        var outline = ImGui.GetColorU32(edge);
+                        var w = edgeWidth * Math.Max(1, MathF.Round(scale));
+                        foreach (var o in new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1), new Vector2(-1, -1), new Vector2(1, -1), new Vector2(-1, 1), new Vector2(1, 1) })
+                            draw.AddText(at + o * w, outline, value);
+                    }
+
+                    draw.AddText(at, ImGui.GetColorU32(color), value);
                 }
 
-                if (bar.ShowTime && time.Length > 0)
-                {
-                    var measured = ImGui.CalcTextSize(time);
-                    var at = new Vector2(end.X - pad - measured.X, origin.Y + (height - measured.Y) / 2);
-                    draw.AddText(at + Vector2.One, shadow, time);
-                    draw.AddText(at, text, time);
-                }
+                if (bar.ShowName && label.Length > 0) Write(label, bar.NameAlign, bar.NameX, bar.NameY, bar.TextColor);
+                if (bar.ShowTime && time.Length > 0) Write(time, bar.TimeAlign, bar.TimeX, bar.TimeY, bar.TimeColor);
 
                 draw.PopClipRect();
             }

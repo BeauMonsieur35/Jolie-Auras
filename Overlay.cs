@@ -50,7 +50,7 @@ public sealed class Overlay
 
     private Config Config => plugin.Config;
 
-    private sealed record Slot(Entry Entry, State State, bool Visible, bool Glow = false);
+    private sealed record Slot(Entry Entry, State State, bool Visible, Vector4? Glow = null, float BuffLeft = 0);
 
     public void Draw()
     {
@@ -96,7 +96,7 @@ public sealed class Overlay
                         Visibility.WhenInactive => !state.Active,
                         _ => true,
                     });
-                if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible, plugin.Data.Glows(entry, state, player, target)));
+                if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible, plugin.Data.Glows(entry, state, player, target), plugin.Data.BuffLeft(entry.TrackBuff, entry.TrackBuffOnTarget, player, target) ?? 0));
             }
 
             slots[group.Key] = list;
@@ -518,7 +518,7 @@ public sealed class Overlay
         var state = slot.State;
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(state.IconId)).GetWrapOrEmpty();
         if (state.Unavailable && gray.Get(state.IconId) is { } grey) texture = grey;
-        var highlighted = (Config.Highlight && state.Highlighted) || slot.Glow;
+        var highlighted = (Config.Highlight && state.Highlighted) || slot.Glow != null;
         var cooling = slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
         // Avec le balayage, c'est lui qui assombrit l'icône en recharge.
         // Recharge globale en cours sur une action prête (jamais par-dessus sa propre recharge).
@@ -590,7 +590,7 @@ public sealed class Overlay
         if (highlighted)
         {
             var step = (int)(ImGui.GetTime() * Config.HighlightSpeed) % 8;
-            DrawPart(at, size, 2 + step % 3, step / 3);
+            DrawPart(at, size, 2 + step % 3, step / 3, slot.Glow);
         }
 
         // Pour une action qui coûte de la mana, la portée se lit sur le coût (en rouge), pas par une croix.
@@ -598,17 +598,18 @@ public sealed class Overlay
                         && (state.MpCost != 0 || (Config.CostDebug && state.CostType != 0));
         if (state.OutOfRange && !costShown) DrawPart(at, size, 1, 1);
 
-        if (state.Remaining > 0)
+        var shownTime = slot.BuffLeft > 0 ? slot.BuffLeft : state.Remaining;
+        if (shownTime > 0)
         {
             using var font = fonts.Push(Config.CooldownFont, GameFontFamily.TrumpGothic, group.IconSize * 0.68f, Config.ExpresswayPath);
-            var seconds = (int)MathF.Ceiling(state.Remaining);
+            var seconds = (int)MathF.Ceiling(shownTime);
             var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
             // Les décalages sont proportionnels à la taille de l'icône (44 = taille de base).
             var shift = new Vector2(Config.CooldownX, Config.CooldownY) * (size.X / 44f);
             // Le texte peut déborder de l'icône (donc de la fenêtre du groupe) s'il est décalé.
             var room = size * 0.6f;
             draw.PushClipRect(at - room, at + size + room, false);
-            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + shift, text, Config.CooldownOutlineColor, Config.CooldownOutline ? Config.CooldownOutlineWidth : 0, CooldownColor(state.Remaining));
+            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + shift, text, Config.CooldownOutlineColor, Config.CooldownOutline ? Config.CooldownOutlineWidth : 0, slot.BuffLeft > 0 ? slot.Entry.TrackColor : CooldownColor(state.Remaining));
             draw.PopClipRect();
         }
 
@@ -819,7 +820,7 @@ public sealed class Overlay
 
     // Un morceau de la texture de cadre du jeu, telle que les mods d'interface la remplacent.
     // Elle mesure 852 x 288, en cases de 96 px dont l'icône occupe les 80 px du centre.
-    private static void DrawPart(Vector2 at, Vector2 size, int column, int row)
+    private static void DrawPart(Vector2 at, Vector2 size, int column, int row, Vector4? tint = null)
     {
         var draw = ImGui.GetWindowDrawList();
         var texture = Plugin.Textures.GetFromGame("ui/uld/icona_frame_hr1.tex").GetWrapOrEmpty();
@@ -834,7 +835,7 @@ public sealed class Overlay
         var min = at - pad + shift;
         var max = at + size + pad + shift;
         draw.PushClipRect(min, max, false);
-        draw.AddImage(texture.Handle, min, max, uv0, uv1);
+        draw.AddImage(texture.Handle, min, max, uv0, uv1, ImGui.GetColorU32(tint ?? Vector4.One));
         draw.PopClipRect();
     }
 
