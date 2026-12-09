@@ -785,7 +785,7 @@ public sealed class Overlay
     {
         var missing = new List<uint>();
         var unlocked = !Config.Locked;
-        if (Config.RoleReminder && (unlocked || player.ClassJob.RowId is 19 or 1 or 21 or 3 or 32 or 37))
+        if (Config.RoleReminder && player.ClassJob.RowId is 19 or 1 or 21 or 3 or 32 or 37)
         {
             // Posture : Iron Will (Paladin), Defiance (Guerrier), Grit (Chevalier noir), Royal Guard (Pistosabreur).
             var stance = player.ClassJob.RowId switch { 19 or 1 => 79u, 21 or 3 => 91u, 32 => 743u, _ => 1833u };
@@ -796,7 +796,7 @@ public sealed class Overlay
         if (Config.FoodReminder && (unlocked || plugin.Data.BuffLeft(48, false, player, null) == null)) missing.Add(48);
 
         // Familier : Carbuncle (Invocateur, Arcaniste) ou Eos (Érudit) ; 100000 + id de l'action d'invocation.
-        if (Config.PetReminder && (unlocked || player.ClassJob.RowId is 26 or 27 or 28))
+        if (Config.PetReminder && player.ClassJob.RowId is 26 or 27 or 28)
         {
             var hasPet = Plugin.Objects.Any(o => o.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.BattleNpc && o.OwnerId == player.EntityId);
             if (unlocked || !hasPet) missing.Add(100000u + (player.ClassJob.RowId == 28 ? 17215u : 25798u));
