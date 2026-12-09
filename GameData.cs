@@ -293,7 +293,7 @@ public sealed class GameData
     // Surbrillance choisie pour cette icône : null si aucune, sinon sa couleur (effet présent prioritaire sur « utilisable »).
     public Vector4? Glows(Entry entry, State state, IBattleChara player, IBattleChara? target)
     {
-        if (entry.GlowTracked && entry.TrackBuff != 0 && BuffLeft(entry.TrackBuff, entry.TrackBuffOnTarget, player, target) is not null)
+        if (entry.GlowTracked && entry.TrackBuff != 0 && TrackLeft(entry, player, target) is not null)
             return entry.GlowBuffColor;
 
         if (entry.GlowBuff != 0 && BuffLeft(entry.GlowBuff, entry.GlowBuffOnTarget, player, target) is not null)
@@ -303,6 +303,25 @@ public sealed class GameData
             return entry.GlowUsableColor;
 
         return null;
+    }
+
+    // Le jeu a remplacé l'action par une autre qui n'est pas une simple amélioration de niveau (Sans pitié -> Rupture sonique).
+    public unsafe bool Replaced(Entry entry)
+    {
+        if (entry.IsItem || entry.Kind != Kind.Cooldown) return false;
+        var manager = ActionManager.Instance();
+        var wanted = rootOf.TryGetValue(entry.Id, out var root) ? root : entry.Id;
+        var id = manager->GetAdjustedActionId(wanted);
+        if (id == wanted) return false;
+        var sheet = data.GetExcelSheet<ActionRow>();
+        return sheet.TryGetRow(wanted, out var plain) && sheet.TryGetRow(id, out var swapped) && !IsUpgrade(plain, swapped);
+    }
+
+    // Temps restant de l effet suivi sur l icône ; avec l option, seulement une fois l action de remplacement lancée.
+    public float? TrackLeft(Entry entry, IBattleChara player, IBattleChara? target)
+    {
+        if (entry.TrackAfterReplacement && Replaced(entry)) return null;
+        return BuffLeft(entry.TrackBuff, entry.TrackBuffOnTarget, player, target);
     }
 
     // Temps restant d'un effet sur moi ou sur la cible (tes propres effets seulement) ; null s'il est absent.

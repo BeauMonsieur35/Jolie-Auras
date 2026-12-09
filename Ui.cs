@@ -67,6 +67,14 @@ internal static class Ui
         ImGui.PopStyleColor(ColorCount);
     }
 
+    // Onglet avec un petit encadré pour bien le distinguer des voisins.
+    public static bool Tab(string label, ImGuiTabItemFlags flags = ImGuiTabItemFlags.None)
+    {
+        var open = ImGui.BeginTabItem(label, flags);
+        ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetColorU32(open ? Gold : new Vector4(0.32f, 0.32f, 0.38f, 1f)), 0, ImDrawFlags.None, 1f);
+        return open;
+    }
+
     // Titre de section : petit, doré, en majuscules, avec un filet dessous.
     public static void Section(string text)
     {

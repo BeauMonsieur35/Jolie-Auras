@@ -43,6 +43,8 @@ public sealed class Entry
     public uint CustomIcon { get; set; }
     // Surbrillance tant que l'effet suivi (TrackBuff) est actif, dans la couleur GlowBuffColor.
     public bool GlowTracked { get; set; }
+    // Coché : l effet suivi (temps et surbrillance) ne s affiche qu une fois l action de remplacement lancée (ex. Sans pitié -> Rupture sonique) : pas de chevauchement avec l icône de remplacement.
+    public bool TrackAfterReplacement { get; set; } = true;
     // Taille du temps de l'effet en % de celle du temps de recharge (100 = identique).
     public int TrackSize { get; set; } = 100;
     public uint TrackBuff { get; set; }
@@ -101,7 +103,7 @@ public sealed class Group
                 DelvAnchor = g.DelvAnchor,
                 DelvSide = g.DelvSide,
                 DelvOffset = g.DelvOffset,
-                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, GlowTracked = e.GlowTracked, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor }).ToList(),
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor }).ToList(),
             };
             map[g.Key] = copy.Key;
             result.Add(copy);
@@ -185,6 +187,11 @@ public sealed class Config : IPluginConfiguration
 
     // Coût en mana, en bas de l'icône.
     public bool ShowCost { get; set; } = true;
+    // Rappel de rôle : posture de tank absente, icône au milieu de l écran (actif d office pour les tanks).
+    public bool RoleReminder { get; set; } = true;
+    public float RoleReminderSize { get; set; } = 70;
+    public bool FoodReminder { get; set; } = true;
+    public Vector2 RoleReminderOffset { get; set; }
     public Vector4 CostColor { get; set; } = DefaultCostColor;
     public Vector4 CostLackColor { get; set; } = DefaultCostLack;
     public static readonly Vector4 DefaultCostColor = new(0.97f, 0.85f, 0.97f, 1);

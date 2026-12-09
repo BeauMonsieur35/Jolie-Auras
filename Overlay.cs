@@ -96,7 +96,7 @@ public sealed class Overlay
                         Visibility.WhenInactive => !state.Active,
                         _ => true,
                     });
-                if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible, plugin.Data.Glows(entry, state, player, target), plugin.Data.BuffLeft(entry.TrackBuff, entry.TrackBuffOnTarget, player, target) ?? 0));
+                if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible, plugin.Data.Glows(entry, state, player, target), plugin.Data.TrackLeft(entry, player, target) ?? 0));
             }
 
             slots[group.Key] = list;
@@ -120,6 +120,8 @@ public sealed class Overlay
 
         bars.Draw(player, target, id => boxes.TryGetValue(id, out var b) ? b : null,
             (min, max) => covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y));
+
+        DrawRoleReminder(player);
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);
 
@@ -642,6 +644,85 @@ public sealed class Overlay
         if (costShown) DrawCost(group, state, at, size);
     }
 
+    private Vector2 roleRaw;
+    private bool roleDragging;
+
+    // Rappels de rôle : posture de tank et nourriture. Quand l'effet manque, une grande icône en surbrillance apparaît
+    // (côte à côte s'il y en a deux) ; elle disparaît dès que l'effet est actif.
+    // Déverrouillé : les deux icônes sont toujours montrées et se déplacent à la souris, sur la grille comme les barres.
+    private void DrawRoleReminder(IBattleChara player)
+    {
+        var missing = new List<uint>();
+        var unlocked = !Config.Locked;
+        if (Config.RoleReminder && (unlocked || player.ClassJob.RowId is 19 or 1 or 21 or 3 or 32 or 37))
+        {
+            // Posture : Iron Will (Paladin), Defiance (Guerrier), Grit (Chevalier noir), Royal Guard (Pistosabreur).
+            var stance = player.ClassJob.RowId switch { 19 or 1 => 79u, 21 or 3 => 91u, 32 => 743u, _ => 1833u };
+            if (unlocked || plugin.Data.BuffLeft(stance, false, player, null) == null) missing.Add(stance == 0 ? 79u : stance);
+        }
+
+        // Nourriture : l'effet « Repu » (48).
+        if (Config.FoodReminder && (unlocked || plugin.Data.BuffLeft(48, false, player, null) == null)) missing.Add(48);
+        if (missing.Count == 0) return;
+
+        var draw = ImGui.GetForegroundDrawList();
+        var size = new Vector2(Math.Clamp(Config.RoleReminderSize, 20, 300));
+        var gap = size.X * 0.2f;
+        var viewport = ImGui.GetMainViewport();
+        var total = new Vector2(missing.Count * size.X + (missing.Count - 1) * gap, size.Y);
+        var topLeft = viewport.Pos + viewport.Size / 2 - total / 2 + Config.RoleReminderOffset;
+
+        for (var i = 0; i < missing.Count; i++)
+        {
+            var at = topLeft + new Vector2(i * (size.X + gap), 0);
+            var icon = plugin.Data.IconOf(new Entry { Kind = Kind.Buff, Id = missing[i] });
+            var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty();
+            // Couleurs pleines, jamais assombries.
+            draw.AddImage(texture.Handle, at, at + size, new Vector2(0.12f, 0.21f), new Vector2(0.88f, 0.79f), 0xFFFFFFFF);
+            DrawPart(at, size, 0, 0, null, draw);
+            var step = (int)(ImGui.GetTime() * Config.HighlightSpeed) % 8;
+            DrawPart(at, size, 2 + step % 3, step / 3, null, draw);
+        }
+
+        if (!unlocked) return;
+
+        // Fenêtre invisible par-dessus pour attraper la souris.
+        ImGui.SetNextWindowPos(topLeft);
+        ImGui.SetNextWindowSize(total);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
+        if (ImGui.Begin("##rolereminder", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav))
+        {
+            ImGui.InvisibleButton("##roledrag", total);
+            if (ImGui.IsItemHovered() && !roleDragging) ImGui.SetTooltip("Rappels (posture, nourriture) : glisser pour déplacer");
+            if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+            {
+                var screen = viewport.Size;
+                if (!roleDragging)
+                {
+                    roleDragging = true;
+                    roleRaw = topLeft - viewport.Pos + ImGui.GetMouseDragDelta(ImGuiMouseButton.Left);
+                }
+                else
+                {
+                    roleRaw += ImGui.GetIO().MouseDelta;
+                }
+
+                var placed = Config.SnapToGrid ? SnapToGrid(roleRaw, total) : roleRaw;
+                Config.RoleReminderOffset = placed + total / 2 - screen / 2;
+            }
+
+            if (ImGui.IsItemDeactivated() && roleDragging)
+            {
+                roleDragging = false;
+                plugin.Save();
+            }
+        }
+
+        ImGui.End();
+        ImGui.PopStyleVar(2);
+    }
+
     // Coût en mana, en bas de l'icône : rose si tout va bien, rouge si la mana manque ou si la cible est trop loin.
     private void DrawCost(Group group, State state, Vector2 at, Vector2 size)
     {
@@ -862,9 +943,9 @@ public sealed class Overlay
 
     // Un morceau de la texture de cadre du jeu, telle que les mods d'interface la remplacent.
     // Elle mesure 852 x 288, en cases de 96 px dont l'icône occupe les 80 px du centre.
-    private static void DrawPart(Vector2 at, Vector2 size, int column, int row, Vector4? tint = null)
+    private static void DrawPart(Vector2 at, Vector2 size, int column, int row, Vector4? tint = null, ImDrawListPtr? list = null)
     {
-        var draw = ImGui.GetWindowDrawList();
+        var draw = list ?? ImGui.GetWindowDrawList();
         var texture = Plugin.Textures.GetFromGame("ui/uld/icona_frame_hr1.tex").GetWrapOrEmpty();
         var sheet = new Vector2(852, 288);
         var uv0 = new Vector2(column * 96, row * 96) / sheet;

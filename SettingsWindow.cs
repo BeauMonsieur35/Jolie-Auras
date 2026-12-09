@@ -24,6 +24,7 @@ public sealed partial class SettingsWindow
     private System.Action? later;
 
     public bool IsOpen;
+    private bool? wasOpen;
 
     public SettingsWindow(Plugin plugin) => this.plugin = plugin;
 
@@ -81,6 +82,14 @@ public sealed partial class SettingsWindow
         settingsFont ??= MakeFont(19);
         pickerFont ??= MakeFont(21);
 
+        // Ouvrir les réglages déverrouille (grille, déplacement) ; les fermer verrouille pour jouer.
+        if (wasOpen != IsOpen)
+        {
+            Config.Locked = !IsOpen;
+            wasOpen = IsOpen;
+            plugin.Save();
+        }
+
         if (IsOpen)
         {
             using (settingsFont.Available ? settingsFont.Push() : null) DrawSettings();
@@ -106,27 +115,27 @@ public sealed partial class SettingsWindow
             {
                 // Un clic sur la poignée d'un groupe ramène sur l'onglet des groupes.
                 var flags = focused != null ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                if (ImGui.BeginTabItem("Groupes", flags))
+                if (Ui.Tab("Groupes par icônes", flags))
                 {
                     DrawGroups();
                     ImGui.EndTabItem();
                 }
 
-                if (ImGui.BeginTabItem("Profils"))
+                if (Ui.Tab("Barres"))
                 {
-                    DrawProfiles();
+                    DrawExperimental();
                     ImGui.EndTabItem();
                 }
 
-                if (ImGui.BeginTabItem("Options"))
+                if (Ui.Tab("Options"))
                 {
                     DrawOptions();
                     ImGui.EndTabItem();
                 }
 
-                if (ImGui.BeginTabItem("Experimental"))
+                if (Ui.Tab("Profils"))
                 {
-                    DrawExperimental();
+                    DrawProfiles();
                     ImGui.EndTabItem();
                 }
 
@@ -666,8 +675,6 @@ public sealed partial class SettingsWindow
             }
         }
 
-        var name = bar.Name;
-        if (ImGui.InputTextWithHint("Nom affiché##bar", "Vide = le nom de l'action ou de l'effet", ref name, 40)) { bar.Name = name; changed = true; }
         var icon = bar.ShowIcon;
         if (ImGui.Checkbox("Afficher l'icône##bar", ref icon)) { bar.ShowIcon = icon; changed = true; }
 
@@ -740,11 +747,20 @@ public sealed partial class SettingsWindow
         if (part == 1)
         {
         // --- Remplissage : couleurs, texture, alerte, état prêt.
-        Ui.Section("Remplissage");
+        Ui.Section("Apparence");
         var color = bar.Color;
         if (ImGui.ColorEdit4("Couleur de la barre##bar", ref color, ImGuiColorEditFlags.NoInputs)) { bar.Color = color; changed = true; }
         var back = bar.BackColor;
         if (ImGui.ColorEdit4("Couleur du fond##bar", ref back, ImGuiColorEditFlags.NoInputs)) { bar.BackColor = back; changed = true; }
+        var border = bar.Border;
+        if (ImGui.Checkbox("Bordure##bar", ref border)) { bar.Border = border; changed = true; }
+        if (bar.Border)
+        {
+            var borderWidth = bar.BorderWidth;
+            if (ImGui.SliderFloat("Épaisseur##border", ref borderWidth, 1, 6, "%.1f")) { bar.BorderWidth = borderWidth; changed = true; }
+            var borderColor = bar.BorderColor;
+            if (ImGui.ColorEdit4("Couleur##border", ref borderColor, ImGuiColorEditFlags.NoInputs)) { bar.BorderColor = borderColor; changed = true; }
+        }
         if (ImGui.BeginCombo("Texture##bar", bar.Texture.Length == 0 ? "Unie" : bar.Texture.Replace("perso:", string.Empty) + (bar.Texture.StartsWith("perso:") ? " (perso)" : string.Empty)))
         {
             if (ImGui.Selectable("Unie", bar.Texture.Length == 0)) { bar.Texture = string.Empty; changed = true; }
@@ -765,15 +781,6 @@ public sealed partial class SettingsWindow
         var reverse = bar.Reverse;
         if (ImGui.Checkbox("La barre se remplit au lieu de se vider##bar", ref reverse)) { bar.Reverse = reverse; changed = true; }
 
-        var lowOn = bar.LowEnabled;
-        if (ImGui.Checkbox("Changer de couleur quand il reste peu##bar", ref lowOn)) { bar.LowEnabled = lowOn; changed = true; }
-        if (bar.LowEnabled)
-        {
-            var low = bar.LowPercent;
-            if (Ui.Slider("lowpct", "Seuil (% restant)", ref low, 1, 99)) { bar.LowPercent = low; changed = true; }
-            var lowColor = bar.LowColor;
-            if (ImGui.ColorEdit4("Couleur d'alerte##bar", ref lowColor, ImGuiColorEditFlags.NoInputs)) { bar.LowColor = lowColor; changed = true; }
-        }
 
 
         // Règles de couleur : sous un seuil, ou quand un effet est présent. La première vraie s'applique.
@@ -872,8 +879,6 @@ public sealed partial class SettingsWindow
             if (ImGui.SliderInt("Nombre de cases##bar", ref count, 1, 30)) { bar.SegmentCount = count; changed = true; }
             var gap = bar.SegmentGap;
             if (!bar.SegmentMerged && ImGui.SliderFloat("Espace entre les cases##bar", ref gap, 0, 10, "%.1f")) { bar.SegmentGap = gap; changed = true; }
-            var empty = bar.EmptySegmentColor;
-            if (ImGui.ColorEdit4("Couleur des cases vides##bar", ref empty, ImGuiColorEditFlags.NoInputs)) { bar.EmptySegmentColor = empty; changed = true; }
         }
         else
         {
@@ -888,18 +893,6 @@ public sealed partial class SettingsWindow
                 var lineColor = bar.SplitColor;
                 if (ImGui.ColorEdit4("Couleur des traits##bar", ref lineColor, ImGuiColorEditFlags.NoInputs)) { bar.SplitColor = lineColor; changed = true; }
             }
-        }
-
-        // --- Bordure.
-        Ui.Section("Bordure");
-        var border = bar.Border;
-        if (ImGui.Checkbox("Bordure##bar", ref border)) { bar.Border = border; changed = true; }
-        if (bar.Border)
-        {
-            var borderWidth = bar.BorderWidth;
-            if (ImGui.SliderFloat("Épaisseur##border", ref borderWidth, 1, 6, "%.1f")) { bar.BorderWidth = borderWidth; changed = true; }
-            var borderColor = bar.BorderColor;
-            if (ImGui.ColorEdit4("Couleur##border", ref borderColor, ImGuiColorEditFlags.NoInputs)) { bar.BorderColor = borderColor; changed = true; }
         }
 
         // --- Texte : police, taille, contour, puis le nom et le temps chacun à sa place.
@@ -1057,25 +1050,25 @@ public sealed partial class SettingsWindow
     {
         if (!ImGui.BeginTabBar("optionsTabs")) return;
 
-        if (ImGui.BeginTabItem("Général"))
+        if (Ui.Tab("Général"))
         {
             DrawGeneral();
             ImGui.EndTabItem();
         }
 
-        if (ImGui.BeginTabItem("Recharge et surbrillance"))
+        if (Ui.Tab("Recharge et surbrillance"))
         {
             DrawStyle();
             ImGui.EndTabItem();
         }
 
-        if (ImGui.BeginTabItem("Textes"))
+        if (Ui.Tab("Textes"))
         {
             DrawTexts();
             ImGui.EndTabItem();
         }
 
-        if (ImGui.BeginTabItem("Outils"))
+        if (Ui.Tab("Outils"))
         {
             DrawTools();
             ImGui.EndTabItem();
@@ -1095,6 +1088,16 @@ public sealed partial class SettingsWindow
 
         var cost = Config.ShowCost;
         if (ImGui.Checkbox("Afficher le coût en mana", ref cost)) { Config.ShowCost = cost; changed = true; }
+
+        var role = Config.RoleReminder;
+        if (ImGui.Checkbox("Rappel de posture de tank manquante (au milieu de l'écran)", ref role)) { Config.RoleReminder = role; changed = true; }
+        var foodRemind = Config.FoodReminder;
+        if (ImGui.Checkbox("Rappel de nourriture manquante (au milieu de l'écran)", ref foodRemind)) { Config.FoodReminder = foodRemind; changed = true; }
+        if (Config.RoleReminder || Config.FoodReminder)
+        {
+            var roleSize = Config.RoleReminderSize;
+            if (ImGui.SliderFloat("Taille du rappel##role", ref roleSize, 30, 200, "%.0f")) { Config.RoleReminderSize = roleSize; changed = true; }
+        }
 
         var costDebug = Config.CostDebug;
         if (ImGui.Checkbox("Diagnostic du coût (affiche type:valeur/coût réel)", ref costDebug)) { Config.CostDebug = costDebug; changed = true; }
@@ -1587,13 +1590,14 @@ public sealed partial class SettingsWindow
             ImGui.InvisibleButton($"##mini{entry.Key}", size);
             if (ImGui.IsItemClicked()) selectedEntry = entry.Key;
             if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) { miniDrag = entry; dragIcon = iconId; }
-            if (ImGui.IsItemHovered() && miniDrag == null) ImGui.SetTooltip(plugin.Data.EntryName(entry));
+            if (ImGui.IsItemHovered() && miniDrag == null) ImGui.SetTooltip(plugin.Data.EntryName(entry) + " (clic droit pour retirer)");
 
-            // Clic droit : les mêmes réglages que sous la barre, avec « Retirer ».
-            if (ImGui.BeginPopupContextItem($"##ctx{entry.Key}"))
+            // Clic droit : retire l'icône directement.
+            if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
             {
-                DrawEntryEditor(group, entry, true);
-                ImGui.EndPopup();
+                var removed = entry;
+                later = () => group.Entries.Remove(removed);
+                if (selectedEntry == entry.Key) selectedEntry = null;
             }
 
             // L'icône qu'on déplace s'estompe sur place : elle est montrée sous le curseur.
@@ -1606,43 +1610,6 @@ public sealed partial class SettingsWindow
 
         if (group.Entries.Count > 0 && used + size.X <= width) ImGui.SameLine();
         if (ImGui.Button($"+##mini{group.Key}", size)) OpenPicker(group);
-
-        // Rappels : icônes toutes prêtes pour les effets qu'on oublie (nourriture, posture de tank) ou qu'on veut suivre (potion).
-        ImGui.SameLine();
-        if (ImGui.Button($"Rappels##rappels{group.Key}", new Vector2(0, size.Y))) ImGui.OpenPopup($"rappels{group.Key}");
-        if (ImGui.BeginPopup($"rappels{group.Key}"))
-        {
-            void Add(string label, uint status, Visibility visibility)
-            {
-                var name = plugin.Data.EntryName(new Entry { Kind = Kind.Buff, Id = status });
-                if (!ImGui.MenuItem($"{label}  ({name})")) return;
-                var added = new Entry { Kind = Kind.Buff, Id = status, Visibility = visibility };
-                group.Entries.Add(added);
-                selectedEntry = added.Key;
-                plugin.Save();
-            }
-
-            var jobId = group.JobId != 0 ? group.JobId : Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
-            // Postures de tank : Iron Will (Paladin), Defiance (Guerrier), Grit (Chevalier noir), Royal Guard (Pistosabreur).
-            var stance = jobId switch { 19 or 1 => 79u, 21 or 3 => 91u, 32 => 743u, 37 => 1833u, _ => 0u };
-            ImGui.TextColored(Ui.Muted, "Alerte quand l'effet est absent");
-            Add("Nourriture manquante", 48, Visibility.WhenInactive);
-            if (stance != 0) Add("Posture de tank manquante", stance, Visibility.WhenInactive);
-            ImGui.Separator();
-            ImGui.TextColored(Ui.Muted, "Durée de l'effet quand il est actif");
-            Add("Nourriture : durée restante", 48, Visibility.WhenActive);
-            Add("Potion : durée de l'effet", 49, Visibility.WhenActive);
-            ImGui.Separator();
-            ImGui.TextColored(Ui.Muted, "Objet");
-            if (ImGui.MenuItem("Potion de mon job : recharge et nombre en inventaire"))
-            {
-                var potion = new Entry { Kind = Kind.Cooldown, IsItem = true, Id = 0 };
-                group.Entries.Add(potion);
-                selectedEntry = potion.Key;
-                plugin.Save();
-            }
-            ImGui.EndPopup();
-        }
 
         // L'icône déplacée suit le curseur, et la case visée est encadrée.
         if (miniDrag != null && ImGui.IsMouseDown(ImGuiMouseButton.Left) && group.Entries.Contains(miniDrag))
@@ -1818,6 +1785,9 @@ public sealed partial class SettingsWindow
                 if (ImGui.ColorEdit4("Couleur du temps de l'effet##trackcolor", ref trackColor, ImGuiColorEditFlags.NoInputs)) { selected.TrackColor = trackColor; plugin.Save(); }
                 var trackSize = selected.TrackSize;
                 if (Ui.Slider("tracksize", "Taille du temps de l'effet (% du temps de recharge)", ref trackSize, 50, 200)) { selected.TrackSize = trackSize; plugin.Save(); }
+                var untilReplaced = selected.TrackAfterReplacement;
+                if (ImGui.Checkbox("Seulement après avoir lancé l'action de remplacement##trackrep", ref untilReplaced)) { selected.TrackAfterReplacement = untilReplaced; plugin.Save(); }
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Exemple : Sans pitié est remplacé par Rupture sonique. Le temps vert et la surbrillance n'apparaissent qu'une fois Rupture sonique lancée.");
                 var glowTracked = selected.GlowTracked;
                 if (ImGui.Checkbox("Surbrillance tant que l'effet est actif##glowtrack", ref glowTracked)) { selected.GlowTracked = glowTracked; plugin.Save(); }
                 if (selected.GlowTracked)
@@ -1867,6 +1837,7 @@ public sealed partial class SettingsWindow
                 {
                     DrawTab(group, "Buff sur moi", Kind.Buff, null, glowFor);
                     DrawTab(group, "Débuff sur la cible", Kind.Debuff, null, glowFor);
+                    if (forEntry == null && bar == null && !pickerGroupIcon) DrawPotionTab(group);
                 }
                 ImGui.EndTabBar();
             }
@@ -1878,9 +1849,35 @@ public sealed partial class SettingsWindow
 
     private uint pickerJob;
 
+    // Potion : l'effet « Médicamenté » (49) est suivi sur l'icône, avec sa durée et une surbrillance tant qu'il dure.
+    private Entry AddPotion(Group group)
+    {
+        var potion = new Entry { Kind = Kind.Cooldown, IsItem = true, Id = 0, TrackBuff = 49, GlowTracked = true };
+        group.Entries.Add(potion);
+        plugin.Save();
+        return potion;
+    }
+
+    private void DrawPotionTab(Group group)
+    {
+        if (!Ui.Tab("Potions")) return;
+        ImGui.TextColored(Ui.Muted, "Réglée d'office : durée de l'effet et surbrillance sur l'icône tant qu'il dure.");
+        var sample = new Entry { Kind = Kind.Cooldown, IsItem = true, Id = 0 };
+        var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(plugin.Data.IconOf(sample))).GetWrapOrEmpty();
+        ImGui.Image(texture.Handle, new Vector2(34));
+        ImGui.SameLine();
+        if (ImGui.Selectable("Potion de mon job##potion"))
+        {
+            selectedEntry = AddPotion(group).Key;
+        }
+
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("La meilleure potion de ton job que tu possèdes : recharge, nombre en inventaire, durée de l'effet et surbrillance.");
+        ImGui.EndTabItem();
+    }
+
     private void DrawTab(Group group, string label, Kind kind, Entry? alternateFor, Entry? glowFor = null)
     {
-        if (!ImGui.BeginTabItem(label)) return;
+        if (!Ui.Tab(label)) return;
 
         var suggest = search.Length < 2;
         if (suggest) ImGui.TextUnformatted("Le job du groupe et son rôle. Tape deux lettres pour chercher.");

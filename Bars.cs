@@ -83,9 +83,6 @@ public sealed class TrackerBar
     // Couleur selon la valeur : sous ce pourcentage restant, la barre change de couleur.
     // Règles de couleur (seuils, effet présent) : plusieurs possibles, la première vraie gagne.
     public List<ColorRule> Rules { get; set; } = new();
-    public bool LowEnabled { get; set; }
-    public int LowPercent { get; set; } = 30;
-    public Vector4 LowColor { get; set; } = new(0.9f, 0.25f, 0.2f, 1f);
 
     // Texte libre avec des balises : [nom] [temps] [pourcent]. Vide = nom à gauche, temps à droite.
     public string TextFormat { get; set; } = string.Empty;
@@ -131,7 +128,7 @@ public sealed class TrackerBar
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
         Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor,
-        LowEnabled = b.LowEnabled, LowPercent = b.LowPercent, LowColor = b.LowColor, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
+        TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
         Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
         NameAlign = b.NameAlign, NameX = b.NameX, NameY = b.NameY, TimeAlign = b.TimeAlign, TimeX = b.TimeX, TimeY = b.TimeY, TimeColor = b.TimeColor, TextFont = b.TextFont, TextOutline = b.TextOutline, TextOutlineColor = b.TextOutlineColor, TextOutlineWidth = b.TextOutlineWidth,
     }).ToList();
@@ -354,7 +351,6 @@ public sealed class BarsOverlay : IDisposable
         }
         var fillColor = ready ? bar.ReadyColor : bar.Color;
         // Couleur d'alerte quand la part restante passe sous le seuil (et qu'il reste quelque chose à suivre).
-        if (!ready && bar.LowEnabled && !idle && rawFraction * 100f < bar.LowPercent) fillColor = bar.LowColor;
         // Règles de couleur : la première vraie l'emporte sur la couleur de base et sur l'alerte.
         if (!ready)
         {
@@ -432,13 +428,18 @@ public sealed class BarsOverlay : IDisposable
                 var gap = bar.SegmentMerged ? 0 : bar.SegmentGap * scale;
                 var cell = (inner - gap * (count - 1)) / count;
                 var full = ImGui.GetColorU32(fillColor);
-                var empty = ImGui.GetColorU32(bar.EmptySegmentColor);
+                var empty = ImGui.GetColorU32(bar.BackColor);
+                var cellTexture = bar.Texture.Length > 0 ? BarTexture(bar.Texture) : null;
                 for (var i = 0; i < count; i++)
                 {
                     var x = left.X + i * (cell + gap);
                     draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell, end.Y), empty);
                     var part = Math.Clamp(fraction * count - i, 0, 1);
-                    if (part > 0) draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), full);
+                    if (part > 0)
+                    {
+                        if (cellTexture != null) draw.AddImage(cellTexture.Handle, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), Vector2.Zero, new Vector2(part, 1), full);
+                        else draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), full);
+                    }
                     var overPart = Math.Clamp(overFraction * count - i, 0, 1);
                     if (overPart > 0) draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * overPart, end.Y), ImGui.GetColorU32(bar.OverflowColor));
                     if (bar.Border && bar.BorderWidth > 0 && !bar.SegmentMerged)
