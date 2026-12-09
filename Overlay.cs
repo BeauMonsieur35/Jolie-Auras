@@ -809,6 +809,12 @@ public sealed class Overlay
         if (mouse.X < at.X || mouse.Y < at.Y || mouse.X >= at.X + size.X || mouse.Y >= at.Y + size.Y) return;
 
         tooltipThisFrame = true;
+        if (slot.Entry.IsItem)
+        {
+            ImGui.SetTooltip($"{slot.State.Name} : {slot.State.Charges} en inventaire");
+            return;
+        }
+
         if (slot.Entry.Kind == Kind.Cooldown && ShowGameTooltip(slot.State.Id)) return;
 
         var (description, recast) = plugin.Data.Describe(slot.Entry.Kind, slot.State.Id);

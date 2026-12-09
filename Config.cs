@@ -14,6 +14,8 @@ public sealed class Entry
     public Guid Key { get; set; } = Guid.NewGuid();
     public Kind Kind { get; set; }
     public uint Id { get; set; }
+    // Objet (potion) : Kind reste Cooldown. Id = 0 : la potion de force, dextérité, intelligence ou esprit adaptée à ton job (la meilleure que tu possèdes) ; on suit sa recharge et son nombre en inventaire.
+    public bool IsItem { get; set; }
     public Visibility Visibility { get; set; } = Visibility.Always;
     public bool FollowCombo { get; set; } = true;
     // Coché : le jeu ne change pas cette action tout seul (Suppuration ne devient pas Aspiration d'énergie).
@@ -97,7 +99,7 @@ public sealed class Group
                 DelvAnchor = g.DelvAnchor,
                 DelvSide = g.DelvSide,
                 DelvOffset = g.DelvOffset,
-                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, GlowTracked = e.GlowTracked, Blink = e.Blink, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor }).ToList(),
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, GlowTracked = e.GlowTracked, Blink = e.Blink, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor }).ToList(),
             };
             map[g.Key] = copy.Key;
             result.Add(copy);

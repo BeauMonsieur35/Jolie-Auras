@@ -203,6 +203,7 @@ public sealed class GameData
 
     public State Read(Entry entry, IBattleChara player, IBattleChara? target)
     {
+        if (entry.IsItem) return ReadItem(entry, player);
         if (entry.Kind != Kind.Cooldown) return ReadStatus(entry, player, target);
 
         var first = ReadCooldown(entry.Id, entry.FollowCombo, entry.NoAuto, player, target);
@@ -214,6 +215,80 @@ public sealed class GameData
     }
 
     private static bool Usable(State state) => !state.Unavailable && !state.Unusable;
+
+    // --- Potions : recharge et nombre en inventaire. La potion suit ton job (force, dextérité, intelligence ou esprit).
+    private static uint MainStat(uint job) => job switch
+    {
+        1 or 19 or 3 or 21 or 32 or 37 or 22 or 34 or 39 or 4 => 0,      // force : tanks, DRG, SAM, RPR
+        2 or 20 or 29 or 30 or 41 or 5 or 23 or 31 or 38 => 1,           // dextérité : MNK, NIN, VPR, BRD, MCH, DNC
+        6 or 24 or 26 or 25 or 7 or 27 or 35 or 42 => 2,                 // intelligence : mages, SMN, RDM, PCT, BLM
+        28 or 33 or 40 => 3,                                             // esprit : soigneurs
+        _ => 0,
+    };
+
+    private readonly Dictionary<uint, List<(uint Id, uint Icon, string Name, ushort Level)>> potionCache = new();
+
+    // Potions du jeu pour la caractéristique principale de ce job, de la plus forte à la plus faible.
+    private List<(uint Id, uint Icon, string Name, ushort Level)> PotionsFor(uint job)
+    {
+        var stat = MainStat(job);
+        if (potionCache.TryGetValue(stat, out var cached)) return cached;
+        var words = new[] { "Strength", "Dexterity", "Intelligence", "Mind" };
+        var english = data.GetExcelSheet<Lumina.Excel.Sheets.Item>(ClientLanguage.English);
+        var local = data.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+        var list = new List<(uint, uint, string, ushort)>();
+        foreach (var row in english)
+        {
+            if (row.ItemUICategory.RowId != 44) continue;
+            var name = row.Name.ExtractText();
+            if (!name.EndsWith("of " + words[stat], StringComparison.Ordinal)) continue;
+            if (!local.TryGetRow(row.RowId, out var item)) continue;
+            list.Add((row.RowId, item.Icon, item.Name.ExtractText(), (ushort)row.LevelItem.RowId));
+        }
+
+        return potionCache[stat] = list.OrderByDescending(p => p.Item4).ToList();
+    }
+
+    private static unsafe int InventoryCount(uint itemId)
+    {
+        var inventory = InventoryManager.Instance();
+        if (inventory == null) return 0;
+        return (int)(inventory->GetInventoryItemCount(itemId, false) + inventory->GetInventoryItemCount(itemId, true));
+    }
+
+    // La meilleure potion possédée ; sinon la plus forte du jeu (le compte reste à 0).
+    private (uint Id, uint Icon, string Name) PickPotion(uint job)
+    {
+        var all = PotionsFor(job);
+        foreach (var p in all)
+            if (InventoryCount(p.Id) > 0) return (p.Id, p.Icon, p.Name);
+        return all.Count > 0 ? (all[0].Id, all[0].Icon, all[0].Name) : (0, 0, "Potion");
+    }
+
+    private unsafe State ReadItem(Entry entry, IBattleChara player)
+    {
+        uint id = entry.Id;
+        uint icon = 0;
+        string name = "Potion";
+        if (id == 0)
+        {
+            (id, icon, name) = PickPotion(player.ClassJob.RowId);
+        }
+        else if (data.GetExcelSheet<Lumina.Excel.Sheets.Item>().TryGetRow(id, out var row))
+        {
+            icon = row.Icon;
+            name = row.Name.ExtractText();
+        }
+
+        if (id == 0) return new State(false, 0, 0, 0, name, Unavailable: true);
+
+        var manager = ActionManager.Instance();
+        var total = manager->GetRecastTime(ActionType.Item, id);
+        var elapsed = manager->GetRecastTimeElapsed(ActionType.Item, id);
+        var remaining = elapsed > 0 ? Math.Max(0, total - elapsed) : 0;
+        var count = InventoryCount(id);
+        return new State(remaining <= 0, remaining, count, icon, name, Duration: total, HasCharges: true, Unusable: count == 0);
+    }
 
     // Surbrillance choisie pour cette icône : null si aucune, sinon sa couleur (effet présent prioritaire sur « utilisable »).
     public Vector4? Glows(Entry entry, State state, IBattleChara player, IBattleChara? target)
@@ -389,6 +464,7 @@ public sealed class GameData
     // Nom d'une entrée : pour une lignée, toutes ses versions.
     public string EntryName(Entry entry)
     {
+        if (entry.IsItem) return entry.Id == 0 ? "Potion de mon job" : data.GetExcelSheet<Lumina.Excel.Sheets.Item>().TryGetRow(entry.Id, out var item) ? item.Name.ExtractText() : $"#{entry.Id}";
         if (entry.Kind != Kind.Cooldown) return data.GetExcelSheet<StatusRow>().TryGetRow(entry.Id, out var status) ? status.Name.ExtractText() : $"#{entry.Id}";
 
         var id = rootOf.TryGetValue(entry.Id, out var root) ? root : entry.Id;
@@ -398,6 +474,12 @@ public sealed class GameData
 
     public uint IconOf(Entry entry)
     {
+        if (entry.IsItem)
+        {
+            if (entry.Id != 0) return data.GetExcelSheet<Lumina.Excel.Sheets.Item>().TryGetRow(entry.Id, out var itemRow) ? itemRow.Icon : 0u;
+            return PickPotion(Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0).Icon;
+        }
+
         if (entry.Kind == Kind.Cooldown)
             return data.GetExcelSheet<ActionRow>().TryGetRow(entry.Id, out var action) ? (uint)action.Icon : 0u;
         return data.GetExcelSheet<StatusRow>().TryGetRow(entry.Id, out var status) ? (uint)status.Icon : 0u;

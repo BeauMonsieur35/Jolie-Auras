@@ -1589,6 +1589,43 @@ public sealed partial class SettingsWindow
         if (group.Entries.Count > 0 && used + size.X <= width) ImGui.SameLine();
         if (ImGui.Button($"+##mini{group.Key}", size)) OpenPicker(group);
 
+        // Rappels : icônes toutes prêtes pour les effets qu'on oublie (nourriture, posture de tank) ou qu'on veut suivre (potion).
+        ImGui.SameLine();
+        if (ImGui.Button($"Rappels##rappels{group.Key}", new Vector2(0, size.Y))) ImGui.OpenPopup($"rappels{group.Key}");
+        if (ImGui.BeginPopup($"rappels{group.Key}"))
+        {
+            void Add(string label, uint status, Visibility visibility)
+            {
+                var name = plugin.Data.EntryName(new Entry { Kind = Kind.Buff, Id = status });
+                if (!ImGui.MenuItem($"{label}  ({name})")) return;
+                var added = new Entry { Kind = Kind.Buff, Id = status, Visibility = visibility };
+                group.Entries.Add(added);
+                selectedEntry = added.Key;
+                plugin.Save();
+            }
+
+            var jobId = group.JobId != 0 ? group.JobId : Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
+            // Postures de tank : Iron Will (Paladin), Defiance (Guerrier), Grit (Chevalier noir), Royal Guard (Pistosabreur).
+            var stance = jobId switch { 19 or 1 => 79u, 21 or 3 => 91u, 32 => 743u, 37 => 1833u, _ => 0u };
+            ImGui.TextColored(Ui.Muted, "Alerte quand l'effet est absent");
+            Add("Nourriture manquante", 48, Visibility.WhenInactive);
+            if (stance != 0) Add("Posture de tank manquante", stance, Visibility.WhenInactive);
+            ImGui.Separator();
+            ImGui.TextColored(Ui.Muted, "Durée de l'effet quand il est actif");
+            Add("Nourriture : durée restante", 48, Visibility.WhenActive);
+            Add("Potion : durée de l'effet", 49, Visibility.WhenActive);
+            ImGui.Separator();
+            ImGui.TextColored(Ui.Muted, "Objet");
+            if (ImGui.MenuItem("Potion de mon job : recharge et nombre en inventaire"))
+            {
+                var potion = new Entry { Kind = Kind.Cooldown, IsItem = true, Id = 0 };
+                group.Entries.Add(potion);
+                selectedEntry = potion.Key;
+                plugin.Save();
+            }
+            ImGui.EndPopup();
+        }
+
         // L'icône déplacée suit le curseur, et la case visée est encadrée.
         if (miniDrag != null && ImGui.IsMouseDown(ImGuiMouseButton.Left) && group.Entries.Contains(miniDrag))
         {
@@ -1670,7 +1707,7 @@ public sealed partial class SettingsWindow
             if (ImGui.SliderFloat("Opacité##sel", ref alpha, 0.1f, 0.9f)) { selected.FadeAlpha = alpha; plugin.Save(); }
         }
 
-        if (selected.Kind == Kind.Cooldown)
+        if (selected.Kind == Kind.Cooldown && !selected.IsItem)
         {
             var follow = selected.FollowCombo;
             if (ImGui.Checkbox("Suivre le combo##sel", ref follow)) { selected.FollowCombo = follow; plugin.Save(); }

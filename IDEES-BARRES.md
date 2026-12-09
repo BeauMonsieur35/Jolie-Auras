@@ -145,6 +145,23 @@ Les réglages actuels sont jugés « assez vilains », dans le style par défaut
 - La maquette est une image dessinée : les icônes y sont des carrés de couleur, et elle n'est pas du code ImGui. Elle sert de référence visuelle.
 - Gros chantier : à faire en plusieurs étapes, en commençant par le style global puis les composants, puis chaque onglet.
 
+## 18. Consommables : potions de boost et potions de soin (ajouté le 7 décembre, à faire)
+Nouvelle catégorie « Consommables » dans le sélecteur d'icônes (et pour les barres si possible), en deux sous-groupes.
+- **Potions de boost :** seulement la **dernière génération de gemdraughts** (par exemple « Grade 4 Gemdraught of Strength » : +10 % à la caractéristique, 30 s de durée, recharge de 4 min 30 en qualité supérieure). Gemdraughts de Force, Dextérité, Intelligence, Esprit, Vitalité. Pas les anciens grades, ni les teintures, ni les infusions, ni les objets d'artisanat, ni les antidotes.
+- **Filtrage par job :** chaque job ne voit que la potion de sa caractéristique (Force : tanks, Guerrier, Samouraï, Moine, Dragoon, Faucheur ; Dextérité : distances physiques, Ninja, Vipère ; Intelligence : magiciens ; Esprit : soigneurs). Vérifier dans les données du jeu quelle caractéristique correspond à chaque job.
+- **Potions de soin :** seulement celles dont le **niveau requis est de 50 ou plus** (l'utilisatrice a dit « exclus tout ce qui est en dessous de 50 » ; niveau requis retenu, pas niveau d'objet : à confirmer avec elle). Exclut donc Potion et Hi-Potion. Proposition : une seule icône « Potion de soin » qui prend la meilleure potion du sac utilisable au niveau du joueur, avec la liste complète en option. Aucune potion de soin plus récente que la Hyper-Potion (patch 6.3, niveau 90) n'a été trouvée pour Dawntrail : à vérifier dans les données du jeu.
+- **Suivi :** recharge de la potion, nombre restant dans le sac, et si possible le buff de 30 s.
+- **À vérifier :** la version normale et la version qualité supérieure (HQ) partagent-elles la même recharge ? (le wiki donne 5 min et 4 min 30). Comment repérer automatiquement le dernier grade quand un nouveau patch en ajoute un (lire la feuille Item de Lumina plutôt que coder les numéros d'objets en dur). Les potions de boost partagent une seule recharge entre elles.
+
+## 19. Alertes préconfigurées, au centre de l'écran (ajouté le 7 décembre, à faire)
+Des alertes prêtes à l'emploi, activables sans rien régler, mais modifiables.
+- **Posture de tank non activée :** un message ou une icône s'affiche au milieu de l'écran quand la posture du tank n'est pas active. Une posture par job : Iron Will (Paladin), Defiance (Guerrier), Grit (Chevalier noir), Royal Guard (Pistosabreur). Vérifier les noms des effets en français dans les données du jeu.
+- **Familier manquant (validé) :** pour l'Invocateur (carbuncle) et l'Érudit (fée) quand le familier n'est pas invoqué. L'alerte disparaît dès qu'il est de retour.
+- **Seulement pour les jobs concernés** (même filtrage que l'idée 3).
+- **Affichage :** texte, icône, ou les deux ; texte réglable comme l'idée 7 ; position libre, taille réglable, déplacement à la souris quand le plugin est déverrouillé.
+- **Options :** seulement en instance ou en combat (pour ne pas alerter en ville), petit délai avant l'affichage, animation (idée 14).
+- **Autres alertes proposées par Claude, à valider avec l'utilisatrice :** effet de nourriture manquant, buff de classe à renouveler.
+
 ## Idées à ajouter plus tard
 (vide pour l'instant : l'utilisatrice en ajoute à voix haute ou par écrit)
 
