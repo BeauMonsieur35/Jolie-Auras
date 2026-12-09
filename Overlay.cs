@@ -722,7 +722,7 @@ public sealed class Overlay
         if (Config.FoodReminder && (unlocked || plugin.Data.BuffLeft(48, false, player, null) == null)) missing.Add(48);
         if (missing.Count == 0) return;
 
-        var draw = ImGui.GetForegroundDrawList();
+        var draw = ImGui.GetBackgroundDrawList();
         var size = new Vector2(Math.Clamp(Config.RoleReminderSize, 20, 300));
         var gap = size.X * 0.2f;
         var viewport = ImGui.GetMainViewport();

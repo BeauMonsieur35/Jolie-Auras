@@ -161,7 +161,7 @@ public sealed class Config : IPluginConfiguration
     public bool Tooltips { get; set; } = true;
     public bool GcdSweep { get; set; } = true;
     public bool GcdDarken { get; set; } = true;
-    public int DarkenEnd { get; set; } = 89;
+    public int DarkenEnd { get; set; } = 90;
     public bool GameTooltip { get; set; } = true;
     // Taille de l'infobulle du jeu, relevée à son dernier affichage : sert à dimensionner le cadre déplaçable.
     public float TooltipW { get; set; } = 556;
