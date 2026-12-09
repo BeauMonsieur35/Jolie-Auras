@@ -42,6 +42,9 @@ public sealed class Entry
     // Icône personnalisée (numéro d'icône du jeu), 0 = l'icône normale.
     public uint CustomIcon { get; set; }
     // Surbrillance tant que l'effet suivi (TrackBuff) est actif, dans la couleur GlowBuffColor.
+    // Surbrillance des combos et procs du jeu, et vitesse des pointillés de toute surbrillance (par icône).
+    public bool HighlightProcs { get; set; } = true;
+    public int HighlightSpeed { get; set; } = 40;
     public bool GlowTracked { get; set; }
     // Coché : l effet suivi (temps et surbrillance) ne s affiche qu une fois l action de remplacement lancée (ex. Sans pitié -> Rupture sonique) : pas de chevauchement avec l icône de remplacement.
     public bool TrackAfterReplacement { get; set; } = true;
@@ -103,7 +106,7 @@ public sealed class Group
                 DelvAnchor = g.DelvAnchor,
                 DelvSide = g.DelvSide,
                 DelvOffset = g.DelvOffset,
-                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor }).ToList(),
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor }).ToList(),
             };
             map[g.Key] = copy.Key;
             result.Add(copy);
@@ -154,7 +157,6 @@ public sealed class Config : IPluginConfiguration
     // Anciens réglages généraux : repris sur chaque icône au passage à la version 5, puis plus utilisés.
     public bool FadeOnCooldown { get; set; }
     public float FadeAlpha { get; set; } = 0.45f;
-    public bool Highlight { get; set; } = true;
     public bool LongInMinutes { get; set; }
     public bool Tooltips { get; set; } = true;
     public bool GcdSweep { get; set; } = true;
@@ -169,7 +171,6 @@ public sealed class Config : IPluginConfiguration
     public bool TooltipNearMouse { get; set; } = true;
     public bool TooltipFrame { get; set; } = true;
     public Vector2 TooltipAnchor { get; set; } = new(700, 420);
-    public bool CostDebug { get; set; }
     public int TooltipX { get; set; } = 20;
     public int TooltipY { get; set; } = 20;
     public bool AvoidWindows { get; set; } = true;

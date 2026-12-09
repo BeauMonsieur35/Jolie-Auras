@@ -121,7 +121,7 @@ public sealed class Overlay
         bars.Draw(player, target, id => boxes.TryGetValue(id, out var b) ? b : null,
             (min, max) => covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y));
 
-        DrawRoleReminder(player);
+        DrawRoleReminder(player, covers);
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);
 
@@ -522,7 +522,7 @@ public sealed class Overlay
         var iconId = slot.Entry.CustomIcon != 0 ? slot.Entry.CustomIcon : state.IconId;
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
         if (state.Unavailable && gray.Get(iconId) is { } grey) texture = grey;
-        var highlighted = (Config.Highlight && state.Highlighted) || slot.Glow != null;
+        var highlighted = (slot.Entry.HighlightProcs && state.Highlighted) || slot.Glow != null;
         var cooling = slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
         // Avec le balayage, c'est lui qui assombrit l'icône en recharge.
         // Recharge globale en cours sur une action prête (jamais par-dessus sa propre recharge).
@@ -615,13 +615,13 @@ public sealed class Overlay
         // Huit images d'animation : colonnes 2 à 4 de la texture, ligne par ligne.
         if (highlighted)
         {
-            var step = (int)(ImGui.GetTime() * Config.HighlightSpeed) % 8;
+            var step = (int)(ImGui.GetTime() * slot.Entry.HighlightSpeed) % 8;
             DrawPart(at, size, 2 + step % 3, step / 3, slot.Glow);
         }
 
         // Pour une action qui coûte de la mana, la portée se lit sur le coût (en rouge), pas par une croix.
         var costShown = Config.ShowCost && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
-                        && (state.MpCost != 0 || (Config.CostDebug && state.CostType != 0));
+                        && state.MpCost != 0;
         if (state.OutOfRange && !costShown) DrawPart(at, size, 1, 1);
 
         var shownTime = slot.BuffLeft > 0 ? slot.BuffLeft : state.Remaining;
@@ -650,7 +650,7 @@ public sealed class Overlay
     // Rappels de rôle : posture de tank et nourriture. Quand l'effet manque, une grande icône en surbrillance apparaît
     // (côte à côte s'il y en a deux) ; elle disparaît dès que l'effet est actif.
     // Déverrouillé : les deux icônes sont toujours montrées et se déplacent à la souris, sur la grille comme les barres.
-    private void DrawRoleReminder(IBattleChara player)
+    private void DrawRoleReminder(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers)
     {
         var missing = new List<uint>();
         var unlocked = !Config.Locked;
@@ -671,6 +671,9 @@ public sealed class Overlay
         var viewport = ImGui.GetMainViewport();
         var total = new Vector2(missing.Count * size.X + (missing.Count - 1) * gap, size.Y);
         var topLeft = viewport.Pos + viewport.Size / 2 - total / 2 + Config.RoleReminderOffset;
+
+        // Joué : comme les icônes, le rappel s'efface sous une fenêtre du jeu (cinématique, dialogue et changement de zone sont déjà gérés plus haut).
+        if (!unlocked && covers.Any(c => topLeft.X < c.Max.X && topLeft.X + total.X > c.Min.X && topLeft.Y < c.Max.Y && topLeft.Y + total.Y > c.Min.Y)) return;
 
         for (var i = 0; i < missing.Count; i++)
         {
@@ -727,7 +730,7 @@ public sealed class Overlay
     private void DrawCost(Group group, State state, Vector2 at, Vector2 size)
     {
         using var font = fonts.Push(Config.CostFont, GameFontFamily.Axis, group.IconSize * 0.34f * Config.CostSize / 100f, Config.ExpresswayPath);
-        var text = Config.CostDebug ? $"{state.CostType}:{state.CostValue}/{state.CostReal}" : state.MpCost < 0 ? "Tout" : state.MpCost.ToString();
+        var text = state.MpCost < 0 ? "Tout" : state.MpCost.ToString();
         var unit = size.X / 44f;
         var textSize = ImGui.CalcTextSize(text);
         // Coin inférieur gauche, à cheval sur la bordure du bas.

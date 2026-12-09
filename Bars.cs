@@ -15,9 +15,12 @@ public enum BarSource { Action, Mana, Health, Gauge }
 public sealed class ColorRule
 {
     public Guid Key { get; set; } = Guid.NewGuid();
-    // 0 = part restante sous le seuil, 1 = effet présent (sur moi ou sur la cible).
+    // 0 = inférieur à un seuil, 1 = effet présent (sur moi ou sur la cible), 2 = supérieur à un seuil.
+    // Le seuil est en % de la barre, ou en valeur réelle (secondes, jauge, mana, points de vie) si UseValue.
     public int Type { get; set; }
     public int Percent { get; set; } = 30;
+    public bool UseValue { get; set; }
+    public float Value { get; set; } = 10;
     public uint BuffId { get; set; }
     public bool OnTarget { get; set; }
     public Vector4 Color { get; set; } = new(0.9f, 0.55f, 0.15f, 1f);
@@ -129,7 +132,7 @@ public sealed class TrackerBar
         Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor,
         TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
-        Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
+        Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, UseValue = r.UseValue, Value = r.Value, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
         NameAlign = b.NameAlign, NameX = b.NameX, NameY = b.NameY, TimeAlign = b.TimeAlign, TimeX = b.TimeX, TimeY = b.TimeY, TimeColor = b.TimeColor, TextFont = b.TextFont, TextOutline = b.TextOutline, TextOutlineColor = b.TextOutlineColor, TextOutlineWidth = b.TextOutlineWidth,
     }).ToList();
 }
@@ -243,6 +246,7 @@ public sealed class BarsOverlay : IDisposable
         float gaugeMax = 0;
         float overFraction = 0;
         float curValue = 0, maxValue = 0;
+        float ruleValue = float.NaN; // valeur réelle pour les règles de couleur (par défaut : la valeur de la barre)
         var ready = false;
         uint iconId = 0;
         string label = bar.Name;
@@ -309,6 +313,7 @@ public sealed class BarsOverlay : IDisposable
                 // Action : le temps de recharge restant. Effet : le temps restant avant qu'il disparaisse.
                 var running = bar.Kind == Kind.Cooldown ? state.Remaining > 0 : state.Active;
                 var remaining = running ? state.Remaining : 0;
+                ruleValue = remaining;
                 float total;
                 if (bar.Kind == Kind.Cooldown)
                 {
@@ -339,6 +344,7 @@ public sealed class BarsOverlay : IDisposable
         if (Config.Locked && bar.HideWhenIdle && idle) return;
 
         var rawFraction = fraction;
+        if (float.IsNaN(ruleValue)) ruleValue = curValue;
         if (bar.Reverse) fraction = 1 - fraction;
         // Action disponible : pleine dans les deux sens, dans sa couleur.
         if (ready) fraction = 1;
@@ -356,9 +362,12 @@ public sealed class BarsOverlay : IDisposable
         {
             foreach (var rule in bar.Rules)
             {
-                var hit = rule.Type == 0
-                    ? !idle && rawFraction * 100f < rule.Percent
-                    : plugin.Data.BuffLeft(rule.BuffId, rule.OnTarget, player, target) is not null;
+                var hit = rule.Type switch
+                {
+                    0 => !idle && (rule.UseValue ? ruleValue < rule.Value : rawFraction * 100f < rule.Percent),
+                    2 => !idle && (rule.UseValue ? ruleValue > rule.Value : rawFraction * 100f > rule.Percent),
+                    _ => plugin.Data.BuffLeft(rule.BuffId, rule.OnTarget, player, target) is not null,
+                };
                 if (!hit) continue;
                 fillColor = rule.Color;
                 break;

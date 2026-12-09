@@ -115,7 +115,7 @@ public sealed partial class SettingsWindow
             {
                 // Un clic sur la poignée d'un groupe ramène sur l'onglet des groupes.
                 var flags = focused != null ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                if (Ui.Tab("Groupes par icônes", flags))
+                if (Ui.Tab("Icônes", flags))
                 {
                     DrawGroups();
                     ImGui.EndTabItem();
@@ -791,7 +791,7 @@ public sealed partial class SettingsWindow
         foreach (var rule in bar.Rules)
         {
             ImGui.PushID(rule.Key.ToString());
-            var typeLabels = new[] { "Reste moins de (%)", "Effet présent" };
+            var typeLabels = new[] { "Si inférieur à", "Effet présent", "Si supérieur à" };
             ImGui.SetNextItemWidth(170);
             if (ImGui.BeginCombo("##type", typeLabels[rule.Type]))
             {
@@ -801,11 +801,30 @@ public sealed partial class SettingsWindow
             }
 
             ImGui.SameLine();
-            if (rule.Type == 0)
+            if (rule.Type != 1)
             {
-                var percent = rule.Percent;
-                ImGui.SetNextItemWidth(110);
-                if (ImGui.SliderInt("##pct", ref percent, 1, 99)) { rule.Percent = percent; changed = true; }
+                // Seuil en % de la barre ou en valeur réelle (secondes, jauge, mana, points de vie).
+                if (rule.UseValue)
+                {
+                    var value = rule.Value;
+                    ImGui.SetNextItemWidth(90);
+                    if (ImGui.InputFloat("##val", ref value, 0, 0, "%.1f")) { rule.Value = Math.Max(0, value); changed = true; }
+                }
+                else
+                {
+                    var percent = rule.Percent;
+                    ImGui.SetNextItemWidth(90);
+                    if (ImGui.InputInt("##pct", ref percent, 0, 0)) { rule.Percent = Math.Clamp(percent, 0, 100); changed = true; }
+                }
+
+                ImGui.SameLine();
+                ImGui.SetNextItemWidth(80);
+                if (ImGui.BeginCombo("##unit", rule.UseValue ? "valeur" : "%"))
+                {
+                    if (ImGui.Selectable("%", !rule.UseValue)) { rule.UseValue = false; changed = true; }
+                    if (ImGui.Selectable("valeur", rule.UseValue)) { rule.UseValue = true; changed = true; }
+                    ImGui.EndCombo();
+                }
             }
             else
             {
@@ -813,6 +832,8 @@ public sealed partial class SettingsWindow
                 if (ImGui.Button($"{what}##effet")) { OpenBarPicker(bar); pickerRule = rule.Key; }
             }
 
+            ImGui.SameLine();
+            ImGui.TextUnformatted("couleur =");
             ImGui.SameLine();
             var ruleColor = rule.Color;
             if (ImGui.ColorEdit4("##couleur", ref ruleColor, ImGuiColorEditFlags.NoInputs)) { rule.Color = ruleColor; changed = true; }
@@ -1099,9 +1120,6 @@ public sealed partial class SettingsWindow
             if (ImGui.SliderFloat("Taille du rappel##role", ref roleSize, 30, 200, "%.0f")) { Config.RoleReminderSize = roleSize; changed = true; }
         }
 
-        var costDebug = Config.CostDebug;
-        if (ImGui.Checkbox("Diagnostic du coût (affiche type:valeur/coût réel)", ref costDebug)) { Config.CostDebug = costDebug; changed = true; }
-
         var avoid = Config.AvoidWindows;
         if (ImGui.Checkbox("Masquer les groupes et les barres sous les fenêtres du jeu", ref avoid)) { Config.AvoidWindows = avoid; changed = true; }
 
@@ -1116,15 +1134,6 @@ public sealed partial class SettingsWindow
 
             var near = Config.TooltipNearMouse;
             if (!Config.TooltipFrame && ImGui.Checkbox("Infobulle du jeu près de la souris", ref near)) { Config.TooltipNearMouse = near; changed = true; }
-
-            if (Config.TooltipFrame || Config.TooltipNearMouse)
-            {
-                var tx = Config.TooltipX;
-                if (Ui.Slider("tipx", "Décalage horizontal", ref tx, -300, 300)) { Config.TooltipX = tx; changed = true; }
-
-                var ty = Config.TooltipY;
-                if (Ui.Slider("tipy", "Décalage vertical", ref ty, -300, 300)) { Config.TooltipY = ty; changed = true; }
-            }
         }
 
         Ui.Section("Animations");
@@ -1460,13 +1469,6 @@ public sealed partial class SettingsWindow
             if (Ui.Slider("flashint", "Intensité du flash (%)", ref intensity, 10, 100)) { Config.FlashIntensity = intensity; changed = true; }
         }
 
-        Ui.Section("Surbrillance");
-        var highlight = Config.Highlight;
-        if (ImGui.Checkbox("Surbrillance des combos et procs", ref highlight)) { Config.Highlight = highlight; changed = true; }
-
-        var speed = Config.HighlightSpeed;
-        if (Ui.Slider("hlspeed", "Vitesse des pointillés", ref speed, 2, 40)) { Config.HighlightSpeed = speed; changed = true; }
-
         if (changed) plugin.Save();
     }
 
@@ -1718,6 +1720,14 @@ public sealed partial class SettingsWindow
 
         ImGui.Spacing();
         Ui.Section("Surbrillance");
+        if (selected.Kind == Kind.Cooldown)
+        {
+            var procs = selected.HighlightProcs;
+            if (ImGui.Checkbox("Surbrillance des combos et procs##sel", ref procs)) { selected.HighlightProcs = procs; plugin.Save(); }
+        }
+
+        var hlSpeed = selected.HighlightSpeed;
+        if (Ui.Slider("hlspeed" + selected.Key, "Vitesse des pointillés", ref hlSpeed, 2, 40)) { selected.HighlightSpeed = hlSpeed; plugin.Save(); }
         if (selected.Kind == Kind.Cooldown)
         {
             var glowUsable = selected.GlowUsable;
