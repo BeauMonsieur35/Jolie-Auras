@@ -193,6 +193,10 @@ public sealed class Config : IPluginConfiguration
     public float RoleReminderSize { get; set; } = 70;
     public bool FoodReminder { get; set; } = true;
     public Vector2 RoleReminderOffset { get; set; }
+    // Bouton JolieAuras à l écran (icône du plugin) : afficher, taille, place.
+    public bool ShowButton { get; set; } = true;
+    public int ButtonSize { get; set; } = 40;
+    public Vector2 ButtonPos { get; set; } = new(20, 200);
     public Vector4 CostColor { get; set; } = DefaultCostColor;
     public Vector4 CostLackColor { get; set; } = DefaultCostLack;
     public static readonly Vector4 DefaultCostColor = new(0.97f, 0.85f, 0.97f, 1);

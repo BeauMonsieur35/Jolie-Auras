@@ -1120,6 +1120,14 @@ public sealed partial class SettingsWindow
             if (ImGui.SliderFloat("Taille du rappel##role", ref roleSize, 30, 200, "%.0f")) { Config.RoleReminderSize = roleSize; changed = true; }
         }
 
+        var showButton = Config.ShowButton;
+        if (ImGui.Checkbox("Bouton JolieAuras à l'écran (ouvre les réglages)", ref showButton)) { Config.ShowButton = showButton; changed = true; }
+        if (Config.ShowButton)
+        {
+            var buttonSize = Config.ButtonSize;
+            if (Ui.Slider("buttonsize", "Taille du bouton", ref buttonSize, 16, 128)) { Config.ButtonSize = buttonSize; changed = true; }
+        }
+
         var avoid = Config.AvoidWindows;
         if (ImGui.Checkbox("Masquer les groupes et les barres sous les fenêtres du jeu", ref avoid)) { Config.AvoidWindows = avoid; changed = true; }
 

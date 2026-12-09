@@ -122,6 +122,7 @@ public sealed class Overlay
             (min, max) => covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y));
 
         DrawRoleReminder(player, covers);
+        DrawButton();
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);
 
@@ -643,6 +644,47 @@ public sealed class Overlay
 
         // La croix rouge de portée est toujours au premier plan, par-dessus la surbrillance et les textes.
         if (state.OutOfRange && !costShown) DrawPart(at, size, 1, 1);
+    }
+
+    private bool buttonDragging;
+
+    // Petit bouton à l'écran, avec l'icône du plugin : un clic ouvre ou ferme les réglages ; on le déplace en le glissant.
+    private void DrawButton()
+    {
+        if (!Config.ShowButton) return;
+        var wrap = Plugin.Textures.GetFromManifestResource(typeof(Overlay).Assembly, "JolieAuras.images.icon.png").GetWrapOrDefault();
+        if (wrap == null) return;
+
+        var size = new Vector2(Math.Clamp(Config.ButtonSize, 16, 128) * ImGuiHelpers.GlobalScale);
+        var viewport = ImGui.GetMainViewport();
+        ImGuiHelpers.ForceNextWindowMainViewport();
+        ImGui.SetNextWindowPos(viewport.Pos + Config.ButtonPos);
+        ImGui.SetNextWindowSize(size);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
+        if (ImGui.Begin("##jolieaurasbutton", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus))
+        {
+            var pos = ImGui.GetCursorScreenPos();
+            ImGui.InvisibleButton("##jabtn", size);
+            var hovered = ImGui.IsItemHovered();
+            ImGui.GetWindowDrawList().AddImage(wrap.Handle, pos, pos + size, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, hovered ? 1f : 0.8f)));
+            if (hovered) ImGui.SetTooltip("JolieAuras : clic pour ouvrir les réglages, glisser pour déplacer");
+            if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 4))
+            {
+                buttonDragging = true;
+                Config.ButtonPos += ImGui.GetIO().MouseDelta;
+            }
+
+            if (ImGui.IsItemDeactivated())
+            {
+                if (buttonDragging) plugin.Save();
+                else if (hovered) plugin.Settings.IsOpen = !plugin.Settings.IsOpen;
+                buttonDragging = false;
+            }
+        }
+
+        ImGui.End();
+        ImGui.PopStyleVar(2);
     }
 
     private Vector2 roleRaw;
