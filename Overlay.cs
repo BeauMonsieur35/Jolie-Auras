@@ -739,12 +739,6 @@ public sealed class Overlay
         draw.AddCircle(center, radius, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.55f)), 64, thick + 2);
         draw.AddCircle(center, radius, ImGui.GetColorU32(Config.RingNoneColor), 64, thick);
 
-        var gem = center + new Vector2(0, -radius);
-        var gh = thick * 1.9f;
-        var gw = thick * 1.2f;
-        var shadow = ImGui.GetColorU32(new Vector4(0, 0, 0, 0.7f));
-        draw.AddQuadFilled(gem + new Vector2(0, -gh - 1.5f), gem + new Vector2(gw + 1.5f, 0), gem + new Vector2(0, gh + 1.5f), gem + new Vector2(-gw - 1.5f, 0), shadow);
-        draw.AddQuadFilled(gem + new Vector2(0, -gh), gem + new Vector2(gw, 0), gem + new Vector2(0, gh), gem + new Vector2(-gw, 0), ImGui.GetColorU32(color));
 
         // Clic enfoncé (gauche ou droit) : un petit point au centre.
         if (held)
@@ -753,21 +747,32 @@ public sealed class Overlay
             draw.AddCircleFilled(center, thick * 0.9f, ImGui.GetColorU32(color), 16);
         }
 
-        if (!Config.CursorRingGcd) return;
         var manager = ActionManager.Instance();
-        if (manager == null) return;
-        foreach (var group in new[] { 57, 58 })
+        if (Config.CursorRingGcd && manager != null)
         {
-            var gcd = manager->GetRecastGroupDetail(group);
-            if (gcd == null || !Convert.ToBoolean(gcd->IsActive) || gcd->Total <= 0 || gcd->Total > 5) continue;
-            var progress = Math.Clamp(gcd->Elapsed / gcd->Total, 0, 1);
-            if (progress <= 0.01f) return;
-            // Arc jaune clair, par-dessus le cercle, de midi dans le sens des aiguilles d'une montre.
-            // Fin balayage le long du bord interne du cercle.
-            draw.PathArcTo(center, radius - thick * 1.1f, start, start + 2 * MathF.PI * progress, 48);
-            draw.PathStroke(ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1)), ImDrawFlags.None, Math.Max(1.5f, thick * 0.55f));
-            return;
+            foreach (var group in new[] { 57, 58 })
+            {
+                var gcd = manager->GetRecastGroupDetail(group);
+                if (gcd == null || !Convert.ToBoolean(gcd->IsActive) || gcd->Total <= 0 || gcd->Total > 5) continue;
+                var progress = Math.Clamp(gcd->Elapsed / gcd->Total, 0, 1);
+                if (progress > 0.01f)
+                {
+                    // Fin balayage jaune le long du bord interne du cercle, de midi dans le sens des aiguilles d'une montre.
+                    draw.PathArcTo(center, radius - thick * 1.1f, start, start + 2 * MathF.PI * progress, 48);
+                    draw.PathStroke(ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1)), ImDrawFlags.None, Math.Max(1.5f, thick * 0.55f));
+                }
+
+                break;
+            }
         }
+
+        // Le cristal est dessiné en dernier : il passe par-dessus le balayage du GCD.
+        var gem = center + new Vector2(0, -radius);
+        var gh = thick * 1.9f;
+        var gw = thick * 1.2f;
+        var shadow = ImGui.GetColorU32(new Vector4(0, 0, 0, 0.7f));
+        draw.AddQuadFilled(gem + new Vector2(0, -gh - 1.5f), gem + new Vector2(gw + 1.5f, 0), gem + new Vector2(0, gh + 1.5f), gem + new Vector2(-gw - 1.5f, 0), shadow);
+        draw.AddQuadFilled(gem + new Vector2(0, -gh), gem + new Vector2(gw, 0), gem + new Vector2(0, gh), gem + new Vector2(-gw, 0), ImGui.GetColorU32(color));
     }
 
     private Vector2 roleRaw;
@@ -823,7 +828,6 @@ public sealed class Overlay
             DrawPart(at, size, 2 + step % 3, step / 3, null, draw);
         }
 
-        if (ImGui.GetTime() - clickAt < 4) ImGui.GetForegroundDrawList().AddText(topLeft - new Vector2(0, 22), 0xFF00FFFF, clickInfo);
 
         if (!unlocked)
         {
@@ -837,7 +841,7 @@ public sealed class Overlay
                 ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
                 if (ImGui.Begin($"##roleclick{i}", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus))
                 {
-                    if (ImGui.InvisibleButton("##click", size)) { SetClickInfo("Clic reçu"); UseReminder(missing[i]); }
+                    if (ImGui.InvisibleButton("##click", size)) UseReminder(missing[i]);
                 }
 
                 ImGui.End();
@@ -885,9 +889,6 @@ public sealed class Overlay
     }
 
     // Lance l'action d'un rappel : l'effet 48 est la nourriture, les autres sont des postures de tank.
-    private string clickInfo = "";
-    private double clickAt;
-    private void SetClickInfo(string text) { clickInfo = text; clickAt = ImGui.GetTime(); }
 
     private unsafe void UseReminder(uint status)
     {
@@ -895,23 +896,21 @@ public sealed class Overlay
         if (manager == null) return;
         if (status >= 100000)
         {
-            SetClickInfo($"JolieAuras : familier -> {manager->UseAction(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, status - 100000)}");
+            manager->UseAction(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, status - 100000);
             return;
         }
 
         if (status == 48)
         {
             var food = plugin.Data.BestFood();
-            if (food == null) { SetClickInfo("JolieAuras : aucune nourriture trouvée."); return; }
-            var status1 = manager->GetActionStatus(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Item, food.Value.ActionId);
-            SetClickInfo($"JolieAuras : {food.Value.Name} ({food.Value.ActionId}), état {status1} -> {manager->UseAction(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Item, food.Value.ActionId, 0xE0000000, 65535)}");
+            if (food == null) { return; }
+            manager->UseAction(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Item, food.Value.ActionId, 0xE0000000, 65535);
             return;
         }
 
         // Iron Will, Defiance, Grit, Royal Guard.
         var action = status switch { 79 => 28u, 91 => 48u, 743 => 3629u, _ => 16142u };
-        var status0 = manager->GetActionStatus(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, action);
-        SetClickInfo($"JolieAuras : posture {action}, état {status0} -> {manager->UseAction(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, action)}");
+        manager->UseAction(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, action);
     }
 
     // Coût en mana, en bas de l'icône : rose si tout va bien, rouge si la mana manque ou si la cible est trop loin.
