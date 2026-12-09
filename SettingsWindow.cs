@@ -270,12 +270,9 @@ public sealed partial class SettingsWindow
         Ui.Section("Groupe");
 
         var iconSide = ImGui.GetFrameHeight();
-        var marker = group.Icon != 0
-            ? Plugin.Textures.GetFromGameIcon(new GameIconLookup(group.Icon)).GetWrapOrEmpty()
-            : null;
         var sp = ImGui.GetStyle().ItemSpacing.X;
         var fp = ImGui.GetStyle().FramePadding.X * 2;
-        var reserved = iconSide + (ImGui.CalcTextSize("Renommer").X + fp) + iconSide + (ImGui.CalcTextSize("Supprimer").X + fp) + sp * 4;
+        var reserved = (ImGui.CalcTextSize("Renommer").X + fp) + iconSide + (ImGui.CalcTextSize("Supprimer").X + fp) + sp * 3;
         ImGui.SetNextItemWidth(Math.Max(80, ImGui.GetContentRegionAvail().X - reserved));
         var title = group.Enabled ? group.Name : $"{group.Name} (désactivé)";
         if (ImGui.BeginCombo("##groupe", title))
@@ -290,19 +287,11 @@ public sealed partial class SettingsWindow
 
             ImGui.EndCombo();
         }
-
-        // Icône repère à droite du sélecteur : clic droit pour désactiver ou supprimer tout le groupe.
-        ImGui.SameLine();
-        if (marker != null) ImGui.Image(marker.Handle, new Vector2(iconSide));
-        else ImGui.Button("+##repere", new Vector2(iconSide));
-        var hovered = ImGui.IsItemHovered();
-        if (hovered) ImGui.SetTooltip("Clic droit : icône repère, désactiver, supprimer");
-        if (hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && marker == null) OpenGroupIconPicker(group);
+        // Clic droit sur le sélecteur : désactiver, dupliquer ou supprimer le groupe.
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Clic droit : désactiver, dupliquer, supprimer");
         Group? delete = null;
         if (ImGui.BeginPopupContextItem($"##head{group.Key}"))
         {
-            if (ImGui.MenuItem("Choisir l'icône repère")) OpenGroupIconPicker(group);
-            if (group.Icon != 0 && ImGui.MenuItem("Retirer l'icône repère")) { group.Icon = 0; plugin.Save(); }
             if (ImGui.MenuItem(group.Enabled ? "Désactiver le groupe" : "Activer le groupe")) { group.Enabled = !group.Enabled; plugin.Save(); }
             if (ImGui.MenuItem("Dupliquer le groupe"))
             {
