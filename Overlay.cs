@@ -611,6 +611,9 @@ public sealed class Overlay
         }
 
         if (Config.Mask) DrawPart(at, size, 0, 0);
+        // Pour une action qui coûte de la mana, la portée se lit sur le coût (en rouge), pas par une croix.
+        var costShown = Config.ShowCost && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
+                        && state.MpCost != 0;
 
         // Huit images d'animation : colonnes 2 à 4 de la texture, ligne par ligne.
         if (highlighted)
@@ -618,11 +621,6 @@ public sealed class Overlay
             var step = (int)(ImGui.GetTime() * slot.Entry.HighlightSpeed) % 8;
             DrawPart(at, size, 2 + step % 3, step / 3, slot.Glow);
         }
-
-        // Pour une action qui coûte de la mana, la portée se lit sur le coût (en rouge), pas par une croix.
-        var costShown = Config.ShowCost && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
-                        && state.MpCost != 0;
-        if (state.OutOfRange && !costShown) DrawPart(at, size, 1, 1);
 
         var shownTime = slot.BuffLeft > 0 ? slot.BuffLeft : state.Remaining;
         if (shownTime > 0)
@@ -642,6 +640,9 @@ public sealed class Overlay
         if (state.HasCharges) DrawCharges(group, state.Charges, at, size);
 
         if (costShown) DrawCost(group, state, at, size);
+
+        // La croix rouge de portée est toujours au premier plan, par-dessus la surbrillance et les textes.
+        if (state.OutOfRange && !costShown) DrawPart(at, size, 1, 1);
     }
 
     private Vector2 roleRaw;
@@ -933,7 +934,7 @@ public sealed class Overlay
     // Comme sur la barre d'action : dans le coin, en débordant un peu, proportionnel à l'icône.
     private void DrawCharges(Group group, int charges, Vector2 at, Vector2 size)
     {
-        using var font = fonts.Push(Config.StackFont, GameFontFamily.MiedingerMid, group.IconSize * 0.42f, Config.ExpresswayPath);
+        using var font = fonts.Push(Config.StackFont, GameFontFamily.MiedingerMid, group.IconSize * 0.42f * Math.Clamp(Config.StackSize, 40, 300) / 100f, Config.ExpresswayPath);
         var text = charges.ToString();
         var shift = new Vector2(Config.StackX, Config.StackY) * (size.X / 44f);
         var corner = at + size + new Vector2(size.X * 0.04f, size.Y * 0.09f) + shift;

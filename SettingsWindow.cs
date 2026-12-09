@@ -1382,6 +1382,8 @@ public sealed partial class SettingsWindow
         if (OutlineEdit("st", "Contour", ref stOutline, "Couleur du contour", ref stOutlineColor, ref stOutlineWidth))
         { Config.StackOutline = stOutline; Config.StackOutlineColor = stOutlineColor; Config.StackOutlineWidth = stOutlineWidth; changed = true; }
 
+        var stackSize = Config.StackSize;
+        if (Ui.Slider("stacksize", "Taille du texte (%)", ref stackSize, 40, 300)) { Config.StackSize = stackSize; changed = true; }
         var sx = Config.StackX;
         if (ImGui.SliderInt("Décalage horizontal##st", ref sx, -40, 40)) { Config.StackX = sx; changed = true; }
 

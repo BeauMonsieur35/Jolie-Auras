@@ -221,6 +221,8 @@ public sealed class Config : IPluginConfiguration
 
     // Texte des stacks.
     public Vector4 StackColor { get; set; } = Vector4.One;
+    // Taille du texte des stacks en % de la taille de base.
+    public int StackSize { get; set; } = 100;
     public int StackX { get; set; }
     public int StackY { get; set; }
 

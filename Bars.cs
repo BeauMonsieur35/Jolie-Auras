@@ -152,6 +152,26 @@ public sealed class BarsOverlay : IDisposable
 
     private Config Config => plugin.Config;
 
+    private Guid? dragBar;
+    private Vector2 dragRaw;
+
+    // Grille centrée sur l'écran : le centre de la barre s'aimante aux traits.
+    private Vector2 SnapToGrid(Vector2 pos, Vector2 size)
+    {
+        var screen = ImGui.GetMainViewport().Size;
+        var step = Math.Max(10, Config.GridSize);
+        var threshold = 10 * ImGuiHelpers.GlobalScale;
+
+        float Snap(float center, float middle)
+        {
+            var line = middle + MathF.Round((center - middle) / step) * step;
+            return MathF.Abs(center - line) <= threshold ? line : center;
+        }
+
+        var center = pos + size / 2;
+        return new Vector2(Snap(center.X, screen.X / 2), Snap(center.Y, screen.Y / 2)) - size / 2;
+    }
+
     public static readonly string[] Textures = { "Lisse", "Degrade", "Satin", "Verre", "Brosse", "Raye", "Grain", "Cristal", "Carbone" };
 
     // Dossier des textures personnelles : des PNG déposés par l'utilisateur, proposés dans le menu avec leur nom.
@@ -234,7 +254,10 @@ public sealed class BarsOverlay : IDisposable
             } + bar.FollowOffset;
         }
 
-        return (origin, size, scale, height, following);
+        // Pixels entiers : deux barres de même réglage ont exactement la même taille et des bords nets.
+        origin = new Vector2(MathF.Round(origin.X), MathF.Round(origin.Y));
+        size = new Vector2(MathF.Round(size.X), MathF.Round(size.Y));
+        return (origin, size, scale, MathF.Round(height), following);
     }
 
     private void DrawBar(TrackerBar bar, IBattleChara player, IBattleChara? target, Func<Guid, (Vector2 Pos, Vector2 Size)?> groupBox, Func<Vector2, Vector2, bool> covered)
@@ -434,14 +457,15 @@ public sealed class BarsOverlay : IDisposable
                 // Une case par part, toutes de même largeur sur la largeur réelle ; la dernière case pleine peut être partielle.
                 var dynamic = bar.Source == BarSource.Gauge && gaugeMax > 0 && Gauges.Find(bar.GaugeId)?.Unit == GaugeUnit.Count;
                 var count = Math.Clamp(dynamic ? (int)gaugeMax : bar.SegmentCount, 1, 30);
-                var gap = bar.SegmentMerged ? 0 : bar.SegmentGap * scale;
+                var borderPx = bar.Border && bar.BorderWidth > 0 ? MathF.Max(1, MathF.Round(bar.BorderWidth * scale)) : 0;
+                var gap = bar.SegmentMerged ? 0 : MathF.Max(bar.SegmentGap * scale, borderPx > 0 ? 1 : 0);
                 var cell = (inner - gap * (count - 1)) / count;
                 var full = ImGui.GetColorU32(fillColor);
                 var empty = ImGui.GetColorU32(bar.BackColor);
                 var cellTexture = bar.Texture.Length > 0 ? BarTexture(bar.Texture) : null;
                 for (var i = 0; i < count; i++)
                 {
-                    var x = left.X + i * (cell + gap);
+                    var x = MathF.Round(left.X + i * (cell + gap));
                     draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell, end.Y), empty);
                     var part = Math.Clamp(fraction * count - i, 0, 1);
                     if (part > 0)
@@ -452,17 +476,17 @@ public sealed class BarsOverlay : IDisposable
                     var overPart = Math.Clamp(overFraction * count - i, 0, 1);
                     if (overPart > 0) draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * overPart, end.Y), ImGui.GetColorU32(bar.OverflowColor));
                     if (bar.Border && bar.BorderWidth > 0 && !bar.SegmentMerged)
-                        draw.AddRect(new Vector2(x, left.Y), new Vector2(x + cell, end.Y), ImGui.GetColorU32(bar.BorderColor with { W = 1f }), 0, ImDrawFlags.None, Math.Max(1, bar.BorderWidth * scale));
+                        draw.AddRect(new Vector2(x, left.Y) + new Vector2(borderPx / 2), new Vector2(MathF.Round(x + cell), end.Y) - new Vector2(borderPx / 2), ImGui.GetColorU32(bar.BorderColor with { W = 1f }), 0, ImDrawFlags.None, borderPx);
                 }
 
                 // Cases fusionnées : un trait entre chaque case, noir et de la même épaisseur que la bordure.
                 if (bar.SegmentMerged)
                 {
                     var lineColor = ImGui.GetColorU32((bar.Border ? bar.BorderColor : bar.SplitColor) with { W = 1f });
-                    var lineThickness = Math.Max(1, (bar.Border && bar.BorderWidth > 0 ? bar.BorderWidth : bar.SplitWidth) * scale);
+                    var lineThickness = MathF.Max(1, MathF.Round((bar.Border && bar.BorderWidth > 0 ? bar.BorderWidth : bar.SplitWidth) * scale));
                     for (var i = 1; i < count; i++)
                     {
-                        var x = left.X + i * cell;
+                        var x = MathF.Round(left.X + i * cell);
                         draw.AddLine(new Vector2(x, left.Y), new Vector2(x, end.Y), lineColor, lineThickness);
                     }
                 }
@@ -499,7 +523,11 @@ public sealed class BarsOverlay : IDisposable
 
             // Par segments : chaque case a sa propre bordure ; sinon une bordure autour de la barre.
             if (bar.Border && bar.BorderWidth > 0 && (!bar.Segmented || bar.SegmentMerged))
-                draw.AddRect(origin, end, ImGui.GetColorU32(bar.BorderColor), 0, ImDrawFlags.None, Math.Max(1, bar.BorderWidth * scale));
+            {
+                // Bordure à l'intérieur de la barre, sur des pixels entiers : elle ne déborde plus sur la barre voisine.
+                var edge = MathF.Max(1, MathF.Round(bar.BorderWidth * scale));
+                draw.AddRect(new Vector2(MathF.Round(origin.X), MathF.Round(origin.Y)) + new Vector2(edge / 2), new Vector2(MathF.Round(end.X), MathF.Round(end.Y)) - new Vector2(edge / 2), ImGui.GetColorU32(bar.BorderColor), 0, ImDrawFlags.None, edge);
+            }
 
             using (fonts.Push(bar.TextFont, GameFontFamily.Axis, Math.Max(8, bar.TextSize) * textScale, Config.ExpresswayPath))
             {
@@ -544,9 +572,15 @@ public sealed class BarsOverlay : IDisposable
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("Glisser pour déplacer cette barre");
                 if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) {
                     if (following) bar.FollowOffset += ImGui.GetIO().MouseDelta;
-                    else bar.Position += ImGui.GetIO().MouseDelta;
+                    else
+                    {
+                        // Position libre accumulée, puis le centre de la barre s'aimante aux traits de la grille (comme les groupes).
+                        if (dragBar != bar.Key) { dragBar = bar.Key; dragRaw = bar.Position + ImGui.GetMouseDragDelta(ImGuiMouseButton.Left); }
+                        else dragRaw += ImGui.GetIO().MouseDelta;
+                        bar.Position = Config.SnapToGrid ? SnapToGrid(dragRaw, size) : dragRaw;
+                    }
                 }
-                if (ImGui.IsItemDeactivated()) plugin.Save();
+                if (ImGui.IsItemDeactivated()) { dragBar = null; plugin.Save(); }
             }
         }
 
