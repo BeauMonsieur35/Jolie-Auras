@@ -665,7 +665,9 @@ public sealed class GameData
                 if (!ids.Contains(status.StatusId)) continue;
                 // Sur la cible, on ne suit que ses propres débuffs.
                 if (entry.Kind == Kind.Debuff && status.SourceId != player.EntityId) continue;
-                return new State(true, Math.Abs(status.RemainingTime), 0, row.Icon, name, Id: entry.Id);
+                // Effet qui s'empile : le nombre de piles s'affiche en bas à droite de l'icône, comme les charges.
+                var stacks = row.MaxStacks > 1 ? (int)status.Param : 0;
+                return new State(true, Math.Abs(status.RemainingTime), stacks, row.Icon, name, HasCharges: stacks > 0, Id: entry.Id);
             }
         }
 

@@ -245,6 +245,7 @@ public sealed class BarsOverlay : IDisposable
         var idle = false;
         float gaugeMax = 0;
         float overFraction = 0;
+        float curValue = 0, maxValue = 0;
         var ready = false;
         uint iconId = 0;
         string label = bar.Name;
@@ -257,6 +258,7 @@ public sealed class BarsOverlay : IDisposable
                 var mana = bar.Source == BarSource.Mana;
                 var current = mana ? player.CurrentMp : player.CurrentHp;
                 var max = mana ? player.MaxMp : player.MaxHp;
+                curValue = current; maxValue = max;
                 fraction = max > 0 ? Math.Clamp((float)current / max, 0, 1) : 0;
                 time = $"{fraction * 100:0}%";
                 if (label.Length == 0) label = mana ? "Mana" : "Points de vie";
@@ -281,6 +283,7 @@ public sealed class BarsOverlay : IDisposable
                 catch { return; }
 
                 gaugeMax = Gauges.MaxFor(def, player.Level);
+                curValue = value; maxValue = gaugeMax;
                 if (bar.Overflow && gaugeMax > 0) overFraction = Math.Clamp((value - gaugeMax) / gaugeMax, 0, 1);
                 fraction = gaugeMax > 0 ? Math.Clamp(value / gaugeMax, 0, 1) : 0;
                 idle = value <= 0;
@@ -302,6 +305,7 @@ public sealed class BarsOverlay : IDisposable
 
                 var entry = new Entry { Kind = bar.Kind, Id = bar.Id };
                 var state = plugin.Data.Read(entry, player, target);
+                curValue = state.Charges;
                 iconId = state.IconId != 0 ? state.IconId : plugin.Data.IconOf(entry);
                 if (label.Length == 0) label = plugin.Data.EntryName(entry);
 
@@ -367,10 +371,18 @@ public sealed class BarsOverlay : IDisposable
 
         if (bar.TextFormat.Length > 0)
         {
-            label = bar.TextFormat
+            string Short(float v) => v >= 1_000_000 ? $"{v / 1_000_000:0.0}M" : v >= 1000 ? $"{v / 1000:0.0}k" : $"{v:0}";
+            var text = bar.TextFormat
                 .Replace("[nom]", label)
                 .Replace("[temps]", time)
-                .Replace("[pourcent]", $"{rawFraction * 100:0}%");
+                .Replace("[pourcent]", $"{rawFraction * 100:0}%")
+                .Replace("[valeur:court]", Short(curValue))
+                .Replace("[max:court]", Short(maxValue))
+                .Replace("[manque:court]", Short(Math.Max(0, maxValue - curValue)))
+                .Replace("[valeur]", $"{curValue:0}")
+                .Replace("[max]", $"{maxValue:0}")
+                .Replace("[manque]", $"{Math.Max(0, maxValue - curValue):0}");
+            label = text;
         }
 
         var textScale = ImGuiHelpers.GlobalScale;

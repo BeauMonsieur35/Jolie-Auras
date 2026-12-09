@@ -35,6 +35,8 @@ public sealed class Entry
     // Suivi de la durée d'un effet sur l'icône : le temps de l'effet remplace la recharge tant qu'il est actif (0 = aucun).
     // Clignotement quand il reste moins de BlinkBelow secondes ; vitesse en cycles par seconde environ.
     public bool Blink { get; set; }
+    // L'icône « respire » doucement tant qu'elle est prête à l'emploi.
+    public bool Pulse { get; set; }
     public int BlinkBelow { get; set; } = 5;
     public int BlinkSpeed { get; set; } = 4;
     // Icône personnalisée (numéro d'icône du jeu), 0 = l'icône normale.
@@ -99,7 +101,7 @@ public sealed class Group
                 DelvAnchor = g.DelvAnchor,
                 DelvSide = g.DelvSide,
                 DelvOffset = g.DelvOffset,
-                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, GlowTracked = e.GlowTracked, Blink = e.Blink, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor }).ToList(),
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, GlowTracked = e.GlowTracked, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor }).ToList(),
             };
             map[g.Key] = copy.Key;
             result.Add(copy);

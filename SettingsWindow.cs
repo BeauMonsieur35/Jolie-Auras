@@ -920,8 +920,8 @@ public sealed partial class SettingsWindow
         }
 
         var format = bar.TextFormat;
-        if (ImGui.InputTextWithHint("Texte libre##bar", "[nom] [temps] [pourcent]", ref format, 80)) { bar.TextFormat = format; changed = true; }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Laisse vide pour le texte habituel. Balises : [nom], [temps], [pourcent].");
+        if (ImGui.InputTextWithHint("Texte libre##bar", "[nom] [temps] [valeur] [max]", ref format, 80)) { bar.TextFormat = format; changed = true; }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Laisse vide pour le texte habituel. Balises : [nom] [temps] [pourcent] [valeur] [max] [manque] ; ajoute :court pour 8.4k (ex. [valeur:court]).");
 
         ImGui.Spacing();
         var showName = bar.ShowName;
@@ -944,6 +944,24 @@ public sealed partial class SettingsWindow
             var timeColor = bar.TimeColor;
             if (ImGui.ColorEdit4("Couleur du Timer/Stacks##bar", ref timeColor, ImGuiColorEditFlags.NoInputs)) { bar.TimeColor = timeColor; changed = true; }
         }
+            ImGui.Spacing();
+            ImGui.Separator();
+            if (Ui.GoldButton("Appliquer le style aux autres barres de ce job##style"))
+            {
+                foreach (var other in plugin.Bars.Where(b => b.JobId == bar.JobId && b != bar))
+                {
+                    other.Width = bar.Width; other.Height = bar.Height; other.Scale = bar.Scale;
+                    other.Border = bar.Border; other.BorderWidth = bar.BorderWidth; other.BorderColor = bar.BorderColor;
+                    other.BackColor = bar.BackColor; other.Texture = bar.Texture;
+                    other.SegmentMerged = bar.SegmentMerged; other.SegmentGap = bar.SegmentGap;
+                    other.TextSize = bar.TextSize; other.TextFont = bar.TextFont;
+                    other.TextOutline = bar.TextOutline; other.TextOutlineColor = bar.TextOutlineColor; other.TextOutlineWidth = bar.TextOutlineWidth;
+                }
+
+                changed = true;
+            }
+
+            ImGui.TextColored(Ui.Muted, "Taille, bordure, fond, texture et texte. Jamais la couleur, ni ce que la barre suit.");
 
         }
 
@@ -1748,6 +1766,8 @@ public sealed partial class SettingsWindow
         // Apparence : clignotement et icône personnalisée.
         Ui.Section("Apparence");
         var blink = selected.Blink;
+        var pulse = selected.Pulse;
+        if (ImGui.Checkbox("Pulser doucement quand l'icône est prête##sel", ref pulse)) { selected.Pulse = pulse; plugin.Save(); }
         if (ImGui.Checkbox("Clignoter quand il reste peu de temps##sel", ref blink)) { selected.Blink = blink; plugin.Save(); }
         if (selected.Blink)
         {

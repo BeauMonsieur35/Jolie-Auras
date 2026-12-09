@@ -551,6 +551,16 @@ public sealed class Overlay
         if (slot.Entry.Blink && timeLeft > 0 && timeLeft <= slot.Entry.BlinkBelow)
             alpha *= 0.35f + 0.65f * (0.5f + 0.5f * MathF.Sin((float)ImGui.GetTime() * slot.Entry.BlinkSpeed * MathF.PI));
 
+        // Pulsation : l'icône prête à l'emploi grossit et rétrécit doucement.
+        if (slot.Entry.Pulse && state.Active && !state.Unusable && !state.Unavailable)
+        {
+            var wave = 0.5f + 0.5f * MathF.Sin((float)ImGui.GetTime() * 3f);
+            var factor = 1f + 0.06f * wave;
+            at -= size * (factor - 1f) / 2;
+            size *= factor;
+            alpha *= 0.85f + 0.15f * wave;
+        }
+
         var tint = new Vector4(shade, shade, shade, alpha);
         var color = ImGui.GetColorU32(tint);
 
