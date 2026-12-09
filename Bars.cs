@@ -433,6 +433,8 @@ public sealed class BarsOverlay : IDisposable
 
         if (ImGui.Begin($"##jolieauras-bar{bar.Key}", flags))
         {
+            // Les fenêtres des barres restent tout au fond : la couche des textes passe toujours devant elles.
+            ImGuiP.BringWindowToDisplayBack(ImGuiP.GetCurrentWindow());
             var draw = ImGui.GetWindowDrawList();
             var left = origin;
 

@@ -351,6 +351,8 @@ public sealed class Overlay
 
         if (ImGui.Begin($"##jolie{group.Key}", flags))
         {
+            // Les fenêtres des groupes restent tout au fond : la couche des textes passe toujours devant elles.
+            ImGuiP.BringWindowToDisplayBack(ImGuiP.GetCurrentWindow());
             var total = list.Count;
             var index = 0;
             if (!Config.Locked) DrawHandle(group, origin - way * step, icon);
