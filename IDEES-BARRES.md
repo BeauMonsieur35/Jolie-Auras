@@ -147,3 +147,7 @@ Les réglages actuels sont jugés « assez vilains », dans le style par défaut
 
 ## Idées à ajouter plus tard
 (vide pour l'instant : l'utilisatrice en ajoute à voix haute ou par écrit)
+
+## État au 9 décembre (fin de journée) : codé, compilé, NON testé en jeu, NON poussé après la v0.18.2
+Faits : 16 et 17 (interface en deux panneaux, style global, composants, « Appliquer à tout le groupe »), 15 (icône personnalisée par icône : sélecteur et numéro), 4 (9 textures + dossier de textures perso), 6, 9, 10, 11, 13 (barre collée à un groupe, avec espace), 12 (version simple : une barre se colle à une autre, côté et espace, le bloc suit la barre de départ), 8 (règles de couleur : sous un seuil ou effet présent, ordre modifiable), 7 en partie (texte libre `[nom] [temps] [pourcent]`, police, contour, alignement, X et Y pour le nom et le temps), 14 en partie (fondu, zoom, clignotement par icône, remplissage de barre en douceur), jauges de job avec excédent et maximum selon le niveau (Pistosabreur).
+Pas faits : 5 (textures de DelvUI : non vérifié), tags façon ElvUI complets avec modificateurs et aperçu, conditions « et / ou » sur les icônes et sur la visibilité des barres, glissement et réarrangement fluide des icônes, rebond, halo, pulsation, groupes de barres avec « unifier la taille », sceaux de l'Astrologue (absents de l'API).

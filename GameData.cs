@@ -218,6 +218,9 @@ public sealed class GameData
     // Surbrillance choisie pour cette icône : null si aucune, sinon sa couleur (effet présent prioritaire sur « utilisable »).
     public Vector4? Glows(Entry entry, State state, IBattleChara player, IBattleChara? target)
     {
+        if (entry.GlowTracked && entry.TrackBuff != 0 && BuffLeft(entry.TrackBuff, entry.TrackBuffOnTarget, player, target) is not null)
+            return entry.GlowBuffColor;
+
         if (entry.GlowBuff != 0 && BuffLeft(entry.GlowBuff, entry.GlowBuffOnTarget, player, target) is not null)
             return entry.GlowBuffColor;
 

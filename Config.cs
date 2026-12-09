@@ -31,6 +31,16 @@ public sealed class Entry
     public Vector4 GlowUsableColor { get; set; } = Vector4.One;
     public Vector4 GlowBuffColor { get; set; } = new(0.35f, 0.8f, 1f, 1f);
     // Suivi de la durée d'un effet sur l'icône : le temps de l'effet remplace la recharge tant qu'il est actif (0 = aucun).
+    // Clignotement quand il reste moins de BlinkBelow secondes ; vitesse en cycles par seconde environ.
+    public bool Blink { get; set; }
+    public int BlinkBelow { get; set; } = 5;
+    public int BlinkSpeed { get; set; } = 4;
+    // Icône personnalisée (numéro d'icône du jeu), 0 = l'icône normale.
+    public uint CustomIcon { get; set; }
+    // Surbrillance tant que l'effet suivi (TrackBuff) est actif, dans la couleur GlowBuffColor.
+    public bool GlowTracked { get; set; }
+    // Taille du temps de l'effet en % de celle du temps de recharge (100 = identique).
+    public int TrackSize { get; set; } = 100;
     public uint TrackBuff { get; set; }
     public bool TrackBuffOnTarget { get; set; }
     public Vector4 TrackColor { get; set; } = new(0.45f, 1f, 0.55f, 1f);
@@ -87,7 +97,7 @@ public sealed class Group
                 DelvAnchor = g.DelvAnchor,
                 DelvSide = g.DelvSide,
                 DelvOffset = g.DelvOffset,
-                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor }).ToList(),
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, GlowTracked = e.GlowTracked, Blink = e.Blink, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor }).ToList(),
             };
             map[g.Key] = copy.Key;
             result.Add(copy);
@@ -116,6 +126,8 @@ public sealed class Tier
 {
     public float Seconds { get; set; }
     public Vector4 Color { get; set; } = Vector4.One;
+    // Taille du texte de recharge sous ce temps, en % de la taille normale (100 = inchangée).
+    public int SizePercent { get; set; } = 100;
 }
 
 public sealed class Config : IPluginConfiguration
@@ -130,6 +142,8 @@ public sealed class Config : IPluginConfiguration
     public int GroupSnap { get; set; } = 15;
     // Les icônes apparaissent en fondu (jeu verrouillé).
     public bool FadeIn { get; set; }
+    // Les icônes grandissent en apparaissant (jeu verrouillé).
+    public bool ZoomIn { get; set; }
     public bool Sweep { get; set; } = true;
     // Anciens réglages généraux : repris sur chaque icône au passage à la version 5, puis plus utilisés.
     public bool FadeOnCooldown { get; set; }

@@ -118,7 +118,8 @@ public sealed class Overlay
             DrawGroup(group, slots[group.Key]);
         }
 
-        bars.Draw(player, target, id => boxes.TryGetValue(id, out var b) ? b : null);
+        bars.Draw(player, target, id => boxes.TryGetValue(id, out var b) ? b : null,
+            (min, max) => covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y));
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);
 
@@ -516,8 +517,9 @@ public sealed class Overlay
     {
         var draw = ImGui.GetWindowDrawList();
         var state = slot.State;
-        var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(state.IconId)).GetWrapOrEmpty();
-        if (state.Unavailable && gray.Get(state.IconId) is { } grey) texture = grey;
+        var iconId = slot.Entry.CustomIcon != 0 ? slot.Entry.CustomIcon : state.IconId;
+        var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
+        if (state.Unavailable && gray.Get(iconId) is { } grey) texture = grey;
         var highlighted = (Config.Highlight && state.Highlighted) || slot.Glow != null;
         var cooling = slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
         // Avec le balayage, c'est lui qui assombrit l'icône en recharge.
@@ -528,14 +530,26 @@ public sealed class Overlay
         else if (state.Unusable && !cooling) shade = MathF.Min(shade, 0.45f); // ressource manquante : couleurs conservées
         if ((gcdActive || state.CastBlocked) && Config.GcdDarken && casting) shade = MathF.Min(shade, 0.6f);
         var alpha = slot.Entry.Fade && !state.Active ? slot.Entry.FadeAlpha : 1f;
-        // Apparition en fondu : le temps depuis que l'icône est (re)devenue visible.
-        if (Config.FadeIn && Config.Locked)
+        // Apparition (fondu et/ou zoom) : le temps depuis que l'icône est (re)devenue visible.
+        if ((Config.FadeIn || Config.ZoomIn) && Config.Locked)
         {
             var now = ImGui.GetTime();
             if (!seen.TryGetValue(slot.Entry.Key, out var last) || now - last.Last > 0.3) last = (now, now);
             seen[slot.Entry.Key] = (last.Start, now);
-            alpha *= (float)Math.Clamp((now - last.Start) / 0.25, 0, 1);
+            var progress = (float)Math.Clamp((now - last.Start) / 0.25, 0, 1);
+            if (Config.FadeIn) alpha *= progress;
+            if (Config.ZoomIn)
+            {
+                var factor = 0.6f + 0.4f * (1 - (1 - progress) * (1 - progress));
+                at += size * (1 - factor) / 2;
+                size *= factor;
+            }
         }
+
+        // Clignotement quand il reste peu de temps (effet, ou recharge qui se termine).
+        var timeLeft = slot.BuffLeft > 0 ? slot.BuffLeft : state.Remaining;
+        if (slot.Entry.Blink && timeLeft > 0 && timeLeft <= slot.Entry.BlinkBelow)
+            alpha *= 0.35f + 0.65f * (0.5f + 0.5f * MathF.Sin((float)ImGui.GetTime() * slot.Entry.BlinkSpeed * MathF.PI));
 
         var tint = new Vector4(shade, shade, shade, alpha);
         var color = ImGui.GetColorU32(tint);
@@ -601,7 +615,7 @@ public sealed class Overlay
         var shownTime = slot.BuffLeft > 0 ? slot.BuffLeft : state.Remaining;
         if (shownTime > 0)
         {
-            using var font = fonts.Push(Config.CooldownFont, GameFontFamily.TrumpGothic, group.IconSize * 0.68f, Config.ExpresswayPath);
+            using var font = fonts.Push(Config.CooldownFont, GameFontFamily.TrumpGothic, group.IconSize * 0.68f * (slot.BuffLeft > 0 ? Math.Clamp(slot.Entry.TrackSize, 30, 300) / 100f : CooldownSize(state.Remaining)), Config.ExpresswayPath);
             var seconds = (int)MathF.Ceiling(shownTime);
             var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
             // Les décalages sont proportionnels à la taille de l'icône (44 = taille de base).
@@ -636,6 +650,18 @@ public sealed class Overlay
         var thick = Config.CostOutline ? Config.CostOutlineWidth * MathF.Max(1, MathF.Round(size.X / 44)) : 0;
         Outlined(pos, text, edge, thick, red ? Config.CostLackColor : Config.CostColor);
         draw.PopClipRect();
+    }
+
+    // Taille du texte de recharge selon le palier atteint (en %), en même temps que sa couleur.
+    private float CooldownSize(float remaining)
+    {
+        if (!Config.CooldownByTime || Config.Tiers == null) return 1f;
+
+        Tier? best = null;
+        foreach (var tier in Config.Tiers)
+            if (remaining <= tier.Seconds && (best == null || tier.Seconds < best.Seconds))
+                best = tier;
+        return best == null ? 1f : Math.Clamp(best.SizePercent, 50, 300) / 100f;
     }
 
     // Couleur du texte de recharge : celle du palier atteint, sinon la couleur de base.

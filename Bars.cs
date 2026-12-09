@@ -11,6 +11,18 @@ namespace JolieAuras;
 // Ce que suit une barre : une action, un buff ou un débuff (voir Kind), ou une ressource du personnage.
 public enum BarSource { Action, Mana, Health, Gauge }
 
+// Règle de couleur d'une barre : sous un pourcentage restant, ou quand un effet est présent. La première règle vraie s'applique.
+public sealed class ColorRule
+{
+    public Guid Key { get; set; } = Guid.NewGuid();
+    // 0 = part restante sous le seuil, 1 = effet présent (sur moi ou sur la cible).
+    public int Type { get; set; }
+    public int Percent { get; set; } = 30;
+    public uint BuffId { get; set; }
+    public bool OnTarget { get; set; }
+    public Vector4 Color { get; set; } = new(0.9f, 0.55f, 0.15f, 1f);
+}
+
 // Barre de suivi (Expérimental) : une barre qui se vide, comme les barres de WeakAuras.
 public sealed class TrackerBar
 {
@@ -27,11 +39,11 @@ public sealed class TrackerBar
     public Vector2 Position { get; set; } = new(600, 300);
     public float Width { get; set; } = 220;
     public float Height { get; set; } = 22;
-    public bool ShowIcon { get; set; } = true;
-    public bool ShowName { get; set; } = true;
+    public bool ShowIcon { get; set; }
+    public bool ShowName { get; set; }
     public bool ShowTime { get; set; } = true;
     // Masquer quand il n'y a rien à suivre (effet absent, action prête). Sans effet pendant le placement des barres.
-    public bool HideWhenIdle { get; set; } = true;
+    public bool HideWhenIdle { get; set; }
     public bool CombatOnly { get; set; }
     // Action à recharge : la barre s'affiche pleine, avec « Prêt », quand l'action est disponible (prête et utilisable).
     public bool ShowReady { get; set; }
@@ -56,6 +68,8 @@ public sealed class TrackerBar
 
     // Barre continue, ou par segments (une case par part de la ressource, colorée quand elle est possédée).
     public bool Segmented { get; set; }
+    // Cases fusionnées : collées, avec un trait noir entre chaque case et une seule bordure autour (sinon cases séparées, chacune avec sa bordure).
+    public bool SegmentMerged { get; set; }
     public int SegmentCount { get; set; } = 5;
     public float SegmentGap { get; set; } = 2;
     public Vector4 EmptySegmentColor { get; set; } = new(0.12f, 0.12f, 0.14f, 0.9f);
@@ -67,6 +81,8 @@ public sealed class TrackerBar
     public Vector4 SplitColor { get; set; } = new(0, 0, 0, 0.6f);
 
     // Couleur selon la valeur : sous ce pourcentage restant, la barre change de couleur.
+    // Règles de couleur (seuils, effet présent) : plusieurs possibles, la première vraie gagne.
+    public List<ColorRule> Rules { get; set; } = new();
     public bool LowEnabled { get; set; }
     public int LowPercent { get; set; } = 30;
     public Vector4 LowColor { get; set; } = new(0.9f, 0.25f, 0.2f, 1f);
@@ -82,10 +98,15 @@ public sealed class TrackerBar
     public bool FollowAbove { get; set; }
     // Espace entre la barre et le groupe d'icônes.
     public int FollowGap { get; set; }
+    // Barre collée à une autre barre (bloc) : côté 0 dessus, 1 dessous, 2 gauche, 3 droite ; écart FollowGap.
+    public Guid? FollowBar { get; set; }
+    public int BarSide { get; set; } = 1;
     public Vector2 FollowOffset { get; set; }
 
     // Excédent d'une jauge : quand la valeur dépasse le maximum de base (ex. cartouches en plus), la part en trop est dessinée d'une autre couleur.
     public bool Overflow { get; set; }
+    // Le remplissage glisse doucement quand la valeur change.
+    public bool Smooth { get; set; }
     public Vector4 OverflowColor { get; set; } = new(0.9f, 0.2f, 0.2f, 1f);
 
     // Texte : le nom (ou texte libre) et le temps se placent chacun à leur façon (0 = centré, 1 = gauche, 2 = droite).
@@ -108,9 +129,10 @@ public sealed class TrackerBar
         ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
         Color = b.Color, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
-        Segmented = b.Segmented, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
+        Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor,
-        LowEnabled = b.LowEnabled, LowPercent = b.LowPercent, LowColor = b.LowColor, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor,
+        LowEnabled = b.LowEnabled, LowPercent = b.LowPercent, LowColor = b.LowColor, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
+        Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
         NameAlign = b.NameAlign, NameX = b.NameX, NameY = b.NameY, TimeAlign = b.TimeAlign, TimeX = b.TimeX, TimeY = b.TimeY, TimeColor = b.TimeColor, TextFont = b.TextFont, TextOutline = b.TextOutline, TextOutlineColor = b.TextOutlineColor, TextOutlineWidth = b.TextOutlineWidth,
     }).ToList();
 }
@@ -122,6 +144,7 @@ public sealed class BarsOverlay : IDisposable
     private readonly Fonts fonts = new();
     // Durée totale d'un effet : le jeu ne la donne pas, on retient la plus longue durée restante vue depuis son apparition.
     private readonly Dictionary<Guid, float> longest = new();
+    private readonly Dictionary<Guid, float> smoothed = new();
 
     public BarsOverlay(Plugin plugin) => this.plugin = plugin;
 
@@ -131,9 +154,32 @@ public sealed class BarsOverlay : IDisposable
 
     public static readonly string[] Textures = { "Lisse", "Degrade", "Satin", "Verre", "Brosse", "Raye", "Grain", "Cristal", "Carbone" };
 
+    // Dossier des textures personnelles : des PNG déposés par l'utilisateur, proposés dans le menu avec leur nom.
+    public static string CustomFolder
+    {
+        get
+        {
+            var path = Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), "TexturesBarres");
+            Directory.CreateDirectory(path);
+            return path;
+        }
+    }
+
+    public static IEnumerable<string> CustomTextures()
+    {
+        try { return Directory.GetFiles(CustomFolder, "*.png").Select(f => Path.GetFileNameWithoutExtension(f)).OrderBy(n => n).ToList(); }
+        catch { return Array.Empty<string>(); }
+    }
+
     // Texture intégrée au plugin (images blanches/grises, teintées par la couleur de la barre).
     public static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? BarTexture(string name)
     {
+        if (name.StartsWith("perso:"))
+        {
+            try { return Plugin.Textures.GetFromFile(Path.Combine(CustomFolder, name[6..] + ".png")).GetWrapOrDefault(); }
+            catch { return null; }
+        }
+
         if (!Textures.Contains(name)) return null;
         try
         {
@@ -145,17 +191,53 @@ public sealed class BarsOverlay : IDisposable
         }
     }
 
-    public void Draw(IBattleChara player, IBattleChara? target, Func<Guid, (Vector2 Pos, Vector2 Size)?> groupBox)
+    public void Draw(IBattleChara player, IBattleChara? target, Func<Guid, (Vector2 Pos, Vector2 Size)?> groupBox, Func<Vector2, Vector2, bool> covered)
     {
         foreach (var bar in plugin.Bars)
         {
             if (!bar.Enabled || (bar.JobId != 0 && bar.JobId != player.ClassJob.RowId)) continue;
             if (Config.Locked && bar.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat]) continue;
-            DrawBar(bar, player, target, groupBox);
+            DrawBar(bar, player, target, groupBox, covered);
         }
     }
 
-    private void DrawBar(TrackerBar bar, IBattleChara player, IBattleChara? target, Func<Guid, (Vector2 Pos, Vector2 Size)?> groupBox)
+    // Place d'une barre : sa position libre, collée à un groupe d'icônes (même largeur), ou collée à une autre barre (en bloc).
+    private (Vector2 Origin, Vector2 Size, float Scale, float Height, bool Following) Place(TrackerBar bar, Func<Guid, (Vector2 Pos, Vector2 Size)?> groupBox, HashSet<Guid> seen)
+    {
+        var scale = ImGuiHelpers.GlobalScale * Math.Max(10, bar.Scale) / 100f;
+        var height = bar.Height * scale;
+        var size = new Vector2(bar.Width * scale + (bar.ShowIcon ? height : 0), height);
+        var origin = ImGui.GetMainViewport().Pos + bar.Position;
+        var following = false;
+
+        if (bar.FollowGroup is { } followKey && groupBox(followKey) is { } box)
+        {
+            following = true;
+            size.X = box.Size.X;
+            var gapPx = bar.FollowGap * ImGuiHelpers.GlobalScale;
+            var y = bar.FollowAbove ? box.Pos.Y - height - gapPx : box.Pos.Y + box.Size.Y + gapPx;
+            origin = ImGui.GetMainViewport().Pos + new Vector2(box.Pos.X, y) + bar.FollowOffset;
+        }
+        else if (bar.FollowBar is { } parentKey && seen.Add(bar.Key)
+                 && plugin.Bars.FirstOrDefault(b => b.Key == parentKey) is { } parent)
+        {
+            following = true;
+            var p = Place(parent, groupBox, seen);
+            var gap = bar.FollowGap * ImGuiHelpers.GlobalScale;
+            // Alignée sur la barre parente : centrée pour dessus et dessous, au milieu pour les côtés.
+            origin = bar.BarSide switch
+            {
+                0 => new Vector2(p.Origin.X + (p.Size.X - size.X) / 2, p.Origin.Y - size.Y - gap),
+                2 => new Vector2(p.Origin.X - size.X - gap, p.Origin.Y + (p.Size.Y - size.Y) / 2),
+                3 => new Vector2(p.Origin.X + p.Size.X + gap, p.Origin.Y + (p.Size.Y - size.Y) / 2),
+                _ => new Vector2(p.Origin.X + (p.Size.X - size.X) / 2, p.Origin.Y + p.Size.Y + gap),
+            } + bar.FollowOffset;
+        }
+
+        return (origin, size, scale, height, following);
+    }
+
+    private void DrawBar(TrackerBar bar, IBattleChara player, IBattleChara? target, Func<Guid, (Vector2 Pos, Vector2 Size)?> groupBox, Func<Vector2, Vector2, bool> covered)
     {
         // Ce que la barre montre : part restante (0 à 1), texte à droite, icône et nom.
         float fraction;
@@ -259,9 +341,30 @@ public sealed class BarsOverlay : IDisposable
         if (bar.Reverse) fraction = 1 - fraction;
         // Action disponible : pleine dans les deux sens, dans sa couleur.
         if (ready) fraction = 1;
+        if (bar.Smooth)
+        {
+            var shown = smoothed.GetValueOrDefault(bar.Key, fraction);
+            shown += (fraction - shown) * MathF.Min(1, ImGui.GetIO().DeltaTime * 10f);
+            smoothed[bar.Key] = shown;
+            fraction = shown;
+        }
         var fillColor = ready ? bar.ReadyColor : bar.Color;
         // Couleur d'alerte quand la part restante passe sous le seuil (et qu'il reste quelque chose à suivre).
         if (!ready && bar.LowEnabled && !idle && rawFraction * 100f < bar.LowPercent) fillColor = bar.LowColor;
+        // Règles de couleur : la première vraie l'emporte sur la couleur de base et sur l'alerte.
+        if (!ready)
+        {
+            foreach (var rule in bar.Rules)
+            {
+                var hit = rule.Type == 0
+                    ? !idle && rawFraction * 100f < rule.Percent
+                    : plugin.Data.BuffLeft(rule.BuffId, rule.OnTarget, player, target) is not null;
+                if (!hit) continue;
+                fillColor = rule.Color;
+                break;
+            }
+        }
+
         if (bar.TextFormat.Length > 0)
         {
             label = bar.TextFormat
@@ -271,22 +374,10 @@ public sealed class BarsOverlay : IDisposable
         }
 
         var textScale = ImGuiHelpers.GlobalScale;
-        // Tout suit l'échelle de la barre, sauf le texte.
-        var scale = textScale * Math.Max(10, bar.Scale) / 100f;
-        var height = bar.Height * scale;
-        var size = new Vector2(bar.Width * scale + (bar.ShowIcon ? height : 0), height);
-        var origin = ImGui.GetMainViewport().Pos + bar.Position;
+        var (origin, size, scale, height, following) = Place(bar, groupBox, new HashSet<Guid>());
 
-        // Collée à un groupe : sa largeur, juste dessous ou dessus. Si le groupe n'est pas affiché, la barre reste à sa place.
-        var following = false;
-        if (bar.FollowGroup is { } followKey && groupBox(followKey) is { } box)
-        {
-            following = true;
-            size.X = box.Size.X;
-            var gapPx = bar.FollowGap * ImGuiHelpers.GlobalScale;
-            var y = bar.FollowAbove ? box.Pos.Y - height - gapPx : box.Pos.Y + box.Size.Y + gapPx;
-            origin = ImGui.GetMainViewport().Pos + new Vector2(box.Pos.X, y) + bar.FollowOffset;
-        }
+        // Joué (verrouillé) : la barre s'efface tant qu'une fenêtre du jeu la recouvre, comme les groupes d'icônes.
+        if (covered(origin, origin + size)) return;
 
         var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove
                     | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav;
@@ -326,7 +417,7 @@ public sealed class BarsOverlay : IDisposable
                 // Une case par part, toutes de même largeur sur la largeur réelle ; la dernière case pleine peut être partielle.
                 var dynamic = bar.Source == BarSource.Gauge && gaugeMax > 0 && Gauges.Find(bar.GaugeId)?.Unit == GaugeUnit.Count;
                 var count = Math.Clamp(dynamic ? (int)gaugeMax : bar.SegmentCount, 1, 30);
-                var gap = bar.SegmentGap * scale;
+                var gap = bar.SegmentMerged ? 0 : bar.SegmentGap * scale;
                 var cell = (inner - gap * (count - 1)) / count;
                 var full = ImGui.GetColorU32(fillColor);
                 var empty = ImGui.GetColorU32(bar.EmptySegmentColor);
@@ -338,8 +429,20 @@ public sealed class BarsOverlay : IDisposable
                     if (part > 0) draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), full);
                     var overPart = Math.Clamp(overFraction * count - i, 0, 1);
                     if (overPart > 0) draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * overPart, end.Y), ImGui.GetColorU32(bar.OverflowColor));
-                    if (bar.Border && bar.BorderWidth > 0)
+                    if (bar.Border && bar.BorderWidth > 0 && !bar.SegmentMerged)
                         draw.AddRect(new Vector2(x, left.Y), new Vector2(x + cell, end.Y), ImGui.GetColorU32(bar.BorderColor with { W = 1f }), 0, ImDrawFlags.None, Math.Max(1, bar.BorderWidth * scale));
+                }
+
+                // Cases fusionnées : un trait entre chaque case, noir et de la même épaisseur que la bordure.
+                if (bar.SegmentMerged)
+                {
+                    var lineColor = ImGui.GetColorU32((bar.Border ? bar.BorderColor : bar.SplitColor) with { W = 1f });
+                    var lineThickness = Math.Max(1, (bar.Border && bar.BorderWidth > 0 ? bar.BorderWidth : bar.SplitWidth) * scale);
+                    for (var i = 1; i < count; i++)
+                    {
+                        var x = left.X + i * cell;
+                        draw.AddLine(new Vector2(x, left.Y), new Vector2(x, end.Y), lineColor, lineThickness);
+                    }
                 }
             }
             else
@@ -373,7 +476,7 @@ public sealed class BarsOverlay : IDisposable
             }
 
             // Par segments : chaque case a sa propre bordure ; sinon une bordure autour de la barre.
-            if (bar.Border && bar.BorderWidth > 0 && !bar.Segmented)
+            if (bar.Border && bar.BorderWidth > 0 && (!bar.Segmented || bar.SegmentMerged))
                 draw.AddRect(origin, end, ImGui.GetColorU32(bar.BorderColor), 0, ImDrawFlags.None, Math.Max(1, bar.BorderWidth * scale));
 
             using (fonts.Push(bar.TextFont, GameFontFamily.Axis, Math.Max(8, bar.TextSize) * textScale, Config.ExpresswayPath))
