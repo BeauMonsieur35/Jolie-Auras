@@ -702,13 +702,20 @@ public sealed class Overlay
         ImGui.PopStyleVar(2);
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
+
+    private Vector2 ringPos;
+    private bool ringPosKnown;
+
     // Rond qui suit le curseur : sa couleur donne ta position par rapport à la cible (jobs de mêlée : dos, flanc, face),
     // et un arc clair balaie le rond pendant la recharge globale (GCD).
     private unsafe void DrawCursorRing(IBattleChara player, IBattleChara? target)
     {
         if (!Config.CursorRing || !ImGui.IsMousePosValid()) return;
-        // Clic droit maintenu (rotation de la caméra) : le curseur du jeu disparaît, le rond aussi.
-        if (ImGui.IsMouseDown(ImGuiMouseButton.Right)) return;
+        // Clic droit maintenu (rotation de la caméra) : le rond reste là où était le curseur au moment du clic.
+        var held = ImGui.IsMouseDown(ImGuiMouseButton.Right) || (GetAsyncKeyState(0x02) & 0x8000) != 0;
+        if (!held || !ringPosKnown) { ringPos = ImGui.GetMousePos(); ringPosKnown = true; }
 
         var color = Config.RingNoneColor;
         if (player.ClassJob.Value.Role == 2 && target != null && target.GameObjectId != player.GameObjectId && !target.IsDead)
@@ -725,7 +732,7 @@ public sealed class Overlay
 
         var radius = Math.Clamp(Config.CursorRingSize, 16, 96) * ImGuiHelpers.GlobalScale / 2;
         var thick = Math.Max(2f, radius * 0.16f);
-        var center = ImGui.GetMousePos() + new Vector2(radius * 0.4f, radius * 0.4f);
+        var center = ringPos + new Vector2(Config.CursorRingX, Config.CursorRingY) * ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetForegroundDrawList();
         var start = -MathF.PI / 2;
 
@@ -734,6 +741,13 @@ public sealed class Overlay
         draw.PathStroke(ImGui.GetColorU32(new Vector4(0, 0, 0, 0.55f)), ImDrawFlags.Closed, thick + 2);
         draw.PathArcTo(center, radius, 0, 2 * MathF.PI, 48);
         draw.PathStroke(ImGui.GetColorU32(color), ImDrawFlags.Closed, thick);
+
+        // Clic gauche enfoncé : un petit point au centre.
+        if (ImGui.IsMouseDown(ImGuiMouseButton.Left) || (GetAsyncKeyState(0x01) & 0x8000) != 0)
+        {
+            draw.AddCircleFilled(center, thick * 0.9f + 1, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.55f)), 16);
+            draw.AddCircleFilled(center, thick * 0.9f, ImGui.GetColorU32(color), 16);
+        }
 
         if (!Config.CursorRingGcd) return;
         var manager = ActionManager.Instance();
@@ -745,8 +759,9 @@ public sealed class Overlay
             var progress = Math.Clamp(gcd->Elapsed / gcd->Total, 0, 1);
             if (progress <= 0.01f) return;
             // Arc jaune clair, par-dessus le cercle, de midi dans le sens des aiguilles d'une montre.
-            draw.PathArcTo(center, radius, start, start + 2 * MathF.PI * progress, 48);
-            draw.PathStroke(ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1)), ImDrawFlags.None, thick);
+            // Fin balayage le long du bord interne du cercle.
+            draw.PathArcTo(center, radius - thick * 1.1f, start, start + 2 * MathF.PI * progress, 48);
+            draw.PathStroke(ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1)), ImDrawFlags.None, Math.Max(1.5f, thick * 0.55f));
             return;
         }
     }

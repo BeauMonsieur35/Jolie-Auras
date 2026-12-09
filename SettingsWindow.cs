@@ -1123,6 +1123,10 @@ public sealed partial class SettingsWindow
         {
             var ringSize = Config.CursorRingSize;
             if (Ui.Slider("ringsize", "Taille du rond", ref ringSize, 16, 96)) { Config.CursorRingSize = ringSize; changed = true; }
+            var ringX = Config.CursorRingX;
+            if (Ui.Slider("ringx", "Décalage horizontal", ref ringX, -40, 40)) { Config.CursorRingX = ringX; changed = true; }
+            var ringY = Config.CursorRingY;
+            if (Ui.Slider("ringy", "Décalage vertical", ref ringY, -40, 40)) { Config.CursorRingY = ringY; changed = true; }
             var ringGcd = Config.CursorRingGcd;
             if (ImGui.Checkbox("Balayage du GCD sur le rond", ref ringGcd)) { Config.CursorRingGcd = ringGcd; changed = true; }
             var cBack = Config.RingBackColor;

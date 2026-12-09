@@ -201,6 +201,9 @@ public sealed class Config : IPluginConfiguration
     public bool CursorRing { get; set; } = true;
     public int CursorRingSize { get; set; } = 36;
     public bool CursorRingGcd { get; set; } = true;
+    // Décalage du centre du rond par rapport à la pointe du curseur (le dessin du curseur est en bas à droite de sa pointe).
+    public int CursorRingX { get; set; } = 10;
+    public int CursorRingY { get; set; } = 12;
     public Vector4 RingBackColor { get; set; } = new(0.25f, 0.9f, 0.3f, 1);
     public Vector4 RingFlankColor { get; set; } = new(0.3f, 0.55f, 1f, 1);
     public Vector4 RingFrontColor { get; set; } = new(1f, 0.25f, 0.25f, 1);
