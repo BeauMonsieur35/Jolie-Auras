@@ -15,7 +15,6 @@ namespace JolieAuras;
 
 public sealed class Overlay
 {
-    private const float SnapDistance = 35;
 
     private readonly Plugin plugin;
     private readonly Dictionary<Guid, (Vector2 Pos, Vector2 Size)> boxes = new();
@@ -59,6 +58,9 @@ public sealed class Overlay
         if (player == null
             || Plugin.Condition[ConditionFlag.WatchingCutscene]
             || Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent]
+            // Dialogue avec un PNJ (quête, vendeur, etc.).
+            || Plugin.Condition[ConditionFlag.OccupiedInQuestEvent]
+            || Plugin.Condition[ConditionFlag.OccupiedInEvent]
             // Changement de zone : écran de chargement ou téléportation.
             || Plugin.Condition[ConditionFlag.BetweenAreas]
             || Plugin.Condition[ConditionFlag.BetweenAreas51])
@@ -116,7 +118,7 @@ public sealed class Overlay
             DrawGroup(group, slots[group.Key]);
         }
 
-        bars.Draw(player, target);
+        bars.Draw(player, target, id => boxes.TryGetValue(id, out var b) ? b : null);
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);
 
@@ -287,7 +289,19 @@ public sealed class Overlay
 
         var parent = plugin.Groups.FirstOrDefault(g => g.Key == group.Parent);
 
-        if (parent != null && slots.ContainsKey(parent.Key) && seen.Add(group.Key))
+        // Ancré à un élément de DelvUI : il passe avant la position et l'aimantation à un autre groupe.
+        if (DelvAnchors.Find(group.DelvAnchor, ImGui.GetMainViewport().Size) is { } element)
+        {
+            var middle = element.Pos + element.Size / 2;
+            pos = group.DelvSide switch
+            {
+                Side.Above => new Vector2(middle.X - size.X / 2, element.Pos.Y - size.Y),
+                Side.Below => new Vector2(middle.X - size.X / 2, element.Pos.Y + element.Size.Y),
+                Side.Left => new Vector2(element.Pos.X - size.X, middle.Y - size.Y / 2),
+                _ => new Vector2(element.Pos.X + element.Size.X, middle.Y - size.Y / 2),
+            } + group.DelvOffset;
+        }
+        else if (parent != null && slots.ContainsKey(parent.Key) && seen.Add(group.Key))
         {
             var p = Layout(parent, slots, seen);
             var gap = group.Spacing * ImGuiHelpers.GlobalScale;
@@ -381,6 +395,7 @@ public sealed class Overlay
             {
                 dragging = group.Key;
                 group.Parent = null; // glisser un groupe le détache
+                group.DelvAnchor = 0;
                 dragRaw = boxes[group.Key].Pos + ImGui.GetMouseDragDelta(ImGuiMouseButton.Left);
             }
             else
@@ -453,7 +468,7 @@ public sealed class Overlay
     private void TrySnap(Group group)
     {
         var (pos, size) = boxes[group.Key];
-        var best = SnapDistance * ImGuiHelpers.GlobalScale;
+        var best = Config.GroupSnap * ImGuiHelpers.GlobalScale;
 
         foreach (var other in plugin.Groups)
         {
@@ -495,6 +510,8 @@ public sealed class Overlay
         return false;
     }
 
+    private readonly Dictionary<Guid, (double Start, double Last)> seen = new();
+
     private void DrawIcon(Group group, Slot slot, Vector2 at, Vector2 size)
     {
         var draw = ImGui.GetWindowDrawList();
@@ -511,6 +528,15 @@ public sealed class Overlay
         else if (state.Unusable && !cooling) shade = MathF.Min(shade, 0.45f); // ressource manquante : couleurs conservées
         if ((gcdActive || state.CastBlocked) && Config.GcdDarken && casting) shade = MathF.Min(shade, 0.6f);
         var alpha = slot.Entry.Fade && !state.Active ? slot.Entry.FadeAlpha : 1f;
+        // Apparition en fondu : le temps depuis que l'icône est (re)devenue visible.
+        if (Config.FadeIn && Config.Locked)
+        {
+            var now = ImGui.GetTime();
+            if (!seen.TryGetValue(slot.Entry.Key, out var last) || now - last.Last > 0.3) last = (now, now);
+            seen[slot.Entry.Key] = (last.Start, now);
+            alpha *= (float)Math.Clamp((now - last.Start) / 0.25, 0, 1);
+        }
+
         var tint = new Vector4(shade, shade, shade, alpha);
         var color = ImGui.GetColorU32(tint);
 

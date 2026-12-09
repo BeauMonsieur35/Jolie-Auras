@@ -1,0 +1,4 @@
+Textures de barres JolieAuras : CC0 1.0 (domaine public).
+Creees de zero par Claude pour BeauMonsieur. Utilisation libre, sans condition, sans attribution.
+https://creativecommons.org/publicdomain/zero/1.0/
+Ce sont des images blanches/grises : le logiciel les teinte avec la couleur de la barre.

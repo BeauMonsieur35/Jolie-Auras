@@ -49,6 +49,10 @@ public sealed class Group
     // Icône repère à côté du nom dans les réglages (0 = aucune), et groupe désactivé (jamais affiché).
     public uint Icon { get; set; }
     public bool Enabled { get; set; } = true;
+    // Ancrage à un élément de DelvUI (0 = aucun, voir DelvAnchors), côté choisi et décalage.
+    public int DelvAnchor { get; set; }
+    public Side DelvSide { get; set; } = Side.Above;
+    public Vector2 DelvOffset { get; set; }
 
     // Copie des groupes (nouvelles clés), éventuellement pour un autre job.
     public static List<Group> CopyAll(IEnumerable<Group> source, uint? job = null)
@@ -73,6 +77,9 @@ public sealed class Group
                 Align = g.Align,
                 Icon = g.Icon,
                 Enabled = g.Enabled,
+                DelvAnchor = g.DelvAnchor,
+                DelvSide = g.DelvSide,
+                DelvOffset = g.DelvOffset,
                 Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget }).ToList(),
             };
             map[g.Key] = copy.Key;
@@ -112,6 +119,12 @@ public sealed class Config : IPluginConfiguration
     public bool ShowGrid { get; set; } = true;
     public bool SnapToGrid { get; set; } = true;
     public int GridSize { get; set; } = 60;
+    // Force de l'aimant entre deux groupes : distance à laquelle ils s'accrochent quand on lâche (0 = jamais).
+    public int GroupSnap { get; set; } = 15;
+    // Vents éthérés pas encore obtenus, indiqués sur la carte du jeu.
+    public bool AetherOnMap { get; set; }
+    // Les icônes apparaissent en fondu (jeu verrouillé).
+    public bool FadeIn { get; set; }
     public bool Sweep { get; set; } = true;
     // Anciens réglages généraux : repris sur chaque icône au passage à la version 5, puis plus utilisés.
     public bool FadeOnCooldown { get; set; }
