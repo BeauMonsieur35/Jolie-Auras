@@ -476,7 +476,7 @@ public sealed class BarsOverlay : IDisposable
                     var overPart = Math.Clamp(overFraction * count - i, 0, 1);
                     if (overPart > 0) draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * overPart, end.Y), ImGui.GetColorU32(bar.OverflowColor));
                     if (bar.Border && bar.BorderWidth > 0 && !bar.SegmentMerged)
-                        draw.AddRect(new Vector2(x, left.Y) + new Vector2(borderPx / 2), new Vector2(MathF.Round(x + cell), end.Y) - new Vector2(borderPx / 2), ImGui.GetColorU32(bar.BorderColor with { W = 1f }), 0, ImDrawFlags.None, borderPx);
+                        draw.AddRect(new Vector2(x, left.Y) + new Vector2(borderPx / 2 - 0.5f), new Vector2(MathF.Round(x + cell), end.Y) - new Vector2(borderPx / 2 - 0.5f), ImGui.GetColorU32(bar.BorderColor with { W = 1f }), 0, ImDrawFlags.None, borderPx);
                 }
 
                 // Cases fusionnées : un trait entre chaque case, noir et de la même épaisseur que la bordure.
@@ -526,7 +526,7 @@ public sealed class BarsOverlay : IDisposable
             {
                 // Bordure à l'intérieur de la barre, sur des pixels entiers : elle ne déborde plus sur la barre voisine.
                 var edge = MathF.Max(1, MathF.Round(bar.BorderWidth * scale));
-                draw.AddRect(new Vector2(MathF.Round(origin.X), MathF.Round(origin.Y)) + new Vector2(edge / 2), new Vector2(MathF.Round(end.X), MathF.Round(end.Y)) - new Vector2(edge / 2), ImGui.GetColorU32(bar.BorderColor), 0, ImDrawFlags.None, edge);
+                draw.AddRect(new Vector2(MathF.Round(origin.X), MathF.Round(origin.Y)) + new Vector2(edge / 2 - 0.5f), new Vector2(MathF.Round(end.X), MathF.Round(end.Y)) - new Vector2(edge / 2 - 0.5f), ImGui.GetColorU32(bar.BorderColor), 0, ImDrawFlags.None, edge);
             }
 
             using (fonts.Push(bar.TextFont, GameFontFamily.Axis, Math.Max(8, bar.TextSize) * textScale, Config.ExpresswayPath))
