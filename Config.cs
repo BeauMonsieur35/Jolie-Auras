@@ -192,6 +192,7 @@ public sealed class Config : IPluginConfiguration
     public bool RoleReminder { get; set; } = true;
     public float RoleReminderSize { get; set; } = 70;
     public bool FoodReminder { get; set; } = true;
+    public bool PetReminder { get; set; } = true;
     public Vector2 RoleReminderOffset { get; set; }
     // Bouton JolieAuras à l écran (icône du plugin) : afficher, taille, place.
     public bool ShowButton { get; set; } = true;
@@ -202,8 +203,8 @@ public sealed class Config : IPluginConfiguration
     public int CursorRingSize { get; set; } = 36;
     public bool CursorRingGcd { get; set; } = true;
     // Décalage du centre du rond par rapport à la pointe du curseur (le dessin du curseur est en bas à droite de sa pointe).
-    public int CursorRingX { get; set; } = 10;
-    public int CursorRingY { get; set; } = 12;
+    public int CursorRingDx { get; set; } = 4;
+    public int CursorRingDy { get; set; } = 6;
     public Vector4 RingBackColor { get; set; } = new(0.25f, 0.9f, 0.3f, 1);
     public Vector4 RingFlankColor { get; set; } = new(0.3f, 0.55f, 1f, 1);
     public Vector4 RingFrontColor { get; set; } = new(1f, 0.25f, 0.25f, 1);

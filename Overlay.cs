@@ -713,8 +713,8 @@ public sealed class Overlay
     private unsafe void DrawCursorRing(IBattleChara player, IBattleChara? target)
     {
         if (!Config.CursorRing || !ImGui.IsMousePosValid()) return;
-        // Clic droit maintenu (rotation de la caméra) : le rond reste là où était le curseur au moment du clic.
-        var held = ImGui.IsMouseDown(ImGuiMouseButton.Right) || (GetAsyncKeyState(0x02) & 0x8000) != 0;
+        // Clic gauche ou droit maintenu (rotation de la caméra, glisser) : le rond reste là où était le curseur au moment du clic.
+        var held = ImGui.IsMouseDown(ImGuiMouseButton.Right) || (GetAsyncKeyState(0x02) & 0x8000) != 0 || ImGui.IsMouseDown(ImGuiMouseButton.Left) || (GetAsyncKeyState(0x01) & 0x8000) != 0;
         if (!held || !ringPosKnown) { ringPos = ImGui.GetMousePos(); ringPosKnown = true; }
 
         var color = Config.RingNoneColor;
@@ -732,18 +732,22 @@ public sealed class Overlay
 
         var radius = Math.Clamp(Config.CursorRingSize, 16, 96) * ImGuiHelpers.GlobalScale / 2;
         var thick = Math.Max(2f, radius * 0.16f);
-        var center = ringPos + new Vector2(Config.CursorRingX, Config.CursorRingY) * ImGuiHelpers.GlobalScale;
+        var center = ringPos + new Vector2(Config.CursorRingDx, Config.CursorRingDy) * ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetForegroundDrawList();
         var start = -MathF.PI / 2;
+        // Cercle neutre (ombre fine puis couleur « sans cible »), le cristal au nord porte la couleur de la position.
+        draw.AddCircle(center, radius, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.55f)), 64, thick + 2);
+        draw.AddCircle(center, radius, ImGui.GetColorU32(Config.RingNoneColor), 64, thick);
 
-        // Cercle de base (ombre fine puis couleur).
-        draw.PathArcTo(center, radius, 0, 2 * MathF.PI, 48);
-        draw.PathStroke(ImGui.GetColorU32(new Vector4(0, 0, 0, 0.55f)), ImDrawFlags.Closed, thick + 2);
-        draw.PathArcTo(center, radius, 0, 2 * MathF.PI, 48);
-        draw.PathStroke(ImGui.GetColorU32(color), ImDrawFlags.Closed, thick);
+        var gem = center + new Vector2(0, -radius);
+        var gh = thick * 1.9f;
+        var gw = thick * 1.2f;
+        var shadow = ImGui.GetColorU32(new Vector4(0, 0, 0, 0.7f));
+        draw.AddQuadFilled(gem + new Vector2(0, -gh - 1.5f), gem + new Vector2(gw + 1.5f, 0), gem + new Vector2(0, gh + 1.5f), gem + new Vector2(-gw - 1.5f, 0), shadow);
+        draw.AddQuadFilled(gem + new Vector2(0, -gh), gem + new Vector2(gw, 0), gem + new Vector2(0, gh), gem + new Vector2(-gw, 0), ImGui.GetColorU32(color));
 
-        // Clic gauche enfoncé : un petit point au centre.
-        if (ImGui.IsMouseDown(ImGuiMouseButton.Left) || (GetAsyncKeyState(0x01) & 0x8000) != 0)
+        // Clic enfoncé (gauche ou droit) : un petit point au centre.
+        if (held)
         {
             draw.AddCircleFilled(center, thick * 0.9f + 1, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.55f)), 16);
             draw.AddCircleFilled(center, thick * 0.9f, ImGui.GetColorU32(color), 16);
@@ -772,7 +776,7 @@ public sealed class Overlay
     // Rappels de rôle : posture de tank et nourriture. Quand l'effet manque, une grande icône en surbrillance apparaît
     // (côte à côte s'il y en a deux) ; elle disparaît dès que l'effet est actif.
     // Déverrouillé : les deux icônes sont toujours montrées et se déplacent à la souris, sur la grille comme les barres.
-    private void DrawRoleReminder(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers)
+    private unsafe void DrawRoleReminder(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers)
     {
         var missing = new List<uint>();
         var unlocked = !Config.Locked;
@@ -785,6 +789,14 @@ public sealed class Overlay
 
         // Nourriture : l'effet « Repu » (48).
         if (Config.FoodReminder && (unlocked || plugin.Data.BuffLeft(48, false, player, null) == null)) missing.Add(48);
+
+        // Familier : Carbuncle (Invocateur, Arcaniste) ou Eos (Érudit) ; 100000 + id de l'action d'invocation.
+        if (Config.PetReminder && (unlocked || player.ClassJob.RowId is 26 or 27 or 28))
+        {
+            var hasPet = Plugin.Objects.Any(o => o.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.BattleNpc && o.OwnerId == player.EntityId);
+            if (unlocked || !hasPet) missing.Add(100000u + (player.ClassJob.RowId == 28 ? 17215u : 25798u));
+        }
+
         if (missing.Count == 0) return;
 
         var draw = ImGui.GetBackgroundDrawList();
@@ -800,7 +812,9 @@ public sealed class Overlay
         for (var i = 0; i < missing.Count; i++)
         {
             var at = topLeft + new Vector2(i * (size.X + gap), 0);
-            var icon = plugin.Data.IconOf(new Entry { Kind = Kind.Buff, Id = missing[i] });
+            var icon = missing[i] >= 100000
+                ? plugin.Data.IconOf(new Entry { Kind = Kind.Cooldown, Id = missing[i] - 100000 })
+                : plugin.Data.IconOf(new Entry { Kind = Kind.Buff, Id = missing[i] });
             var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty();
             // Couleurs pleines, jamais assombries.
             draw.AddImage(texture.Handle, at, at + size, new Vector2(0.12f, 0.21f), new Vector2(0.88f, 0.79f), 0xFFFFFFFF);
@@ -809,7 +823,29 @@ public sealed class Overlay
             DrawPart(at, size, 2 + step % 3, step / 3, null, draw);
         }
 
-        if (!unlocked) return;
+        if (ImGui.GetTime() - clickAt < 4) ImGui.GetForegroundDrawList().AddText(topLeft - new Vector2(0, 22), 0xFF00FFFF, clickInfo);
+
+        if (!unlocked)
+        {
+            // Joué : un clic sur un rappel lance l'action (posture) ou utilise la nourriture la plus nombreuse de l'inventaire.
+            for (var i = 0; i < missing.Count; i++)
+            {
+                ImGuiHelpers.ForceNextWindowMainViewport();
+                ImGui.SetNextWindowPos(topLeft + new Vector2(i * (size.X + gap), 0));
+                ImGui.SetNextWindowSize(size);
+                ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+                ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
+                if (ImGui.Begin($"##roleclick{i}", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus))
+                {
+                    if (ImGui.InvisibleButton("##click", size)) { SetClickInfo("Clic reçu"); UseReminder(missing[i]); }
+                }
+
+                ImGui.End();
+                ImGui.PopStyleVar(2);
+            }
+
+            return;
+        }
 
         // Fenêtre invisible par-dessus pour attraper la souris.
         ImGui.SetNextWindowPos(topLeft);
@@ -846,6 +882,36 @@ public sealed class Overlay
 
         ImGui.End();
         ImGui.PopStyleVar(2);
+    }
+
+    // Lance l'action d'un rappel : l'effet 48 est la nourriture, les autres sont des postures de tank.
+    private string clickInfo = "";
+    private double clickAt;
+    private void SetClickInfo(string text) { clickInfo = text; clickAt = ImGui.GetTime(); }
+
+    private unsafe void UseReminder(uint status)
+    {
+        var manager = ActionManager.Instance();
+        if (manager == null) return;
+        if (status >= 100000)
+        {
+            SetClickInfo($"JolieAuras : familier -> {manager->UseAction(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, status - 100000)}");
+            return;
+        }
+
+        if (status == 48)
+        {
+            var food = plugin.Data.BestFood();
+            if (food == null) { SetClickInfo("JolieAuras : aucune nourriture trouvée."); return; }
+            var status1 = manager->GetActionStatus(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Item, food.Value.ActionId);
+            SetClickInfo($"JolieAuras : {food.Value.Name} ({food.Value.ActionId}), état {status1} -> {manager->UseAction(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Item, food.Value.ActionId, 0xE0000000, 65535)}");
+            return;
+        }
+
+        // Iron Will, Defiance, Grit, Royal Guard.
+        var action = status switch { 79 => 28u, 91 => 48u, 743 => 3629u, _ => 16142u };
+        var status0 = manager->GetActionStatus(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, action);
+        SetClickInfo($"JolieAuras : posture {action}, état {status0} -> {manager->UseAction(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, action)}");
     }
 
     // Coût en mana, en bas de l'icône : rose si tout va bien, rouge si la mana manque ou si la cible est trop loin.

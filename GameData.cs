@@ -256,6 +256,36 @@ public sealed class GameData
         return (int)(inventory->GetInventoryItemCount(itemId, false) + inventory->GetInventoryItemCount(itemId, true));
     }
 
+    // La nourriture (catégorie « Repas ») dont l'inventaire contient le plus d'exemplaires ; qualité supérieure si on en a.
+    public unsafe (uint ActionId, string Name)? BestFood()
+    {
+        var inventory = InventoryManager.Instance();
+        var sheet = data.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+        if (inventory == null || sheet == null) return null;
+
+        var count = new Dictionary<uint, int>();
+        var hq = new HashSet<uint>();
+        foreach (var type in new[] { InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4 })
+        {
+            var container = inventory->GetInventoryContainer(type);
+            if (container == null) continue;
+            for (var i = 0; i < container->Size; i++)
+            {
+                var slot = container->GetInventorySlot(i);
+                if (slot == null || slot->ItemId == 0) continue;
+                var id = slot->ItemId >= 1000000 ? slot->ItemId - 1000000 : slot->ItemId;
+                if (!sheet.TryGetRow(id, out var row) || row.ItemUICategory.RowId != 46) continue;
+                count[id] = count.GetValueOrDefault(id) + (int)slot->Quantity;
+                if (slot->Flags.HasFlag(InventoryItem.ItemFlags.HighQuality)) hq.Add(id);
+            }
+        }
+
+        if (count.Count == 0) return null;
+        var best = count.OrderByDescending(c => c.Value).First().Key;
+        var name = sheet.GetRow(best).Name.ExtractText();
+        return (hq.Contains(best) ? best + 1000000 : best, name);
+    }
+
     // La meilleure potion possédée ; sinon la plus forte du jeu (le compte reste à 0).
     private (uint Id, uint Icon, string Name) PickPotion(uint job)
     {

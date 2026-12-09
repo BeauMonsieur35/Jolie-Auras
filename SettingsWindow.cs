@@ -1103,7 +1103,9 @@ public sealed partial class SettingsWindow
         if (ImGui.Checkbox("Rappel de posture de tank manquante (au milieu de l'écran)", ref role)) { Config.RoleReminder = role; changed = true; }
         var foodRemind = Config.FoodReminder;
         if (ImGui.Checkbox("Rappel de nourriture manquante (au milieu de l'écran)", ref foodRemind)) { Config.FoodReminder = foodRemind; changed = true; }
-        if (Config.RoleReminder || Config.FoodReminder)
+        var petRemind = Config.PetReminder;
+        if (ImGui.Checkbox("Rappel de familier absent (Invocateur, Érudit)", ref petRemind)) { Config.PetReminder = petRemind; changed = true; }
+        if (Config.RoleReminder || Config.FoodReminder || Config.PetReminder)
         {
             var roleSize = Config.RoleReminderSize;
             if (ImGui.SliderFloat("Taille du rappel##role", ref roleSize, 30, 200, "%.0f")) { Config.RoleReminderSize = roleSize; changed = true; }
@@ -1123,10 +1125,10 @@ public sealed partial class SettingsWindow
         {
             var ringSize = Config.CursorRingSize;
             if (Ui.Slider("ringsize", "Taille du rond", ref ringSize, 16, 96)) { Config.CursorRingSize = ringSize; changed = true; }
-            var ringX = Config.CursorRingX;
-            if (Ui.Slider("ringx", "Décalage horizontal", ref ringX, -40, 40)) { Config.CursorRingX = ringX; changed = true; }
-            var ringY = Config.CursorRingY;
-            if (Ui.Slider("ringy", "Décalage vertical", ref ringY, -40, 40)) { Config.CursorRingY = ringY; changed = true; }
+            var ringX = Config.CursorRingDx;
+            if (Ui.Slider("ringx", "Décalage horizontal", ref ringX, -40, 40)) { Config.CursorRingDx = ringX; changed = true; }
+            var ringY = Config.CursorRingDy;
+            if (Ui.Slider("ringy", "Décalage vertical", ref ringY, -40, 40)) { Config.CursorRingDy = ringY; changed = true; }
             var ringGcd = Config.CursorRingGcd;
             if (ImGui.Checkbox("Balayage du GCD sur le rond", ref ringGcd)) { Config.CursorRingGcd = ringGcd; changed = true; }
             var cBack = Config.RingBackColor;
