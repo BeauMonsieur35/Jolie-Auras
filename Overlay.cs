@@ -661,7 +661,7 @@ public sealed class Overlay
         ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);
         ImGui.SetNextWindowSize(viewport.Size, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        if (ImGui.Begin("##jolieaurastexts", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoMove))
+        if (ImGui.Begin("##jolieaurastexts", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove))
             foreach (var write in textLayer) write();
         ImGui.End();
         ImGui.PopStyleVar();
