@@ -142,6 +142,8 @@ public sealed class BarsOverlay : IDisposable
 {
     private readonly Plugin plugin;
     private readonly Fonts fonts = new();
+    // Couche de textes de l'Overlay : les textes des barres y sont dessinés en dernier, devant toutes les barres et icônes.
+    public List<Action> TextLayer { get; set; } = new();
     // Durée totale d'un effet : le jeu ne la donne pas, on retient la plus longue durée restante vue depuis son apparition.
     private readonly Dictionary<Guid, float> longest = new();
     private readonly Dictionary<Guid, float> smoothed = new();
@@ -529,6 +531,9 @@ public sealed class BarsOverlay : IDisposable
                 draw.AddRect(new Vector2(MathF.Round(origin.X), MathF.Round(origin.Y)) + new Vector2(edge / 2 - 0.5f), new Vector2(MathF.Round(end.X), MathF.Round(end.Y)) - new Vector2(edge / 2 - 0.5f), ImGui.GetColorU32(bar.BorderColor), 0, ImDrawFlags.None, edge);
             }
 
+            TextLayer.Add(() =>
+            {
+            var draw = ImGui.GetWindowDrawList();
             using (fonts.Push(bar.TextFont, GameFontFamily.Axis, Math.Max(8, bar.TextSize) * textScale, Config.ExpresswayPath))
             {
                 var pad = 4 * scale;
@@ -563,6 +568,7 @@ public sealed class BarsOverlay : IDisposable
 
                 draw.PopClipRect();
             }
+            });
 
             // Déverrouillé : la barre se déplace à la souris.
             if (!Config.Locked)

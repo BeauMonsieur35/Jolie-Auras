@@ -31,11 +31,13 @@ public sealed class Overlay
     private readonly Dictionary<int, (bool Active, float Elapsed)> recasts = new();
     private Group? dragFrom;
     private readonly BarsOverlay bars;
+    // Textes (durées, charges, coût, barres) : dessinés en dernier, dans une fenêtre au-dessus de toutes les barres et icônes.
+    private readonly List<Action> textLayer = new();
 
     public Overlay(Plugin plugin)
     {
         this.plugin = plugin;
-        bars = new BarsOverlay(plugin);
+        bars = new BarsOverlay(plugin) { TextLayer = textLayer };
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, "ActionDetail", OnTooltipPreDraw);
     }
 
@@ -70,6 +72,7 @@ public sealed class Overlay
         casting = player.IsCasting && player.TotalCastTime > 0
                   && player.CurrentCastTime / player.TotalCastTime < Config.DarkenEnd / 100f;
         tooltipThisFrame = false;
+        textLayer.Clear();
         if (Config.Flash) DetectUse();
         if (!Config.Locked && Config.ShowGrid) DrawGrid();
         if (!Config.Locked && Config.TooltipFrame) DrawTooltipFrame();
@@ -121,6 +124,7 @@ public sealed class Overlay
         bars.Draw(player, target, id => boxes.TryGetValue(id, out var b) ? b : null,
             (min, max) => covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y));
 
+        DrawTextLayer();
         DrawRoleReminder(player, covers);
         DrawButton(covers);
         DrawCursorRing(player, target);
@@ -625,26 +629,43 @@ public sealed class Overlay
         }
 
         var shownTime = slot.BuffLeft > 0 ? slot.BuffLeft : state.Remaining;
-        if (shownTime > 0)
+        if (shownTime > 0) textLayer.Add(() =>
         {
             using var font = fonts.Push(Config.CooldownFont, GameFontFamily.TrumpGothic, group.IconSize * 0.68f * (slot.BuffLeft > 0 ? Math.Clamp(slot.Entry.TrackSize, 30, 300) / 100f : CooldownSize(state.Remaining)), Config.ExpresswayPath);
             var seconds = (int)MathF.Ceiling(shownTime);
             var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
             // Les décalages sont proportionnels à la taille de l'icône (44 = taille de base).
             var shift = new Vector2(Config.CooldownX, Config.CooldownY) * (size.X / 44f);
-            // Le texte peut déborder de l'icône (donc de la fenêtre du groupe) s'il est décalé.
+            // Le texte peut déborder de l'icône s'il est décalé.
             var room = size * 0.6f;
-            draw.PushClipRect(at - room, at + size + room, false);
+            var textDraw = ImGui.GetWindowDrawList();
+            textDraw.PushClipRect(at - room, at + size + room, false);
             Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + shift, text, Config.CooldownOutlineColor, Config.CooldownOutline ? Config.CooldownOutlineWidth : 0, slot.BuffLeft > 0 ? slot.Entry.TrackColor : CooldownColor(state.Remaining));
-            draw.PopClipRect();
-        }
+            textDraw.PopClipRect();
+        });
 
-        if (state.HasCharges) DrawCharges(group, state.Charges, at, size);
+        if (state.HasCharges) textLayer.Add(() => DrawCharges(group, state.Charges, at, size));
 
-        if (costShown) DrawCost(group, state, at, size);
+        if (costShown) textLayer.Add(() => DrawCost(group, state, at, size));
 
         // La croix rouge de portée est toujours au premier plan, par-dessus la surbrillance et les textes.
         if (state.OutOfRange && !costShown) DrawPart(at, size, 1, 1);
+    }
+
+    // Tous les textes en une seule fenêtre créée après les groupes et les barres : ils passent devant les autres icônes et barres.
+    private void DrawTextLayer()
+    {
+        if (textLayer.Count == 0) return;
+        var viewport = ImGui.GetMainViewport();
+        ImGuiHelpers.ForceNextWindowMainViewport();
+        ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(viewport.Size, ImGuiCond.Always);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        if (ImGui.Begin("##jolieaurastexts", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoMove))
+            foreach (var write in textLayer) write();
+        ImGui.End();
+        ImGui.PopStyleVar();
+        textLayer.Clear();
     }
 
     private bool buttonDragging;
