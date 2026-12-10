@@ -1102,6 +1102,8 @@ public sealed partial class SettingsWindow
         var meterOn = Config.MeterEnabled;
         if (ImGui.Checkbox("Fenêtre de dégâts (il faut IINACT)", ref meterOn)) { Config.MeterEnabled = meterOn; changed = true; }
         ImGui.TextDisabled(plugin.MeterStatus);
+        var visible = !Config.MeterHidden;
+        if (ImGui.Checkbox("Afficher la fenêtre (le bouton « - » la cache ; clic droit sur le bouton rond ou /ja degats pour la réafficher)", ref visible)) { Config.MeterHidden = !visible; changed = true; }
         var preview = Config.MeterPreview;
         if (ImGui.Checkbox("Aperçu : fausses lignes pour régler l'apparence (tant que les réglages sont ouverts)", ref preview)) { Config.MeterPreview = preview; changed = true; }
         var hideEmpty = Config.MeterHideEmpty;
@@ -1164,34 +1166,60 @@ public sealed partial class SettingsWindow
             return picked;
         }
 
-        Ui.Section("Titre de la fenêtre");
-        var titleFont = Config.MeterTitleFont;
-        if (MeterFontCombo("metertitle", ref titleFont)) { Config.MeterTitleFont = titleFont; changed = true; }
-        var titleSize = Config.MeterTitleSize;
-        if (Ui.Slider("metertitlesize", "Taille du titre", ref titleSize, 10, 40)) { Config.MeterTitleSize = titleSize; changed = true; }
-        var titleColor = Config.MeterTitleColor;
-        if (ImGui.ColorEdit4("Couleur du titre##meter", ref titleColor, ImGuiColorEditFlags.NoInputs)) { Config.MeterTitleColor = titleColor; changed = true; }
+        // Contour d'un texte : case, épaisseur et couleur.
+        void OutlineControls(string id, bool on, int width, Vector4 color, Action<bool> setOn, Action<int> setWidth, Action<Vector4> setColor)
+        {
+            if (ImGui.Checkbox($"Contour##{id}", ref on)) { setOn(on); changed = true; }
+            if (!on) return;
+            if (Ui.Slider($"{id}w", "Épaisseur du contour", ref width, 1, 4)) { setWidth(width); changed = true; }
+            if (ImGui.ColorEdit4($"Couleur du contour##{id}", ref color, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { setColor(color); changed = true; }
+        }
 
-        Ui.Section("Temps de combat");
-        var timeFont = Config.MeterTimeFont;
-        if (MeterFontCombo("metertime", ref timeFont)) { Config.MeterTimeFont = timeFont; changed = true; }
-        var timeSize = Config.MeterTimeSize;
-        if (Ui.Slider("metertimesize", "Taille du temps", ref timeSize, 10, 40)) { Config.MeterTimeSize = timeSize; changed = true; }
-        var timeColor = Config.MeterTimeColor;
-        if (ImGui.ColorEdit4("Couleur pendant le combat##meter", ref timeColor, ImGuiColorEditFlags.NoInputs)) { Config.MeterTimeColor = timeColor; changed = true; }
-        ImGui.SameLine();
-        var timeEnded = Config.MeterTimeEndedColor;
-        if (ImGui.ColorEdit4("Couleur après le combat##meter", ref timeEnded, ImGuiColorEditFlags.NoInputs)) { Config.MeterTimeEndedColor = timeEnded; changed = true; }
+        ImGui.Spacing();
+        if (ImGui.CollapsingHeader("Titre de la fenêtre##metertitlehdr"))
+        {
+            var showTitle = Config.MeterShowTitle;
+            if (ImGui.Checkbox("Afficher##metertitleshow", ref showTitle)) { Config.MeterShowTitle = showTitle; changed = true; }
+            var titleFont = Config.MeterTitleFont;
+            if (MeterFontCombo("metertitle", ref titleFont)) { Config.MeterTitleFont = titleFont; changed = true; }
+            var titleSize = Config.MeterTitleSize;
+            if (Ui.Slider("metertitlesize", "Taille du texte", ref titleSize, 10, 40)) { Config.MeterTitleSize = titleSize; changed = true; }
+            var titleColor = Config.MeterTitleColor;
+            if (ImGui.ColorEdit4("Couleur du titre##meter", ref titleColor, ImGuiColorEditFlags.NoInputs)) { Config.MeterTitleColor = titleColor; changed = true; }
+            OutlineControls("metertitleoutline", Config.MeterTitleOutline, Config.MeterTitleOutlineWidth, Config.MeterTitleOutlineColor,
+                v => Config.MeterTitleOutline = v, v => Config.MeterTitleOutlineWidth = v, v => Config.MeterTitleOutlineColor = v);
+        }
 
-        Ui.Section("Texte des barres");
-        var font = Config.MeterFont;
-        if (MeterFontCombo("meter", ref font)) { Config.MeterFont = font; changed = true; }
-        var meterFont = Config.MeterFontSize;
-        if (Ui.Slider("meterfont", "Taille du texte des barres", ref meterFont, 10, 40)) { Config.MeterFontSize = meterFont; changed = true; }
-        var textColor = Config.MeterTextColor;
-        if (ImGui.ColorEdit4("Couleur du texte##meter", ref textColor, ImGuiColorEditFlags.NoInputs)) { Config.MeterTextColor = textColor; changed = true; }
-        var outline = Config.MeterTextOutline;
-        if (ImGui.Checkbox("Contour noir autour du texte##meter", ref outline)) { Config.MeterTextOutline = outline; changed = true; }
+        if (ImGui.CollapsingHeader("Temps de combat##metertimehdr"))
+        {
+            var showTime = Config.MeterShowTime;
+            if (ImGui.Checkbox("Afficher##metertimeshow", ref showTime)) { Config.MeterShowTime = showTime; changed = true; }
+            var timeFont = Config.MeterTimeFont;
+            if (MeterFontCombo("metertime", ref timeFont)) { Config.MeterTimeFont = timeFont; changed = true; }
+            var timeSize = Config.MeterTimeSize;
+            if (Ui.Slider("metertimesize", "Taille du texte", ref timeSize, 10, 40)) { Config.MeterTimeSize = timeSize; changed = true; }
+            var timeColor = Config.MeterTimeColor;
+            if (ImGui.ColorEdit4("Couleur pendant le combat##meter", ref timeColor, ImGuiColorEditFlags.NoInputs)) { Config.MeterTimeColor = timeColor; changed = true; }
+            ImGui.SameLine();
+            var timeEnded = Config.MeterTimeEndedColor;
+            if (ImGui.ColorEdit4("Couleur après le combat##meter", ref timeEnded, ImGuiColorEditFlags.NoInputs)) { Config.MeterTimeEndedColor = timeEnded; changed = true; }
+            OutlineControls("metertimeoutline", Config.MeterTimeOutline, Config.MeterTimeOutlineWidth, Config.MeterTimeOutlineColor,
+                v => Config.MeterTimeOutline = v, v => Config.MeterTimeOutlineWidth = v, v => Config.MeterTimeOutlineColor = v);
+        }
+
+        if (ImGui.CollapsingHeader("Texte des barres##metertexthdr"))
+        {
+            var showText = Config.MeterShowBarText;
+            if (ImGui.Checkbox("Afficher##metertextshow", ref showText)) { Config.MeterShowBarText = showText; changed = true; }
+            var font = Config.MeterFont;
+            if (MeterFontCombo("meter", ref font)) { Config.MeterFont = font; changed = true; }
+            var meterFont = Config.MeterFontSize;
+            if (Ui.Slider("meterfont", "Taille du texte", ref meterFont, 10, 40)) { Config.MeterFontSize = meterFont; changed = true; }
+            var textColor = Config.MeterTextColor;
+            if (ImGui.ColorEdit4("Couleur du texte##meter", ref textColor, ImGuiColorEditFlags.NoInputs)) { Config.MeterTextColor = textColor; changed = true; }
+            OutlineControls("metertextoutline", Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor,
+                v => Config.MeterTextOutline = v, v => Config.MeterTextOutlineWidth = v, v => Config.MeterTextOutlineColor = v);
+        }
 
         if (changed) plugin.Save();
     }

@@ -51,8 +51,8 @@ public sealed class Plugin : IDalamudPlugin
         // Le personnage ne se lit que pendant le dessin (thread principal) ; en attendant, profil par défaut.
         Profile = Config.Profiles.FirstOrDefault(p => p.Key == Config.DefaultProfile) ?? Config.Profiles[0];
 
-        Commands.AddHandler(Command, new CommandInfo((_, _) => Open()) { HelpMessage = "Ouvre les réglages." });
-        Commands.AddHandler(ShortCommand, new CommandInfo((_, _) => Open()) { HelpMessage = "Ouvre les réglages (raccourci)." });
+        Commands.AddHandler(Command, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages. « /jolieauras degats » : affiche ou cache la fenêtre de dégâts." });
+        Commands.AddHandler(ShortCommand, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages (raccourci). « /ja degats » : affiche ou cache la fenêtre de dégâts." });
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenConfigUi += Open;
         PluginInterface.UiBuilder.OpenMainUi += Open;
@@ -178,6 +178,20 @@ public sealed class Plugin : IDalamudPlugin
     public string MeterStatus => overlay.MeterStatus;
 
     private void Open() => Settings.IsOpen = true;
+
+    // « degats » (ou « dps ») : affiche ou cache la fenêtre de dégâts ; sinon les réglages.
+    private void OnCommand(string args)
+    {
+        var word = args.Trim().ToLowerInvariant();
+        if (word is "degats" or "dégâts" or "dps")
+        {
+            Config.MeterHidden = !Config.MeterHidden;
+            Save();
+            return;
+        }
+
+        Open();
+    }
 
     private void Draw()
     {

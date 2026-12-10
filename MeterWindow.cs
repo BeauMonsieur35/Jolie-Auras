@@ -16,8 +16,6 @@ public sealed class MeterWindow : IDisposable
     private readonly Fonts gameFonts = new();
     // -1 = combat en cours ; sinon indice dans l'historique.
     private int shown = -1;
-    // Dépliée à nouveau : on remet la taille gardée.
-    private bool restoreSize;
 
     public MeterWindow(Plugin plugin) => this.plugin = plugin;
 
@@ -48,6 +46,13 @@ public sealed class MeterWindow : IDisposable
     public void Draw(List<(Vector2 Min, Vector2 Max)> covers)
     {
         if (!Config.MeterEnabled) return;
+        if (Config.MeterHidden)
+        {
+            client.Update();
+            DrawShowButton();
+            return;
+        }
+
         client.Update();
 
         var history = client.History;
@@ -70,7 +75,7 @@ public sealed class MeterWindow : IDisposable
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(min, Config.Locked ? ImGuiCond.Always : ImGuiCond.Appearing);
         ImGui.SetNextWindowSize(Config.MeterSize, Config.Locked ? ImGuiCond.Always : ImGuiCond.Appearing);
-        ImGui.SetNextWindowSizeConstraints(new Vector2(160, Config.MeterCollapsed ? 10 : 80) * scale, new Vector2(2000, 2000));
+        ImGui.SetNextWindowSizeConstraints(new Vector2(160, 80) * scale, new Vector2(2000, 2000));
 
         // Même style que les réglages de JolieAuras : fond sombre, liseré fin, titres dorés ; seule l'opacité du fond change.
         var font = Font(Math.Clamp(Config.MeterTitleSize, 10, 40));
@@ -82,21 +87,17 @@ public sealed class MeterWindow : IDisposable
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6, 4) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(6, 2) * scale);
 
-        // Réduite : hauteur d'une seule ligne de boutons.
-        if (Config.MeterCollapsed) ImGui.SetNextWindowSize(new Vector2(Config.MeterSize.X, ImGui.GetFrameHeight() + ImGui.GetStyle().WindowPadding.Y * 2 + 2), ImGuiCond.Always);
-        else if (restoreSize) { ImGui.SetNextWindowSize(Config.MeterSize, ImGuiCond.Always); restoreSize = false; }
 
         if (ImGui.Begin("Dégâts###jolieaurasmeter", flags))
         {
             DrawHeader(encounter, history);
-            if (!Config.MeterCollapsed) DrawRows(encounter);
+            DrawRows(encounter);
 
             // Place et taille gardées quand on la déplace ou l'agrandit (déverrouillé).
             if (!Config.Locked)
             {
                 var pos = ImGui.GetWindowPos() - ImGui.GetMainViewport().Pos;
                 var size = ImGui.GetWindowSize();
-                if (Config.MeterCollapsed) size = Config.MeterSize; // réduite : la taille dépliée est gardée
                 if ((pos != Config.MeterPos || size != Config.MeterSize) && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
                 {
                     Config.MeterPos = pos;
@@ -112,6 +113,38 @@ public sealed class MeterWindow : IDisposable
         Ui.PopStyle();
 
         if (detailPlayer != null && encounter != null) DrawDetail(encounter);
+    }
+
+    // Module caché : il ne reste que le petit bouton « + », à la place du bouton « - » (coin haut droit).
+    private void DrawShowButton()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        using var pushed = PushText(Config.MeterTitleFont, Config.MeterTitleSize);
+        Ui.PushStyle();
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(6, 2) * scale);
+        var square = ImGui.GetFrameHeight();
+        var pad = new Vector2(8, 6) * scale;
+        ImGuiHelpers.ForceNextWindowMainViewport();
+        ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + Config.MeterPos + new Vector2(Config.MeterSize.X - square - pad.X * 2, 0), ImGuiCond.Always);
+        ImGui.SetNextWindowSize(new Vector2(square) + pad * 2, ImGuiCond.Always);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.065f, 0.065f, 0.085f, Config.MeterOpacity / 100f));
+        ImGui.PushStyleColor(ImGuiCol.Border, Config.MeterWindowBorderColor);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, pad);
+        if (ImGui.Begin("##jolieaurasmetershow", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing))
+        {
+            if (ImGui.Button("+##metershow", new Vector2(square)))
+            {
+                Config.MeterHidden = false;
+                plugin.Save();
+            }
+
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Afficher la fenêtre de dégâts");
+        }
+
+        ImGui.End();
+        ImGui.PopStyleVar(2);
+        ImGui.PopStyleColor(2);
+        Ui.PopStyle();
     }
 
     // Police d'un texte de la fenêtre : celle de Dalamud (nette) ou une police du jeu / Expressway.
@@ -158,14 +191,13 @@ public sealed class MeterWindow : IDisposable
         if (ImGui.Button(historyText + "##meterhistory")) ImGui.OpenPopup("##meterhistorypopup");
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Combats précédents");
         ImGui.SameLine();
-        if (ImGui.Button((Config.MeterCollapsed ? "+" : "-") + "##metercollapse", new Vector2(square)))
+        if (ImGui.Button("-##meterhide", new Vector2(square)))
         {
-            Config.MeterCollapsed = !Config.MeterCollapsed;
-            restoreSize = !Config.MeterCollapsed;
+            Config.MeterHidden = true;
             plugin.Save();
         }
 
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Config.MeterCollapsed ? "Afficher la liste" : "Réduire : ne garder que cette barre");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Cacher la fenêtre de dégâts (le bouton + la réaffiche)");
 
         if (ImGui.BeginPopup("##meterhistorypopup"))
         {
@@ -174,9 +206,6 @@ public sealed class MeterWindow : IDisposable
                 if (ImGui.Selectable($"{history[i].Title}  {history[i].Duration}  ({Short(history[i].Dps)} DPS)##h{i}", shown == i)) shown = i;
             ImGui.EndPopup();
         }
-
-        // Réduite : seulement la barre des boutons.
-        if (Config.MeterCollapsed) return;
 
         // Ligne du combat : titre doré, durée et total à droite (vert tant que le combat dure).
         if (encounter == null)
@@ -190,14 +219,22 @@ public sealed class MeterWindow : IDisposable
         // Titre (nom du combat) à gauche, temps et total à droite : chacun avec sa police, sa taille et sa couleur.
         var info = $"{encounter.Duration}   {Short(total)}";
         var lineY = ImGui.GetCursorPosY();
-        using (PushText(Config.MeterTitleFont, Config.MeterTitleSize))
-            ImGui.TextColored(Config.MeterTitleColor, encounter.Title.ToUpperInvariant());
-        var afterTitle = ImGui.GetCursorPosY();
-        using (PushText(Config.MeterTimeFont, Config.MeterTimeSize))
-        {
-            ImGui.SetCursorPos(new Vector2(ImGui.GetWindowContentRegionMax().X - ImGui.CalcTextSize(info).X, lineY));
-            ImGui.TextColored(encounter.Active ? Config.MeterTimeColor : Config.MeterTimeEndedColor, info);
-        }
+        // Chacun peut être caché ; s'ils le sont tous les deux, la ligne disparaît.
+        if (!Config.MeterShowTitle && !Config.MeterShowTime) { ImGui.Separator(); return; }
+        var afterTitle = lineY;
+        if (Config.MeterShowTitle)
+            using (PushText(Config.MeterTitleFont, Config.MeterTitleSize))
+            {
+                OutlinedHere(encounter.Title.ToUpperInvariant(), Config.MeterTitleColor, Config.MeterTitleOutline, Config.MeterTitleOutlineWidth, Config.MeterTitleOutlineColor);
+                afterTitle = ImGui.GetCursorPosY();
+            }
+
+        if (Config.MeterShowTime)
+            using (PushText(Config.MeterTimeFont, Config.MeterTimeSize))
+            {
+                ImGui.SetCursorPos(new Vector2(ImGui.GetWindowContentRegionMax().X - ImGui.CalcTextSize(info).X, lineY));
+                OutlinedHere(info, encounter.Active ? Config.MeterTimeColor : Config.MeterTimeEndedColor, Config.MeterTimeOutline, Config.MeterTimeOutlineWidth, Config.MeterTimeOutlineColor);
+            }
 
         ImGui.SetCursorPosY(MathF.Max(afterTitle, ImGui.GetCursorPosY()));
         ImGui.Separator();
@@ -267,8 +304,8 @@ public sealed class MeterWindow : IDisposable
                     nameX = iconAt.X + side + 3 * scale;
                 }
 
-                Write(draw, new Vector2(nameX, textY), left);
-                Write(draw, new Vector2(at.X + width - 4 * scale - ImGui.CalcTextSize(right).X, textY), right);
+                if (Config.MeterShowBarText) Write(draw, new Vector2(nameX, textY), left);
+                if (Config.MeterShowBarText) Write(draw, new Vector2(at.X + width - 4 * scale - ImGui.CalcTextSize(right).X, textY), right);
                 draw.PopClipRect();
             }
 
@@ -418,18 +455,32 @@ public sealed class MeterWindow : IDisposable
         return jobIds.TryGetValue(abbreviation, out var id) ? 62100 + id : 0;
     }
 
-    // Texte des lignes : couleur choisie, contour noir si demandé.
-    private void Write(ImDrawListPtr draw, Vector2 at, string text)
+    // Texte des lignes : couleur et contour choisis.
+    private void Write(ImDrawListPtr draw, Vector2 at, string text) =>
+        Outlined(draw, at, text, Config.MeterTextColor, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
+
+    // Texte avec contour : le contour est repeint autour, à l'épaisseur voulue (1 à 4 pixels).
+    private static void Outlined(ImDrawListPtr draw, Vector2 at, string text, Vector4 color, bool outline, int width, Vector4 outlineColor)
     {
-        if (Config.MeterTextOutline)
+        if (outline)
         {
-            var black = ImGui.GetColorU32(new Vector4(0, 0, 0, Config.MeterTextColor.W));
-            foreach (var o in new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1) })
-                draw.AddText(at + o, black, text);
+            var w = Math.Clamp(width, 1, 4) * MathF.Max(1, MathF.Round(ImGuiHelpers.GlobalScale));
+            var edge = ImGui.GetColorU32(outlineColor);
+            for (var dx = -w; dx <= w; dx++)
+            for (var dy = -w; dy <= w; dy++)
+                if (dx != 0 || dy != 0) draw.AddText(at + new Vector2(dx, dy), edge, text);
         }
 
-        draw.AddText(at, ImGui.GetColorU32(Config.MeterTextColor), text);
+        draw.AddText(at, ImGui.GetColorU32(color), text);
     }
+
+    // Même chose à la place du curseur ImGui (titre, temps), qui avance ensuite comme un texte normal.
+    private static void OutlinedHere(string text, Vector4 color, bool outline, int width, Vector4 outlineColor)
+    {
+        Outlined(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos(), text, color, outline, width, outlineColor);
+        ImGui.Dummy(ImGui.CalcTextSize(text));
+    }
+
 
     // Aperçu : un faux combat de huit joueurs, pour régler l'apparence sans combattre.
     private static readonly MeterEncounter Preview = new("Aperçu", "02:34", 154, 48210, 7_424_000, 9100, 1_400_000, 820_000, 1, true, new List<MeterCombatant>
