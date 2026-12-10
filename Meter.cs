@@ -114,10 +114,20 @@ public sealed class MeterClient : IDisposable
                 // Un nouveau combat commence (son temps repart de zéro) : le précédent part dans l'historique.
                 // Un simple changement de nom (IINACT renomme le combat à la fin) n'en est pas un.
                 if (current != null && encounter.Seconds + 1 < current.Seconds)
+                {
                     Archive(current);
+                    if (!ended) skills = new Dictionary<string, Dictionary<string, SkillStat>>();
+                    ended = false;
+                }
+
                 current = encounter;
-                // Combat fini : on garde la version archivée, qui contient le détail par compétence.
-                if (!encounter.Active) current = Archive(encounter) ?? encounter;
+                // Combat fini : il part dans l'historique avec une copie du détail. Le détail en direct reste
+                // affiché jusqu'au premier coup du combat suivant.
+                if (!encounter.Active)
+                {
+                    Archive(encounter);
+                    ended = true;
+                }
             }
 
         }
@@ -129,18 +139,19 @@ public sealed class MeterClient : IDisposable
         return true;
     }
 
-    private MeterEncounter? Archive(MeterEncounter encounter)
+    // Combat fini, en attente du suivant : le premier coup porté repart d'un détail vide.
+    private bool ended;
+
+    private void Archive(MeterEncounter encounter)
     {
-        if (encounter.Combatants.Count == 0) return null;
-        if (history.Count > 0 && history[0].Title == encounter.Title && Math.Abs(history[0].Seconds - encounter.Seconds) < 2) return history[0];
-        // Même combat déjà rangé sous un autre nom : on garde son détail et on prend le nouveau nom.
-        if (history.Count > 0 && skills.Count == 0 && history[0].Skills is { Count: > 0 } && Math.Abs(history[0].Seconds - encounter.Seconds) < 3)
-            return history[0] = encounter with { Active = false, Skills = history[0].Skills };
-        // Le combat part dans l'historique avec son détail par compétence ; un nouveau détail commence.
-        history.Insert(0, encounter with { Active = false, Skills = SnapshotSkills() });
-        skills = new Dictionary<string, Dictionary<string, SkillStat>>();
+        if (encounter.Combatants.Count == 0) return;
+        var snapshot = encounter with { Active = false, Skills = SnapshotSkills() };
+        // Même combat déjà rangé (renvoyé ou renommé par IINACT) : mis à jour au lieu d'en ajouter un.
+        if (history.Count > 0 && Math.Abs(history[0].Seconds - encounter.Seconds) < 3 && (history[0].Title == encounter.Title || ended))
+            history[0] = snapshot;
+        else
+            history.Insert(0, snapshot);
         if (history.Count > 20) history.RemoveAt(history.Count - 1);
-        return history[0];
     }
 
     // ---- Détail par compétence : lu dans le journal de combat diffusé par IINACT (« LogLine »), comme Cactbot. ----
@@ -341,7 +352,12 @@ public sealed class MeterClient : IDisposable
                 {
                     if (effect.Type is not (3 or 5 or 6)) continue; // 3 dégâts, 5 bloqués, 6 parés
                     var damage = (float)effect.Value + ((effect.Param4 & 0x40) != 0 ? effect.Param3 << 16 : 0);
-                    lock (sync) Add(player, actionId, name, damage, (effect.Param0 & 0x20) != 0, (effect.Param0 & 0x40) != 0, false);
+                    lock (sync)
+                    {
+                        // Premier coup après la fin d'un combat : nouveau détail.
+                        if (ended) { skills = new Dictionary<string, Dictionary<string, SkillStat>>(); ended = false; }
+                        Add(player, actionId, name, damage, (effect.Param0 & 0x20) != 0, (effect.Param0 & 0x40) != 0, false);
+                    }
                     break;
                 }
             }

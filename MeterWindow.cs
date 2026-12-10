@@ -358,7 +358,7 @@ public sealed class MeterWindow : IDisposable
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10, 8) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 4) * scale);
         ImGuiHelpers.ForceNextWindowMainViewport();
-        ImGui.SetNextWindowSize(new Vector2(620, 380) * scale, ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(420, 320) * scale, ImGuiCond.FirstUseEver);
         var open = true;
         if (ImGui.Begin($"Détail : {detailPlayer}###jolieaurasmeterdetail", ref open, ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing))
         {
@@ -379,21 +379,16 @@ public sealed class MeterWindow : IDisposable
                 ImGui.TextDisabled("Aucune compétence lue pour ce joueur (le détail est lu à partir du premier coup après le chargement de JolieAuras).");
 
             // Une barre par compétence, longueur = sa part des dégâts du joueur, couleur du job, texture et contour du module.
-            var headers = new[] { "Dégâts", "%", "DPS", "Coups", "Crit.", "Directs", "Max", "Moyenne" };
+            var headers = new[] { "Dégâts", "%", "DPS" };
             var fullWidth = ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ScrollbarSize;
             string[] CellsOf(SkillRow s) => new[]
             {
                 Short(s.Damage),
                 total > 0 ? $"{s.Damage / total * 100:0.0}%" : "-",
                 Short(s.Damage / seconds),
-                s.Hits.ToString(),
-                s.Dot ? "-" : s.Hits > 0 ? $"{s.Crits * 100f / s.Hits:0}%" : "-",
-                s.Dot ? "-" : s.Hits > 0 ? $"{s.Directs * 100f / s.Hits:0}%" : "-",
-                Short(s.Max),
-                s.Hits > 0 ? Short(s.Damage / s.Hits) : "-",
             };
             var missing = total - counted;
-            var missingCells = new[] { Short(missing), total > 0 ? $"{missing / total * 100:0.0}%" : "-", Short(missing / seconds), "-", "-", "-", "-", "-" };
+            var missingCells = new[] { Short(missing), total > 0 ? $"{missing / total * 100:0.0}%" : "-", Short(missing / seconds) };
             var widths = new float[headers.Length];
             // Fin (droite) de la colonne de chiffres k : les colonnes prennent la largeur de leur contenu, le nom prend le reste.
             float ColumnEnd(int k)
