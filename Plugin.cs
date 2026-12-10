@@ -28,6 +28,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IJobGauges JobGauges { get; private set; } = null!;
     [PluginService] internal static IChatGui Chat { get; private set; } = null!;
     [PluginService] internal static IGameInteropProvider GameInterop { get; private set; } = null!;
+    [PluginService] internal static IFlyTextGui FlyText { get; private set; } = null!;
 
     [PluginService] internal static ISeStringEvaluator Evaluator { get; private set; } = null!;
 

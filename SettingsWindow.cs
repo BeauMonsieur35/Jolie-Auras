@@ -133,6 +133,12 @@ public sealed partial class SettingsWindow
                     ImGui.EndTabItem();
                 }
 
+                if (Ui.Tab("Dégâts flottants"))
+                {
+                    DrawFlyOptions();
+                    ImGui.EndTabItem();
+                }
+
                 if (Ui.Tab("Options"))
                 {
                     DrawOptions();
@@ -1091,6 +1097,78 @@ public sealed partial class SettingsWindow
         }
 
         ImGui.EndTabBar();
+    }
+
+    // Dégâts flottants (expérimental).
+    private void DrawFlyOptions()
+    {
+        var changed = false;
+        Ui.Section("Dégâts flottants (expérimental)");
+        ImGui.TextWrapped("Les chiffres de tes coups sont dessinés par JolieAuras au-dessus des ennemis, avec ta police, tes couleurs et ton animation. Les dégâts sur la durée (DoT) restent ceux du jeu.");
+        var on = Config.FlyEnabled;
+        if (ImGui.Checkbox("Activer les dégâts flottants##fly", ref on)) { Config.FlyEnabled = on; changed = true; }
+        var preview = Config.FlyPreview;
+        if (ImGui.Checkbox("Aperçu au-dessus de ta cible (tant que les réglages sont ouverts)##fly", ref preview)) { Config.FlyPreview = preview; changed = true; }
+        var hide = Config.FlyHideGame;
+        if (ImGui.Checkbox("Cacher les chiffres du jeu remplacés##fly", ref hide)) { Config.FlyHideGame = hide; changed = true; }
+        var pets = Config.FlyPets;
+        if (ImGui.Checkbox("Inclure ton familier##fly", ref pets)) { Config.FlyPets = pets; changed = true; }
+        var autos = Config.FlyAutoAttacks;
+        if (ImGui.Checkbox("Inclure les attaques automatiques##fly", ref autos)) { Config.FlyAutoAttacks = autos; changed = true; }
+        var icons = Config.FlyIcons;
+        if (ImGui.Checkbox("Icône de la compétence à côté du chiffre##fly", ref icons)) { Config.FlyIcons = icons; changed = true; }
+        var shortNumbers = Config.FlyShort;
+        if (ImGui.Checkbox("Chiffres abrégés (12,3k)##fly", ref shortNumbers)) { Config.FlyShort = shortNumbers; changed = true; }
+        var marks = Config.FlyMarks;
+        if (ImGui.Checkbox("Marques : ! critique, * coup direct, !! les deux##fly", ref marks)) { Config.FlyMarks = marks; changed = true; }
+
+        Ui.Section("Texte");
+        var current = Config.FlyFont;
+        if (ImGui.BeginCombo("Police##fly", Fonts.Choices.FirstOrDefault(c => c.Name == current).Label ?? current))
+        {
+            foreach (var (name, label) in Fonts.Choices)
+                if (ImGui.Selectable(label, name == current)) { Config.FlyFont = name; changed = true; }
+            ImGui.EndCombo();
+        }
+
+        var size = Config.FlySize;
+        if (Ui.Slider("flysize", "Taille du texte", ref size, 10, 80)) { Config.FlySize = size; changed = true; }
+        var critSize = Config.FlyCritSize;
+        if (Ui.Slider("flycritsize", "Taille des critiques (%)", ref critSize, 100, 250)) { Config.FlyCritSize = critSize; changed = true; }
+        var outline = Config.FlyOutline;
+        if (ImGui.Checkbox("Contour##fly", ref outline)) { Config.FlyOutline = outline; changed = true; }
+        if (outline)
+        {
+            var width = Config.FlyOutlineWidth;
+            if (Ui.Slider("flyoutlinew", "Épaisseur du contour", ref width, 1, 4)) { Config.FlyOutlineWidth = width; changed = true; }
+            var edge = Config.FlyOutlineColor;
+            if (ImGui.ColorEdit4("Couleur du contour##fly", ref edge, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyOutlineColor = edge; changed = true; }
+        }
+
+        Ui.Section("Couleurs");
+        var normal = Config.FlyColor;
+        if (ImGui.ColorEdit4("Normal##fly", ref normal, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyColor = normal; changed = true; }
+        ImGui.SameLine();
+        var crit = Config.FlyCritColor;
+        if (ImGui.ColorEdit4("Critique##fly", ref crit, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyCritColor = crit; changed = true; }
+        ImGui.SameLine();
+        var direct = Config.FlyDirectColor;
+        if (ImGui.ColorEdit4("Coup direct##fly", ref direct, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyDirectColor = direct; changed = true; }
+        ImGui.SameLine();
+        var critDirect = Config.FlyCritDirectColor;
+        if (ImGui.ColorEdit4("Critique direct##fly", ref critDirect, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyCritDirectColor = critDirect; changed = true; }
+
+        Ui.Section("Animation");
+        var duration = Config.FlyDuration;
+        if (Ui.Slider("flyduration", "Durée (dixièmes de seconde)", ref duration, 3, 40)) { Config.FlyDuration = duration; changed = true; }
+        var rise = Config.FlyRise;
+        if (Ui.Slider("flyrise", "Hauteur de montée", ref rise, 0, 200)) { Config.FlyRise = rise; changed = true; }
+        var spread = Config.FlySpread;
+        if (Ui.Slider("flyspread", "Dispersion horizontale", ref spread, 0, 150)) { Config.FlySpread = spread; changed = true; }
+        var height = Config.FlyHeight;
+        if (Ui.Slider("flyheight", "Hauteur au-dessus de l'ennemi", ref height, 0, 80)) { Config.FlyHeight = height; changed = true; }
+
+        if (changed) plugin.Save();
     }
 
     // Journal de combat (IINACT) : connexion, apparence des lignes, aperçu.

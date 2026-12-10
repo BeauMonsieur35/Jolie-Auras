@@ -22,6 +22,9 @@ public sealed record MeterEncounter(
 public sealed record SkillRow(uint ActionId, string Name, float Damage, int Hits, int Crits, int Directs, float Max, bool Dot);
 
 // Connexion à IINACT par IPC Dalamud : IINACT nous pousse les données de combat (« CombatData »).
+// Un coup lu dans le jeu : lanceur, cible, action, dégâts, critique, coup direct.
+public readonly record struct MeterHit(uint CasterId, bool FromPet, uint TargetId, uint ActionId, byte ActionType, uint Damage, bool Crit, bool Direct);
+
 public sealed class MeterClient : IDisposable
 {
     private const string Receiver = "JolieAuras.MeterReceiver";
@@ -318,6 +321,9 @@ public sealed class MeterClient : IDisposable
     // (IINACT ne transmet pas les lignes du journal par IPC.)
     private Hook<ActionEffectHandler.Delegates.Receive>? effectHook;
 
+    // Chaque coup porté à un ennemi par un joueur ou son familier (pour les dégâts flottants).
+    public static event Action<MeterHit>? Hit;
+
     private unsafe void StartEffectHook()
     {
         try
@@ -358,6 +364,8 @@ public sealed class MeterClient : IDisposable
                         if (ended) { skills = new Dictionary<string, Dictionary<string, SkillStat>>(); ended = false; }
                         Add(player, actionId, name, damage, (effect.Param0 & 0x20) != 0, (effect.Param0 & 0x40) != 0, false);
                     }
+
+                    Hit?.Invoke(new MeterHit(casterId, pet != null, targets[t].ObjectId, actionId, header->ActionType, (uint)damage, (effect.Param0 & 0x20) != 0, (effect.Param0 & 0x40) != 0));
                     break;
                 }
             }

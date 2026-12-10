@@ -202,6 +202,30 @@ public sealed class Config : IPluginConfiguration
     // Journal de combat (données d'IINACT) : place, taille, apparence et mode (0 DPS, 1 soins, 2 dégâts subis).
     public bool MeterEnabled { get; set; } = true;
     public bool MeterDefaultChecked { get; set; }
+
+    // Dégâts flottants (expérimental) : chiffres de tes coups dessinés par JolieAuras au-dessus des ennemis.
+    public bool FlyEnabled { get; set; }
+    public bool FlyPreview { get; set; }
+    public bool FlyHideGame { get; set; } = true;
+    public bool FlyPets { get; set; } = true;
+    public bool FlyAutoAttacks { get; set; } = true;
+    public bool FlyIcons { get; set; } = true;
+    public bool FlyShort { get; set; }
+    public bool FlyMarks { get; set; } = true;
+    public string FlyFont { get; set; } = "Expressway";
+    public int FlySize { get; set; } = 26;
+    public int FlyCritSize { get; set; } = 140;
+    public int FlyDuration { get; set; } = 12;
+    public int FlyRise { get; set; } = 70;
+    public int FlySpread { get; set; } = 40;
+    public int FlyHeight { get; set; } = 25;
+    public Vector4 FlyColor { get; set; } = new(1f, 1f, 1f, 1f);
+    public Vector4 FlyCritColor { get; set; } = new(1f, 0.78f, 0.25f, 1f);
+    public Vector4 FlyDirectColor { get; set; } = new(0.55f, 0.85f, 1f, 1f);
+    public Vector4 FlyCritDirectColor { get; set; } = new(1f, 0.45f, 0.25f, 1f);
+    public bool FlyOutline { get; set; } = true;
+    public int FlyOutlineWidth { get; set; } = 2;
+    public Vector4 FlyOutlineColor { get; set; } = new(0f, 0f, 0f, 1f);
     public Vector2 MeterPos { get; set; } = new(40, 400);
     public Vector2 MeterSize { get; set; } = new(280, 200);
     public int MeterRowHeight { get; set; } = 20;
