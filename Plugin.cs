@@ -175,6 +175,8 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Save() => PluginInterface.SavePluginConfig(Config);
 
+    public string MeterStatus => overlay.MeterStatus;
+
     private void Open() => Settings.IsOpen = true;
 
     private void Draw()

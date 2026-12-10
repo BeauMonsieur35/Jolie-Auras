@@ -1147,6 +1147,22 @@ public sealed partial class SettingsWindow
         var avoid = Config.AvoidWindows;
         if (ImGui.Checkbox("Masquer les groupes et les barres sous les fenêtres du jeu", ref avoid)) { Config.AvoidWindows = avoid; changed = true; }
 
+        Ui.Section("Dégâts (IINACT)");
+        var meterOn = Config.MeterEnabled;
+        if (ImGui.Checkbox("Fenêtre de dégâts (il faut IINACT)", ref meterOn)) { Config.MeterEnabled = meterOn; changed = true; }
+        if (Config.MeterEnabled)
+        {
+            ImGui.TextDisabled(plugin.MeterStatus);
+            var rowHeight = Config.MeterRowHeight;
+            if (Ui.Slider("meterrow", "Hauteur des lignes", ref rowHeight, 12, 60)) { Config.MeterRowHeight = rowHeight; changed = true; }
+            var meterFont = Config.MeterFontSize;
+            if (Ui.Slider("meterfont", "Taille du texte", ref meterFont, 10, 40)) { Config.MeterFontSize = meterFont; changed = true; }
+            var meterOpacity = Config.MeterOpacity;
+            if (Ui.Slider("meteropacity", "Opacité du fond (%)", ref meterOpacity, 0, 100)) { Config.MeterOpacity = meterOpacity; changed = true; }
+            var hideEmpty = Config.MeterHideEmpty;
+            if (ImGui.Checkbox("Cacher la fenêtre tant qu'il n'y a aucun combat", ref hideEmpty)) { Config.MeterHideEmpty = hideEmpty; changed = true; }
+        }
+
         Ui.Section("Infobulle");
         var tooltips = Config.Tooltips;
         if (ImGui.Checkbox("Infobulle au survol", ref tooltips)) { Config.Tooltips = tooltips; changed = true; }
