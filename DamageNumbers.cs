@@ -22,14 +22,17 @@ public sealed class DamageNumbers : IDisposable
         public bool Crit;
         public bool Direct;
         public DateTime Start;
-        public float Jitter;
+        public int Lane;
+        public string Name = "";
+        public int Value;
+        public bool Pending;
+        public DateTime Created;
     }
 
     private readonly Plugin plugin;
     private readonly Fonts fonts = new();
     private readonly List<Number> numbers = new();
     private readonly object sync = new();
-    private readonly Random random = new();
     // Chiffres déjà dessinés par nous : le texte du jeu de même valeur, qui arrive juste après, est caché.
     private readonly List<(int Value, DateTime Time)> replaced = new();
 
@@ -62,27 +65,43 @@ public sealed class DamageNumbers : IDisposable
         var auto = hit.ActionType == 1 && hit.ActionId is 7 or 8;
         if (auto && !Config.FlyAutoAttacks) return;
 
+        // Types de coups masqués et petits coups : ni notre chiffre, ni celui du jeu.
+        var shown = hit.Crit && hit.Direct ? Config.FlyShowCritDirect : hit.Crit ? Config.FlyShowCrit : hit.Direct ? Config.FlyShowDirect : Config.FlyShowNormal;
+        if (hit.Damage < Config.FlyMinDamage) shown = false;
+
         var target = Plugin.Objects.SearchByEntityId(hit.TargetId);
         var icon = 0u;
-        if (Config.FlyIcons && !auto && hit.ActionType == 1
-            && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(hit.ActionId, out var action))
-            icon = action.Icon;
+        var name = "";
+        if (hit.ActionType == 1 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(hit.ActionId, out var action))
+        {
+            if (Config.FlyIcons && !auto) icon = action.Icon;
+            if (Config.FlyNames && !auto) name = action.Name.ExtractText();
+        }
 
         lock (sync)
         {
+            if (!shown)
+            {
+                if (Config.FlyHideGame) replaced.Add(((int)hit.Damage, DateTime.UtcNow));
+                return;
+            }
+
+            // En attente : il apparaîtra quand le jeu voudra afficher le sien (au moment où l'animation touche).
             numbers.Add(new Number
             {
                 TargetId = hit.TargetId,
                 Position = target?.Position ?? Vector3.Zero,
                 Text = Format(hit.Damage, hit.Crit, hit.Direct),
+                Name = name,
                 Icon = icon,
                 Crit = hit.Crit,
                 Direct = hit.Direct,
+                Value = (int)hit.Damage,
+                Pending = true,
+                Created = DateTime.UtcNow,
                 Start = DateTime.UtcNow,
-                Jitter = (float)(random.NextDouble() * 2 - 1),
             });
             if (numbers.Count > 60) numbers.RemoveAt(0);
-            if (Config.FlyHideGame) replaced.Add(((int)hit.Damage, DateTime.UtcNow));
         }
     }
 
@@ -101,22 +120,77 @@ public sealed class DamageNumbers : IDisposable
         return text;
     }
 
+    private bool Replaced(int value)
+    {
+        lock (sync)
+            return replaced.Any(r => r.Value == value && (DateTime.UtcNow - r.Time).TotalSeconds <= 3)
+                   || numbers.Any(n => n.Pending && n.Value == value);
+    }
+
     // Texte flottant du jeu : caché s'il correspond à un coup qu'on vient de dessiner (même valeur, moins de 3 s).
     private void OnGameFlyText(ref FlyTextKind kind, ref int val1, ref int val2, ref SeString text1, ref SeString text2,
         ref uint color, ref uint icon, ref uint damageTypeIcon, ref float yOffset, ref bool handled)
     {
-        if (!Config.FlyEnabled || !Config.FlyHideGame) return;
+        if (!Config.FlyEnabled) return;
+        // Textes du jeu restants, masqués à la demande (attention : aussi ceux qui s'affichent sur toi).
+        if (Config.FlyHideGameDots && kind is FlyTextKind.AutoAttackOrDot or FlyTextKind.AutoAttackOrDotCrit or FlyTextKind.AutoAttackOrDotDh or FlyTextKind.AutoAttackOrDotCritDh
+            && !Replaced(val1))
+        {
+            handled = true;
+            return;
+        }
+
+        if (Config.FlyHideGameStatus && kind is FlyTextKind.Buff or FlyTextKind.Debuff or FlyTextKind.BuffFading or FlyTextKind.DebuffFading
+            or FlyTextKind.DebuffNoEffect or FlyTextKind.DebuffResisted or FlyTextKind.DebuffInvulnerable)
+        {
+            handled = true;
+            return;
+        }
+
+        if (Config.FlyHideGameMiss && kind is FlyTextKind.Miss or FlyTextKind.NamedMiss or FlyTextKind.Dodge or FlyTextKind.NamedDodge
+            or FlyTextKind.Invulnerable or FlyTextKind.FullyResisted or FlyTextKind.HasNoEffect or FlyTextKind.Resist)
+        {
+            handled = true;
+            return;
+        }
+
         if (kind is not (FlyTextKind.Damage or FlyTextKind.DamageCrit or FlyTextKind.DamageDh or FlyTextKind.DamageCritDh
             or FlyTextKind.AutoAttackOrDot or FlyTextKind.AutoAttackOrDotCrit or FlyTextKind.AutoAttackOrDotDh or FlyTextKind.AutoAttackOrDotCritDh)) return;
         lock (sync)
         {
-            replaced.RemoveAll(r => (DateTime.UtcNow - r.Time).TotalSeconds > 3);
             var value = val1;
+            // Le jeu affiche ce coup maintenant : notre chiffre en attente apparaît au même instant, à sa place.
+            var waiting = numbers.FirstOrDefault(n => n.Pending && n.Value == value);
+            if (waiting != null)
+            {
+                Show(waiting);
+                if (Config.FlyHideGame) handled = true;
+                return;
+            }
+
+            if (!Config.FlyHideGame) return;
+            replaced.RemoveAll(r => (DateTime.UtcNow - r.Time).TotalSeconds > 3);
             var index = replaced.FindIndex(r => r.Value == value);
             if (index < 0) return;
             replaced.RemoveAt(index);
             handled = true;
         }
+    }
+
+    // Attente maximale du texte du jeu (secondes).
+    private const double PendingLimit = 1.5;
+
+    // Le chiffre apparaît : il prend une colonne libre sur cet ennemi (0, +1, -1, +2, -2…) pour ne pas en chevaucher un autre.
+    private void Show(Number number)
+    {
+        var life = Math.Clamp(Config.FlyDuration, 3, 40) / 10f;
+        var busy = numbers.Where(n => !n.Pending && n.TargetId == number.TargetId && (DateTime.UtcNow - n.Start).TotalSeconds < life * 0.6f)
+            .Select(n => n.Lane).ToHashSet();
+        var lane = 0;
+        for (var k = 1; busy.Contains(lane) && k < 12; k++) lane = k % 2 == 1 ? (k + 1) / 2 : -(k / 2);
+        number.Lane = lane;
+        number.Pending = false;
+        number.Start = DateTime.UtcNow;
     }
 
     public void Draw()
@@ -126,8 +200,10 @@ public sealed class DamageNumbers : IDisposable
         lock (sync)
         {
             var life = Math.Clamp(Config.FlyDuration, 3, 40) / 10f;
-            numbers.RemoveAll(n => (DateTime.UtcNow - n.Start).TotalSeconds > life);
-            shown = numbers.ToList();
+            // Le jeu n'a rien affiché (texte caché, hors écran…) : le chiffre apparaît quand même après un court délai.
+            foreach (var n in numbers.Where(n => n.Pending && (DateTime.UtcNow - n.Created).TotalSeconds > PendingLimit).ToList()) Show(n);
+            numbers.RemoveAll(n => !n.Pending && (DateTime.UtcNow - n.Start).TotalSeconds > life);
+            shown = numbers.Where(n => !n.Pending).ToList();
         }
 
         if (shown.Count == 0 && !(Config.FlyPreview && plugin.Settings.IsOpen)) return;
@@ -148,7 +224,7 @@ public sealed class DamageNumbers : IDisposable
             {
                 var t = (float)(DateTime.UtcNow.TimeOfDay.TotalSeconds % 2.0) / 2f;
                 DrawNumber(draw, at + new Vector2(-90 * scale, 0), Format(12_345, false, false), 0, false, false, t, size, critSize);
-                DrawNumber(draw, at, Format(48_210, true, false), 0, true, false, (t + 0.33f) % 1, size, critSize);
+                DrawNumber(draw, at, Format(48_210, true, false), 0, true, false, (t + 0.33f) % 1, size, critSize, Config.FlyNames ? "Compétence" : "");
                 DrawNumber(draw, at + new Vector2(90 * scale, 0), Format(31_400, false, true), 0, false, true, (t + 0.66f) % 1, size, critSize);
             }
         }
@@ -161,12 +237,12 @@ public sealed class DamageNumbers : IDisposable
             if (n.Position == Vector3.Zero) continue;
             if (!Plugin.GameGui.WorldToScreen(n.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at)) continue;
             var progress = (float)((DateTime.UtcNow - n.Start).TotalSeconds / duration);
-            DrawNumber(draw, at + new Vector2(n.Jitter * Config.FlySpread * scale, 0), n.Text, n.Icon, n.Crit, n.Direct, progress, size, critSize);
+            DrawNumber(draw, at + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0), n.Text, n.Icon, n.Crit, n.Direct, progress, size, critSize, n.Name);
         }
     }
 
-    // Un chiffre : il monte, grossit un instant au départ (critique), puis s'efface.
-    private void DrawNumber(ImDrawListPtr draw, Vector2 at, string text, uint icon, bool crit, bool direct, float progress, float size, float critSize)
+    // Un chiffre : il monte, grossit un instant au départ (critique), puis s'efface. Nom de la compétence à droite (option).
+    private void DrawNumber(ImDrawListPtr draw, Vector2 at, string text, uint icon, bool crit, bool direct, float progress, float size, float critSize, string name = "")
     {
         var scale = ImGuiHelpers.GlobalScale;
         progress = Math.Clamp(progress, 0, 1);
@@ -179,6 +255,20 @@ public sealed class DamageNumbers : IDisposable
         var rise = Config.FlyRise * scale * EaseOut(progress);
         var pos = new Vector2(at.X - textSize.X / 2, at.Y - textSize.Y / 2 - rise);
 
+        void Write(string value, Vector2 where, float px, Vector4 col)
+        {
+            if (Config.FlyOutline)
+            {
+                var w = Math.Clamp(Config.FlyOutlineWidth, 1, 4) * MathF.Max(1, MathF.Round(scale));
+                var edge = ImGui.GetColorU32(Config.FlyOutlineColor with { W = Config.FlyOutlineColor.W * alpha });
+                for (var dx = -w; dx <= w; dx++)
+                for (var dy = -w; dy <= w; dy++)
+                    if (dx != 0 || dy != 0) draw.AddText(font, px, where + new Vector2(dx, dy), edge, value);
+            }
+
+            draw.AddText(font, px, where, ImGui.GetColorU32(col with { W = col.W * alpha }), value);
+        }
+
         if (icon != 0)
         {
             var side = height * 0.9f;
@@ -187,16 +277,13 @@ public sealed class DamageNumbers : IDisposable
                 Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)));
         }
 
-        if (Config.FlyOutline)
+        Write(text, pos, height, color);
+        if (name.Length > 0)
         {
-            var w = Math.Clamp(Config.FlyOutlineWidth, 1, 4) * MathF.Max(1, MathF.Round(scale));
-            var edge = ImGui.GetColorU32(Config.FlyOutlineColor with { W = Config.FlyOutlineColor.W * alpha });
-            for (var dx = -w; dx <= w; dx++)
-            for (var dy = -w; dy <= w; dy++)
-                if (dx != 0 || dy != 0) draw.AddText(font, height, pos + new Vector2(dx, dy), edge, text);
+            var small = size * 0.6f;
+            var nameSize = ImGui.CalcTextSize(name) * (small / ImGui.GetFontSize());
+            Write(name, new Vector2(pos.X + textSize.X + 5 * scale, pos.Y + textSize.Y - nameSize.Y - textSize.Y * 0.08f), small, Config.FlyNameColor);
         }
-
-        draw.AddText(font, height, pos, ImGui.GetColorU32(color with { W = color.W * alpha }), text);
     }
 
     private static float EaseOut(float t) => 1 - (1 - t) * (1 - t);

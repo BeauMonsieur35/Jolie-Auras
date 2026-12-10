@@ -1122,6 +1122,40 @@ public sealed partial class SettingsWindow
         var marks = Config.FlyMarks;
         if (ImGui.Checkbox("Marques : ! critique, * coup direct, !! les deux##fly", ref marks)) { Config.FlyMarks = marks; changed = true; }
 
+
+        Ui.Section("Masquer");
+        var showNormal = Config.FlyShowNormal;
+        if (ImGui.Checkbox("Coups normaux##flyshow", ref showNormal)) { Config.FlyShowNormal = showNormal; changed = true; }
+        ImGui.SameLine();
+        var showCrit = Config.FlyShowCrit;
+        if (ImGui.Checkbox("Critiques##flyshow", ref showCrit)) { Config.FlyShowCrit = showCrit; changed = true; }
+        ImGui.SameLine();
+        var showDirect = Config.FlyShowDirect;
+        if (ImGui.Checkbox("Coups directs##flyshow", ref showDirect)) { Config.FlyShowDirect = showDirect; changed = true; }
+        ImGui.SameLine();
+        var showCritDirect = Config.FlyShowCritDirect;
+        if (ImGui.Checkbox("Critiques directs##flyshow", ref showCritDirect)) { Config.FlyShowCritDirect = showCritDirect; changed = true; }
+        ImGui.TextDisabled("Décoché : ce type de coup ne s'affiche plus du tout (ni JolieAuras, ni le jeu).");
+        var minDamage = Config.FlyMinDamage;
+        ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
+        if (ImGui.InputInt("Cacher les coups sous ce montant (0 = tous affichés)##fly", ref minDamage, 1000, 10000)) { Config.FlyMinDamage = Math.Max(0, minDamage); changed = true; }
+        var names = Config.FlyNames;
+        if (ImGui.Checkbox("Nom de la compétence à côté du chiffre##fly", ref names)) { Config.FlyNames = names; changed = true; }
+        if (names)
+        {
+            ImGui.SameLine();
+            var nameColor = Config.FlyNameColor;
+            if (ImGui.ColorEdit4("Couleur du nom##fly", ref nameColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyNameColor = nameColor; changed = true; }
+        }
+
+        ImGui.Spacing();
+        ImGui.TextColored(Ui.Muted, "Textes du jeu restants (attention : aussi ceux qui s'affichent sur toi) :");
+        var hideDots = Config.FlyHideGameDots;
+        if (ImGui.Checkbox("Cacher les DoT et autres dégâts du jeu##fly", ref hideDots)) { Config.FlyHideGameDots = hideDots; changed = true; }
+        var hideStatus = Config.FlyHideGameStatus;
+        if (ImGui.Checkbox("Cacher les buffs et débuffs du jeu##fly", ref hideStatus)) { Config.FlyHideGameStatus = hideStatus; changed = true; }
+        var hideMiss = Config.FlyHideGameMiss;
+        if (ImGui.Checkbox("Cacher « Esquive », « Raté », « Invulnérable »…##fly", ref hideMiss)) { Config.FlyHideGameMiss = hideMiss; changed = true; }
         Ui.Section("Texte");
         var current = Config.FlyFont;
         if (ImGui.BeginCombo("Police##fly", Fonts.Choices.FirstOrDefault(c => c.Name == current).Label ?? current))
@@ -1163,8 +1197,8 @@ public sealed partial class SettingsWindow
         if (Ui.Slider("flyduration", "Durée (dixièmes de seconde)", ref duration, 3, 40)) { Config.FlyDuration = duration; changed = true; }
         var rise = Config.FlyRise;
         if (Ui.Slider("flyrise", "Hauteur de montée", ref rise, 0, 200)) { Config.FlyRise = rise; changed = true; }
-        var spread = Config.FlySpread;
-        if (Ui.Slider("flyspread", "Dispersion horizontale", ref spread, 0, 150)) { Config.FlySpread = spread; changed = true; }
+        var spread = Config.FlyLaneGap;
+        if (Ui.Slider("flyspread", "Écart entre deux chiffres simultanés", ref spread, 0, 150)) { Config.FlyLaneGap = spread; changed = true; }
         var height = Config.FlyHeight;
         if (Ui.Slider("flyheight", "Hauteur au-dessus de l'ennemi", ref height, 0, 80)) { Config.FlyHeight = height; changed = true; }
 

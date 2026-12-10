@@ -212,12 +212,22 @@ public sealed class Config : IPluginConfiguration
     public bool FlyIcons { get; set; } = true;
     public bool FlyShort { get; set; }
     public bool FlyMarks { get; set; } = true;
+    public bool FlyNames { get; set; }
+    public Vector4 FlyNameColor { get; set; } = new(0.85f, 0.85f, 0.85f, 1f);
+    public bool FlyShowNormal { get; set; } = true;
+    public bool FlyShowCrit { get; set; } = true;
+    public bool FlyShowDirect { get; set; } = true;
+    public bool FlyShowCritDirect { get; set; } = true;
+    public int FlyMinDamage { get; set; }
+    public bool FlyHideGameDots { get; set; }
+    public bool FlyHideGameStatus { get; set; }
+    public bool FlyHideGameMiss { get; set; }
     public string FlyFont { get; set; } = "Expressway";
     public int FlySize { get; set; } = 26;
     public int FlyCritSize { get; set; } = 140;
     public int FlyDuration { get; set; } = 12;
     public int FlyRise { get; set; } = 70;
-    public int FlySpread { get; set; } = 40;
+    public int FlyLaneGap { get; set; } = 90;
     public int FlyHeight { get; set; } = 25;
     public Vector4 FlyColor { get; set; } = new(1f, 1f, 1f, 1f);
     public Vector4 FlyCritColor { get; set; } = new(1f, 0.78f, 0.25f, 1f);
