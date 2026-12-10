@@ -38,6 +38,18 @@ public sealed class MeterClient : IDisposable
 
     public MeterEncounter? Current { get { lock (sync) return current; } }
 
+    // Bouton « effacer » : le combat affiché disparaît (il reste dans l'historique s'il était fini).
+    private (string Title, float Seconds)? cleared;
+
+    public void Clear()
+    {
+        lock (sync)
+        {
+            if (current != null) cleared = (current.Title, current.Seconds);
+            current = null;
+        }
+    }
+
     // Du plus récent au plus ancien.
     public List<MeterEncounter> History { get { lock (sync) return history.ToList(); } }
 
@@ -91,6 +103,9 @@ public sealed class MeterClient : IDisposable
 
             lock (sync)
             {
+                // Effacé : le même combat déjà fini, renvoyé par IINACT, reste caché ; un autre combat s'affiche.
+                if (cleared is { } c && !encounter.Active && encounter.Title == c.Title && Math.Abs(encounter.Seconds - c.Seconds) < 2) return true;
+                cleared = null;
                 // Un nouveau combat commence : le précédent part dans l'historique.
                 if (current != null && (encounter.Seconds + 1 < current.Seconds || encounter.Title != current.Title && current.Seconds > 0))
                     Archive(current);

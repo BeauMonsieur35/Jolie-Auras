@@ -744,9 +744,9 @@ public sealed partial class SettingsWindow
         // --- Remplissage : couleurs, texture, alerte, état prêt.
         Ui.Section("Apparence");
         var color = bar.Color;
-        if (ImGui.ColorEdit4("Couleur de la barre##bar", ref color, ImGuiColorEditFlags.NoInputs)) { bar.Color = color; changed = true; }
+        if (ImGui.ColorEdit4("Couleur de la barre##bar", ref color, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.Color = color; changed = true; }
         var back = bar.BackColor;
-        if (ImGui.ColorEdit4("Couleur du fond##bar", ref back, ImGuiColorEditFlags.NoInputs)) { bar.BackColor = back; changed = true; }
+        if (ImGui.ColorEdit4("Couleur du fond##bar", ref back, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.BackColor = back; changed = true; }
         var border = bar.Border;
         if (ImGui.Checkbox("Bordure##bar", ref border)) { bar.Border = border; changed = true; }
         if (bar.Border)
@@ -754,7 +754,7 @@ public sealed partial class SettingsWindow
             var borderWidth = bar.BorderWidth;
             if (ImGui.SliderFloat("Épaisseur##border", ref borderWidth, 1, 6, "%.1f")) { bar.BorderWidth = borderWidth; changed = true; }
             var borderColor = bar.BorderColor;
-            if (ImGui.ColorEdit4("Couleur##border", ref borderColor, ImGuiColorEditFlags.NoInputs)) { bar.BorderColor = borderColor; changed = true; }
+            if (ImGui.ColorEdit4("Couleur##border", ref borderColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.BorderColor = borderColor; changed = true; }
         }
         if (ImGui.BeginCombo("Texture##bar", bar.Texture.Length == 0 ? "Unie" : bar.Texture.Replace("perso:", string.Empty) + (bar.Texture.StartsWith("perso:") ? " (perso)" : string.Empty)))
         {
@@ -831,7 +831,7 @@ public sealed partial class SettingsWindow
             ImGui.TextUnformatted("couleur =");
             ImGui.SameLine();
             var ruleColor = rule.Color;
-            if (ImGui.ColorEdit4("##couleur", ref ruleColor, ImGuiColorEditFlags.NoInputs)) { rule.Color = ruleColor; changed = true; }
+            if (ImGui.ColorEdit4("##couleur", ref ruleColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { rule.Color = ruleColor; changed = true; }
             ImGui.SameLine();
             if (ImGui.Button("x##retirer")) ruleAction = new BarRule(rule, 0);
             ImGui.SameLine();
@@ -864,7 +864,7 @@ public sealed partial class SettingsWindow
             if (bar.Overflow)
             {
                 var overflowColor = bar.OverflowColor;
-                if (ImGui.ColorEdit4("Couleur de l'excédent##bar", ref overflowColor, ImGuiColorEditFlags.NoInputs)) { bar.OverflowColor = overflowColor; changed = true; }
+                if (ImGui.ColorEdit4("Couleur de l'excédent##bar", ref overflowColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.OverflowColor = overflowColor; changed = true; }
             }
         }
 
@@ -877,7 +877,7 @@ public sealed partial class SettingsWindow
                 var readyText = bar.ReadyText;
                 if (ImGui.Checkbox("Écrire « Prêt » dans la barre##bar", ref readyText)) { bar.ReadyText = readyText; changed = true; }
                 var readyColor = bar.ReadyColor;
-                if (ImGui.ColorEdit4("Couleur quand l'action est disponible##bar", ref readyColor, ImGuiColorEditFlags.NoInputs)) { bar.ReadyColor = readyColor; changed = true; }
+                if (ImGui.ColorEdit4("Couleur quand l'action est disponible##bar", ref readyColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.ReadyColor = readyColor; changed = true; }
             }
         }
 
@@ -907,7 +907,7 @@ public sealed partial class SettingsWindow
                 var lineWidth = bar.SplitWidth;
                 if (ImGui.SliderFloat("Épaisseur des traits##bar", ref lineWidth, 1, 6, "%.1f")) { bar.SplitWidth = lineWidth; changed = true; }
                 var lineColor = bar.SplitColor;
-                if (ImGui.ColorEdit4("Couleur des traits##bar", ref lineColor, ImGuiColorEditFlags.NoInputs)) { bar.SplitColor = lineColor; changed = true; }
+                if (ImGui.ColorEdit4("Couleur des traits##bar", ref lineColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.SplitColor = lineColor; changed = true; }
             }
         }
 
@@ -940,7 +940,7 @@ public sealed partial class SettingsWindow
             var nameAlign = bar.NameAlign; var nameX = bar.NameX; var nameY = bar.NameY;
             if (TextPlace("nom", ref nameAlign, ref nameX, ref nameY)) { bar.NameAlign = nameAlign; bar.NameX = nameX; bar.NameY = nameY; changed = true; }
             var text = bar.TextColor;
-            if (ImGui.ColorEdit4("Couleur du nom##bar", ref text, ImGuiColorEditFlags.NoInputs)) { bar.TextColor = text; changed = true; }
+            if (ImGui.ColorEdit4("Couleur du nom##bar", ref text, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.TextColor = text; changed = true; }
         }
 
         ImGui.Spacing();
@@ -951,7 +951,7 @@ public sealed partial class SettingsWindow
             var timeAlign = bar.TimeAlign; var timeX = bar.TimeX; var timeY = bar.TimeY;
             if (TextPlace("temps", ref timeAlign, ref timeX, ref timeY)) { bar.TimeAlign = timeAlign; bar.TimeX = timeX; bar.TimeY = timeY; changed = true; }
             var timeColor = bar.TimeColor;
-            if (ImGui.ColorEdit4("Couleur du Timer/Stacks##bar", ref timeColor, ImGuiColorEditFlags.NoInputs)) { bar.TimeColor = timeColor; changed = true; }
+            if (ImGui.ColorEdit4("Couleur du Timer/Stacks##bar", ref timeColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.TimeColor = timeColor; changed = true; }
         }
             ImGui.Spacing();
             ImGui.Separator();
@@ -1185,7 +1185,7 @@ public sealed partial class SettingsWindow
             var titleSize = Config.MeterTitleSize;
             if (Ui.Slider("metertitlesize", "Taille du texte", ref titleSize, 10, 40)) { Config.MeterTitleSize = titleSize; changed = true; }
             var titleColor = Config.MeterTitleColor;
-            if (ImGui.ColorEdit4("Couleur du titre##meter", ref titleColor, ImGuiColorEditFlags.NoInputs)) { Config.MeterTitleColor = titleColor; changed = true; }
+            if (ImGui.ColorEdit4("Couleur du titre##meter", ref titleColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.MeterTitleColor = titleColor; changed = true; }
             OutlineControls("metertitleoutline", Config.MeterTitleOutline, Config.MeterTitleOutlineWidth, Config.MeterTitleOutlineColor,
                 v => Config.MeterTitleOutline = v, v => Config.MeterTitleOutlineWidth = v, v => Config.MeterTitleOutlineColor = v);
         }
@@ -1199,10 +1199,10 @@ public sealed partial class SettingsWindow
             var timeSize = Config.MeterTimeSize;
             if (Ui.Slider("metertimesize", "Taille du texte", ref timeSize, 10, 40)) { Config.MeterTimeSize = timeSize; changed = true; }
             var timeColor = Config.MeterTimeColor;
-            if (ImGui.ColorEdit4("Couleur pendant le combat##meter", ref timeColor, ImGuiColorEditFlags.NoInputs)) { Config.MeterTimeColor = timeColor; changed = true; }
+            if (ImGui.ColorEdit4("Couleur pendant le combat##meter", ref timeColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.MeterTimeColor = timeColor; changed = true; }
             ImGui.SameLine();
             var timeEnded = Config.MeterTimeEndedColor;
-            if (ImGui.ColorEdit4("Couleur après le combat##meter", ref timeEnded, ImGuiColorEditFlags.NoInputs)) { Config.MeterTimeEndedColor = timeEnded; changed = true; }
+            if (ImGui.ColorEdit4("Couleur après le combat##meter", ref timeEnded, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.MeterTimeEndedColor = timeEnded; changed = true; }
             OutlineControls("metertimeoutline", Config.MeterTimeOutline, Config.MeterTimeOutlineWidth, Config.MeterTimeOutlineColor,
                 v => Config.MeterTimeOutline = v, v => Config.MeterTimeOutlineWidth = v, v => Config.MeterTimeOutlineColor = v);
         }
@@ -1216,7 +1216,7 @@ public sealed partial class SettingsWindow
             var meterFont = Config.MeterFontSize;
             if (Ui.Slider("meterfont", "Taille du texte", ref meterFont, 10, 40)) { Config.MeterFontSize = meterFont; changed = true; }
             var textColor = Config.MeterTextColor;
-            if (ImGui.ColorEdit4("Couleur du texte##meter", ref textColor, ImGuiColorEditFlags.NoInputs)) { Config.MeterTextColor = textColor; changed = true; }
+            if (ImGui.ColorEdit4("Couleur du texte##meter", ref textColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.MeterTextColor = textColor; changed = true; }
             OutlineControls("metertextoutline", Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor,
                 v => Config.MeterTextOutline = v, v => Config.MeterTextOutlineWidth = v, v => Config.MeterTextOutlineColor = v);
         }
@@ -1269,16 +1269,16 @@ public sealed partial class SettingsWindow
             var ringGcd = Config.CursorRingGcd;
             if (ImGui.Checkbox("Balayage du GCD sur le rond", ref ringGcd)) { Config.CursorRingGcd = ringGcd; changed = true; }
             var cBack = Config.RingBackColor;
-            if (ImGui.ColorEdit4("Dos##ring", ref cBack, ImGuiColorEditFlags.NoInputs)) { Config.RingBackColor = cBack; changed = true; }
+            if (ImGui.ColorEdit4("Dos##ring", ref cBack, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.RingBackColor = cBack; changed = true; }
             ImGui.SameLine();
             var cFlank = Config.RingFlankColor;
-            if (ImGui.ColorEdit4("Flanc##ring", ref cFlank, ImGuiColorEditFlags.NoInputs)) { Config.RingFlankColor = cFlank; changed = true; }
+            if (ImGui.ColorEdit4("Flanc##ring", ref cFlank, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.RingFlankColor = cFlank; changed = true; }
             ImGui.SameLine();
             var cFront = Config.RingFrontColor;
-            if (ImGui.ColorEdit4("Face##ring", ref cFront, ImGuiColorEditFlags.NoInputs)) { Config.RingFrontColor = cFront; changed = true; }
+            if (ImGui.ColorEdit4("Face##ring", ref cFront, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.RingFrontColor = cFront; changed = true; }
             ImGui.SameLine();
             var cNone = Config.RingNoneColor;
-            if (ImGui.ColorEdit4("Sans cible##ring", ref cNone, ImGuiColorEditFlags.NoInputs)) { Config.RingNoneColor = cNone; changed = true; }
+            if (ImGui.ColorEdit4("Sans cible##ring", ref cNone, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.RingNoneColor = cNone; changed = true; }
         }
 
         var avoid = Config.AvoidWindows;
@@ -1426,7 +1426,7 @@ public sealed partial class SettingsWindow
         var minutes = Config.LongInMinutes;
         if (ImGui.Checkbox("Temps longs en minutes (sinon en secondes)", ref minutes)) { Config.LongInMinutes = minutes; changed = true; }
         var color = Config.CooldownColor;
-        if (ImGui.ColorEdit4("Couleur##cd", ref color, ImGuiColorEditFlags.NoInputs)) { Config.CooldownColor = color; changed = true; }
+        if (ImGui.ColorEdit4("Couleur##cd", ref color, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.CooldownColor = color; changed = true; }
 
         var x = Config.CooldownX;
         if (ImGui.SliderInt("Décalage horizontal##cd", ref x, -40, 40)) { Config.CooldownX = x; changed = true; }
@@ -1471,7 +1471,7 @@ public sealed partial class SettingsWindow
                 if (ImGui.SliderInt("taille %##ts", ref tierSize, 50, 300)) { tier.SizePercent = tierSize; changed = true; }
                 ImGui.SameLine();
                 var tierColor = tier.Color;
-                if (ImGui.ColorEdit4("##tc", ref tierColor, ImGuiColorEditFlags.NoInputs)) { tier.Color = tierColor; changed = true; }
+                if (ImGui.ColorEdit4("##tc", ref tierColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { tier.Color = tierColor; changed = true; }
                 ImGui.SameLine();
                 if (ImGui.SmallButton("Retirer")) remove = i;
                 ImGui.PopID();
@@ -1483,10 +1483,10 @@ public sealed partial class SettingsWindow
 
         Title("Coût en mana");
         var costColor = Config.CostColor;
-        if (ImGui.ColorEdit4("Couleur (normale)##co", ref costColor, ImGuiColorEditFlags.NoInputs)) { Config.CostColor = costColor; changed = true; }
+        if (ImGui.ColorEdit4("Couleur (normale)##co", ref costColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.CostColor = costColor; changed = true; }
 
         var lackColor = Config.CostLackColor;
-        if (ImGui.ColorEdit4("Couleur (mana manquante ou hors de portée)##co", ref lackColor, ImGuiColorEditFlags.NoInputs)) { Config.CostLackColor = lackColor; changed = true; }
+        if (ImGui.ColorEdit4("Couleur (mana manquante ou hors de portée)##co", ref lackColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.CostLackColor = lackColor; changed = true; }
 
         if (ImGui.SmallButton("Police et couleurs par défaut##co"))
         {
@@ -1508,7 +1508,7 @@ public sealed partial class SettingsWindow
         if (Config.CostOutline)
         {
             var lackOutline = Config.CostLackOutlineColor;
-            if (ImGui.ColorEdit4("Couleur du contour (mana manquante ou hors de portée)##co", ref lackOutline, ImGuiColorEditFlags.NoInputs)) { Config.CostLackOutlineColor = lackOutline; changed = true; }
+            if (ImGui.ColorEdit4("Couleur du contour (mana manquante ou hors de portée)##co", ref lackOutline, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.CostLackOutlineColor = lackOutline; changed = true; }
         }
 
         var costSize = Config.CostSize;
@@ -1522,7 +1522,7 @@ public sealed partial class SettingsWindow
 
         Title("Texte des stacks");
         var stackColor = Config.StackColor;
-        if (ImGui.ColorEdit4("Couleur##st", ref stackColor, ImGuiColorEditFlags.NoInputs)) { Config.StackColor = stackColor; changed = true; }
+        if (ImGui.ColorEdit4("Couleur##st", ref stackColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.StackColor = stackColor; changed = true; }
 
         if (ImGui.SmallButton("Police et couleur par défaut##st"))
         {
@@ -1594,7 +1594,7 @@ public sealed partial class SettingsWindow
         var changed = ImGui.Checkbox($"{label}##{id}o", ref on);
         if (!on) return changed;
 
-        changed |= ImGui.ColorEdit4($"{colorLabel}##{id}oc", ref color, ImGuiColorEditFlags.NoInputs);
+        changed |= ImGui.ColorEdit4($"{colorLabel}##{id}oc", ref color, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar);
         changed |= ImGui.SliderInt($"Épaisseur du contour##{id}ow", ref width, 1, 4);
         return changed;
     }
@@ -1898,7 +1898,7 @@ public sealed partial class SettingsWindow
             if (selected.GlowUsable)
             {
                 var usableColor = selected.GlowUsableColor;
-                if (ImGui.ColorEdit4("Couleur (blanc = celle du jeu)##glowusable", ref usableColor, ImGuiColorEditFlags.NoInputs)) { selected.GlowUsableColor = usableColor; plugin.Save(); }
+                if (ImGui.ColorEdit4("Couleur (blanc = celle du jeu)##glowusable", ref usableColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { selected.GlowUsableColor = usableColor; plugin.Save(); }
             }
         }
 
@@ -1955,7 +1955,7 @@ public sealed partial class SettingsWindow
                 ImGui.SameLine();
                 if (ImGui.Button("Retirer##track")) { selected.TrackBuff = 0; plugin.Save(); }
                 var trackColor = selected.TrackColor;
-                if (ImGui.ColorEdit4("Couleur du temps de l'effet##trackcolor", ref trackColor, ImGuiColorEditFlags.NoInputs)) { selected.TrackColor = trackColor; plugin.Save(); }
+                if (ImGui.ColorEdit4("Couleur du temps de l'effet##trackcolor", ref trackColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { selected.TrackColor = trackColor; plugin.Save(); }
                 var trackSize = selected.TrackSize;
                 if (Ui.Slider("tracksize", "Taille du temps de l'effet (% du temps de recharge)", ref trackSize, 50, 200)) { selected.TrackSize = trackSize; plugin.Save(); }
                 var untilReplaced = selected.TrackAfterReplacement;
@@ -1966,7 +1966,7 @@ public sealed partial class SettingsWindow
                 if (selected.GlowTracked)
                 {
                     var buffColor = selected.GlowBuffColor;
-                    if (ImGui.ColorEdit4("Couleur de la surbrillance##glowbuff", ref buffColor, ImGuiColorEditFlags.NoInputs)) { selected.GlowBuffColor = buffColor; plugin.Save(); }
+                    if (ImGui.ColorEdit4("Couleur de la surbrillance##glowbuff", ref buffColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { selected.GlowBuffColor = buffColor; plugin.Save(); }
                 }
             }
         }

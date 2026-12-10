@@ -480,13 +480,13 @@ public sealed class BarsOverlay : IDisposable
                     var overPart = Math.Clamp(overFraction * count - i, 0, 1);
                     if (overPart > 0) draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * overPart, end.Y), ImGui.GetColorU32(bar.OverflowColor));
                     if (bar.Border && bar.BorderWidth > 0 && !bar.SegmentMerged)
-                        draw.AddRect(new Vector2(x, left.Y) + new Vector2(borderPx / 2 - 0.5f), new Vector2(MathF.Round(x + cell), end.Y) - new Vector2(borderPx / 2 - 0.5f), ImGui.GetColorU32(bar.BorderColor with { W = 1f }), 0, ImDrawFlags.None, borderPx);
+                        draw.AddRect(new Vector2(x, left.Y) + new Vector2(borderPx / 2 - 0.5f), new Vector2(MathF.Round(x + cell), end.Y) - new Vector2(borderPx / 2 - 0.5f), ImGui.GetColorU32(bar.BorderColor), 0, ImDrawFlags.None, borderPx);
                 }
 
                 // Cases fusionnées : un trait entre chaque case, noir et de la même épaisseur que la bordure.
                 if (bar.SegmentMerged)
                 {
-                    var lineColor = ImGui.GetColorU32((bar.Border ? bar.BorderColor : bar.SplitColor) with { W = 1f });
+                    var lineColor = ImGui.GetColorU32(bar.Border ? bar.BorderColor : bar.SplitColor);
                     var lineThickness = MathF.Max(1, MathF.Round((bar.Border && bar.BorderWidth > 0 ? bar.BorderWidth : bar.SplitWidth) * scale));
                     for (var i = 1; i < count; i++)
                     {
@@ -514,7 +514,7 @@ public sealed class BarsOverlay : IDisposable
                     var line = ImGui.GetColorU32(bar.SplitColor);
                     // Traits pleins, de la couleur de la bordure (noire par défaut), jamais transparents.
                     var borderOn = bar.Border && bar.BorderWidth > 0;
-                    var lineColor = borderOn ? bar.BorderColor with { W = 1f } : bar.SplitColor with { W = 1f };
+                    var lineColor = borderOn ? bar.BorderColor : bar.SplitColor;
                     line = ImGui.GetColorU32(lineColor);
                     var thickness = Math.Max(1, (borderOn ? bar.BorderWidth : bar.SplitWidth) * scale);
                     for (var i = 1; i < Math.Min(bar.SplitCount, 60); i++)

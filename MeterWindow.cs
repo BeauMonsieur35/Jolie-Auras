@@ -182,14 +182,22 @@ public sealed class MeterWindow : IDisposable
             }
         }
 
-        // Historique, à droite.
-        // Historique puis bouton « réduire », à droite.
+        // Historique, bouton « effacer » puis bouton « cacher », à droite.
         var historyText = shown < 0 ? "En cours" : $"Combat {shown + 1}";
         var square = ImGui.GetFrameHeight();
         var historyWidth = ImGui.CalcTextSize(historyText).X + ImGui.GetStyle().FramePadding.X * 2;
-        ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - historyWidth - ImGui.GetStyle().ItemSpacing.X - square);
+        ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - historyWidth - (ImGui.GetStyle().ItemSpacing.X + square) * 2);
         if (ImGui.Button(historyText + "##meterhistory")) ImGui.OpenPopup("##meterhistorypopup");
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Combats précédents");
+        ImGui.SameLine();
+        if (ImGui.Button("x##meterclear", new Vector2(square)))
+        {
+            client.Clear();
+            shown = -1;
+            detailPlayer = null;
+        }
+
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Effacer l'affichage actuel (le prochain combat s'affichera normalement)");
         ImGui.SameLine();
         if (ImGui.Button("-##meterhide", new Vector2(square)))
         {
