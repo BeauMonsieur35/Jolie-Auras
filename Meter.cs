@@ -95,7 +95,8 @@ public sealed class MeterClient : IDisposable
                 if (current != null && (encounter.Seconds + 1 < current.Seconds || encounter.Title != current.Title && current.Seconds > 0))
                     Archive(current);
                 current = encounter;
-                if (!encounter.Active) Archive(encounter);
+                // Combat fini : on garde la version archivée, qui contient le détail par compétence.
+                if (!encounter.Active) current = Archive(encounter) ?? encounter;
             }
 
         }
@@ -107,14 +108,15 @@ public sealed class MeterClient : IDisposable
         return true;
     }
 
-    private void Archive(MeterEncounter encounter)
+    private MeterEncounter? Archive(MeterEncounter encounter)
     {
-        if (encounter.Combatants.Count == 0) return;
-        if (history.Count > 0 && history[0].Title == encounter.Title && Math.Abs(history[0].Seconds - encounter.Seconds) < 2) return;
+        if (encounter.Combatants.Count == 0) return null;
+        if (history.Count > 0 && history[0].Title == encounter.Title && Math.Abs(history[0].Seconds - encounter.Seconds) < 2) return history[0];
         // Le combat part dans l'historique avec son détail par compétence ; un nouveau détail commence.
         history.Insert(0, encounter with { Active = false, Skills = SnapshotSkills() });
         skills = new Dictionary<string, Dictionary<string, SkillStat>>();
         if (history.Count > 20) history.RemoveAt(history.Count - 1);
+        return history[0];
     }
 
     // ---- Détail par compétence : lu dans le journal de combat diffusé par IINACT (« LogLine »), comme Cactbot. ----

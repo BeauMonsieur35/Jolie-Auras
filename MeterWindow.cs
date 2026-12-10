@@ -22,7 +22,7 @@ public sealed class MeterWindow : IDisposable
     private Config Config => plugin.Config;
     public string Status => client.Status;
 
-    private static readonly string[] Modes = { "DPS", "Soins", "Subis" };
+    private static readonly string[] Modes = { "Dégâts", "Soins", "Tank" };
 
     // Couleurs des jobs (celles des sites de classement), classes de base comprises.
     private static readonly Dictionary<string, Vector4> JobColors = new()
