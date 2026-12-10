@@ -264,7 +264,14 @@ public sealed class MeterWindow : IDisposable
         var takenTotal = rows.Sum(c => c.DamageTaken);
         var me = Plugin.Objects.LocalPlayer?.Name.TextValue;
 
-        for (var i = 0; i < rows.Count; i++)
+        // Molette sur la fenêtre : fait défiler les joueurs qui ne tiennent pas (une ligne par cran).
+        var room = ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y - ImGui.GetCursorScreenPos().Y;
+        var visible = Math.Max(1, (int)((room + gap) / (height + gap)));
+        if (ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows) && ImGui.GetIO().MouseWheel != 0)
+            scrollRow -= Math.Sign(ImGui.GetIO().MouseWheel);
+        scrollRow = Math.Clamp(scrollRow, 0, Math.Max(0, rows.Count - visible));
+
+        for (var i = scrollRow; i < rows.Count; i++)
         {
             var c = rows[i];
             var at = ImGui.GetCursorScreenPos();
@@ -338,6 +345,9 @@ public sealed class MeterWindow : IDisposable
     // ---- Fenêtre de détail par compétence (clic sur un joueur). ----
 
     private string? detailPlayer;
+
+    // Première ligne affichée (molette).
+    private int scrollRow;
 
     private void DrawDetail(MeterEncounter encounter)
     {
