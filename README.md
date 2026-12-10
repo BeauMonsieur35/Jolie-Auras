@@ -7,6 +7,7 @@ sous forme d'icônes, dans des groupes aimantés, avec le style des barres d'act
 - Recharges, coûts en mana, charges, flash à l'utilisation, balayage de la recharge globale
 - Remplacement d'une action par une autre, regroupement des versions améliorées d'une même action
 - Infobulle du jeu repositionnable
+- Journal de combat : dégâts, soins, dégâts subis et détail par compétence
 
 Commande : `/jolieauras` ou `/ja` pour ouvrir les réglages.
 
@@ -16,6 +17,11 @@ Commande : `/jolieauras` ou `/ja` pour ouvrir les réglages.
 2. Ajouter l'adresse :
    `https://raw.githubusercontent.com/BeauMonsieur35/Jolie-Auras/main/repo.json`
 3. Enregistrer, puis ouvrir `/xlplugins` et installer **JolieAuras**.
+
+### Journal de combat
+
+**[IINACT](https://github.com/marzent/IINACT) est nécessaire au journal de combat.**
+Installe-le depuis `/xlplugins` : il est dans le dépôt officiel de Dalamud. JolieAuras s'y connecte tout seul.
 
 ## Avertissement
 

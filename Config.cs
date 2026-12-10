@@ -199,8 +199,9 @@ public sealed class Config : IPluginConfiguration
     public int ButtonSize { get; set; } = 40;
     public Vector2 ButtonPos { get; set; } = new(20, 200);
     // Rond autour du curseur : couleur selon la position par rapport à la cible (mêlée) et balayage du GCD.
-    // Fenêtre de dégâts (données d'IINACT) : place, taille, apparence et mode (0 DPS, 1 soins, 2 dégâts subis).
+    // Journal de combat (données d'IINACT) : place, taille, apparence et mode (0 DPS, 1 soins, 2 dégâts subis).
     public bool MeterEnabled { get; set; } = true;
+    public bool MeterDefaultChecked { get; set; }
     public Vector2 MeterPos { get; set; } = new(40, 400);
     public Vector2 MeterSize { get; set; } = new(280, 200);
     public int MeterRowHeight { get; set; } = 20;

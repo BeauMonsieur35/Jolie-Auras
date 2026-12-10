@@ -45,14 +45,21 @@ public sealed class Plugin : IDalamudPlugin
     public Plugin()
     {
         Config = LoadConfig();
+        // Journal de combat : activé de base seulement si IINACT est installé (une seule fois, ensuite c'est le choix de la case).
+        if (!Config.MeterDefaultChecked)
+        {
+            Config.MeterEnabled = PluginInterface.InstalledPlugins.Any(p => p.InternalName == "IINACT");
+            Config.MeterDefaultChecked = true;
+            Save();
+        }
         Data = new GameData(DataManager);
         Settings = new SettingsWindow(this);
         overlay = new Overlay(this);
         // Le personnage ne se lit que pendant le dessin (thread principal) ; en attendant, profil par défaut.
         Profile = Config.Profiles.FirstOrDefault(p => p.Key == Config.DefaultProfile) ?? Config.Profiles[0];
 
-        Commands.AddHandler(Command, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages. « /jolieauras degats » : affiche ou cache la fenêtre de dégâts." });
-        Commands.AddHandler(ShortCommand, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages (raccourci). « /ja degats » : affiche ou cache la fenêtre de dégâts." });
+        Commands.AddHandler(Command, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages. « /jolieauras degats » : affiche ou cache le journal de combat." });
+        Commands.AddHandler(ShortCommand, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages (raccourci). « /ja degats » : affiche ou cache le journal de combat." });
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenConfigUi += Open;
         PluginInterface.UiBuilder.OpenMainUi += Open;
@@ -179,11 +186,11 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Open() => Settings.IsOpen = true;
 
-    // « degats » (ou « dps ») : affiche ou cache la fenêtre de dégâts ; sinon les réglages.
+    // « degats » (ou « dps ») : affiche ou cache le journal de combat ; sinon les réglages.
     private void OnCommand(string args)
     {
         var word = args.Trim().ToLowerInvariant();
-        if (word is "degats" or "dégâts" or "dps")
+        if (word is "degats" or "dégâts" or "dps" or "journal")
         {
             Config.MeterHidden = !Config.MeterHidden;
             Save();

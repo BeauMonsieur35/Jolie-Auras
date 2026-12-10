@@ -704,7 +704,7 @@ public sealed class Overlay
             var hovered = ImGui.IsItemHovered();
             // Seulement le rond central de l'icône (sans le fond carré), découpé en cercle.
             ImGui.GetWindowDrawList().AddImageRounded(wrap.Handle, pos, pos + size, new Vector2(0.14f), new Vector2(0.86f), ImGui.GetColorU32(new Vector4(1, 1, 1, hovered ? 1f : 0.85f)), size.X / 2);
-            if (hovered) ImGui.SetTooltip((Config.Locked ? "JolieAuras : clic pour ouvrir les réglages" : "JolieAuras : clic pour ouvrir ou fermer les réglages, glisser pour déplacer (sur la grille)") + "\nClic droit : afficher ou cacher la fenêtre de dégâts");
+            if (hovered) ImGui.SetTooltip((Config.Locked ? "JolieAuras : clic pour ouvrir les réglages" : "JolieAuras : clic pour ouvrir ou fermer les réglages, glisser pour déplacer (sur la grille)") + "\nClic droit : afficher ou cacher le journal de combat");
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
             {
                 Config.MeterHidden = !Config.MeterHidden;

@@ -127,7 +127,7 @@ public sealed partial class SettingsWindow
                     ImGui.EndTabItem();
                 }
 
-                if (Ui.Tab("Dégâts"))
+                if (Ui.Tab("Journal de combat"))
                 {
                     DrawMeterOptions();
                     ImGui.EndTabItem();
@@ -1093,14 +1093,14 @@ public sealed partial class SettingsWindow
         ImGui.EndTabBar();
     }
 
-    // Fenêtre de dégâts (IINACT) : connexion, apparence des lignes, aperçu.
+    // Journal de combat (IINACT) : connexion, apparence des lignes, aperçu.
     private void DrawMeterOptions()
     {
         var changed = false;
 
-        Ui.Section("Fenêtre de dégâts");
+        Ui.Section("Journal de combat");
         var meterOn = Config.MeterEnabled;
-        if (ImGui.Checkbox("Fenêtre de dégâts (il faut IINACT)", ref meterOn)) { Config.MeterEnabled = meterOn; changed = true; }
+        if (ImGui.Checkbox("Journal de combat (il faut IINACT)", ref meterOn)) { Config.MeterEnabled = meterOn; changed = true; }
         ImGui.TextDisabled(plugin.MeterStatus);
         var visible = !Config.MeterHidden;
         if (ImGui.Checkbox("Afficher la fenêtre (le bouton « - » la cache ; clic droit sur le bouton rond ou /ja degats pour la réafficher)", ref visible)) { Config.MeterHidden = !visible; changed = true; }

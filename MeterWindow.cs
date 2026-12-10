@@ -8,7 +8,7 @@ using Dalamud.Interface.Textures;
 
 namespace JolieAuras;
 
-// Fenêtre de dégâts : une ligne par joueur, barre de la couleur du job, données d'IINACT.
+// Journal de combat : une ligne par joueur, barre de la couleur du job, données d'IINACT.
 public sealed class MeterWindow : IDisposable
 {
     private readonly Plugin plugin;
@@ -88,7 +88,7 @@ public sealed class MeterWindow : IDisposable
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(6, 2) * scale);
 
 
-        if (ImGui.Begin("Dégâts###jolieaurasmeter", flags))
+        if (ImGui.Begin("Journal de combat###jolieaurasmeter", flags))
         {
             DrawHeader(encounter, history);
             DrawRows(encounter);
@@ -138,7 +138,7 @@ public sealed class MeterWindow : IDisposable
                 plugin.Save();
             }
 
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Afficher la fenêtre de dégâts");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Afficher le journal de combat");
         }
 
         ImGui.End();
@@ -197,7 +197,7 @@ public sealed class MeterWindow : IDisposable
             plugin.Save();
         }
 
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Cacher la fenêtre de dégâts (le bouton + la réaffiche)");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Cacher le journal de combat (le bouton + la réaffiche)");
 
         if (ImGui.BeginPopup("##meterhistorypopup"))
         {
