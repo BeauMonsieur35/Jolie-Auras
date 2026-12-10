@@ -209,6 +209,7 @@ public sealed class Config : IPluginConfiguration
     public int MeterMode { get; set; }
     public bool MeterHideEmpty { get; set; }
     public bool MeterPreview { get; set; }
+    public bool MeterCollapsed { get; set; }
     public bool MeterShowRank { get; set; } = true;
     public bool MeterJobIcons { get; set; } = true;
     public Vector4 MeterWindowBorderColor { get; set; } = new(0.20f, 0.20f, 0.25f, 1);
@@ -221,6 +222,14 @@ public sealed class Config : IPluginConfiguration
     public Vector4 MeterBorderColor { get; set; } = new(0, 0, 0, 1);
     // Vide = police de Dalamud (comme les réglages) ; sinon un nom de Fonts.Choices.
     public string MeterFont { get; set; } = string.Empty;
+    // Titre de la fenêtre (nom du combat) et temps de combat : réglés à part du texte des barres.
+    public string MeterTitleFont { get; set; } = string.Empty;
+    public int MeterTitleSize { get; set; } = 16;
+    public Vector4 MeterTitleColor { get; set; } = new(0.96f, 0.78f, 0.28f, 1);
+    public string MeterTimeFont { get; set; } = string.Empty;
+    public int MeterTimeSize { get; set; } = 16;
+    public Vector4 MeterTimeColor { get; set; } = new(0.30f, 0.82f, 0.42f, 1);
+    public Vector4 MeterTimeEndedColor { get; set; } = new(0.55f, 0.56f, 0.60f, 1);
     public Vector4 MeterTextColor { get; set; } = new(1, 1, 1, 1);
     public bool MeterTextOutline { get; set; } = true;
     public bool CursorRing { get; set; } = true;

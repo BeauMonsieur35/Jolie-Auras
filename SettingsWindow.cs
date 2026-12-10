@@ -127,6 +127,12 @@ public sealed partial class SettingsWindow
                     ImGui.EndTabItem();
                 }
 
+                if (Ui.Tab("Dégâts"))
+                {
+                    DrawMeterOptions();
+                    ImGui.EndTabItem();
+                }
+
                 if (Ui.Tab("Options"))
                 {
                     DrawOptions();
@@ -1078,12 +1084,6 @@ public sealed partial class SettingsWindow
             ImGui.EndTabItem();
         }
 
-        if (Ui.Tab("Dégâts"))
-        {
-            DrawMeterOptions();
-            ImGui.EndTabItem();
-        }
-
         if (Ui.Tab("Outils"))
         {
             DrawTools();
@@ -1148,18 +1148,46 @@ public sealed partial class SettingsWindow
             if (ImGui.ColorEdit4("Couleur et opacité du contour##meter", ref borderColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.MeterBorderColor = borderColor; changed = true; }
         }
 
-        Ui.Section("Texte");
-        var font = Config.MeterFont;
-        if (ImGui.BeginCombo("Police##meter", font.Length == 0 ? "Dalamud (comme les réglages)" : Fonts.Choices.FirstOrDefault(c => c.Name == font).Label ?? font))
+        // Chaque texte se règle à part : police, taille, couleur.
+        bool MeterFontCombo(string id, ref string current)
         {
-            if (ImGui.Selectable("Dalamud (comme les réglages)", font.Length == 0)) { Config.MeterFont = string.Empty; changed = true; }
-            foreach (var (name, label) in Fonts.Choices)
-                if (ImGui.Selectable(label, name == font)) { Config.MeterFont = name; changed = true; }
-            ImGui.EndCombo();
+            var selected = current;
+            var picked = false;
+            if (ImGui.BeginCombo($"Police##{id}", selected.Length == 0 ? "Dalamud (comme les réglages)" : Fonts.Choices.FirstOrDefault(c => c.Name == selected).Label ?? selected))
+            {
+                if (ImGui.Selectable("Dalamud (comme les réglages)", selected.Length == 0)) { current = string.Empty; picked = true; }
+                foreach (var (name, label) in Fonts.Choices)
+                    if (ImGui.Selectable(label, name == selected)) { current = name; picked = true; }
+                ImGui.EndCombo();
+            }
+
+            return picked;
         }
 
+        Ui.Section("Titre de la fenêtre");
+        var titleFont = Config.MeterTitleFont;
+        if (MeterFontCombo("metertitle", ref titleFont)) { Config.MeterTitleFont = titleFont; changed = true; }
+        var titleSize = Config.MeterTitleSize;
+        if (Ui.Slider("metertitlesize", "Taille du titre", ref titleSize, 10, 40)) { Config.MeterTitleSize = titleSize; changed = true; }
+        var titleColor = Config.MeterTitleColor;
+        if (ImGui.ColorEdit4("Couleur du titre##meter", ref titleColor, ImGuiColorEditFlags.NoInputs)) { Config.MeterTitleColor = titleColor; changed = true; }
+
+        Ui.Section("Temps de combat");
+        var timeFont = Config.MeterTimeFont;
+        if (MeterFontCombo("metertime", ref timeFont)) { Config.MeterTimeFont = timeFont; changed = true; }
+        var timeSize = Config.MeterTimeSize;
+        if (Ui.Slider("metertimesize", "Taille du temps", ref timeSize, 10, 40)) { Config.MeterTimeSize = timeSize; changed = true; }
+        var timeColor = Config.MeterTimeColor;
+        if (ImGui.ColorEdit4("Couleur pendant le combat##meter", ref timeColor, ImGuiColorEditFlags.NoInputs)) { Config.MeterTimeColor = timeColor; changed = true; }
+        ImGui.SameLine();
+        var timeEnded = Config.MeterTimeEndedColor;
+        if (ImGui.ColorEdit4("Couleur après le combat##meter", ref timeEnded, ImGuiColorEditFlags.NoInputs)) { Config.MeterTimeEndedColor = timeEnded; changed = true; }
+
+        Ui.Section("Texte des barres");
+        var font = Config.MeterFont;
+        if (MeterFontCombo("meter", ref font)) { Config.MeterFont = font; changed = true; }
         var meterFont = Config.MeterFontSize;
-        if (Ui.Slider("meterfont", "Taille du texte", ref meterFont, 10, 40)) { Config.MeterFontSize = meterFont; changed = true; }
+        if (Ui.Slider("meterfont", "Taille du texte des barres", ref meterFont, 10, 40)) { Config.MeterFontSize = meterFont; changed = true; }
         var textColor = Config.MeterTextColor;
         if (ImGui.ColorEdit4("Couleur du texte##meter", ref textColor, ImGuiColorEditFlags.NoInputs)) { Config.MeterTextColor = textColor; changed = true; }
         var outline = Config.MeterTextOutline;

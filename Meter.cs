@@ -12,7 +12,10 @@ public sealed record MeterCombatant(
 // Un combat tel qu'IINACT le donne (mêmes calculs qu'ACT).
 public sealed record MeterEncounter(
     string Title, string Duration, float Seconds, float Dps, float Damage, float Hps, float Healed, float DamageTaken, int Deaths,
-    bool Active, IReadOnlyList<MeterCombatant> Combatants);
+    bool Active, IReadOnlyList<MeterCombatant> Combatants, IReadOnlyDictionary<string, List<SkillRow>>? Skills = null);
+
+// Une compétence d'un joueur pendant un combat.
+public sealed record SkillRow(uint ActionId, string Name, float Damage, int Hits, int Crits, int Directs, float Max, bool Dot);
 
 // Connexion à IINACT par IPC Dalamud : IINACT nous pousse les données de combat (« CombatData »).
 public sealed class MeterClient : IDisposable
@@ -63,7 +66,7 @@ public sealed class MeterClient : IDisposable
                 return;
             }
 
-            var subscribe = JObject.Parse("{\"call\":\"subscribe\",\"events\":[\"CombatData\"]}");
+            var subscribe = JObject.Parse("{\"call\":\"subscribe\",\"events\":[\"CombatData\",\"LogLine\"]}");
             Plugin.PluginInterface.GetIpcSubscriber<JObject, bool>("IINACT.IpcProvider." + Receiver).InvokeAction(subscribe);
             Connected = true;
             Status = "Connecté à IINACT";
@@ -80,7 +83,9 @@ public sealed class MeterClient : IDisposable
     {
         try
         {
-            if (data["type"]?.ToString() != "CombatData") return true;
+            var type = data["type"]?.ToString();
+            if (type == "LogLine") { ReadLogLine(data); return true; }
+            if (type != "CombatData") return true;
             var encounter = Parse(data);
             if (encounter == null) return true;
 
@@ -106,8 +111,129 @@ public sealed class MeterClient : IDisposable
     {
         if (encounter.Combatants.Count == 0) return;
         if (history.Count > 0 && history[0].Title == encounter.Title && Math.Abs(history[0].Seconds - encounter.Seconds) < 2) return;
-        history.Insert(0, encounter with { Active = false });
+        // Le combat part dans l'historique avec son détail par compétence ; un nouveau détail commence.
+        history.Insert(0, encounter with { Active = false, Skills = SnapshotSkills() });
+        skills = new Dictionary<string, Dictionary<string, SkillStat>>();
         if (history.Count > 20) history.RemoveAt(history.Count - 1);
+    }
+
+    // ---- Détail par compétence : lu dans le journal de combat diffusé par IINACT (« LogLine »), comme Cactbot. ----
+
+    private sealed class SkillStat
+    {
+        public uint ActionId;
+        public string Name = "";
+        public float Damage;
+        public int Hits;
+        public int Crits;
+        public int Directs;
+        public float Max;
+        public bool Dot;
+    }
+
+    // Joueur → compétence → cumul, pour le combat en cours (sous « sync »).
+    private Dictionary<string, Dictionary<string, SkillStat>> skills = new();
+    // Familiers et invocations : identifiant → identifiant du propriétaire ; et identifiant → nom.
+    private readonly Dictionary<string, string> owners = new();
+    private readonly Dictionary<string, string> names = new();
+
+    private static uint Hex(string text) => uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) ? v : 0;
+
+    // Valeur de dégâts telle que le jeu la code (AABBCCDD) : si CC contient 0x40, les dégâts valent DDAABB, sinon AABB.
+    private static float DecodeDamage(uint value)
+    {
+        var aa = (value >> 24) & 0xFF;
+        var bb = (value >> 16) & 0xFF;
+        var cc = (value >> 8) & 0xFF;
+        var dd = value & 0xFF;
+        return (cc & 0x40) != 0 ? (dd << 16) | (aa << 8) | bb : (aa << 8) | bb;
+    }
+
+    // Joueur à qui reviennent les dégâts : le lanceur, ou le propriétaire s'il s'agit d'un familier.
+    private string? Player(string sourceId, string sourceName, out string? pet)
+    {
+        pet = null;
+        if (owners.TryGetValue(sourceId, out var owner) && names.TryGetValue(owner, out var ownerName))
+        {
+            pet = sourceName;
+            return ownerName;
+        }
+
+        // Joueurs : identifiants en 10xxxxxx.
+        return sourceId.StartsWith("10", StringComparison.Ordinal) && sourceName.Length > 0 ? sourceName : null;
+    }
+
+    private void Add(string player, uint actionId, string name, float damage, bool crit, bool direct, bool dot)
+    {
+        if (!skills.TryGetValue(player, out var list)) skills[player] = list = new Dictionary<string, SkillStat>();
+        if (!list.TryGetValue(name, out var stat)) list[name] = stat = new SkillStat { ActionId = actionId, Name = name, Dot = dot };
+        stat.Damage += damage;
+        stat.Hits++;
+        if (crit) stat.Crits++;
+        if (direct) stat.Directs++;
+        stat.Max = MathF.Max(stat.Max, damage);
+    }
+
+    private void ReadLogLine(JObject data)
+    {
+        if (data["line"] is not JArray array || array.Count < 3) return;
+        var line = array.Select(t => t.ToString()).ToArray();
+        switch (line[0])
+        {
+            // Nouveau combattant : on retient son nom et son propriétaire (familiers).
+            case "03" when line.Length > 6:
+                names[line[2]] = line[3];
+                var owner = line[6];
+                if (owner.Length > 0 && owner != "0" && owner != "0000" && owner != "00000000") owners[line[2]] = owner;
+                break;
+
+            // Compétence (21 : une cible, 22 : une cible d'une attaque de zone).
+            case "21" or "22" when line.Length > 23:
+            {
+                var target = line[6];
+                if (!target.StartsWith("4", StringComparison.Ordinal)) break; // seulement les dégâts aux ennemis
+                var player = Player(line[2], line[3], out var pet);
+                if (player == null) break;
+                names[line[2]] = line[3];
+                for (var i = 8; i + 1 < 24; i += 2)
+                {
+                    var flags = Hex(line[i]);
+                    var kind = flags & 0xFF;
+                    if (kind is not (3 or 5 or 6)) continue; // 3 dégâts, 5 bloqués, 6 parés
+                    var damage = DecodeDamage(Hex(line[i + 1]));
+                    var name = pet != null ? $"{line[5]} ({pet})" : line[5];
+                    lock (sync) Add(player, Hex(line[4]), name, damage, (flags & 0x2000) != 0, (flags & 0x4000) != 0, false);
+                    break;
+                }
+
+                break;
+            }
+
+            // Tic de dégâts sur la durée : attribué quand le jeu donne le lanceur.
+            case "24" when line.Length > 18 && line[4] == "DoT":
+            {
+                var player = Player(line[17], line[18], out var pet);
+                if (player == null) break;
+                var effect = Hex(line[5]);
+                var status = effect != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(effect, out var row) ? row.Name.ExtractText() : "";
+                var name = (status.Length > 0 ? status : "Dégâts sur la durée") + (pet != null ? $" ({pet})" : "") + " (DoT)";
+                lock (sync) Add(player, 0, name, Hex(line[6]), false, false, true);
+                break;
+            }
+        }
+    }
+
+    private Dictionary<string, List<SkillRow>> SnapshotSkills() =>
+        skills.ToDictionary(p => p.Key, p => p.Value.Values.Select(s => new SkillRow(s.ActionId, s.Name, s.Damage, s.Hits, s.Crits, s.Directs, s.Max, s.Dot)).ToList());
+
+    // Compétences d'un joueur pour un combat : figées pour l'historique, en direct pour le combat en cours.
+    public List<SkillRow> SkillsOf(string player, MeterEncounter encounter)
+    {
+        if (encounter.Skills != null) return encounter.Skills.TryGetValue(player, out var saved) ? saved : new List<SkillRow>();
+        lock (sync)
+            return skills.TryGetValue(player, out var live)
+                ? live.Values.Select(s => new SkillRow(s.ActionId, s.Name, s.Damage, s.Hits, s.Crits, s.Directs, s.Max, s.Dot)).ToList()
+                : new List<SkillRow>();
     }
 
     private static float Num(JToken? token)
