@@ -359,56 +359,82 @@ public sealed class MeterWindow : IDisposable
             var total = combatant?.Damage ?? skills.Sum(s => s.Damage);
             var counted = skills.Sum(s => s.Damage);
             var seconds = Math.Max(1, encounter.Seconds);
-            var tableFlags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY | ImGuiTableFlags.SizingStretchProp;
-            if (ImGui.BeginTable("##skills", 9, tableFlags))
-            {
-                ImGui.TableSetupScrollFreeze(0, 1);
-                ImGui.TableSetupColumn("Compétence", ImGuiTableColumnFlags.WidthStretch, 3f);
-                foreach (var header in new[] { "Dégâts", "%", "DPS", "Coups", "Crit.", "Directs", "Max", "Moyenne" })
-                    ImGui.TableSetupColumn(header, ImGuiTableColumnFlags.WidthStretch, 1f);
-                ImGui.TableHeadersRow();
-
-                var iconSide = ImGui.GetTextLineHeight();
-                foreach (var s in skills.OrderByDescending(s => s.Damage))
-                {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    var icon = s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.ActionId, out var action) ? (uint)action.Icon : 0;
-                    if (icon != 0)
-                    {
-                        ImGui.Image(Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, new Vector2(iconSide));
-                        ImGui.SameLine();
-                    }
-
-                    ImGui.TextUnformatted(s.Name);
-                    Cell(Short(s.Damage));
-                    Cell(total > 0 ? $"{s.Damage / total * 100:0.0}%" : "-");
-                    Cell(Short(s.Damage / seconds));
-                    Cell(s.Hits.ToString());
-                    Cell(s.Dot ? "-" : s.Hits > 0 ? $"{s.Crits * 100f / s.Hits:0}%" : "-");
-                    Cell(s.Dot ? "-" : s.Hits > 0 ? $"{s.Directs * 100f / s.Hits:0}%" : "-");
-                    Cell(Short(s.Max));
-                    Cell(s.Hits > 0 ? Short(s.Damage / s.Hits) : "-");
-                }
-
-                // Écart avec le total d'IINACT (DoT non attribués par le jeu, coups manqués par le journal…).
-                var missing = total - counted;
-                if (combatant != null && missing > total * 0.005f)
-                {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGui.TextColored(Ui.Muted, "Non attribué (DoT et autres)");
-                    Cell(Short(missing), Ui.Muted);
-                    Cell($"{missing / total * 100:0.0}%", Ui.Muted);
-                    Cell(Short(missing / seconds), Ui.Muted);
-                    for (var k = 0; k < 5; k++) Cell("-", Ui.Muted);
-                }
-
-                ImGui.EndTable();
-            }
-
             if (skills.Count == 0)
                 ImGui.TextDisabled("Aucune compétence lue pour ce joueur (le détail démarre au premier coup après la connexion à IINACT).");
+
+            // Une barre par compétence, longueur = sa part des dégâts du joueur, couleur du job, texture et contour du module.
+            var headers = new[] { "Dégâts", "%", "DPS", "Coups", "Crit.", "Directs", "Max", "Moyenne" };
+            var fullWidth = ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ScrollbarSize;
+            var unit = fullWidth / (3f + headers.Length);
+            float ColumnEnd(int k) => (3f + k + 1) * unit - 4 * scale; // fin (droite) de la colonne de chiffres k
+
+            using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
+            {
+                // En-têtes des colonnes.
+                var head = ImGui.GetCursorScreenPos();
+                var headDraw = ImGui.GetWindowDrawList();
+                headDraw.AddText(head + new Vector2(4 * scale, 0), ImGui.GetColorU32(Ui.Muted), "Compétence");
+                for (var k = 0; k < headers.Length; k++)
+                    headDraw.AddText(head + new Vector2(ColumnEnd(k) - ImGui.CalcTextSize(headers[k]).X, 0), ImGui.GetColorU32(Ui.Muted), headers[k]);
+                ImGui.Dummy(new Vector2(fullWidth, ImGui.GetTextLineHeight() + 2 * scale));
+
+                if (ImGui.BeginChild("##skillrows", Vector2.Zero, false))
+                {
+                    var draw = ImGui.GetWindowDrawList();
+                    var height = Math.Max(Config.MeterRowHeight, 8) * scale;
+                    var gap = Math.Max(0, Config.MeterRowGap) * scale;
+
+                    void Row(uint icon, string name, string[] cells, float share, Vector4 barColor, Vector4? textColor = null)
+                    {
+                        var at = ImGui.GetCursorScreenPos();
+                        DrawBar(draw, at, fullWidth, height, share, barColor, Config.MeterBarOpacity / 100f);
+                        draw.PushClipRect(at, at + new Vector2(fullWidth, height), true);
+                        var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
+                        var nameX = at.X + 4 * scale;
+                        if (icon != 0)
+                        {
+                            var side = height - 2 * scale;
+                            var iconAt = new Vector2(at.X + 2 * scale, at.Y + scale);
+                            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, iconAt, iconAt + new Vector2(side));
+                            nameX = iconAt.X + side + 3 * scale;
+                        }
+
+                        var color = textColor ?? Config.MeterTextColor;
+                        Outlined(draw, new Vector2(nameX, textY), name, color, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
+                        for (var k = 0; k < cells.Length; k++)
+                            Outlined(draw, new Vector2(at.X + ColumnEnd(k) - ImGui.CalcTextSize(cells[k]).X, textY), cells[k], color, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
+                        draw.PopClipRect();
+                        ImGui.Dummy(new Vector2(fullWidth, height));
+                        if (gap > 0) ImGui.Dummy(new Vector2(fullWidth, gap - ImGui.GetStyle().ItemSpacing.Y));
+                    }
+
+                    ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
+                    foreach (var s in skills.OrderByDescending(s => s.Damage))
+                    {
+                        var icon = s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.ActionId, out var action) ? (uint)action.Icon : 0;
+                        Row(icon, s.Name, new[]
+                        {
+                            Short(s.Damage),
+                            total > 0 ? $"{s.Damage / total * 100:0.0}%" : "-",
+                            Short(s.Damage / seconds),
+                            s.Hits.ToString(),
+                            s.Dot ? "-" : s.Hits > 0 ? $"{s.Crits * 100f / s.Hits:0}%" : "-",
+                            s.Dot ? "-" : s.Hits > 0 ? $"{s.Directs * 100f / s.Hits:0}%" : "-",
+                            Short(s.Max),
+                            s.Hits > 0 ? Short(s.Damage / s.Hits) : "-",
+                        }, total > 0 ? (float)(s.Damage / total) : 0, color);
+                    }
+
+                    // Écart avec le total d'IINACT (DoT non attribués par le jeu, coups manqués par le journal…).
+                    var missing = total - counted;
+                    if (combatant != null && missing > total * 0.005f)
+                        Row(0, "Non attribué (DoT et autres)", new[] { Short(missing), $"{missing / total * 100:0.0}%", Short(missing / seconds), "-", "-", "-", "-", "-" },
+                            (float)(missing / total), new Vector4(0.5f, 0.5f, 0.5f, 1), Ui.Muted);
+                    ImGui.PopStyleVar();
+                }
+
+                ImGui.EndChild();
+            }
         }
 
         ImGui.End();
@@ -453,6 +479,24 @@ public sealed class MeterWindow : IDisposable
         }
 
         return jobIds.TryGetValue(abbreviation, out var id) ? 62100 + id : 0;
+    }
+
+    // Barre d'une ligne (module et détail) : fond, remplissage texturé ou plein à la couleur donnée, contour intérieur.
+    private void DrawBar(ImDrawListPtr draw, Vector2 at, float width, float height, float share, Vector4 color, float alpha)
+    {
+        share = Math.Clamp(share, 0, 1);
+        alpha = Math.Clamp(alpha, 0.1f, 1);
+        draw.AddRectFilled(at, at + new Vector2(width, height), ImGui.GetColorU32(Config.MeterRowBg));
+        var fillEnd = at + new Vector2(MathF.Round(width * share), height);
+        var fill = ImGui.GetColorU32(color with { W = alpha });
+        var texture = Config.MeterTexture.Length > 0 ? BarsOverlay.BarTexture(Config.MeterTexture) : null;
+        if (texture != null) draw.AddImage(texture.Handle, at, fillEnd, Vector2.Zero, new Vector2(share, 1), fill);
+        else draw.AddRectFilled(at, fillEnd, fill);
+        if (Config.MeterBorder)
+        {
+            var edge = Math.Clamp(Config.MeterBorderWidth, 1, 4) * MathF.Max(1, MathF.Round(ImGuiHelpers.GlobalScale));
+            draw.AddRect(at + new Vector2(edge / 2 - 0.5f), at + new Vector2(width, height) - new Vector2(edge / 2 - 0.5f), ImGui.GetColorU32(Config.MeterBorderColor), 0, ImDrawFlags.None, edge);
+        }
     }
 
     // Texte des lignes : couleur et contour choisis.
