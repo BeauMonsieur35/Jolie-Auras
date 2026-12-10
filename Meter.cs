@@ -114,15 +114,9 @@ public sealed class MeterClient : IDisposable
                 // Effacé : le même combat déjà fini, renvoyé par IINACT, reste caché ; un autre combat s'affiche.
                 if (cleared is { } c && !encounter.Active && encounter.Title == c.Title && Math.Abs(encounter.Seconds - c.Seconds) < 2) return true;
                 cleared = null;
-                // Un nouveau combat commence (son temps repart de zéro) : le précédent part dans l'historique.
-                // Un simple changement de nom (IINACT renomme le combat à la fin) n'en est pas un.
-                if (current != null && encounter.Seconds + 1 < current.Seconds)
-                {
-                    Archive(current);
-                    if (!ended) { skills = new Dictionary<string, Dictionary<string, SkillStat>>(); Note("vidé : nouveau combat (temps reparti à zéro)"); }
-                    ended = false;
-                }
-
+                // Pas de détection de « nouveau combat » par le temps : à la fin, IINACT raccourcit la durée (jusqu'au
+                // dernier coup), ce qui ressemblait à un nouveau combat et vidait le détail. Le détail repart de zéro
+                // seulement au premier coup porté après la fin d'un combat.
                 current = encounter;
                 // Combat fini : il part dans l'historique avec une copie du détail. Le détail en direct reste
                 // affiché jusqu'au premier coup du combat suivant.
