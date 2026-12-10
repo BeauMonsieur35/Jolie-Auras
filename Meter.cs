@@ -119,7 +119,7 @@ public sealed class MeterClient : IDisposable
                 if (current != null && encounter.Seconds + 1 < current.Seconds)
                 {
                     Archive(current);
-                    if (!ended) skills = new Dictionary<string, Dictionary<string, SkillStat>>();
+                    if (!ended) { skills = new Dictionary<string, Dictionary<string, SkillStat>>(); Note("vidé : nouveau combat (temps reparti à zéro)"); }
                     ended = false;
                 }
 
@@ -129,6 +129,7 @@ public sealed class MeterClient : IDisposable
                 if (!encounter.Active)
                 {
                     Archive(encounter);
+                    if (!ended) Note($"fin du combat {encounter.Title} {encounter.Duration}");
                     ended = true;
                 }
             }
@@ -142,6 +143,24 @@ public sealed class MeterClient : IDisposable
         return true;
     }
 
+
+    // Diagnostic temporaire du détail par compétence (affiché dans la fenêtre de détail).
+    private int hitsRead;
+    private readonly List<string> notes = new();
+
+    private void Note(string text)
+    {
+        notes.Add($"{DateTime.Now:HH:mm:ss} {text}");
+        if (notes.Count > 6) notes.RemoveAt(0);
+    }
+
+    public string Diagnostic(MeterEncounter encounter)
+    {
+        lock (sync)
+            return $"Diag : coups lus {hitsRead}, joueurs en direct {skills.Count} ({string.Join(", ", skills.Keys)}), fin {ended}, "
+                   + $"combat affiché {(encounter.Skills == null ? "en direct" : $"archivé ({encounter.Skills.Count} joueurs)")}, historique {history.Count}\n"
+                   + string.Join("\n", notes);
+    }
     // Combat fini, en attente du suivant : le premier coup porté repart d'un détail vide.
     private bool ended;
 
@@ -361,7 +380,8 @@ public sealed class MeterClient : IDisposable
                     lock (sync)
                     {
                         // Premier coup après la fin d'un combat : nouveau détail.
-                        if (ended) { skills = new Dictionary<string, Dictionary<string, SkillStat>>(); ended = false; }
+                        if (ended) { skills = new Dictionary<string, Dictionary<string, SkillStat>>(); ended = false; Note($"vidé : nouveau coup de {player}"); }
+                        hitsRead++;
                         Add(player, actionId, name, damage, (effect.Param0 & 0x20) != 0, (effect.Param0 & 0x40) != 0, false);
                     }
 

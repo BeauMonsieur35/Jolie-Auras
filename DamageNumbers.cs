@@ -23,6 +23,7 @@ public sealed class DamageNumbers : IDisposable
         public bool Direct;
         public DateTime Start;
         public int Lane;
+        public Vector2 Offset;
         public string Name = "";
         public int Value;
         public bool Pending;
@@ -30,6 +31,7 @@ public sealed class DamageNumbers : IDisposable
     }
 
     private readonly Plugin plugin;
+    private readonly Random random = new();
     private readonly Fonts fonts = new();
     private readonly List<Number> numbers = new();
     private readonly object sync = new();
@@ -63,7 +65,12 @@ public sealed class DamageNumbers : IDisposable
             mine = Plugin.Objects.SearchByEntityId(hit.CasterId) is Dalamud.Game.ClientState.Objects.Types.IBattleNpc npc && npc.OwnerId == me.EntityId;
         if (!mine) return;
         var auto = hit.ActionType == 1 && hit.ActionId is 7 or 8;
-        if (auto && !Config.FlyAutoAttacks) return;
+        // Attaques automatiques retirées : ni notre chiffre, ni celui du jeu.
+        if (auto && !Config.FlyAutoAttacks)
+        {
+            lock (sync) replaced.Add(((int)hit.Damage, DateTime.UtcNow));
+            return;
+        }
 
         // Types de coups masqués et petits coups : ni notre chiffre, ni celui du jeu.
         var shown = hit.Crit && hit.Direct ? Config.FlyShowCritDirect : hit.Crit ? Config.FlyShowCrit : hit.Direct ? Config.FlyShowDirect : Config.FlyShowNormal;
@@ -102,6 +109,8 @@ public sealed class DamageNumbers : IDisposable
                 Start = DateTime.UtcNow,
             });
             if (numbers.Count > 60) numbers.RemoveAt(0);
+            // Le chiffre du jeu de même valeur sera caché ; le nôtre apparaît après le délai choisi.
+            if (Config.FlyHideGame) replaced.Add(((int)hit.Damage, DateTime.UtcNow));
         }
     }
 
@@ -159,16 +168,8 @@ public sealed class DamageNumbers : IDisposable
         lock (sync)
         {
             var value = val1;
-            // Le jeu affiche ce coup maintenant : notre chiffre en attente apparaît au même instant, à sa place.
-            var waiting = numbers.FirstOrDefault(n => n.Pending && n.Value == value);
-            if (waiting != null)
-            {
-                Show(waiting);
-                if (Config.FlyHideGame) handled = true;
-                return;
-            }
 
-            if (!Config.FlyHideGame) return;
+            // Coups à cacher (remplacés par les nôtres, ou retirés) : la liste ne contient que ceux-là.
             replaced.RemoveAll(r => (DateTime.UtcNow - r.Time).TotalSeconds > 3);
             var index = replaced.FindIndex(r => r.Value == value);
             if (index < 0) return;
@@ -177,8 +178,6 @@ public sealed class DamageNumbers : IDisposable
         }
     }
 
-    // Attente maximale du texte du jeu (secondes).
-    private const double PendingLimit = 1.5;
 
     // Le chiffre apparaît : il prend une colonne libre sur cet ennemi (0, +1, -1, +2, -2…) pour ne pas en chevaucher un autre.
     private void Show(Number number)
@@ -189,6 +188,10 @@ public sealed class DamageNumbers : IDisposable
         var lane = 0;
         for (var k = 1; busy.Contains(lane) && k < 12; k++) lane = k % 2 == 1 ? (k + 1) / 2 : -(k / 2);
         number.Lane = lane;
+        // Petit décalage au hasard dans une zone limitée (ovale, plus large que haute) : pas toujours au même endroit.
+        var angle = random.NextDouble() * Math.PI * 2;
+        var radius = Math.Sqrt(random.NextDouble());
+        number.Offset = new Vector2((float)(Math.Cos(angle) * radius), (float)(Math.Sin(angle) * radius * 0.5));
         number.Pending = false;
         number.Start = DateTime.UtcNow;
     }
@@ -201,7 +204,8 @@ public sealed class DamageNumbers : IDisposable
         {
             var life = Math.Clamp(Config.FlyDuration, 3, 40) / 10f;
             // Le jeu n'a rien affiché (texte caché, hors écran…) : le chiffre apparaît quand même après un court délai.
-            foreach (var n in numbers.Where(n => n.Pending && (DateTime.UtcNow - n.Created).TotalSeconds > PendingLimit).ToList()) Show(n);
+            var delay = Math.Clamp(Config.FlyDelay, 0, 20) / 10.0;
+            foreach (var n in numbers.Where(n => n.Pending && (DateTime.UtcNow - n.Created).TotalSeconds >= delay).ToList()) Show(n);
             numbers.RemoveAll(n => !n.Pending && (DateTime.UtcNow - n.Start).TotalSeconds > life);
             shown = numbers.Where(n => !n.Pending).ToList();
         }
@@ -237,7 +241,7 @@ public sealed class DamageNumbers : IDisposable
             if (n.Position == Vector3.Zero) continue;
             if (!Plugin.GameGui.WorldToScreen(n.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at)) continue;
             var progress = (float)((DateTime.UtcNow - n.Start).TotalSeconds / duration);
-            DrawNumber(draw, at + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0), n.Text, n.Icon, n.Crit, n.Direct, progress, size, critSize, n.Name);
+            DrawNumber(draw, at + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, size, critSize, n.Name);
         }
     }
 

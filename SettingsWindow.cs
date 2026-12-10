@@ -1114,7 +1114,9 @@ public sealed partial class SettingsWindow
         var pets = Config.FlyPets;
         if (ImGui.Checkbox("Inclure ton familier##fly", ref pets)) { Config.FlyPets = pets; changed = true; }
         var autos = Config.FlyAutoAttacks;
-        if (ImGui.Checkbox("Inclure les attaques automatiques##fly", ref autos)) { Config.FlyAutoAttacks = autos; changed = true; }
+        if (ImGui.Checkbox("Afficher les dégâts des attaques automatiques (décoché : retirés, aussi ceux du jeu)##fly", ref autos)) { Config.FlyAutoAttacks = autos; changed = true; }
+        var delay = Config.FlyDelay;
+        if (Ui.Slider("flydelay", "Délai avant d'afficher le chiffre (dixièmes de seconde)", ref delay, 0, 20)) { Config.FlyDelay = delay; changed = true; }
         var icons = Config.FlyIcons;
         if (ImGui.Checkbox("Icône de la compétence à côté du chiffre##fly", ref icons)) { Config.FlyIcons = icons; changed = true; }
         var shortNumbers = Config.FlyShort;
@@ -1199,6 +1201,8 @@ public sealed partial class SettingsWindow
         if (Ui.Slider("flyrise", "Hauteur de montée", ref rise, 0, 200)) { Config.FlyRise = rise; changed = true; }
         var spread = Config.FlyLaneGap;
         if (Ui.Slider("flyspread", "Écart entre deux chiffres simultanés", ref spread, 0, 150)) { Config.FlyLaneGap = spread; changed = true; }
+        var randomZone = Config.FlyRandom;
+        if (Ui.Slider("flyrandom", "Zone d'apparition aléatoire (0 = toujours au même endroit)", ref randomZone, 0, 120)) { Config.FlyRandom = randomZone; changed = true; }
         var height = Config.FlyHeight;
         if (Ui.Slider("flyheight", "Hauteur au-dessus de l'ennemi", ref height, 0, 80)) { Config.FlyHeight = height; changed = true; }
 
