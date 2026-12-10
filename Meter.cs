@@ -1,3 +1,7 @@
+using System.Numerics;
+using Dalamud.Hooking;
+using FFXIVClientStructs.FFXIV.Client.Game.Character;
+using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using System.Globalization;
 using Dalamud.Plugin.Ipc;
 using Newtonsoft.Json.Linq;
@@ -34,6 +38,7 @@ public sealed class MeterClient : IDisposable
     {
         provider = Plugin.PluginInterface.GetIpcProvider<JObject, bool>(Receiver);
         provider.RegisterFunc(Receive);
+        StartEffectHook();
     }
 
     public MeterEncounter? Current { get { lock (sync) return current; } }
@@ -78,7 +83,7 @@ public sealed class MeterClient : IDisposable
                 return;
             }
 
-            var subscribe = JObject.Parse("{\"call\":\"subscribe\",\"events\":[\"CombatData\",\"LogLine\"]}");
+            var subscribe = JObject.Parse("{\"call\":\"subscribe\",\"events\":[\"CombatData\"]}");
             Plugin.PluginInterface.GetIpcSubscriber<JObject, bool>("IINACT.IpcProvider." + Receiver).InvokeAction(subscribe);
             Connected = true;
             Status = "Connecté à IINACT";
@@ -106,8 +111,9 @@ public sealed class MeterClient : IDisposable
                 // Effacé : le même combat déjà fini, renvoyé par IINACT, reste caché ; un autre combat s'affiche.
                 if (cleared is { } c && !encounter.Active && encounter.Title == c.Title && Math.Abs(encounter.Seconds - c.Seconds) < 2) return true;
                 cleared = null;
-                // Un nouveau combat commence : le précédent part dans l'historique.
-                if (current != null && (encounter.Seconds + 1 < current.Seconds || encounter.Title != current.Title && current.Seconds > 0))
+                // Un nouveau combat commence (son temps repart de zéro) : le précédent part dans l'historique.
+                // Un simple changement de nom (IINACT renomme le combat à la fin) n'en est pas un.
+                if (current != null && encounter.Seconds + 1 < current.Seconds)
                     Archive(current);
                 current = encounter;
                 // Combat fini : on garde la version archivée, qui contient le détail par compétence.
@@ -127,6 +133,9 @@ public sealed class MeterClient : IDisposable
     {
         if (encounter.Combatants.Count == 0) return null;
         if (history.Count > 0 && history[0].Title == encounter.Title && Math.Abs(history[0].Seconds - encounter.Seconds) < 2) return history[0];
+        // Même combat déjà rangé sous un autre nom : on garde son détail et on prend le nouveau nom.
+        if (history.Count > 0 && skills.Count == 0 && history[0].Skills is { Count: > 0 } && Math.Abs(history[0].Seconds - encounter.Seconds) < 3)
+            return history[0] = encounter with { Active = false, Skills = history[0].Skills };
         // Le combat part dans l'historique avec son détail par compétence ; un nouveau détail commence.
         history.Insert(0, encounter with { Active = false, Skills = SnapshotSkills() });
         skills = new Dictionary<string, Dictionary<string, SkillStat>>();
@@ -293,8 +302,74 @@ public sealed class MeterClient : IDisposable
             (int)Num(enc["deaths"]), active, combatants);
     }
 
+
+    // ---- Détail par compétence : lu directement dans le jeu, à chaque effet d'action reçu du serveur. ----
+    // (IINACT ne transmet pas les lignes du journal par IPC.)
+    private Hook<ActionEffectHandler.Delegates.Receive>? effectHook;
+
+    private unsafe void StartEffectHook()
+    {
+        try
+        {
+            effectHook = Plugin.GameInterop.HookFromAddress<ActionEffectHandler.Delegates.Receive>(ActionEffectHandler.Addresses.Receive.Value, OnActionEffect);
+            effectHook.Enable();
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Warning(e, "Lecture des compétences impossible");
+        }
+    }
+
+    private unsafe void OnActionEffect(uint casterId, Character* caster, Vector3* targetPos, ActionEffectHandler.Header* header, ActionEffectHandler.TargetEffects* effects, GameObjectId* targets)
+    {
+        effectHook!.Original(casterId, caster, targetPos, header, effects, targets);
+        try
+        {
+            if (header->ActionType != 1 && header->ActionType != 2) return; // actions et objets seulement
+            var player = Owner(casterId, out var pet);
+            if (player == null) return;
+            var actionId = header->ActionId;
+            var actionName = header->ActionType == 1 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(actionId, out var row)
+                ? row.Name.ExtractText() : "";
+            if (actionName.Length == 0) actionName = $"Action {actionId}";
+            var name = pet != null ? $"{actionName} ({pet})" : actionName;
+
+            for (var t = 0; t < header->NumTargets && t < 32; t++)
+            {
+                if (targets[t].ObjectId >> 28 != 4) continue; // dégâts aux ennemis seulement
+                foreach (var effect in effects[t].Effects)
+                {
+                    if (effect.Type is not (3 or 5 or 6)) continue; // 3 dégâts, 5 bloqués, 6 parés
+                    var damage = (float)effect.Value + ((effect.Param4 & 0x40) != 0 ? effect.Param3 << 16 : 0);
+                    lock (sync) Add(player, actionId, name, damage, (effect.Param0 & 0x20) != 0, (effect.Param0 & 0x40) != 0, false);
+                    break;
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Verbose(e, "Effet d'action illisible");
+        }
+    }
+
+    // Lanceur → nom du joueur (son familier compte pour lui).
+    private static string? Owner(uint entityId, out string? pet)
+    {
+        pet = null;
+        var obj = Plugin.Objects.SearchByEntityId(entityId);
+        if (obj is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter) return obj.Name.TextValue;
+        if (obj is Dalamud.Game.ClientState.Objects.Types.IBattleNpc npc && npc.OwnerId != 0 && npc.OwnerId != 0xE0000000
+            && Plugin.Objects.SearchByEntityId(npc.OwnerId) is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter owner)
+        {
+            pet = npc.Name.TextValue;
+            return owner.Name.TextValue;
+        }
+
+        return null;
+    }
     public void Dispose()
     {
+        effectHook?.Dispose();
         provider.UnregisterFunc();
         if (!Connected) return;
         try { Plugin.PluginInterface.GetIpcSubscriber<string, bool>("IINACT.Unsubscribe").InvokeFunc(Receiver); }
