@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ManagedFontAtlas;
+using Dalamud.Interface.GameFonts;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Textures;
 
 namespace JolieAuras;
 
@@ -11,6 +13,7 @@ public sealed class MeterWindow : IDisposable
 {
     private readonly Plugin plugin;
     private readonly MeterClient client = new();
+    private readonly Fonts gameFonts = new();
     // -1 = combat en cours ; sinon indice dans l'historique.
     private int shown = -1;
 
@@ -48,6 +51,8 @@ public sealed class MeterWindow : IDisposable
         var history = client.History;
         if (shown >= history.Count) shown = -1;
         var encounter = shown < 0 ? client.Current : history[shown];
+        // Aperçu tant que les réglages sont ouverts (déverrouillé).
+        if (Config.MeterPreview && !Config.Locked) encounter = Preview;
 
         // Joué : masquée sous les fenêtres du jeu, comme les icônes.
         var min = ImGui.GetMainViewport().Pos + Config.MeterPos;
@@ -70,6 +75,7 @@ public sealed class MeterWindow : IDisposable
         using var pushed = font.Available ? font.Push() : null;
         Ui.PushStyle();
         ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.065f, 0.065f, 0.085f, Config.MeterOpacity / 100f));
+        ImGui.PushStyleColor(ImGuiCol.Border, Config.MeterWindowBorderColor);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 6) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6, 4) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(6, 2) * scale);
@@ -95,7 +101,7 @@ public sealed class MeterWindow : IDisposable
 
         ImGui.End();
         ImGui.PopStyleVar(3);
-        ImGui.PopStyleColor();
+        ImGui.PopStyleColor(2);
         Ui.PopStyle();
     }
 
@@ -166,7 +172,7 @@ public sealed class MeterWindow : IDisposable
         var scale = ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetWindowDrawList();
         var height = Math.Clamp(Config.MeterRowHeight, 12, 60) * scale;
-        var gap = 1 * scale;
+        var gap = Math.Clamp(Config.MeterRowGap, 0, 10) * scale;
         var top = Value(rows[0]);
         var takenTotal = rows.Sum(c => c.DamageTaken);
         var me = Plugin.Objects.LocalPlayer?.Name.TextValue;
@@ -180,17 +186,49 @@ public sealed class MeterWindow : IDisposable
 
             var color = JobColors.TryGetValue(c.Job, out var jc) ? jc : new Vector4(0.6f, 0.6f, 0.6f, 1);
             var value = Value(c);
-            draw.AddRectFilled(at, at + new Vector2(width, height), ImGui.GetColorU32(new Vector4(0.105f, 0.105f, 0.135f, 0.85f)));
-            draw.AddRectFilled(at, at + new Vector2(width * (top > 0 ? value / top : 0), height), ImGui.GetColorU32(color with { W = c.Name == me ? 0.95f : 0.7f }));
-            // Liseré noir d'un pixel, comme les barres de JolieAuras.
-            draw.AddRect(at, at + new Vector2(width, height), ImGui.GetColorU32(new Vector4(0, 0, 0, 1)));
+            var alpha = Math.Clamp(Config.MeterBarOpacity, 10, 100) / 100f;
+            draw.AddRectFilled(at, at + new Vector2(width, height), ImGui.GetColorU32(Config.MeterRowBg));
+            var fillEnd = at + new Vector2(MathF.Round(width * (top > 0 ? value / top : 0)), height);
+            // Ton personnage un peu plus vif que les autres.
+            var fill = ImGui.GetColorU32(color with { W = c.Name == me ? MathF.Min(1, alpha + 0.25f) : alpha });
+            var texture = Config.MeterTexture.Length > 0 ? BarsOverlay.BarTexture(Config.MeterTexture) : null;
+            if (texture != null) draw.AddImage(texture.Handle, at, fillEnd, Vector2.Zero, new Vector2(top > 0 ? value / top : 0, 1), fill);
+            else draw.AddRectFilled(at, fillEnd, fill);
+            // Contour à l'intérieur de la ligne, sur des pixels entiers (comme les barres de JolieAuras).
+            if (Config.MeterBorder)
+            {
+                var edge = Math.Clamp(Config.MeterBorderWidth, 1, 4) * MathF.Max(1, MathF.Round(scale));
+                draw.AddRect(at + new Vector2(edge / 2 - 0.5f), at + new Vector2(width, height) - new Vector2(edge / 2 - 0.5f), ImGui.GetColorU32(Config.MeterBorderColor), 0, ImDrawFlags.None, edge);
+            }
 
             var pct = mode switch { 1 => c.HealedPct, 2 => takenTotal > 0 ? c.DamageTaken / takenTotal * 100 : 0, _ => c.DamagePct };
-            var left = $"{i + 1}. {c.Name}";
-            var right = $"{Short(value)}  {pct:0}%";
-            var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
-            Shadowed(draw, new Vector2(at.X + 4 * scale, textY), left);
-            Shadowed(draw, new Vector2(at.X + width - 4 * scale - ImGui.CalcTextSize(right).X, textY), right);
+            var left = Config.MeterShowRank ? $"{i + 1}. {c.Name}" : c.Name;
+            // Dégâts totaux, DPS et part en % (soins : total, HPS et part ; subis : total et part).
+            var right = mode switch
+            {
+                1 => $"{Short(c.Healed)}   {Short(c.Hps)}   {pct:0}%",
+                2 => $"{Short(c.DamageTaken)}   {pct:0}%",
+                _ => $"{Short(c.Damage)}   {Short(c.Dps)}   {pct:0}%",
+            };
+            using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
+            {
+                var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
+                draw.PushClipRect(at, at + new Vector2(width, height), true);
+                // Icône du job devant le nom (si demandée).
+                var nameX = at.X + 4 * scale;
+                var jobIcon = Config.MeterJobIcons ? JobIcon(c.Job) : 0;
+                if (jobIcon != 0)
+                {
+                    var side = height - 2 * scale;
+                    var iconAt = new Vector2(at.X + 2 * scale, at.Y + scale);
+                    draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(jobIcon)).GetWrapOrEmpty().Handle, iconAt, iconAt + new Vector2(side));
+                    nameX = iconAt.X + side + 3 * scale;
+                }
+
+                Write(draw, new Vector2(nameX, textY), left);
+                Write(draw, new Vector2(at.X + width - 4 * scale - ImGui.CalcTextSize(right).X, textY), right);
+                draw.PopClipRect();
+            }
 
             ImGui.InvisibleButton($"##meterrow{i}", new Vector2(width, height));
             if (ImGui.IsItemHovered())
@@ -209,6 +247,49 @@ public sealed class MeterWindow : IDisposable
         }
     }
 
+    // Icône de job du jeu (62100 + numéro du job), d'après l'abréviation anglaise donnée par IINACT.
+    private static Dictionary<string, uint>? jobIds;
+
+    private static uint JobIcon(string abbreviation)
+    {
+        if (jobIds == null)
+        {
+            jobIds = new Dictionary<string, uint>();
+            foreach (var row in Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>(Dalamud.Game.ClientLanguage.English))
+            {
+                var abbr = row.Abbreviation.ExtractText().ToUpperInvariant();
+                if (abbr.Length > 0 && row.RowId > 0) jobIds.TryAdd(abbr, row.RowId);
+            }
+        }
+
+        return jobIds.TryGetValue(abbreviation, out var id) ? 62100 + id : 0;
+    }
+
+    // Texte des lignes : couleur choisie, contour noir si demandé.
+    private void Write(ImDrawListPtr draw, Vector2 at, string text)
+    {
+        if (Config.MeterTextOutline)
+        {
+            var black = ImGui.GetColorU32(new Vector4(0, 0, 0, Config.MeterTextColor.W));
+            foreach (var o in new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1) })
+                draw.AddText(at + o, black, text);
+        }
+
+        draw.AddText(at, ImGui.GetColorU32(Config.MeterTextColor), text);
+    }
+
+    // Aperçu : un faux combat de huit joueurs, pour régler l'apparence sans combattre.
+    private static readonly MeterEncounter Preview = new("Aperçu", "02:34", 154, 48210, 7_424_000, 9100, 1_400_000, 820_000, 1, true, new List<MeterCombatant>
+    {
+        new("Jolie Coeur", "DRK", 1_520_000, 9870, 20.5f, 24.1f, 31.0f, 8.2f, 90_000, 584, 6, 12, 410_000, 0, "Lame d'ombre-48210"),
+        new("Ninja Tonnerre", "NIN", 1_480_000, 9610, 19.9f, 26.3f, 33.5f, 9.1f, 0, 0, 0, 0, 52_000, 0, ""),
+        new("Sam Ourai", "SAM", 1_310_000, 8506, 17.6f, 25.0f, 30.2f, 7.6f, 0, 0, 0, 0, 61_000, 1, ""),
+        new("Barde Mélodie", "BRD", 990_000, 6428, 13.3f, 22.4f, 40.1f, 9.9f, 30_000, 195, 2, 40, 38_000, 0, ""),
+        new("Pinceau Rose", "PCT", 1_050_000, 6818, 14.1f, 23.0f, 29.8f, 7.1f, 0, 0, 0, 0, 44_000, 0, ""),
+        new("Pal Adin", "PLD", 520_000, 3376, 7.0f, 18.2f, 22.0f, 4.0f, 120_000, 779, 9, 20, 220_000, 0, ""),
+        new("Blanche Fleur", "WHM", 330_000, 2142, 4.4f, 19.0f, 21.5f, 4.2f, 640_000, 4155, 46, 35, 30_000, 0, ""),
+        new("Astro Étoile", "AST", 224_000, 1454, 3.0f, 18.6f, 20.9f, 3.9f, 520_000, 3376, 37, 28, 28_000, 0, ""),
+    });
     private static void Shadowed(ImDrawListPtr draw, Vector2 at, string text)
     {
         var black = ImGui.GetColorU32(new Vector4(0, 0, 0, 1));
@@ -220,6 +301,7 @@ public sealed class MeterWindow : IDisposable
     public void Dispose()
     {
         client.Dispose();
+        gameFonts.Dispose();
         foreach (var handle in fontHandles.Values) handle.Dispose();
     }
 }

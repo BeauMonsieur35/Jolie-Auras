@@ -1078,6 +1078,12 @@ public sealed partial class SettingsWindow
             ImGui.EndTabItem();
         }
 
+        if (Ui.Tab("Dégâts"))
+        {
+            DrawMeterOptions();
+            ImGui.EndTabItem();
+        }
+
         if (Ui.Tab("Outils"))
         {
             DrawTools();
@@ -1085,6 +1091,81 @@ public sealed partial class SettingsWindow
         }
 
         ImGui.EndTabBar();
+    }
+
+    // Fenêtre de dégâts (IINACT) : connexion, apparence des lignes, aperçu.
+    private void DrawMeterOptions()
+    {
+        var changed = false;
+
+        Ui.Section("Fenêtre de dégâts");
+        var meterOn = Config.MeterEnabled;
+        if (ImGui.Checkbox("Fenêtre de dégâts (il faut IINACT)", ref meterOn)) { Config.MeterEnabled = meterOn; changed = true; }
+        ImGui.TextDisabled(plugin.MeterStatus);
+        var preview = Config.MeterPreview;
+        if (ImGui.Checkbox("Aperçu : fausses lignes pour régler l'apparence (tant que les réglages sont ouverts)", ref preview)) { Config.MeterPreview = preview; changed = true; }
+        var hideEmpty = Config.MeterHideEmpty;
+        if (ImGui.Checkbox("Cacher la fenêtre tant qu'il n'y a aucun combat", ref hideEmpty)) { Config.MeterHideEmpty = hideEmpty; changed = true; }
+        var rank = Config.MeterShowRank;
+        if (ImGui.Checkbox("Numéro de classement devant le nom", ref rank)) { Config.MeterShowRank = rank; changed = true; }
+        var jobIcons = Config.MeterJobIcons;
+        if (ImGui.Checkbox("Icône du job devant le nom", ref jobIcons)) { Config.MeterJobIcons = jobIcons; changed = true; }
+
+        Ui.Section("Fenêtre");
+        var meterOpacity = Config.MeterOpacity;
+        if (Ui.Slider("meteropacity", "Opacité du fond (%)", ref meterOpacity, 0, 100)) { Config.MeterOpacity = meterOpacity; changed = true; }
+        var windowBorder = Config.MeterWindowBorderColor;
+        if (ImGui.ColorEdit4("Contour de la fenêtre##meter", ref windowBorder, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.MeterWindowBorderColor = windowBorder; changed = true; }
+
+        Ui.Section("Lignes");
+        var rowHeight = Config.MeterRowHeight;
+        if (Ui.Slider("meterrow", "Hauteur des lignes", ref rowHeight, 12, 60)) { Config.MeterRowHeight = rowHeight; changed = true; }
+        var rowGap = Config.MeterRowGap;
+        if (Ui.Slider("metergap", "Espace entre les lignes", ref rowGap, 0, 10)) { Config.MeterRowGap = rowGap; changed = true; }
+        var barOpacity = Config.MeterBarOpacity;
+        if (Ui.Slider("meterbaropacity", "Opacité des barres (%)", ref barOpacity, 10, 100)) { Config.MeterBarOpacity = barOpacity; changed = true; }
+        var rowBg = Config.MeterRowBg;
+        if (ImGui.ColorEdit4("Fond des lignes##meter", ref rowBg, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.MeterRowBg = rowBg; changed = true; }
+
+        var texture = Config.MeterTexture;
+        if (ImGui.BeginCombo("Texture##meter", texture.Length == 0 ? "Unie" : texture.Replace("perso:", string.Empty) + (texture.StartsWith("perso:") ? " (perso)" : string.Empty)))
+        {
+            if (ImGui.Selectable("Unie", texture.Length == 0)) { Config.MeterTexture = string.Empty; changed = true; }
+            foreach (var t in BarsOverlay.Textures)
+                if (ImGui.Selectable(t, texture == t)) { Config.MeterTexture = t; changed = true; }
+            foreach (var custom in BarsOverlay.CustomTextures())
+                if (ImGui.Selectable($"{custom} (perso)", texture == "perso:" + custom)) { Config.MeterTexture = "perso:" + custom; changed = true; }
+            ImGui.EndCombo();
+        }
+
+        var border = Config.MeterBorder;
+        if (ImGui.Checkbox("Contour des lignes##meter", ref border)) { Config.MeterBorder = border; changed = true; }
+        if (Config.MeterBorder)
+        {
+            var borderWidth = Config.MeterBorderWidth;
+            if (Ui.Slider("meterborder", "Épaisseur du contour", ref borderWidth, 1, 4)) { Config.MeterBorderWidth = borderWidth; changed = true; }
+            var borderColor = Config.MeterBorderColor;
+            if (ImGui.ColorEdit4("Couleur et opacité du contour##meter", ref borderColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.MeterBorderColor = borderColor; changed = true; }
+        }
+
+        Ui.Section("Texte");
+        var font = Config.MeterFont;
+        if (ImGui.BeginCombo("Police##meter", font.Length == 0 ? "Dalamud (comme les réglages)" : Fonts.Choices.FirstOrDefault(c => c.Name == font).Label ?? font))
+        {
+            if (ImGui.Selectable("Dalamud (comme les réglages)", font.Length == 0)) { Config.MeterFont = string.Empty; changed = true; }
+            foreach (var (name, label) in Fonts.Choices)
+                if (ImGui.Selectable(label, name == font)) { Config.MeterFont = name; changed = true; }
+            ImGui.EndCombo();
+        }
+
+        var meterFont = Config.MeterFontSize;
+        if (Ui.Slider("meterfont", "Taille du texte", ref meterFont, 10, 40)) { Config.MeterFontSize = meterFont; changed = true; }
+        var textColor = Config.MeterTextColor;
+        if (ImGui.ColorEdit4("Couleur du texte##meter", ref textColor, ImGuiColorEditFlags.NoInputs)) { Config.MeterTextColor = textColor; changed = true; }
+        var outline = Config.MeterTextOutline;
+        if (ImGui.Checkbox("Contour noir autour du texte##meter", ref outline)) { Config.MeterTextOutline = outline; changed = true; }
+
+        if (changed) plugin.Save();
     }
 
     // Affichage général, infobulle et animations.
@@ -1146,22 +1227,6 @@ public sealed partial class SettingsWindow
 
         var avoid = Config.AvoidWindows;
         if (ImGui.Checkbox("Masquer les groupes et les barres sous les fenêtres du jeu", ref avoid)) { Config.AvoidWindows = avoid; changed = true; }
-
-        Ui.Section("Dégâts (IINACT)");
-        var meterOn = Config.MeterEnabled;
-        if (ImGui.Checkbox("Fenêtre de dégâts (il faut IINACT)", ref meterOn)) { Config.MeterEnabled = meterOn; changed = true; }
-        if (Config.MeterEnabled)
-        {
-            ImGui.TextDisabled(plugin.MeterStatus);
-            var rowHeight = Config.MeterRowHeight;
-            if (Ui.Slider("meterrow", "Hauteur des lignes", ref rowHeight, 12, 60)) { Config.MeterRowHeight = rowHeight; changed = true; }
-            var meterFont = Config.MeterFontSize;
-            if (Ui.Slider("meterfont", "Taille du texte", ref meterFont, 10, 40)) { Config.MeterFontSize = meterFont; changed = true; }
-            var meterOpacity = Config.MeterOpacity;
-            if (Ui.Slider("meteropacity", "Opacité du fond (%)", ref meterOpacity, 0, 100)) { Config.MeterOpacity = meterOpacity; changed = true; }
-            var hideEmpty = Config.MeterHideEmpty;
-            if (ImGui.Checkbox("Cacher la fenêtre tant qu'il n'y a aucun combat", ref hideEmpty)) { Config.MeterHideEmpty = hideEmpty; changed = true; }
-        }
 
         Ui.Section("Infobulle");
         var tooltips = Config.Tooltips;

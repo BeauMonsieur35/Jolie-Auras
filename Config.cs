@@ -208,6 +208,21 @@ public sealed class Config : IPluginConfiguration
     public int MeterOpacity { get; set; } = 60;
     public int MeterMode { get; set; }
     public bool MeterHideEmpty { get; set; }
+    public bool MeterPreview { get; set; }
+    public bool MeterShowRank { get; set; } = true;
+    public bool MeterJobIcons { get; set; } = true;
+    public Vector4 MeterWindowBorderColor { get; set; } = new(0.20f, 0.20f, 0.25f, 1);
+    public int MeterRowGap { get; set; } = 1;
+    public int MeterBarOpacity { get; set; } = 70;
+    public Vector4 MeterRowBg { get; set; } = new(0.105f, 0.105f, 0.135f, 0.85f);
+    public string MeterTexture { get; set; } = string.Empty;
+    public bool MeterBorder { get; set; } = true;
+    public int MeterBorderWidth { get; set; } = 1;
+    public Vector4 MeterBorderColor { get; set; } = new(0, 0, 0, 1);
+    // Vide = police de Dalamud (comme les réglages) ; sinon un nom de Fonts.Choices.
+    public string MeterFont { get; set; } = string.Empty;
+    public Vector4 MeterTextColor { get; set; } = new(1, 1, 1, 1);
+    public bool MeterTextOutline { get; set; } = true;
     public bool CursorRing { get; set; } = true;
     public int CursorRingSize { get; set; } = 36;
     public bool CursorRingGcd { get; set; } = true;
