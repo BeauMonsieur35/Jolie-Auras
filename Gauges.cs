@@ -8,7 +8,8 @@ namespace JolieAuras;
 public enum GaugeUnit { Count, Gauge, Seconds }
 
 // Une ressource propre à un job : son identifiant (enregistré), son nom, le job, son maximum et sa lecture.
-public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit, float Max, Func<IJobGauges, float> Read);
+// Alt : la jauge a un deuxième état (ex. Glace ombrale au lieu de Feu astral), dessiné avec la deuxième couleur de la barre.
+public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit, float Max, Func<IJobGauges, float> Read, Func<IJobGauges, bool>? Alt = null, string AltLabel = "");
 
 public static class Gauges
 {
@@ -91,6 +92,8 @@ public static class Gauges
         // Magiciens
         Count("blm.polyglot", BLM, "Polyglottes", 3, g => g.Get<BLMGauge>().PolyglotStacks),
         Count("blm.hearts", BLM, "Cœurs ombraux", 3, g => g.Get<BLMGauge>().UmbralHearts),
+        new("blm.element", BLM, "Feu astral / Glace ombrale", GaugeUnit.Count, 3,
+            g => Math.Max(g.Get<BLMGauge>().AstralFireStacks, g.Get<BLMGauge>().UmbralIceStacks), g => g.Get<BLMGauge>().UmbralIceStacks > 0, "Glace ombrale"),
         Count("blm.fire", BLM, "Feu astral", 3, g => g.Get<BLMGauge>().AstralFireStacks),
         Count("blm.ice", BLM, "Glace ombrale", 3, g => g.Get<BLMGauge>().UmbralIceStacks),
         Timer("blm.enochian", BLM, "Durée du changement d'aspect", 15, g => Sec(g.Get<BLMGauge>().EnochianTimer)),

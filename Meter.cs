@@ -47,13 +47,14 @@ public sealed class MeterClient : IDisposable
     public MeterEncounter? Current { get { lock (sync) return current; } }
 
     // Bouton « effacer » : le combat affiché disparaît (il reste dans l'historique s'il était fini).
-    private (string Title, float Seconds)? cleared;
+    private DateTime? clearedAt;
+    private DateTime lastHit = DateTime.MinValue;
 
     public void Clear()
     {
         lock (sync)
         {
-            if (current != null) cleared = (current.Title, current.Seconds);
+            clearedAt = DateTime.UtcNow;
             current = null;
         }
     }
@@ -111,9 +112,12 @@ public sealed class MeterClient : IDisposable
 
             lock (sync)
             {
-                // Effacé : le même combat déjà fini, renvoyé par IINACT, reste caché ; un autre combat s'affiche.
-                if (cleared is { } c && !encounter.Active && encounter.Title == c.Title && Math.Abs(encounter.Seconds - c.Seconds) < 2) return true;
-                cleared = null;
+                // Effacé : plus rien ne s'affiche tant qu'un nouveau combat n'a pas commencé (combat actif et un coup porté depuis).
+                if (clearedAt is { } at)
+                {
+                    if (!encounter.Active || lastHit <= at) return true;
+                    clearedAt = null;
+                }
                 // Pas de détection de « nouveau combat » par le temps : à la fin, IINACT raccourcit la durée (jusqu'au
                 // dernier coup), ce qui ressemblait à un nouveau combat et vidait le détail. Le détail repart de zéro
                 // seulement au premier coup porté après la fin d'un combat.
@@ -376,6 +380,7 @@ public sealed class MeterClient : IDisposable
                         // Premier coup après la fin d'un combat : nouveau détail.
                         if (ended) { skills = new Dictionary<string, Dictionary<string, SkillStat>>(); ended = false; Note($"vidé : nouveau coup de {player}"); }
                         hitsRead++;
+                        lastHit = DateTime.UtcNow;
                         Add(player, actionId, name, damage, (effect.Param0 & 0x20) != 0, (effect.Param0 & 0x40) != 0, false);
                     }
 

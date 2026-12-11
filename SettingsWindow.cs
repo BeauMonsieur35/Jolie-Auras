@@ -751,6 +751,40 @@ public sealed partial class SettingsWindow
         Ui.Section("Apparence");
         var color = bar.Color;
         if (ImGui.ColorEdit4("Couleur de la barre##bar", ref color, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.Color = color; changed = true; }
+        if (bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId) is { Alt: not null } twoState)
+        {
+            ImGui.SameLine();
+            var altColor = bar.AltColor;
+            if (ImGui.ColorEdit4($"Couleur {twoState.AltLabel}##bar", ref altColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.AltColor = altColor; changed = true; }
+        }
+        // Mage noir : repère sur la barre de mana.
+        if (bar.Source == BarSource.Mana && (bar.JobId == 25 || bar.JobId == 0 && Plugin.Objects.LocalPlayer?.ClassJob.RowId == 25))
+        {
+            var mark = bar.ManaMark;
+            var heartsOn = bar.HeartsColorOn;
+            if (ImGui.Checkbox("Autre couleur quand j'ai des Cœurs ombraux##bar", ref heartsOn)) { bar.HeartsColorOn = heartsOn; changed = true; }
+            if (heartsOn)
+            {
+                ImGui.SameLine();
+                var heartsColor = bar.HeartsColor;
+                if (ImGui.ColorEdit4("Couleur avec Cœurs ombraux##bar", ref heartsColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.HeartsColor = heartsColor; changed = true; }
+            }
+
+            if (ImGui.Checkbox("Repère de mana (Mage noir)##bar", ref mark)) { bar.ManaMark = mark; changed = true; }
+            if (mark)
+            {
+                var markValue = bar.ManaMarkValue;
+                ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
+                if (ImGui.InputInt("Valeur du repère (PM)##bar", ref markValue, 100, 1000)) { bar.ManaMarkValue = Math.Clamp(markValue, 0, 10000); changed = true; }
+                var markWidth = bar.ManaMarkWidth;
+                if (Ui.Slider("manamarkw", "Largeur du repère", ref markWidth, 1, 10)) { bar.ManaMarkWidth = markWidth; changed = true; }
+                var markHeight = bar.ManaMarkHeight;
+                if (Ui.Slider("manamarkh", "Hauteur du repère (% de la barre)", ref markHeight, 10, 100)) { bar.ManaMarkHeight = markHeight; changed = true; }
+                var markColor = bar.ManaMarkColor;
+                if (ImGui.ColorEdit4("Couleur du repère##bar", ref markColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.ManaMarkColor = markColor; changed = true; }
+            }
+        }
+
         var back = bar.BackColor;
         if (ImGui.ColorEdit4("Couleur du fond##bar", ref back, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.BackColor = back; changed = true; }
         var border = bar.Border;

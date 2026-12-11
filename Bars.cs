@@ -56,6 +56,16 @@ public sealed class TrackerBar
     // La barre se remplit au lieu de se vider.
     public bool Reverse { get; set; }
     public Vector4 Color { get; set; } = new(0.25f, 0.65f, 1f, 1f);
+    // Deuxième couleur, pour les jauges à deux états (Glace ombrale sur la barre Feu astral / Glace ombrale).
+    public Vector4 AltColor { get; set; } = new(0.35f, 0.7f, 1f, 1f);
+    // Mage noir : repère sur la barre de mana (valeur en PM, largeur en pixels, hauteur en % de la barre, couleur).
+    public bool HeartsColorOn { get; set; }
+    public Vector4 HeartsColor { get; set; } = new(0.6f, 0.4f, 1f, 1f);
+    public bool ManaMark { get; set; }
+    public int ManaMarkValue { get; set; } = 2400;
+    public int ManaMarkWidth { get; set; } = 2;
+    public int ManaMarkHeight { get; set; } = 100;
+    public Vector4 ManaMarkColor { get; set; } = new(1f, 1f, 1f, 1f);
     public Vector4 BackColor { get; set; } = new(0.05f, 0.05f, 0.08f, 0.85f);
     public Vector4 TextColor { get; set; } = Vector4.One;
     // Taille du texte choisie par l'utilisateur (jamais adaptée à la barre).
@@ -127,7 +137,7 @@ public sealed class TrackerBar
         Name = b.Name, Enabled = b.Enabled, JobId = b.JobId, Source = b.Source, Kind = b.Kind, Id = b.Id, GaugeId = b.GaugeId,
         Position = b.Position, Width = b.Width, Height = b.Height, ShowIcon = b.ShowIcon, ShowName = b.ShowName,
         ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
-        Color = b.Color, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
+        Color = b.Color, AltColor = b.AltColor, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
         Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor,
@@ -271,6 +281,8 @@ public sealed class BarsOverlay : IDisposable
         float gaugeMax = 0;
         float overFraction = 0;
         float curValue = 0, maxValue = 0;
+        var altState = false;
+        var hearts = false;
         float ruleValue = float.NaN; // valeur réelle pour les règles de couleur (par défaut : la valeur de la barre)
         var ready = false;
         uint iconId = 0;
@@ -288,6 +300,9 @@ public sealed class BarsOverlay : IDisposable
                 fraction = max > 0 ? Math.Clamp((float)current / max, 0, 1) : 0;
                 time = $"{fraction * 100:0}%";
                 if (label.Length == 0) label = mana ? "Mana" : "Points de vie";
+                // Mage noir : couleur à part tant que des Cœurs ombraux sont disponibles.
+                if (mana && bar.HeartsColorOn && player.ClassJob.RowId == 25)
+                    try { hearts = Plugin.JobGauges.Get<Dalamud.Game.ClientState.JobGauge.Types.BLMGauge>().UmbralHearts > 0; } catch { hearts = false; }
                 break;
             }
             case BarSource.Gauge:
@@ -308,6 +323,7 @@ public sealed class BarsOverlay : IDisposable
                 try { value = def.Read(Plugin.JobGauges); }
                 catch { return; }
 
+                try { altState = def.Alt?.Invoke(Plugin.JobGauges) ?? false; } catch { altState = false; }
                 gaugeMax = Gauges.MaxFor(def, player.Level);
                 curValue = value; maxValue = gaugeMax;
                 if (bar.Overflow && gaugeMax > 0) overFraction = Math.Clamp((value - gaugeMax) / gaugeMax, 0, 1);
@@ -380,7 +396,7 @@ public sealed class BarsOverlay : IDisposable
             smoothed[bar.Key] = shown;
             fraction = shown;
         }
-        var fillColor = ready ? bar.ReadyColor : bar.Color;
+        var fillColor = ready ? bar.ReadyColor : altState ? bar.AltColor : hearts ? bar.HeartsColor : bar.Color;
         // Couleur d'alerte quand la part restante passe sous le seuil (et qu'il reste quelque chose à suivre).
         // Règles de couleur : la première vraie l'emporte sur la couleur de base et sur l'alerte.
         if (!ready)
@@ -523,6 +539,16 @@ public sealed class BarsOverlay : IDisposable
                         draw.AddLine(new Vector2(x, left.Y), new Vector2(x, end.Y), line, thickness);
                     }
                 }
+            }
+
+            // Mage noir : petit repère sur la barre de mana à la valeur choisie (ex. 2400 PM, de quoi lancer Désespoir/Flare…).
+            if (bar.Source == BarSource.Mana && bar.ManaMark && player.ClassJob.RowId == 25 && maxValue > 0 && bar.ManaMarkValue < maxValue)
+            {
+                var markX = MathF.Round(left.X + inner * bar.ManaMarkValue / maxValue);
+                var markWidth = MathF.Max(1, MathF.Round(bar.ManaMarkWidth * scale));
+                var markHeight = (end.Y - left.Y) * Math.Clamp(bar.ManaMarkHeight, 10, 100) / 100f;
+                var top = left.Y + (end.Y - left.Y - markHeight) / 2;
+                draw.AddRectFilled(new Vector2(markX - markWidth / 2, top), new Vector2(markX - markWidth / 2 + markWidth, top + markHeight), ImGui.GetColorU32(bar.ManaMarkColor));
             }
 
             // Par segments : chaque case a sa propre bordure ; sinon une bordure autour de la barre.
