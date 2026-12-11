@@ -153,6 +153,12 @@ public sealed class TrackerBar
 // Dessin des barres de suivi.
 public sealed class BarsOverlay : IDisposable
 {
+    // Incantation suivie pour la prévisualisation du mana (une seule fois par image, partagée par les barres de mana).
+    private int castFrame = -1;
+    private uint castId;
+    private int castStartMp, castCost, castGain;
+    private float lastCastTime;
+
     private readonly Plugin plugin;
     private readonly Fonts fonts = new();
     // Couche de textes de l'Overlay : les textes des barres y sont dessinés en dernier, devant toutes les barres et icônes.
@@ -308,18 +314,37 @@ public sealed class BarsOverlay : IDisposable
                 // Pendant une incantation : part du mana que le sort va coûter (coût réel donné par le jeu).
                 if (mana && bar.CostPreview && player.IsCasting && max > 0)
                 {
-                    var cost = 0;
-                    try { unsafe { cost = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.GetActionCost(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, player.CastActionId, 0, 0, 0, 0); } } catch { cost = 0; }
-                    if (cost > 0) costFraction = Math.Clamp((float)Math.Min(cost, current) / max, 0, fraction);
-                    // Mage noir, sort de Glace sous Glace ombrale : gain estimé (règle de Dawntrail : 2500 / 5000 / 10000 PM selon les charges).
-                    if (player.ClassJob.RowId == 25 && player.CastActionId is 142 or 25793 or 154 or 3576 or 159 or 25795)
+                    // Coût et gain lus au début de l'incantation, avec le mana de ce moment-là : le jeu retire (ou rend) le mana
+                    // un peu avant la fin de l'incantation ; dès que c'est fait, la prévisualisation correspondante disparaît.
+                    var frame = ImGui.GetFrameCount();
+                    if (castFrame != frame)
                     {
-                        var ice = 0;
-                        try { ice = Plugin.JobGauges.Get<Dalamud.Game.ClientState.JobGauge.Types.BLMGauge>().UmbralIceStacks; } catch { ice = 0; }
-                        var gain = ice switch { 1 => 2500, 2 => 5000, >= 3 => 10000, _ => 0 };
-                        if (gain > 0) gainFraction = Math.Clamp((float)gain / max, 0, 1 - fraction);
+                        castFrame = frame;
+                        if (player.CastActionId != castId || player.CurrentCastTime < lastCastTime)
+                        {
+                            castId = player.CastActionId;
+                            castStartMp = (int)current;
+                            castCost = 0;
+                            try { unsafe { castCost = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.GetActionCost(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, castId, 0, 0, 0, 0); } } catch { castCost = 0; }
+                            castGain = 0;
+                            // Mage noir, sort de Glace sous Glace ombrale : gain estimé (règle de Dawntrail : 2500 / 5000 / 10000 PM selon les charges).
+                            if (player.ClassJob.RowId == 25 && castId is 142 or 25793 or 154 or 3576 or 159 or 25795)
+                            {
+                                var ice = 0;
+                                try { ice = Plugin.JobGauges.Get<Dalamud.Game.ClientState.JobGauge.Types.BLMGauge>().UmbralIceStacks; } catch { ice = 0; }
+                                castGain = ice switch { 1 => 2500, 2 => 5000, >= 3 => 10000, _ => 0 };
+                            }
+                        }
+
+                        lastCastTime = player.CurrentCastTime;
                     }
+
+                    var spent = castCost > 0 && current <= castStartMp - castCost / 2;
+                    var gained = castGain > 0 && current >= castStartMp + Math.Min(castGain, (int)max - castStartMp) / 2 && current > castStartMp;
+                    if (castCost > 0 && !spent) costFraction = Math.Clamp((float)Math.Min(castCost, current) / max, 0, fraction);
+                    if (castGain > 0 && !gained) gainFraction = Math.Clamp((float)castGain / max, 0, 1 - fraction);
                 }
+                else if (mana && !player.IsCasting) castId = 0;
 
                 // Mage noir : couleur à part tant que des Cœurs ombraux sont disponibles.
                 if (mana && bar.HeartsColorOn && player.ClassJob.RowId == 25)
