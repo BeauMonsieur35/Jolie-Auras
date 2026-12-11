@@ -340,6 +340,8 @@ public sealed class MeterClient : IDisposable
 
     // Chaque coup porté à un ennemi par un joueur ou son familier (pour les dégâts flottants).
     public static event Action<MeterHit>? Hit;
+    // Toute action lancée (lanceur, identifiant) : sert au recalage de la chronologie des boss.
+    public static event Action<uint, uint>? ActionUsed;
 
     private unsafe void StartEffectHook()
     {
@@ -359,6 +361,7 @@ public sealed class MeterClient : IDisposable
         effectHook!.Original(casterId, caster, targetPos, header, effects, targets);
         try
         {
+            if (header->ActionType == 1) ActionUsed?.Invoke(casterId, header->ActionId);
             if (header->ActionType != 1 && header->ActionType != 2) return; // actions et objets seulement
             var player = Owner(casterId, out var pet);
             if (player == null) return;

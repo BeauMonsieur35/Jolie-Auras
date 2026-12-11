@@ -34,6 +34,8 @@ public sealed class Overlay
     private readonly MeterWindow meter;
     private readonly DamageNumbers damageNumbers;
     public string MeterStatus => meter.Status;
+    private readonly TimelineOverlay timeline;
+    public string TimelineStatus => timeline.Status;
     // Textes (durées, charges, coût, barres) : dessinés en dernier, dans une fenêtre au-dessus de toutes les barres et icônes.
     private readonly List<Action> textLayer = new();
 
@@ -43,6 +45,7 @@ public sealed class Overlay
         bars = new BarsOverlay(plugin) { TextLayer = textLayer };
         meter = new MeterWindow(plugin);
         damageNumbers = new DamageNumbers(plugin);
+        timeline = new TimelineOverlay(plugin);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, "ActionDetail", OnTooltipPreDraw);
     }
 
@@ -55,6 +58,7 @@ public sealed class Overlay
         bars.Dispose();
         meter.Dispose();
         damageNumbers.Dispose();
+        timeline.Dispose();
     }
 
     private Config Config => plugin.Config;
@@ -133,6 +137,7 @@ public sealed class Overlay
 
         DrawTextLayer();
         damageNumbers.Draw();
+        timeline.Draw();
         meter.Draw(covers);
         DrawRoleReminder(player, covers);
         DrawButton(covers);

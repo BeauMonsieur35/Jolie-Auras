@@ -203,6 +203,31 @@ public sealed class Config : IPluginConfiguration
     public bool MeterEnabled { get; set; } = true;
     public bool MeterDefaultChecked { get; set; }
 
+    // Chronologie des boss (données cactbot) : barres des prochaines capacités, zone d'alerte plus visible.
+    public bool TlEnabled { get; set; } = true;
+    public bool TlPreview { get; set; }
+    public bool TlTranslate { get; set; } = true;
+    public Vector2 TlPos { get; set; } = new(500, 250);
+    public Vector2 TlAlertPos { get; set; } = new(800, 380);
+    public int TlWidth { get; set; } = 260;
+    public int TlHeight { get; set; } = 22;
+    public int TlVisible { get; set; } = 30;
+    public int TlMaxRows { get; set; } = 6;
+    public bool TlTextRight { get; set; }
+    public bool TlBackground { get; set; } = true;
+    public bool TlBorder { get; set; } = true;
+    public Vector4 TlBgColor { get; set; } = new(0.08f, 0.08f, 0.10f, 0.70f);
+    public Vector4 TlBarColor { get; set; } = new(0.35f, 0.55f, 0.90f, 0.90f);
+    public Vector4 TlUrgentColor { get; set; } = new(0.90f, 0.25f, 0.25f, 0.95f);
+    public Vector4 TlTextColor { get; set; } = new(1, 1, 1, 1);
+    public int TlUrgent { get; set; } = 5;
+    public bool TlAlert { get; set; } = true;
+    public int TlAlertThreshold { get; set; } = 10;
+    public int TlAlertScale { get; set; } = 150;
+    public string TlFont { get; set; } = string.Empty;
+    public int TlFontSize { get; set; } = 16;
+    public string TlTexture { get; set; } = string.Empty;
+
     // Dégâts flottants (expérimental) : chiffres de tes coups dessinés par JolieAuras au-dessus des ennemis.
     public bool FlyEnabled { get; set; }
     public bool FlyPreview { get; set; }

@@ -139,6 +139,12 @@ public sealed partial class SettingsWindow
                     ImGui.EndTabItem();
                 }
 
+                if (Ui.Tab("Chronologie"))
+                {
+                    DrawTimelineOptions();
+                    ImGui.EndTabItem();
+                }
+
                 if (Ui.Tab("Options"))
                 {
                     DrawOptions();
@@ -1147,6 +1153,81 @@ public sealed partial class SettingsWindow
     }
 
     // Dégâts flottants (expérimental).
+    private void DrawTimelineOptions()
+    {
+        var changed = false;
+        Ui.Section("Chronologie des boss");
+        ImGui.TextWrapped("Les prochaines capacités du boss, d'après les chronologies de cactbot (M9S à M12S pour l'instant). Le chrono démarre à l'entrée en combat et se recale sur les incantations du boss.");
+        ImGui.TextDisabled(plugin.TimelineStatus);
+        var on = Config.TlEnabled;
+        if (ImGui.Checkbox("Activer la chronologie##tl", ref on)) { Config.TlEnabled = on; changed = true; }
+        var preview = Config.TlPreview;
+        if (ImGui.Checkbox("Aperçu (tant que les réglages sont ouverts) : glisser les barres pour les placer##tl", ref preview)) { Config.TlPreview = preview; changed = true; }
+        var translate = Config.TlTranslate;
+        if (ImGui.Checkbox("Noms dans la langue du jeu##tl", ref translate)) { Config.TlTranslate = translate; changed = true; }
+
+        Ui.Section("Barres");
+        var visible = Config.TlVisible;
+        if (Ui.Slider("tlvisible", "Secondes visibles à l'avance", ref visible, 10, 120)) { Config.TlVisible = visible; changed = true; }
+        var rows = Config.TlMaxRows;
+        if (Ui.Slider("tlrows", "Nombre de barres au maximum", ref rows, 1, 15)) { Config.TlMaxRows = rows; changed = true; }
+        var width = Config.TlWidth;
+        if (Ui.Slider("tlwidth", "Largeur", ref width, 100, 600)) { Config.TlWidth = width; changed = true; }
+        var height = Config.TlHeight;
+        if (Ui.Slider("tlheight", "Hauteur", ref height, 12, 60)) { Config.TlHeight = height; changed = true; }
+        var right = Config.TlTextRight;
+        if (ImGui.Checkbox("Nom à droite (temps à gauche)##tl", ref right)) { Config.TlTextRight = right; changed = true; }
+        var background = Config.TlBackground;
+        if (ImGui.Checkbox("Fond des barres##tl", ref background)) { Config.TlBackground = background; changed = true; }
+        if (background)
+        {
+            ImGui.SameLine();
+            var bg = Config.TlBgColor;
+            if (ImGui.ColorEdit4("Couleur du fond##tl", ref bg, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.TlBgColor = bg; changed = true; }
+        }
+        var border = Config.TlBorder;
+        if (ImGui.Checkbox("Bordure noire##tl", ref border)) { Config.TlBorder = border; changed = true; }
+        var barColor = Config.TlBarColor;
+        if (ImGui.ColorEdit4("Couleur des barres##tl", ref barColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.TlBarColor = barColor; changed = true; }
+        var urgentColor = Config.TlUrgentColor;
+        if (ImGui.ColorEdit4("Couleur d'urgence##tl", ref urgentColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.TlUrgentColor = urgentColor; changed = true; }
+        var urgent = Config.TlUrgent;
+        if (Ui.Slider("tlurgent", "Couleur d'urgence sous (secondes)", ref urgent, 0, 15)) { Config.TlUrgent = urgent; changed = true; }
+        var currentTexture = Config.TlTexture;
+        if (ImGui.BeginCombo("Texture##tl", currentTexture.Length > 0 ? currentTexture : "Uni"))
+        {
+            if (ImGui.Selectable("Uni", currentTexture.Length == 0)) { Config.TlTexture = string.Empty; changed = true; }
+            foreach (var name in BarsOverlay.Textures)
+                if (ImGui.Selectable(name, name == currentTexture)) { Config.TlTexture = name; changed = true; }
+            ImGui.EndCombo();
+        }
+
+        Ui.Section("Zone d'alerte");
+        var alert = Config.TlAlert;
+        if (ImGui.Checkbox("Sous le seuil, la barre passe dans la zone d'alerte (emplacement à part)##tl", ref alert)) { Config.TlAlert = alert; changed = true; }
+        var threshold = Config.TlAlertThreshold;
+        if (Ui.Slider("tlthreshold", "Seuil (secondes)", ref threshold, 1, 30)) { Config.TlAlertThreshold = threshold; changed = true; }
+        var zoom = Config.TlAlertScale;
+        if (Ui.Slider("tlzoom", "Taille dans la zone d'alerte (%)", ref zoom, 100, 300)) { Config.TlAlertScale = zoom; changed = true; }
+
+        Ui.Section("Texte");
+        var currentFont = Config.TlFont;
+        if (ImGui.BeginCombo("Police##tl", Fonts.Choices.FirstOrDefault(c => c.Name == currentFont).Label ?? currentFont))
+        {
+            foreach (var (name, label) in Fonts.Choices)
+                if (ImGui.Selectable(label, name == currentFont)) { Config.TlFont = name; changed = true; }
+            ImGui.EndCombo();
+        }
+        var size = Config.TlFontSize;
+        if (Ui.Slider("tlsize", "Taille du texte", ref size, 10, 40)) { Config.TlFontSize = size; changed = true; }
+        var textColor = Config.TlTextColor;
+        if (ImGui.ColorEdit4("Couleur du texte##tl", ref textColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.TlTextColor = textColor; changed = true; }
+
+        ImGui.Spacing();
+        ImGui.TextColored(Ui.Muted, "Données : cactbot (licence Apache 2.0), github.com/OverlayPlugin/cactbot");
+        if (changed) plugin.Save();
+    }
+
     private void DrawFlyOptions()
     {
         var changed = false;

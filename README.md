@@ -8,6 +8,7 @@ sous forme d'icônes, dans des groupes aimantés, avec le style des barres d'act
 - Remplacement d'une action par une autre, regroupement des versions améliorées d'une même action
 - Infobulle du jeu repositionnable
 - Journal de combat : dégâts, soins, dégâts subis et détail par compétence
+- Chronologie des boss : prochaines capacités en barres, avec une zone d'alerte (M9S à M12S)
 
 Commande : `/jolieauras` ou `/ja` pour ouvrir les réglages.
 
@@ -22,6 +23,10 @@ Commande : `/jolieauras` ou `/ja` pour ouvrir les réglages.
 
 **[IINACT](https://github.com/marzent/IINACT) est nécessaire au journal de combat.**
 Installe-le depuis `/xlplugins` : il est dans le dépôt officiel de Dalamud. JolieAuras s'y connecte tout seul.
+
+### Chronologie des boss
+
+Les chronologies viennent de [cactbot](https://github.com/OverlayPlugin/cactbot) (licence Apache 2.0, copie dans `Timelines/LICENSE-cactbot.txt`).
 
 ## Avertissement
 
