@@ -59,6 +59,9 @@ public sealed class TrackerBar
     // Deuxième couleur, pour les jauges à deux états (Glace ombrale sur la barre Feu astral / Glace ombrale).
     public Vector4 AltColor { get; set; } = new(0.35f, 0.7f, 1f, 1f);
     // Mage noir : repère sur la barre de mana (valeur en PM, largeur en pixels, hauteur en % de la barre, couleur).
+    // Mana : pendant une incantation, la part que le sort va coûter s'affiche dans une autre couleur.
+    public bool CostPreview { get; set; }
+    public int PreviewOpacity { get; set; } = 35;
     public bool HeartsColorOn { get; set; }
     public Vector4 HeartsColor { get; set; } = new(0.6f, 0.4f, 1f, 1f);
     public bool ManaMark { get; set; }
@@ -137,7 +140,7 @@ public sealed class TrackerBar
         Name = b.Name, Enabled = b.Enabled, JobId = b.JobId, Source = b.Source, Kind = b.Kind, Id = b.Id, GaugeId = b.GaugeId,
         Position = b.Position, Width = b.Width, Height = b.Height, ShowIcon = b.ShowIcon, ShowName = b.ShowName,
         ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
-        Color = b.Color, AltColor = b.AltColor, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
+        Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, PreviewOpacity = b.PreviewOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
         Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor,
@@ -283,6 +286,8 @@ public sealed class BarsOverlay : IDisposable
         float curValue = 0, maxValue = 0;
         var altState = false;
         var hearts = false;
+        var costFraction = 0f;
+        var gainFraction = 0f;
         float ruleValue = float.NaN; // valeur réelle pour les règles de couleur (par défaut : la valeur de la barre)
         var ready = false;
         uint iconId = 0;
@@ -300,6 +305,22 @@ public sealed class BarsOverlay : IDisposable
                 fraction = max > 0 ? Math.Clamp((float)current / max, 0, 1) : 0;
                 time = $"{fraction * 100:0}%";
                 if (label.Length == 0) label = mana ? "Mana" : "Points de vie";
+                // Pendant une incantation : part du mana que le sort va coûter (coût réel donné par le jeu).
+                if (mana && bar.CostPreview && player.IsCasting && max > 0)
+                {
+                    var cost = 0;
+                    try { unsafe { cost = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.GetActionCost(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, player.CastActionId, 0, 0, 0, 0); } } catch { cost = 0; }
+                    if (cost > 0) costFraction = Math.Clamp((float)Math.Min(cost, current) / max, 0, fraction);
+                    // Mage noir, sort de Glace sous Glace ombrale : gain estimé (règle de Dawntrail : 2500 / 5000 / 10000 PM selon les charges).
+                    if (player.ClassJob.RowId == 25 && player.CastActionId is 142 or 25793 or 154 or 3576 or 159 or 25795)
+                    {
+                        var ice = 0;
+                        try { ice = Plugin.JobGauges.Get<Dalamud.Game.ClientState.JobGauge.Types.BLMGauge>().UmbralIceStacks; } catch { ice = 0; }
+                        var gain = ice switch { 1 => 2500, 2 => 5000, >= 3 => 10000, _ => 0 };
+                        if (gain > 0) gainFraction = Math.Clamp((float)gain / max, 0, 1 - fraction);
+                    }
+                }
+
                 // Mage noir : couleur à part tant que des Cœurs ombraux sont disponibles.
                 if (mana && bar.HeartsColorOn && player.ClassJob.RowId == 25)
                     try { hearts = Plugin.JobGauges.Get<Dalamud.Game.ClientState.JobGauge.Types.BLMGauge>().UmbralHearts > 0; } catch { hearts = false; }
@@ -538,6 +559,27 @@ public sealed class BarsOverlay : IDisposable
                         var x = left.X + inner * i / bar.SplitCount;
                         draw.AddLine(new Vector2(x, left.Y), new Vector2(x, end.Y), line, thickness);
                     }
+                }
+            }
+
+            // Prévisualisation pendant l'incantation : la part que le sort va dépenser (au bout du remplissage) et celle qu'il
+            // va rendre (au-delà), dans la couleur de la barre, plus transparente. La vraie valeur la remplace dès qu'elle arrive.
+            if (costFraction > 0 || gainFraction > 0)
+            {
+                var ghost = ImGui.GetColorU32(fillColor with { W = fillColor.W * Math.Clamp(bar.PreviewOpacity, 5, 90) / 100f });
+                if (costFraction > 0)
+                {
+                    var from = MathF.Round(left.X + inner * (fraction - costFraction));
+                    var to = MathF.Round(left.X + inner * fraction);
+                    draw.AddRectFilled(new Vector2(from, left.Y), new Vector2(to, end.Y), ImGui.GetColorU32(bar.BackColor));
+                    draw.AddRectFilled(new Vector2(from, left.Y), new Vector2(to, end.Y), ghost);
+                }
+
+                if (gainFraction > 0)
+                {
+                    var from = MathF.Round(left.X + inner * fraction);
+                    var to = MathF.Round(left.X + inner * (fraction + gainFraction));
+                    draw.AddRectFilled(new Vector2(from, left.Y), new Vector2(to, end.Y), ghost);
                 }
             }
 

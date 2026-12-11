@@ -757,6 +757,19 @@ public sealed partial class SettingsWindow
             var altColor = bar.AltColor;
             if (ImGui.ColorEdit4($"Couleur {twoState.AltLabel}##bar", ref altColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.AltColor = altColor; changed = true; }
         }
+        // Mana : prévisualisation du coût du sort en cours d'incantation (tous les jobs).
+        if (bar.Source == BarSource.Mana)
+        {
+            var preview = bar.CostPreview;
+            if (ImGui.Checkbox("Prévisualiser le mana dépensé et gagné pendant une incantation##bar", ref preview)) { bar.CostPreview = preview; changed = true; }
+            if (preview)
+            {
+                var previewOpacity = bar.PreviewOpacity;
+                if (Ui.Slider("previewopacity", "Opacité de la prévisualisation (%)", ref previewOpacity, 5, 90)) { bar.PreviewOpacity = previewOpacity; changed = true; }
+                ImGui.TextDisabled("Gain (Mage noir, sorts de Glace) : estimation selon les charges de Glace ombrale.");
+            }
+        }
+
         // Mage noir : repère sur la barre de mana.
         if (bar.Source == BarSource.Mana && (bar.JobId == 25 || bar.JobId == 0 && Plugin.Objects.LocalPlayer?.ClassJob.RowId == 25))
         {
