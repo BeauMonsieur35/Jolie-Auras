@@ -210,7 +210,6 @@ public sealed class TimelineOverlay : IDisposable
 {
     private readonly Plugin plugin;
     private readonly Fonts fonts = new();
-    private readonly Dictionary<uint, Timeline> byZone = new();
     private readonly Dictionary<ulong, (uint Action, float Total)> casting = new();
     private readonly Dictionary<uint, string> names = new();
     private TimelineRun? run;
@@ -231,23 +230,49 @@ public sealed class TimelineOverlay : IDisposable
         fonts.Dispose();
     }
 
+    // Index : zone -> fichier. Une chronologie n'est lue qu'au moment d'entrer dans sa zone.
+    private readonly Dictionary<uint, string> files = new();
+    private readonly Dictionary<uint, Timeline?> parsed = new();
+
     private void Load()
     {
-        var assembly = Assembly.GetExecutingAssembly();
-        foreach (var resource in assembly.GetManifestResourceNames().Where(r => r.StartsWith("JolieAuras.Timelines.") && r.EndsWith(".txt") && !r.Contains("LICENSE")))
+        try
+        {
+            var assembly = Assembly.GetExecutingAssembly();
+            using var stream = assembly.GetManifestResourceStream("JolieAuras.Timelines.index.txt")!;
+            using var reader = new StreamReader(stream);
+            string? line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                var parts = line.Split(' ', 2);
+                if (parts.Length == 2 && uint.TryParse(parts[0], out var zone)) files[zone] = parts[1].Trim();
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Warning(e, "Index des chronologies illisible");
+        }
+    }
+
+    private Timeline? TimelineFor(uint zone)
+    {
+        if (parsed.TryGetValue(zone, out var known)) return known;
+        Timeline? timeline = null;
+        if (files.TryGetValue(zone, out var file))
         {
             try
             {
-                using var stream = assembly.GetManifestResourceStream(resource)!;
+                using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("JolieAuras.Timelines." + file)!;
                 using var reader = new StreamReader(stream);
-                var timeline = Timeline.Parse(reader.ReadToEnd());
-                if (timeline.Zone != 0) byZone[timeline.Zone] = timeline;
+                timeline = Timeline.Parse(reader.ReadToEnd());
             }
             catch (Exception e)
             {
-                Plugin.Log.Warning(e, $"Chronologie illisible : {resource}");
+                Plugin.Log.Warning(e, $"Chronologie illisible : {file}");
             }
         }
+
+        return parsed[zone] = timeline;
     }
 
     // Fin d'une capacité (effet d'action) lancée par un ennemi.
@@ -293,7 +318,8 @@ public sealed class TimelineOverlay : IDisposable
         if (inCombat && !wasInCombat)
         {
             casting.Clear();
-            run = Config.TlEnabled && byZone.TryGetValue(Plugin.ClientState.TerritoryType, out var timeline) ? new TimelineRun(timeline) : null;
+            var timeline = Config.TlEnabled ? TimelineFor(Plugin.ClientState.TerritoryType) : null;
+            run = timeline != null ? new TimelineRun(timeline) : null;
         }
         else if (!inCombat && wasInCombat) run = null;
         wasInCombat = inCombat;
@@ -433,7 +459,8 @@ public sealed class TimelineOverlay : IDisposable
         {
             var zone = Plugin.ClientState.TerritoryType;
             if (run != null) return $"En cours : {run.Timeline.Title} ({run.Now:0} s)";
-            return byZone.TryGetValue(zone, out var t) ? $"Chronologie prête : {t.Title}" : $"Pas de chronologie pour cette zone ({zone}). Combats connus : {byZone.Count}.";
+            var t = TimelineFor(zone);
+            return t != null ? $"Chronologie prête : {t.Title}" : $"Pas de chronologie pour cette zone ({zone}). Combats connus : {files.Count}.";
         }
     }
 }

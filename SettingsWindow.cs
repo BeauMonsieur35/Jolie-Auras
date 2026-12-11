@@ -1157,7 +1157,7 @@ public sealed partial class SettingsWindow
     {
         var changed = false;
         Ui.Section("Chronologie des boss");
-        ImGui.TextWrapped("Les prochaines capacités du boss, d'après les chronologies de cactbot (M9S à M12S pour l'instant). Le chrono démarre à l'entrée en combat et se recale sur les incantations du boss.");
+        ImGui.TextWrapped("Les prochaines capacités du boss, d'après les chronologies de cactbot (tous les raids, donjons et défis qui ont une chronologie cactbot). Le chrono démarre à l'entrée en combat et se recale sur les incantations du boss.");
         ImGui.TextDisabled(plugin.TimelineStatus);
         var on = Config.TlEnabled;
         if (ImGui.Checkbox("Activer la chronologie##tl", ref on)) { Config.TlEnabled = on; changed = true; }

@@ -8,7 +8,7 @@ sous forme d'icônes, dans des groupes aimantés, avec le style des barres d'act
 - Remplacement d'une action par une autre, regroupement des versions améliorées d'une même action
 - Infobulle du jeu repositionnable
 - Journal de combat : dégâts, soins, dégâts subis et détail par compétence
-- Chronologie des boss : prochaines capacités en barres, avec une zone d'alerte (M9S à M12S)
+- Chronologie des boss : prochaines capacités en barres, avec une zone d'alerte (raids, donjons, défis, Ultimes)
 
 Commande : `/jolieauras` ou `/ja` pour ouvrir les réglages.
 
