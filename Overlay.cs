@@ -714,7 +714,7 @@ public sealed class Overlay
             // Seulement le rond central de l'icône (sans le fond carré), découpé en cercle.
             ImGui.GetWindowDrawList().AddImageRounded(wrap.Handle, pos, pos + size, new Vector2(0.14f), new Vector2(0.86f), ImGui.GetColorU32(new Vector4(1, 1, 1, hovered ? 1f : 0.85f)), size.X / 2);
             // Contour noir autour du rond.
-            var thickness = Math.Max(1.5f, 2f * ImGuiHelpers.GlobalScale);
+            var thickness = Math.Max(1f, ImGuiHelpers.GlobalScale);
             ImGui.GetWindowDrawList().AddCircle(pos + size / 2, size.X / 2 - thickness / 2, ImGui.GetColorU32(new Vector4(0, 0, 0, 1)), 0, thickness);
             if (hovered) ImGui.SetTooltip((Config.Locked ? "JolieAuras : clic pour ouvrir les réglages" : "JolieAuras : clic pour ouvrir ou fermer les réglages, glisser pour déplacer (sur la grille)") + "\nClic droit : afficher ou cacher le journal de combat");
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
