@@ -763,6 +763,18 @@ public sealed partial class SettingsWindow
             var altColor = bar.AltColor;
             if (ImGui.ColorEdit4($"Couleur {twoState.AltLabel}##bar", ref altColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.AltColor = altColor; changed = true; }
         }
+        // Mage noir, Polyglottes : la prochaine charge se remplit petit à petit (plus transparente).
+        if (bar.Source == BarSource.Gauge && bar.GaugeId == "blm.polyglot")
+        {
+            var progress = bar.PolyProgress;
+            if (ImGui.Checkbox("Montrer la progression vers la prochaine charge##bar", ref progress)) { bar.PolyProgress = progress; changed = true; }
+            if (progress)
+            {
+                var progressOpacity = bar.PolyProgressOpacity;
+                if (Ui.Slider("polyopacity", "Opacité de la progression (%)", ref progressOpacity, 5, 90)) { bar.PolyProgressOpacity = progressOpacity; changed = true; }
+            }
+        }
+
         // Mana : prévisualisation du coût du sort en cours d'incantation (tous les jobs).
         if (bar.Source == BarSource.Mana)
         {

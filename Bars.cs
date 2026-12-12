@@ -1,4 +1,5 @@
 using System.Numerics;
+using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -62,6 +63,9 @@ public sealed class TrackerBar
     // Mana : pendant une incantation, la part que le sort va coûter s'affiche dans une autre couleur.
     public bool CostPreview { get; set; }
     public int PreviewOpacity { get; set; } = 35;
+    // Mage noir, Polyglottes : la charge en cours de recharge se remplit petit à petit, plus transparente.
+    public bool PolyProgress { get; set; } = true;
+    public int PolyProgressOpacity { get; set; } = 35;
     public bool HeartsColorOn { get; set; }
     public Vector4 HeartsColor { get; set; } = new(0.6f, 0.4f, 1f, 1f);
     public bool ManaMark { get; set; }
@@ -140,7 +144,7 @@ public sealed class TrackerBar
         Name = b.Name, Enabled = b.Enabled, JobId = b.JobId, Source = b.Source, Kind = b.Kind, Id = b.Id, GaugeId = b.GaugeId,
         Position = b.Position, Width = b.Width, Height = b.Height, ShowIcon = b.ShowIcon, ShowName = b.ShowName,
         ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
-        Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, PreviewOpacity = b.PreviewOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
+        Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
         Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor,
@@ -157,6 +161,8 @@ public sealed class BarsOverlay : IDisposable
     private int castFrame = -1;
     private uint castId;
     private int castStartMp, castCost, castGain;
+    private int lastEnochian;
+    private bool enochianUp;
     private float lastCastTime;
 
     private readonly Plugin plugin;
@@ -289,6 +295,8 @@ public sealed class BarsOverlay : IDisposable
         var idle = false;
         float gaugeMax = 0;
         float overFraction = 0;
+        var progSegment = -1;
+        float progPart = 0;
         float curValue = 0, maxValue = 0;
         var altState = false;
         var hearts = false;
@@ -371,6 +379,23 @@ public sealed class BarsOverlay : IDisposable
 
                 try { altState = def.Alt?.Invoke(Plugin.JobGauges) ?? false; } catch { altState = false; }
                 gaugeMax = Gauges.MaxFor(def, player.Level);
+                // Polyglottes : progression vers la prochaine charge (30 s), sur la première case vide.
+                if (def.Id == "blm.polyglot" && bar.PolyProgress && value < gaugeMax)
+                {
+                    try
+                    {
+                        var blm = Plugin.JobGauges.Get<BLMGauge>();
+                        var timer = blm.EnochianTimer;
+                        // Le sens du compteur n'est pas documenté : on le déduit de son évolution (il monte ou il descend).
+                        if (timer != lastEnochian) { if (Math.Abs(timer - lastEnochian) < 5000) enochianUp = timer > lastEnochian; lastEnochian = timer; }
+                        if (timer > 0 && (blm.AstralFireStacks > 0 || blm.UmbralIceStacks > 0))
+                        {
+                            progSegment = (int)value;
+                            progPart = Math.Clamp(enochianUp ? timer / 30000f : 1 - timer / 30000f, 0, 1);
+                        }
+                    }
+                    catch { progSegment = -1; }
+                }
                 curValue = value; maxValue = gaugeMax;
                 if (bar.Overflow && gaugeMax > 0) overFraction = Math.Clamp((value - gaugeMax) / gaugeMax, 0, 1);
                 fraction = gaugeMax > 0 ? Math.Clamp(value / gaugeMax, 0, 1) : 0;
@@ -539,6 +564,13 @@ public sealed class BarsOverlay : IDisposable
                         if (cellTexture != null) draw.AddImage(cellTexture.Handle, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), Vector2.Zero, new Vector2(part, 1), full);
                         else draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), full);
                     }
+                    if (i == progSegment && progPart > 0)
+                    {
+                        var ghostColor = ImGui.GetColorU32(fillColor with { W = fillColor.W * Math.Clamp(bar.PolyProgressOpacity, 5, 90) / 100f });
+                        var ghostEnd = new Vector2(x + cell * progPart, end.Y);
+                        if (cellTexture != null) draw.AddImage(cellTexture.Handle, new Vector2(x, left.Y), ghostEnd, Vector2.Zero, new Vector2(progPart, 1), ghostColor);
+                        else draw.AddRectFilled(new Vector2(x, left.Y), ghostEnd, ghostColor);
+                    }
                     var overPart = Math.Clamp(overFraction * count - i, 0, 1);
                     if (overPart > 0) draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * overPart, end.Y), ImGui.GetColorU32(bar.OverflowColor));
                     if (bar.Border && bar.BorderWidth > 0 && !bar.SegmentMerged)
@@ -566,6 +598,11 @@ public sealed class BarsOverlay : IDisposable
                     var wrap = bar.Texture.Length > 0 ? BarTexture(bar.Texture) : null;
                     if (wrap != null) draw.AddImage(wrap.Handle, left, fillEnd, Vector2.Zero, new Vector2(fraction, 1), ImGui.GetColorU32(fillColor));
                     else draw.AddRectFilled(left, fillEnd, ImGui.GetColorU32(fillColor));
+                }
+                if (progSegment >= 0 && progPart > 0 && gaugeMax > 0)
+                {
+                    var from = left.X + inner * fraction;
+                    draw.AddRectFilled(new Vector2(from, left.Y), new Vector2(from + inner / gaugeMax * progPart, end.Y), ImGui.GetColorU32(fillColor with { W = fillColor.W * Math.Clamp(bar.PolyProgressOpacity, 5, 90) / 100f }));
                 }
                 // Excédent : au-delà du maximum de base, la barre se repeint de la couleur d'excédent, par-dessus.
                 if (overFraction > 0) draw.AddRectFilled(left, new Vector2(left.X + inner * overFraction, end.Y), ImGui.GetColorU32(bar.OverflowColor));
