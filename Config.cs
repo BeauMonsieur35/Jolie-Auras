@@ -273,6 +273,7 @@ public sealed class Config : IPluginConfiguration
     public bool MeterPreview { get; set; }
     // Cachée par le bouton « - » : réaffichée par un clic droit sur le bouton rond ou /ja degats.
     public bool MeterHidden { get; set; }
+    public bool MeterElementColors { get; set; } = true;
     public bool MeterShowRank { get; set; } = true;
     public bool MeterJobIcons { get; set; } = true;
     public Vector4 MeterWindowBorderColor { get; set; } = new(0.20f, 0.20f, 0.25f, 1);

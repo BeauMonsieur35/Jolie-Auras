@@ -25,6 +25,19 @@ public sealed class MeterWindow : IDisposable
     private static readonly string[] Modes = { "Dégâts", "Soins", "Tank" };
 
     // Couleurs des jobs (celles des sites de classement), classes de base comprises.
+    // Couleur selon l'élément de la compétence (colonne Aspect du jeu) : feu, glace, vent, terre, foudre, eau.
+    private static readonly Dictionary<byte, Vector4> ElementColors = new()
+    {
+        [1] = new(1.00f, 0.55f, 0.10f, 1),   // feu : orange
+        [2] = new(0.53f, 0.81f, 0.98f, 1),   // glace : bleu ciel
+        [3] = new(0.56f, 0.93f, 0.56f, 1),   // vent : vert clair
+        [4] = new(0.76f, 0.60f, 0.42f, 1),   // terre : marron clair
+        [5] = new(0.65f, 0.30f, 0.90f, 1),   // foudre : violet
+        [6] = new(0.10f, 0.22f, 0.70f, 1),   // eau : bleu foncé
+        [7] = new(0.55f, 0.55f, 0.58f, 1),   // neutre : gris
+        [0] = new(0.55f, 0.55f, 0.58f, 1),
+    };
+
     private static readonly Dictionary<string, Vector4> JobColors = new()
     {
         ["PLD"] = Hex(0xA8D2E6), ["GLA"] = Hex(0xA8D2E6), ["WAR"] = Hex(0xCF2621), ["MRD"] = Hex(0xCF2621),
@@ -446,7 +459,13 @@ public sealed class MeterWindow : IDisposable
                     foreach (var s in skills.OrderByDescending(s => s.Damage))
                     {
                         var icon = s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.ActionId, out var action) ? (uint)action.Icon : 0;
-                        Row(icon, s.Name, CellsOf(s), total > 0 ? (float)(s.Damage / total) : 0, color);
+                        var skillColor = color;
+                        if (Config.MeterElementColors && s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.ActionId, out var elementRow)
+                            && ElementColors.TryGetValue(elementRow.Aspect, out var elementColor)) skillColor = elementColor;
+                        // « Holy » : même élément que les neutres dans les données du jeu, repérés par leur nom anglais.
+                        if (Config.MeterElementColors && s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>(Dalamud.Game.ClientLanguage.English).TryGetRow(s.ActionId, out var englishRow)
+                            && englishRow.Name.ExtractText().StartsWith("Holy", StringComparison.OrdinalIgnoreCase)) skillColor = new Vector4(1, 1, 1, 1);
+                        Row(icon, s.Name, CellsOf(s), total > 0 ? (float)(s.Damage / total) : 0, skillColor);
                     }
 
                     // Écart avec le total d'IINACT (DoT, auto-attaques non lues…).
