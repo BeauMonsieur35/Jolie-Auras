@@ -133,7 +133,7 @@ public sealed partial class SettingsWindow
                     ImGui.EndTabItem();
                 }
 
-                if (Ui.Tab("Dégâts flottants"))
+                if (Ui.Tab("Textes flottants"))
                 {
                     DrawFlyOptions();
                     ImGui.EndTabItem();
@@ -1243,10 +1243,10 @@ public sealed partial class SettingsWindow
     private void DrawFlyOptions()
     {
         var changed = false;
-        Ui.Section("Dégâts flottants (expérimental)");
+        Ui.Section("Textes flottants (expérimental)");
         ImGui.TextWrapped("Les chiffres de tes coups sont dessinés par JolieAuras au-dessus des ennemis, avec ta police, tes couleurs et ton animation. Les dégâts sur la durée (DoT) restent ceux du jeu.");
         var on = Config.FlyEnabled;
-        if (ImGui.Checkbox("Activer les dégâts flottants##fly", ref on)) { Config.FlyEnabled = on; changed = true; }
+        if (ImGui.Checkbox("Activer les textes flottants##fly", ref on)) { Config.FlyEnabled = on; changed = true; }
         var preview = Config.FlyPreview;
         if (ImGui.Checkbox("Aperçu au-dessus de ta cible (tant que les réglages sont ouverts)##fly", ref preview)) { Config.FlyPreview = preview; changed = true; }
         var hide = Config.FlyHideGame;
@@ -1312,9 +1312,14 @@ public sealed partial class SettingsWindow
             if (ImGui.InputInt("Cacher les soins sous ce montant (0 = tous affichés)##fly", ref minHeal, 500, 5000)) { Config.FlyMinHeal = Math.Max(0, minHeal); changed = true; }
             var healColor = Config.FlyHealColor;
             if (ImGui.ColorEdit4("Couleur des soins##fly", ref healColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyHealColor = healColor; changed = true; }
-            ImGui.SameLine();
-            var healCrit = Config.FlyHealCritColor;
-            if (ImGui.ColorEdit4("Soins critiques##fly", ref healCrit, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyHealCritColor = healCrit; changed = true; }
+            var shields = Config.FlyShields;
+            if (ImGui.Checkbox("Pourcentage de bouclier que tu poses (PV max), entre parenthèses##fly", ref shields)) { Config.FlyShields = shields; changed = true; }
+            if (shields)
+            {
+                ImGui.SameLine();
+                var shieldColor = Config.FlyShieldColor;
+                if (ImGui.ColorEdit4("Couleur des boucliers##fly", ref shieldColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyShieldColor = shieldColor; changed = true; }
+            }
             ImGui.TextDisabled("Les soins sur la durée (HoT) restent ceux du jeu. Les chiffres de soin du jeu remplacés sont cachés si « Cacher les chiffres du jeu remplacés » est coché.");
         }
 

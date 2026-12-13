@@ -28,6 +28,7 @@ public sealed class DamageNumbers : IDisposable
         public int Value;
         public bool Pending;
         public bool Heal;
+        public bool Shield;
         public DateTime Created;
     }
 
@@ -45,12 +46,14 @@ public sealed class DamageNumbers : IDisposable
     {
         this.plugin = plugin;
         MeterClient.Hit += OnHit;
+        MeterClient.ActionUsed += OnActionUsed;
         Plugin.FlyText.FlyTextCreated += OnGameFlyText;
     }
 
     public void Dispose()
     {
         MeterClient.Hit -= OnHit;
+        MeterClient.ActionUsed -= OnActionUsed;
         Plugin.FlyText.FlyTextCreated -= OnGameFlyText;
         fonts.Dispose();
     }
@@ -116,6 +119,51 @@ public sealed class DamageNumbers : IDisposable
         }
     }
 
+    // Boucliers : le jeu ne donne que le pourcentage de PV max. On le suit sur chaque joueur ; s'il monte juste après une de tes actions,
+    // la hausse est ton bouclier (montant approché, au pourcent de PV max près).
+    private readonly Dictionary<uint, byte> lastShield = new();
+    private DateTime shieldUntil;
+
+    private void OnActionUsed(uint casterId, uint actionId)
+    {
+        var me = Plugin.Objects.LocalPlayer;
+        if (me != null && casterId == me.EntityId) shieldUntil = DateTime.UtcNow.AddSeconds(1.6);
+    }
+
+    private void WatchShields()
+    {
+        var active = Config.FlyHeals && Config.FlyShields && DateTime.UtcNow < shieldUntil;
+        var seen = new HashSet<uint>();
+        foreach (var obj in Plugin.Objects)
+        {
+            if (obj is not Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter player) continue;
+            seen.Add(player.EntityId);
+            var now = player.ShieldPercentage;
+            lastShield.TryGetValue(player.EntityId, out var before);
+            lastShield[player.EntityId] = now;
+            if (!active || now <= before || player.MaxHp == 0) continue;
+            if (!Config.FlyHealsOnOthers && player.EntityId != Plugin.Objects.LocalPlayer?.EntityId) continue;
+            var amount = (int)MathF.Round((now - before) / 100f * player.MaxHp);
+            if (amount <= 0) continue;
+            lock (sync)
+            {
+                numbers.Add(new Number
+                {
+                    TargetId = player.EntityId,
+                    Position = player.Position,
+                    Text = $"({now - before}%)",
+                    Shield = true,
+                    Value = -1,
+                    Pending = true,
+                    Created = DateTime.UtcNow,
+                    Start = DateTime.UtcNow,
+                });
+            }
+        }
+
+        foreach (var gone in lastShield.Keys.Where(k => !seen.Contains(k)).ToList()) lastShield.Remove(gone);
+    }
+
     // Soin lu dans le jeu : seulement les tiens (et ceux de ton familier si demandé), au-dessus de la cible soignée.
     private void OnHeal(MeterHit hit)
     {
@@ -145,7 +193,7 @@ public sealed class DamageNumbers : IDisposable
             {
                 TargetId = hit.TargetId,
                 Position = target?.Position ?? Vector3.Zero,
-                Text = (Config.FlyHealPlus ? "+" : "") + Format(hit.Damage, hit.Crit, false),
+                Text = (Config.FlyHealPlus ? "+" : "") + Format(hit.Damage, false, false), // pas de marque « ! » : seulement l'agrandissement
                 Name = name,
                 Icon = icon,
                 Crit = hit.Crit,
@@ -246,6 +294,7 @@ public sealed class DamageNumbers : IDisposable
     public void Draw()
     {
         if (!Config.FlyEnabled) return;
+        WatchShields();
         List<Number> shown;
         lock (sync)
         {
@@ -288,16 +337,16 @@ public sealed class DamageNumbers : IDisposable
             if (n.Position == Vector3.Zero) continue;
             if (!Plugin.GameGui.WorldToScreen(n.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at)) continue;
             var progress = (float)((DateTime.UtcNow - n.Start).TotalSeconds / duration);
-            DrawNumber(draw, at + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, size, critSize, n.Name, n.Heal);
+            DrawNumber(draw, at + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, size, critSize, n.Name, n.Heal, n.Shield);
         }
     }
 
     // Un chiffre : il monte, grossit un instant au départ (critique), puis s'efface. Nom de la compétence à droite (option).
-    private void DrawNumber(ImDrawListPtr draw, Vector2 at, string text, uint icon, bool crit, bool direct, float progress, float size, float critSize, string name = "", bool heal = false)
+    private void DrawNumber(ImDrawListPtr draw, Vector2 at, string text, uint icon, bool crit, bool direct, float progress, float size, float critSize, string name = "", bool heal = false, bool shield = false)
     {
         var scale = ImGuiHelpers.GlobalScale;
         progress = Math.Clamp(progress, 0, 1);
-        var color = heal ? (crit ? Config.FlyHealCritColor : Config.FlyHealColor) : crit && direct ? Config.FlyCritDirectColor : crit ? Config.FlyCritColor : direct ? Config.FlyDirectColor : Config.FlyColor;
+        var color = shield ? Config.FlyShieldColor : heal ? Config.FlyHealColor : crit && direct ? Config.FlyCritDirectColor : crit ? Config.FlyCritColor : direct ? Config.FlyDirectColor : Config.FlyColor;
         var alpha = progress < 0.65f ? 1f : 1f - (progress - 0.65f) / 0.35f;
         var pop = crit ? 1f + 0.35f * MathF.Max(0, 1 - progress / 0.12f) : 1f;
         var height = (crit ? critSize : size) * pop;

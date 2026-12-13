@@ -242,7 +242,8 @@ public sealed class Config : IPluginConfiguration
     public bool FlyHealPlus { get; set; } = true;
     public int FlyMinHeal { get; set; }
     public Vector4 FlyHealColor { get; set; } = new(0.35f, 0.95f, 0.45f, 1f);
-    public Vector4 FlyHealCritColor { get; set; } = new(0.70f, 1f, 0.55f, 1f);
+    public bool FlyShields { get; set; } = true;
+    public Vector4 FlyShieldColor { get; set; } = new(1f, 0.85f, 0.2f, 1f);
     public bool FlyIcons { get; set; } = true;
     public bool FlyShort { get; set; }
     public bool FlyMarks { get; set; } = true;
