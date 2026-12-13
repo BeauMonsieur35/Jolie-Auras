@@ -56,7 +56,6 @@ public static class Gauges
         Count("ast.crown", AST, "Carte de la couronne tirée", 1, g => g.Get<ASTGauge>().DrawnCrownCard != CardType.None ? 1 : 0),
         Count("sge.addersgall", SGE, "Addersgall", 3, g => g.Get<SGEGauge>().Addersgall),
         Count("sge.addersting", SGE, "Dards (Addersting)", 3, g => g.Get<SGEGauge>().Addersting),
-        Timer("sge.addertimer", SGE, "Progression de l'Addersgall", 20, g => Sec(g.Get<SGEGauge>().AddersgallTimer)),
 
         // Mêlée
         Count("mnk.chakra", MNK, "Chakras", 5, g => g.Get<MNKGauge>().Chakra),

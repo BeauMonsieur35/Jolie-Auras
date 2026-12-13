@@ -193,6 +193,7 @@ public sealed class Config : IPluginConfiguration
     public float RoleReminderSize { get; set; } = 70;
     public bool FoodReminder { get; set; } = true;
     public bool PetReminder { get; set; } = true;
+    public bool KardiaReminder { get; set; } = true;
     public Vector2 RoleReminderOffset { get; set; }
     // Bouton JolieAuras à l écran (icône du plugin) : afficher, taille, place.
     public bool ShowButton { get; set; } = true;

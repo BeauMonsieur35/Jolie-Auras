@@ -847,6 +847,13 @@ public sealed class Overlay
             if (unlocked || !hasPet) missing.Add(100000u + (player.ClassJob.RowId == 28 ? 17215u : 25798u));
         }
 
+        // Sage : Kardia absente (statut 2604 sur toi) ; 100000 + id de l'action Kardia.
+        if (Config.KardiaReminder && player.ClassJob.RowId == 40)
+        {
+            var hasKardia = plugin.Data.BuffLeft(2604, false, player, null) != null || plugin.Data.BuffLeft(2871, false, player, null) != null;
+            if (unlocked || !hasKardia) missing.Add(100000u + 24285u);
+        }
+
         if (missing.Count == 0) return;
 
         var draw = ImGui.GetBackgroundDrawList();
@@ -941,7 +948,9 @@ public sealed class Overlay
         if (manager == null) return;
         if (status >= 100000)
         {
-            manager->UseAction(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, status - 100000);
+            // Kardia se lance sur soi-même (le Sage peut se la poser) ; les autres rappels sur la cible actuelle.
+            var target = status - 100000 == 24285 && Plugin.Objects.LocalPlayer is { } me ? me.GameObjectId : 0xE0000000;
+            manager->UseAction(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, status - 100000, target);
             return;
         }
 

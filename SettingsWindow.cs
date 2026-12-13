@@ -1500,7 +1500,9 @@ public sealed partial class SettingsWindow
         if (ImGui.Checkbox("Rappel de nourriture manquante (au milieu de l'écran)", ref foodRemind)) { Config.FoodReminder = foodRemind; changed = true; }
         var petRemind = Config.PetReminder;
         if (ImGui.Checkbox("Rappel de familier absent (Invocateur, Érudit)", ref petRemind)) { Config.PetReminder = petRemind; changed = true; }
-        if (Config.RoleReminder || Config.FoodReminder || Config.PetReminder)
+        var kardiaRemind = Config.KardiaReminder;
+        if (ImGui.Checkbox("Rappel de Kardia absente (Sage)", ref kardiaRemind)) { Config.KardiaReminder = kardiaRemind; changed = true; }
+        if (Config.RoleReminder || Config.FoodReminder || Config.PetReminder || Config.KardiaReminder)
         {
             var roleSize = Config.RoleReminderSize;
             if (ImGui.SliderFloat("Taille du rappel##role", ref roleSize, 30, 200, "%.0f")) { Config.RoleReminderSize = roleSize; changed = true; }
