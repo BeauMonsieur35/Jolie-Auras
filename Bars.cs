@@ -379,6 +379,20 @@ public sealed class BarsOverlay : IDisposable
 
                 try { altState = def.Alt?.Invoke(Plugin.JobGauges) ?? false; } catch { altState = false; }
                 gaugeMax = Gauges.MaxFor(def, player.Level);
+                // Sage, Bile de vipère (Addersgall) : une charge toutes les 20 s, le compteur monte de 0 à 20 000 ms.
+                if (def.Id == "sge.addersgall" && bar.PolyProgress && value < gaugeMax)
+                {
+                    try
+                    {
+                        var timer = Plugin.JobGauges.Get<SGEGauge>().AddersgallTimer;
+                        if (timer > 0)
+                        {
+                            progSegment = (int)value;
+                            progPart = Math.Clamp(timer / 20000f, 0, 1);
+                        }
+                    }
+                    catch { progSegment = -1; }
+                }
                 // Polyglottes : progression vers la prochaine charge (30 s), sur la première case vide.
                 if (def.Id == "blm.polyglot" && bar.PolyProgress && value < gaugeMax)
                 {

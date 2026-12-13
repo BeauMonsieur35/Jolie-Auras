@@ -763,8 +763,8 @@ public sealed partial class SettingsWindow
             var altColor = bar.AltColor;
             if (ImGui.ColorEdit4($"Couleur {twoState.AltLabel}##bar", ref altColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.AltColor = altColor; changed = true; }
         }
-        // Mage noir, Polyglottes : la prochaine charge se remplit petit à petit (plus transparente).
-        if (bar.Source == BarSource.Gauge && bar.GaugeId == "blm.polyglot")
+        // Mage noir (Polyglottes) et Sage (Addersgall) : la prochaine charge se remplit petit à petit (plus transparente).
+        if (bar.Source == BarSource.Gauge && bar.GaugeId is "blm.polyglot" or "sge.addersgall")
         {
             var progress = bar.PolyProgress;
             if (ImGui.Checkbox("Montrer la progression vers la prochaine charge##bar", ref progress)) { bar.PolyProgress = progress; changed = true; }
