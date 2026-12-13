@@ -47,6 +47,7 @@ public sealed class DamageNumbers : IDisposable
         this.plugin = plugin;
         MeterClient.Hit += OnHit;
         MeterClient.ActionUsed += OnActionUsed;
+        MeterClient.Tick += OnTick;
         Plugin.FlyText.FlyTextCreated += OnGameFlyText;
     }
 
@@ -54,6 +55,7 @@ public sealed class DamageNumbers : IDisposable
     {
         MeterClient.Hit -= OnHit;
         MeterClient.ActionUsed -= OnActionUsed;
+        MeterClient.Tick -= OnTick;
         Plugin.FlyText.FlyTextCreated -= OnGameFlyText;
         fonts.Dispose();
     }
@@ -162,6 +164,45 @@ public sealed class DamageNumbers : IDisposable
         }
 
         foreach (var gone in lastShield.Keys.Where(k => !seen.Contains(k)).ToList()) lastShield.Remove(gone);
+    }
+
+    // Tick d'un effet sur la durée (DoT ou HoT) que tu as posé : dessiné au-dessus de la cible, comme un coup (dégâts) ou un soin.
+    private void OnTick(uint targetId, uint sourceId, bool heal, uint amount, uint statusId)
+    {
+        if (!Config.FlyEnabled || !Config.FlyTicks) return;
+        var me = Plugin.Objects.LocalPlayer;
+        if (me == null) return;
+        var mine = sourceId == me.EntityId
+                   || (Config.FlyPets && Plugin.Objects.SearchByEntityId(sourceId) is Dalamud.Game.ClientState.Objects.Types.IBattleNpc npc && npc.OwnerId == me.EntityId);
+        if (!mine) return;
+        if (heal && (!Config.FlyHeals || (!Config.FlyHealsOnOthers && targetId != me.EntityId))) return;
+        var name = "";
+        if (Config.FlyNames && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(statusId, out var status))
+            name = status.Name.ExtractText();
+        var target = Plugin.Objects.SearchByEntityId(targetId);
+        lock (sync)
+        {
+            if (amount < (heal ? Config.FlyMinHeal : Config.FlyMinDamage))
+            {
+                if (Config.FlyHideGame) replaced.Add(((int)amount, DateTime.UtcNow));
+                return;
+            }
+
+            numbers.Add(new Number
+            {
+                TargetId = targetId,
+                Position = target?.Position ?? Vector3.Zero,
+                Text = (heal && Config.FlyHealPlus ? "+" : "") + Format(amount, false, false),
+                Name = name,
+                Heal = heal,
+                Value = (int)amount,
+                Pending = true,
+                Created = DateTime.UtcNow,
+                Start = DateTime.UtcNow,
+            });
+            if (numbers.Count > 60) numbers.RemoveAt(0);
+            if (Config.FlyHideGame) replaced.Add(((int)amount, DateTime.UtcNow));
+        }
     }
 
     // Soin lu dans le jeu : seulement les tiens (et ceux de ton familier si demandé), au-dessus de la cible soignée.

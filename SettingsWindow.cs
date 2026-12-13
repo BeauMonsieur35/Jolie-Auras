@@ -1305,6 +1305,10 @@ public sealed partial class SettingsWindow
         {
             var healsOthers = Config.FlyHealsOnOthers;
             if (ImGui.Checkbox("Aussi les soins sur les autres (décoché : seulement sur toi)##fly", ref healsOthers)) { Config.FlyHealsOnOthers = healsOthers; changed = true; }
+            var ticks = Config.FlyTicks;
+            if (ImGui.Checkbox("Dessiner aussi mes DoT et mes HoT (ticks sur la durée)##fly", ref ticks)) { Config.FlyTicks = ticks; changed = true; }
+            if (MeterClient.LastTickInfo.Length > 0) ImGui.TextDisabled("Dernier tick lu : " + MeterClient.LastTickInfo);
+            if (MeterClient.LastHealInfo.Length > 0) ImGui.TextDisabled("Dernier soin lu : " + MeterClient.LastHealInfo);
             var healPlus = Config.FlyHealPlus;
             if (ImGui.Checkbox("Signe + devant le chiffre##fly", ref healPlus)) { Config.FlyHealPlus = healPlus; changed = true; }
             var minHeal = Config.FlyMinHeal;

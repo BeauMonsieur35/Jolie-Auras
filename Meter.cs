@@ -42,6 +42,7 @@ public sealed class MeterClient : IDisposable
         provider = Plugin.PluginInterface.GetIpcProvider<JObject, bool>(Receiver);
         provider.RegisterFunc(Receive);
         StartEffectHook();
+        StartTickHook();
     }
 
     public MeterEncounter? Current { get { lock (sync) return current; } }
@@ -343,6 +344,43 @@ public sealed class MeterClient : IDisposable
     // Toute action lancée (lanceur, identifiant) : sert au recalage de la chronologie des boss.
     public static event Action<uint, uint>? ActionUsed;
 
+    // Ticks de dégâts (DoT) et de soins (HoT) sur la durée : le jeu les envoie dans un paquet de contrôle d'acteur (catégorie 23).
+    public static event Action<uint, uint, bool, uint, uint>? Tick; // cible, source, soin ?, montant, statut
+    public static string LastTickInfo = "";
+    public static string LastHealInfo = "";
+    private Hook<FFXIVClientStructs.FFXIV.Client.Network.PacketDispatcher.Delegates.HandleActorControlPacket>? controlHook;
+
+    private unsafe void StartTickHook()
+    {
+        try
+        {
+            controlHook = Plugin.GameInterop.HookFromAddress<FFXIVClientStructs.FFXIV.Client.Network.PacketDispatcher.Delegates.HandleActorControlPacket>(
+                FFXIVClientStructs.FFXIV.Client.Network.PacketDispatcher.Addresses.HandleActorControlPacket.Value, OnActorControl);
+            controlHook.Enable();
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Warning(e, "Lecture des DoT et HoT impossible");
+        }
+    }
+
+    private void OnActorControl(uint entityId, uint category, uint p1, uint p2, uint p3, uint p4, uint p5, uint p6, uint p7, uint p8, GameObjectId targetId64, bool isReplay)
+    {
+        controlHook!.Original(entityId, category, p1, p2, p3, p4, p5, p6, p7, p8, targetId64, isReplay);
+        try
+        {
+            // 23 : tick d'un effet sur la durée. p1 = statut, p2 = 3 dégâts / 4 soins, p3 = montant, p4 = source.
+            if (category != 23) return;
+            LastTickInfo = $"cible {entityId:X} · statut {p1} · type {p2} · montant {p3} · source {p4:X}";
+            if (p3 == 0) return;
+            Tick?.Invoke(entityId, p4, p2 == 4, p3, p1);
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Verbose(e, "Tick illisible");
+        }
+    }
+
     private unsafe void StartEffectHook()
     {
         try
@@ -362,7 +400,7 @@ public sealed class MeterClient : IDisposable
         try
         {
             if (header->ActionType == 1) ActionUsed?.Invoke(casterId, header->ActionId);
-            if (header->ActionType != 1 && header->ActionType != 2) return; // actions et objets seulement
+            var damageOk = header->ActionType is 1 or 2; // dégâts : actions et objets seulement ; les soins passent quel que soit le type (ex. Kardia)
             var player = Owner(casterId, out var pet);
             if (player == null) return;
             var actionId = header->ActionId;
@@ -380,6 +418,7 @@ public sealed class MeterClient : IDisposable
                     {
                         if (effect.Type != 4) continue;
                         var heal = (uint)(effect.Value + ((effect.Param4 & 0x40) != 0 ? effect.Param3 << 16 : 0));
+                        LastHealInfo = $"type {header->ActionType} · action {actionId} · lanceur {casterId:X} · soin {heal}";
                         if (heal > 0) Hit?.Invoke(new MeterHit(casterId, pet != null, targets[t].ObjectId, actionId, header->ActionType, heal, (effect.Param0 & 0x20) != 0, false, true));
                         break;
                     }
@@ -387,6 +426,7 @@ public sealed class MeterClient : IDisposable
                     continue;
                 }
 
+                if (!damageOk) continue;
                 foreach (var effect in effects[t].Effects)
                 {
                     if (effect.Type is not (3 or 5 or 6)) continue; // 3 dégâts, 5 bloqués, 6 parés
@@ -429,6 +469,7 @@ public sealed class MeterClient : IDisposable
     public void Dispose()
     {
         effectHook?.Dispose();
+        controlHook?.Dispose();
         provider.UnregisterFunc();
         if (!Connected) return;
         try { Plugin.PluginInterface.GetIpcSubscriber<string, bool>("IINACT.Unsubscribe").InvokeFunc(Receiver); }
