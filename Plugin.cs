@@ -55,6 +55,15 @@ public sealed class Plugin : IDalamudPlugin
             Config.MeterDefaultChecked = true;
             Save();
         }
+        // Fond des barres : #3B3B3F de base, appliqué une seule fois aux barres déjà créées (ensuite, c'est le choix de chacune).
+        if (!Config.BarBackMigrated)
+        {
+            foreach (var profile in Config.Profiles)
+                foreach (var bar in profile.Bars)
+                    bar.BackColor = new TrackerBar().BackColor;
+            Config.BarBackMigrated = true;
+            Save();
+        }
         Data = new GameData(DataManager);
         Settings = new SettingsWindow(this);
         overlay = new Overlay(this);

@@ -202,6 +202,7 @@ public sealed class Config : IPluginConfiguration
     // Journal de combat (données d'IINACT) : place, taille, apparence et mode (0 DPS, 1 soins, 2 dégâts subis).
     public bool MeterEnabled { get; set; } = true;
     public bool MeterDefaultChecked { get; set; }
+    public bool BarBackMigrated { get; set; }
 
     // Chronologie des boss (données cactbot) : barres des prochaines capacités, zone d'alerte plus visible.
     public bool TlEnabled { get; set; } = true;

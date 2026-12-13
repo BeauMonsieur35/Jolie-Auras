@@ -73,7 +73,7 @@ public sealed class TrackerBar
     public int ManaMarkWidth { get; set; } = 2;
     public int ManaMarkHeight { get; set; } = 100;
     public Vector4 ManaMarkColor { get; set; } = new(1f, 1f, 1f, 1f);
-    public Vector4 BackColor { get; set; } = new(0.05f, 0.05f, 0.08f, 0.85f);
+    public Vector4 BackColor { get; set; } = new(0x3B / 255f, 0x3B / 255f, 0x3F / 255f, 1f);
     public Vector4 TextColor { get; set; } = Vector4.One;
     // Taille du texte choisie par l'utilisateur (jamais adaptée à la barre).
     public int TextSize { get; set; } = 13;
