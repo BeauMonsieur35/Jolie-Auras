@@ -23,7 +23,7 @@ public sealed record SkillRow(uint ActionId, string Name, float Damage, int Hits
 
 // Connexion à IINACT par IPC Dalamud : IINACT nous pousse les données de combat (« CombatData »).
 // Un coup lu dans le jeu : lanceur, cible, action, dégâts, critique, coup direct.
-public readonly record struct MeterHit(uint CasterId, bool FromPet, uint TargetId, uint ActionId, byte ActionType, uint Damage, bool Crit, bool Direct);
+public readonly record struct MeterHit(uint CasterId, bool FromPet, uint TargetId, uint ActionId, byte ActionType, uint Damage, bool Crit, bool Direct, bool Heal = false);
 
 public sealed class MeterClient : IDisposable
 {
@@ -373,7 +373,20 @@ public sealed class MeterClient : IDisposable
 
             for (var t = 0; t < header->NumTargets && t < 32; t++)
             {
-                if (targets[t].ObjectId >> 28 != 4) continue; // dégâts aux ennemis seulement
+                if (targets[t].ObjectId >> 28 != 4)
+                {
+                    // Alliés : seulement les soins (type 4), pour les soins flottants.
+                    foreach (var effect in effects[t].Effects)
+                    {
+                        if (effect.Type != 4) continue;
+                        var heal = (uint)(effect.Value + ((effect.Param4 & 0x40) != 0 ? effect.Param3 << 16 : 0));
+                        if (heal > 0) Hit?.Invoke(new MeterHit(casterId, pet != null, targets[t].ObjectId, actionId, header->ActionType, heal, (effect.Param0 & 0x20) != 0, false, true));
+                        break;
+                    }
+
+                    continue;
+                }
+
                 foreach (var effect in effects[t].Effects)
                 {
                     if (effect.Type is not (3 or 5 or 6)) continue; // 3 dégâts, 5 bloqués, 6 parés

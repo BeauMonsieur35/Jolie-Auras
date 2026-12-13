@@ -1298,6 +1298,26 @@ public sealed partial class SettingsWindow
         if (ImGui.Checkbox("Cacher les buffs et débuffs du jeu##fly", ref hideStatus)) { Config.FlyHideGameStatus = hideStatus; changed = true; }
         var hideMiss = Config.FlyHideGameMiss;
         if (ImGui.Checkbox("Cacher « Esquive », « Raté », « Invulnérable »…##fly", ref hideMiss)) { Config.FlyHideGameMiss = hideMiss; changed = true; }
+        Ui.Section("Soins flottants (expérimental)");
+        var heals = Config.FlyHeals;
+        if (ImGui.Checkbox("Afficher tes soins au-dessus de la cible soignée##fly", ref heals)) { Config.FlyHeals = heals; changed = true; }
+        if (heals)
+        {
+            var healsOthers = Config.FlyHealsOnOthers;
+            if (ImGui.Checkbox("Aussi les soins sur les autres (décoché : seulement sur toi)##fly", ref healsOthers)) { Config.FlyHealsOnOthers = healsOthers; changed = true; }
+            var healPlus = Config.FlyHealPlus;
+            if (ImGui.Checkbox("Signe + devant le chiffre##fly", ref healPlus)) { Config.FlyHealPlus = healPlus; changed = true; }
+            var minHeal = Config.FlyMinHeal;
+            ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
+            if (ImGui.InputInt("Cacher les soins sous ce montant (0 = tous affichés)##fly", ref minHeal, 500, 5000)) { Config.FlyMinHeal = Math.Max(0, minHeal); changed = true; }
+            var healColor = Config.FlyHealColor;
+            if (ImGui.ColorEdit4("Couleur des soins##fly", ref healColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyHealColor = healColor; changed = true; }
+            ImGui.SameLine();
+            var healCrit = Config.FlyHealCritColor;
+            if (ImGui.ColorEdit4("Soins critiques##fly", ref healCrit, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyHealCritColor = healCrit; changed = true; }
+            ImGui.TextDisabled("Les soins sur la durée (HoT) restent ceux du jeu. Les chiffres de soin du jeu remplacés sont cachés si « Cacher les chiffres du jeu remplacés » est coché.");
+        }
+
         Ui.Section("Texte");
         var current = Config.FlyFont;
         if (ImGui.BeginCombo("Police##fly", Fonts.Choices.FirstOrDefault(c => c.Name == current).Label ?? current))

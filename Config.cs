@@ -236,6 +236,13 @@ public sealed class Config : IPluginConfiguration
     public bool FlyHideGame { get; set; } = true;
     public bool FlyPets { get; set; } = true;
     public bool FlyAutoAttacks { get; set; } = true;
+    // Soins flottants : tes soins, dessinés au-dessus de la cible soignée.
+    public bool FlyHeals { get; set; } = true;
+    public bool FlyHealsOnOthers { get; set; } = true;
+    public bool FlyHealPlus { get; set; } = true;
+    public int FlyMinHeal { get; set; }
+    public Vector4 FlyHealColor { get; set; } = new(0.35f, 0.95f, 0.45f, 1f);
+    public Vector4 FlyHealCritColor { get; set; } = new(0.70f, 1f, 0.55f, 1f);
     public bool FlyIcons { get; set; } = true;
     public bool FlyShort { get; set; }
     public bool FlyMarks { get; set; } = true;

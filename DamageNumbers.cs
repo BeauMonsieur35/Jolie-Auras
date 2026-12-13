@@ -27,6 +27,7 @@ public sealed class DamageNumbers : IDisposable
         public string Name = "";
         public int Value;
         public bool Pending;
+        public bool Heal;
         public DateTime Created;
     }
 
@@ -64,6 +65,7 @@ public sealed class DamageNumbers : IDisposable
         if (!mine && hit.FromPet && Config.FlyPets)
             mine = Plugin.Objects.SearchByEntityId(hit.CasterId) is Dalamud.Game.ClientState.Objects.Types.IBattleNpc npc && npc.OwnerId == me.EntityId;
         if (!mine) return;
+        if (hit.Heal) { OnHeal(hit); return; }
         var auto = hit.ActionType == 1 && hit.ActionId is 7 or 8;
         // Attaques automatiques retirées : ni notre chiffre, ni celui du jeu.
         if (auto && !Config.FlyAutoAttacks)
@@ -110,6 +112,50 @@ public sealed class DamageNumbers : IDisposable
             });
             if (numbers.Count > 60) numbers.RemoveAt(0);
             // Le chiffre du jeu de même valeur sera caché ; le nôtre apparaît après le délai choisi.
+            if (Config.FlyHideGame) replaced.Add(((int)hit.Damage, DateTime.UtcNow));
+        }
+    }
+
+    // Soin lu dans le jeu : seulement les tiens (et ceux de ton familier si demandé), au-dessus de la cible soignée.
+    private void OnHeal(MeterHit hit)
+    {
+        if (!Config.FlyHeals) return;
+        var me = Plugin.Objects.LocalPlayer;
+        if (me == null) return;
+        if (!Config.FlyHealsOnOthers && hit.TargetId != me.EntityId) return;
+        var target = Plugin.Objects.SearchByEntityId(hit.TargetId);
+        var icon = 0u;
+        var name = "";
+        if (hit.ActionType == 1 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(hit.ActionId, out var action))
+        {
+            if (Config.FlyIcons) icon = action.Icon;
+            if (Config.FlyNames) name = action.Name.ExtractText();
+        }
+
+        lock (sync)
+        {
+            // Petits soins retirés : ni notre chiffre, ni celui du jeu.
+            if (hit.Damage < Config.FlyMinHeal)
+            {
+                if (Config.FlyHideGame) replaced.Add(((int)hit.Damage, DateTime.UtcNow));
+                return;
+            }
+
+            numbers.Add(new Number
+            {
+                TargetId = hit.TargetId,
+                Position = target?.Position ?? Vector3.Zero,
+                Text = (Config.FlyHealPlus ? "+" : "") + Format(hit.Damage, hit.Crit, false),
+                Name = name,
+                Icon = icon,
+                Crit = hit.Crit,
+                Heal = true,
+                Value = (int)hit.Damage,
+                Pending = true,
+                Created = DateTime.UtcNow,
+                Start = DateTime.UtcNow,
+            });
+            if (numbers.Count > 60) numbers.RemoveAt(0);
             if (Config.FlyHideGame) replaced.Add(((int)hit.Damage, DateTime.UtcNow));
         }
     }
@@ -164,7 +210,8 @@ public sealed class DamageNumbers : IDisposable
         }
 
         if (kind is not (FlyTextKind.Damage or FlyTextKind.DamageCrit or FlyTextKind.DamageDh or FlyTextKind.DamageCritDh
-            or FlyTextKind.AutoAttackOrDot or FlyTextKind.AutoAttackOrDotCrit or FlyTextKind.AutoAttackOrDotDh or FlyTextKind.AutoAttackOrDotCritDh)) return;
+            or FlyTextKind.AutoAttackOrDot or FlyTextKind.AutoAttackOrDotCrit or FlyTextKind.AutoAttackOrDotDh or FlyTextKind.AutoAttackOrDotCritDh
+            or FlyTextKind.Healing or FlyTextKind.HealingCrit)) return;
         lock (sync)
         {
             var value = val1;
@@ -241,16 +288,16 @@ public sealed class DamageNumbers : IDisposable
             if (n.Position == Vector3.Zero) continue;
             if (!Plugin.GameGui.WorldToScreen(n.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at)) continue;
             var progress = (float)((DateTime.UtcNow - n.Start).TotalSeconds / duration);
-            DrawNumber(draw, at + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, size, critSize, n.Name);
+            DrawNumber(draw, at + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, size, critSize, n.Name, n.Heal);
         }
     }
 
     // Un chiffre : il monte, grossit un instant au départ (critique), puis s'efface. Nom de la compétence à droite (option).
-    private void DrawNumber(ImDrawListPtr draw, Vector2 at, string text, uint icon, bool crit, bool direct, float progress, float size, float critSize, string name = "")
+    private void DrawNumber(ImDrawListPtr draw, Vector2 at, string text, uint icon, bool crit, bool direct, float progress, float size, float critSize, string name = "", bool heal = false)
     {
         var scale = ImGuiHelpers.GlobalScale;
         progress = Math.Clamp(progress, 0, 1);
-        var color = crit && direct ? Config.FlyCritDirectColor : crit ? Config.FlyCritColor : direct ? Config.FlyDirectColor : Config.FlyColor;
+        var color = heal ? (crit ? Config.FlyHealCritColor : Config.FlyHealColor) : crit && direct ? Config.FlyCritDirectColor : crit ? Config.FlyCritColor : direct ? Config.FlyDirectColor : Config.FlyColor;
         var alpha = progress < 0.65f ? 1f : 1f - (progress - 0.65f) / 0.35f;
         var pop = crit ? 1f + 0.35f * MathF.Max(0, 1 - progress / 0.12f) : 1f;
         var height = (crit ? critSize : size) * pop;
