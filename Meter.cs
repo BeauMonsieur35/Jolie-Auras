@@ -16,7 +16,8 @@ public sealed record MeterCombatant(
 // Un combat tel qu'IINACT le donne (mêmes calculs qu'ACT).
 public sealed record MeterEncounter(
     string Title, string Duration, float Seconds, float Dps, float Damage, float Hps, float Healed, float DamageTaken, int Deaths,
-    bool Active, IReadOnlyList<MeterCombatant> Combatants, IReadOnlyDictionary<string, List<SkillRow>>? Skills = null);
+    bool Active, IReadOnlyList<MeterCombatant> Combatants, IReadOnlyDictionary<string, List<SkillRow>>? Skills = null,
+    IReadOnlyDictionary<string, List<SkillRow>>? HealSkills = null, IReadOnlyDictionary<string, List<SkillRow>>? TakenSkills = null);
 
 // Une compétence d'un joueur pendant un combat.
 public sealed record SkillRow(uint ActionId, string Name, float Damage, int Hits, int Crits, int Directs, float Max, bool Dot);
@@ -56,6 +57,7 @@ public sealed class MeterClient : IDisposable
         lock (sync)
         {
             clearedAt = DateTime.UtcNow;
+            shieldTotals.Clear();
             current = null;
         }
     }
@@ -99,6 +101,49 @@ public sealed class MeterClient : IDisposable
             Status = "IINACT introuvable (installé et activé ?)";
         }
     }
+
+    // Boucliers : comptés à part des soins (IINACT en compte peut-être déjà une partie). Le jeu ne donne que le pourcentage de PV max de la cible ; une hausse juste après
+    // qu'un joueur a visé cette cible compte pour ce joueur (montant approché, au pourcent de PV max près).
+    public static bool CountShields = true;
+    private readonly Dictionary<string, float> shieldTotals = new();
+    private readonly Dictionary<uint, (string Name, string Skill, uint ActionId, DateTime Time)> shieldSource = new();
+    private readonly Dictionary<uint, byte> lastShieldPct = new();
+    private bool wasInCombat;
+
+    public void WatchShields()
+    {
+        var inCombat = Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat];
+        if (inCombat && !wasInCombat) lock (sync) shieldTotals.Clear();
+        wasInCombat = inCombat;
+
+        var seen = new HashSet<uint>();
+        foreach (var obj in Plugin.Objects)
+        {
+            if (obj is not Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter player) continue;
+            seen.Add(player.EntityId);
+            var now = player.ShieldPercentage;
+            lastShieldPct.TryGetValue(player.EntityId, out var before);
+            lastShieldPct[player.EntityId] = now;
+            if (!CountShields || now <= before || player.MaxHp == 0) continue;
+            lock (sync)
+            {
+                if (!shieldSource.TryGetValue(player.EntityId, out var source) || (DateTime.UtcNow - source.Time).TotalSeconds > 1.6) continue;
+                var amount = (now - before) / 100f * player.MaxHp;
+                shieldTotals[source.Name] = shieldTotals.GetValueOrDefault(source.Name) + amount;
+                BeginIfEnded(source.Name);
+                AddTo(heals, source.Name, source.ActionId, source.Skill + " (bouclier)", amount, false, false, false);
+            }
+        }
+
+        foreach (var gone in lastShieldPct.Keys.Where(k => !seen.Contains(k)).ToList()) lastShieldPct.Remove(gone);
+    }
+
+    // Total des boucliers posés par un joueur dans ce combat (montant approché), à part des soins d'IINACT.
+    public float ShieldOf(string player)
+    {
+        lock (sync) return shieldTotals.GetValueOrDefault(player);
+    }
+
 
     // Reçu sur le fil d'IINACT : lecture rapide, puis remplacement du combat en cours.
     private bool Receive(JObject data)
@@ -166,7 +211,7 @@ public sealed class MeterClient : IDisposable
     private void Archive(MeterEncounter encounter)
     {
         if (encounter.Combatants.Count == 0) return;
-        var snapshot = encounter with { Active = false, Skills = SnapshotSkills() };
+        var snapshot = encounter with { Active = false, Skills = SnapshotSkills(skills), HealSkills = SnapshotSkills(heals), TakenSkills = SnapshotSkills(taken) };
         // Même combat déjà rangé (renvoyé ou renommé par IINACT) : mis à jour au lieu d'en ajouter un.
         if (history.Count > 0 && Math.Abs(history[0].Seconds - encounter.Seconds) < 3 && (history[0].Title == encounter.Title || ended))
             history[0] = snapshot;
@@ -221,9 +266,27 @@ public sealed class MeterClient : IDisposable
         return sourceId.StartsWith("10", StringComparison.Ordinal) && sourceName.Length > 0 ? sourceName : null;
     }
 
-    private void Add(string player, uint actionId, string name, float damage, bool crit, bool direct, bool dot)
+    // Soins par compétence (mode « Soins ») et dégâts reçus par capacité ennemie (mode « Tank »).
+    private Dictionary<string, Dictionary<string, SkillStat>> heals = new();
+    private Dictionary<string, Dictionary<string, SkillStat>> taken = new();
+
+    // Premier événement après la fin d'un combat : tous les détails repartent de zéro.
+    private void BeginIfEnded(string who)
     {
-        if (!skills.TryGetValue(player, out var list)) skills[player] = list = new Dictionary<string, SkillStat>();
+        if (!ended) return;
+        skills = new Dictionary<string, Dictionary<string, SkillStat>>();
+        heals = new Dictionary<string, Dictionary<string, SkillStat>>();
+        taken = new Dictionary<string, Dictionary<string, SkillStat>>();
+        ended = false;
+        Note($"vidé : nouvel événement de {who}");
+    }
+
+    private void Add(string player, uint actionId, string name, float damage, bool crit, bool direct, bool dot)
+        => AddTo(skills, player, actionId, name, damage, crit, direct, dot);
+
+    private static void AddTo(Dictionary<string, Dictionary<string, SkillStat>> book, string player, uint actionId, string name, float damage, bool crit, bool direct, bool dot)
+    {
+        if (!book.TryGetValue(player, out var list)) book[player] = list = new Dictionary<string, SkillStat>();
         if (!list.TryGetValue(name, out var stat)) list[name] = stat = new SkillStat { ActionId = actionId, Name = name, Dot = dot };
         stat.Damage += damage;
         stat.Hits++;
@@ -281,17 +344,22 @@ public sealed class MeterClient : IDisposable
         }
     }
 
-    private Dictionary<string, List<SkillRow>> SnapshotSkills() =>
-        skills.ToDictionary(p => p.Key, p => p.Value.Values.Select(s => new SkillRow(s.ActionId, s.Name, s.Damage, s.Hits, s.Crits, s.Directs, s.Max, s.Dot)).ToList());
+    private static Dictionary<string, List<SkillRow>> SnapshotSkills(Dictionary<string, Dictionary<string, SkillStat>> book) =>
+        book.ToDictionary(p => p.Key, p => p.Value.Values.Select(s => new SkillRow(s.ActionId, s.Name, s.Damage, s.Hits, s.Crits, s.Directs, s.Max, s.Dot)).ToList());
 
-    // Compétences d'un joueur pour un combat : figées pour l'historique, en direct pour le combat en cours.
-    public List<SkillRow> SkillsOf(string player, MeterEncounter encounter)
+    // Compétences d'un joueur pour un combat, selon l'onglet (0 dégâts, 1 soins, 2 dégâts subis) :
+    // figées pour l'historique, en direct pour le combat en cours.
+    public List<SkillRow> SkillsOf(string player, MeterEncounter encounter, int mode = 0)
     {
-        if (encounter.Skills != null) return encounter.Skills.TryGetValue(player, out var saved) ? saved : new List<SkillRow>();
+        var saved = mode switch { 1 => encounter.HealSkills, 2 => encounter.TakenSkills, _ => encounter.Skills };
+        if (encounter.Skills != null) return saved != null && saved.TryGetValue(player, out var rows) ? rows : new List<SkillRow>();
         lock (sync)
-            return skills.TryGetValue(player, out var live)
+        {
+            var book = mode switch { 1 => heals, 2 => taken, _ => skills };
+            return book.TryGetValue(player, out var live)
                 ? live.Values.Select(s => new SkillRow(s.ActionId, s.Name, s.Damage, s.Hits, s.Crits, s.Directs, s.Max, s.Dot)).ToList()
                 : new List<SkillRow>();
+        }
     }
 
     private static float Num(JToken? token)
@@ -401,6 +469,31 @@ public sealed class MeterClient : IDisposable
         {
             if (header->ActionType == 1) ActionUsed?.Invoke(casterId, header->ActionId);
             var damageOk = header->ActionType is 1 or 2; // dégâts : actions et objets seulement ; les soins passent quel que soit le type (ex. Kardia)
+            // Attaque d'un ennemi : les dégâts reçus par les joueurs, par capacité (mode « Tank »).
+            if (casterId >> 28 == 4 && header->ActionType == 1)
+            {
+                var enemyAbility = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(header->ActionId, out var enemyRow) ? enemyRow.Name.ExtractText() : "";
+                if (enemyAbility.Length == 0) enemyAbility = $"Action {header->ActionId}";
+                for (var t = 0; t < header->NumTargets && t < 32; t++)
+                {
+                    if (targets[t].ObjectId >> 28 != 1) continue; // joueurs seulement
+                    var victim = Plugin.Objects.SearchByEntityId((uint)targets[t].ObjectId)?.Name.TextValue;
+                    if (string.IsNullOrEmpty(victim)) continue;
+                    foreach (var effect in effects[t].Effects)
+                    {
+                        if (effect.Type is not (3 or 5 or 6)) continue;
+                        var received = (float)effect.Value + ((effect.Param4 & 0x40) != 0 ? effect.Param3 << 16 : 0);
+                        lock (sync)
+                        {
+                            BeginIfEnded(victim);
+                            AddTo(taken, victim, header->ActionId, enemyAbility, received, false, false, false);
+                        }
+
+                        break;
+                    }
+                }
+            }
+
             var player = Owner(casterId, out var pet);
             if (player == null) return;
             var actionId = header->ActionId;
@@ -414,11 +507,20 @@ public sealed class MeterClient : IDisposable
                 if (targets[t].ObjectId >> 28 != 4)
                 {
                     // Alliés : seulement les soins (type 4), pour les soins flottants.
+                    // Qui a visé cette cible à l'instant : si un bouclier apparaît, il lui sera attribué.
+                    lock (sync) shieldSource[(uint)targets[t].ObjectId] = (player, name, actionId, DateTime.UtcNow);
                     foreach (var effect in effects[t].Effects)
                     {
                         if (effect.Type != 4) continue;
                         var heal = (uint)(effect.Value + ((effect.Param4 & 0x40) != 0 ? effect.Param3 << 16 : 0));
                         LastHealInfo = $"type {header->ActionType} · action {actionId} · lanceur {casterId:X} · soin {heal}";
+                        if (heal > 0)
+                            lock (sync)
+                            {
+                                BeginIfEnded(player);
+                                AddTo(heals, player, actionId, name, heal, (effect.Param0 & 0x20) != 0, false, false);
+                            }
+
                         if (heal > 0) Hit?.Invoke(new MeterHit(casterId, pet != null, targets[t].ObjectId, actionId, header->ActionType, heal, (effect.Param0 & 0x20) != 0, false, true));
                         break;
                     }
@@ -434,7 +536,7 @@ public sealed class MeterClient : IDisposable
                     lock (sync)
                     {
                         // Premier coup après la fin d'un combat : nouveau détail.
-                        if (ended) { skills = new Dictionary<string, Dictionary<string, SkillStat>>(); ended = false; Note($"vidé : nouveau coup de {player}"); }
+                        BeginIfEnded(player);
                         hitsRead++;
                         lastHit = DateTime.UtcNow;
                         Add(player, actionId, name, damage, (effect.Param0 & 0x20) != 0, (effect.Param0 & 0x40) != 0, false);

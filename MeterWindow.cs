@@ -59,6 +59,7 @@ public sealed class MeterWindow : IDisposable
     public void Draw(List<(Vector2 Min, Vector2 Max)> covers)
     {
         if (!Config.MeterEnabled) return;
+        client.WatchShields();
         if (Config.MeterHidden)
         {
             client.Update();
@@ -306,12 +307,13 @@ public sealed class MeterWindow : IDisposable
                 draw.AddRect(at + new Vector2(edge / 2 - 0.5f), at + new Vector2(width, height) - new Vector2(edge / 2 - 0.5f), ImGui.GetColorU32(Config.MeterBorderColor), 0, ImDrawFlags.None, edge);
             }
 
+            var shieldShown = mode == 1 && encounter != Preview ? client.ShieldOf(c.Name) : 0f;
             var pct = mode switch { 1 => c.HealedPct, 2 => takenTotal > 0 ? c.DamageTaken / takenTotal * 100 : 0, _ => c.DamagePct };
             var left = Config.MeterShowRank ? $"{i + 1}. {c.Name}" : c.Name;
             // Dégâts totaux, DPS et part en % (soins : total, HPS et part ; subis : total et part).
             var right = mode switch
             {
-                1 => $"{Short(c.Healed)}   {Short(c.Hps)}   {pct:0}%",
+                1 => $"{Short(c.Healed)}   {Short(shieldShown)}   {Short(c.Hps)}   {pct:0}%",
                 2 => $"{Short(c.DamageTaken)}   {pct:0}%",
                 _ => $"{Short(c.Damage)}   {Short(c.Dps)}   {pct:0}%",
             };
@@ -363,7 +365,8 @@ public sealed class MeterWindow : IDisposable
     private void DrawDetail(MeterEncounter encounter)
     {
         var combatant = encounter.Combatants.FirstOrDefault(c => c.Name == detailPlayer);
-        var skills = encounter == Preview ? PreviewSkills : client.SkillsOf(detailPlayer!, encounter);
+        var detailMode = Math.Clamp(Config.MeterMode, 0, 2);
+        var skills = encounter == Preview ? PreviewSkills : client.SkillsOf(detailPlayer!, encounter, detailMode);
         var scale = ImGuiHelpers.GlobalScale;
 
         Ui.PushStyle();
@@ -380,20 +383,29 @@ public sealed class MeterWindow : IDisposable
             if (combatant != null)
             {
                 ImGui.SameLine();
-                ImGui.TextColored(Ui.Muted, $"{Short(combatant.Damage)} dégâts   {Short(combatant.Dps)} DPS   {encounter.Title}  {encounter.Duration}");
+                var summary = detailMode switch
+                {
+                    1 => $"{Short(combatant.Healed)} soins   {Short(combatant.Hps)} HPS",
+                    2 => $"{Short(combatant.DamageTaken)} dégâts subis",
+                    _ => $"{Short(combatant.Damage)} dégâts   {Short(combatant.Dps)} DPS",
+                };
+                ImGui.TextColored(Ui.Muted, $"{summary}   {encounter.Title}  {encounter.Duration}");
             }
 
             ImGui.Separator();
 
-            var total = combatant?.Damage ?? skills.Sum(s => s.Damage);
+            var total = detailMode switch { 1 => combatant?.Healed, 2 => combatant?.DamageTaken, _ => combatant?.Damage } ?? skills.Sum(s => s.Damage);
+            // Boucliers : listés à part des soins (IINACT en compte peut-être déjà une partie).
+            var shieldRows = detailMode == 1 ? skills.Where(s => s.Name.EndsWith(" (bouclier)")).OrderByDescending(s => s.Damage).ToList() : new List<SkillRow>();
+            if (shieldRows.Count > 0) skills = skills.Where(s => !s.Name.EndsWith(" (bouclier)")).ToList();
             var counted = skills.Sum(s => s.Damage);
             var seconds = Math.Max(1, encounter.Seconds);
             if (skills.Count == 0)
-                ImGui.TextDisabled("Aucune compétence lue pour ce joueur (le détail est lu à partir du premier coup après le chargement de JolieAuras).");
+                ImGui.TextDisabled(detailMode switch { 1 => "Aucun soin lu pour ce joueur (le détail est lu à partir du premier soin après le chargement de JolieAuras).", 2 => "Aucun dégât subi lu pour ce joueur.", _ => "Aucune compétence lue pour ce joueur (le détail est lu à partir du premier coup après le chargement de JolieAuras)." });
             if (skills.Count == 0 && encounter != Preview) ImGui.TextColored(new Vector4(1f, 0.85f, 0.3f, 1f), client.Diagnostic(encounter));
 
             // Une barre par compétence, longueur = sa part des dégâts du joueur, couleur du job, texture et contour du module.
-            var headers = new[] { "Dégâts", "%", "DPS" };
+            var headers = detailMode switch { 1 => new[] { "Soins", "%", "HPS" }, 2 => new[] { "Subis", "%", "par s" }, _ => new[] { "Dégâts", "%", "DPS" } };
             var fullWidth = ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ScrollbarSize;
             string[] CellsOf(SkillRow s) => new[]
             {
@@ -460,17 +472,31 @@ public sealed class MeterWindow : IDisposable
                     {
                         var icon = s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.ActionId, out var action) ? (uint)action.Icon : 0;
                         var skillColor = color;
-                        if (Config.MeterElementColors && s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.ActionId, out var elementRow)
+                        if (detailMode == 0 && Config.MeterElementColors && s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.ActionId, out var elementRow)
                             && ElementColors.TryGetValue(elementRow.Aspect, out var elementColor)) skillColor = elementColor;
                         // « Holy » : même élément que les neutres dans les données du jeu, repérés par leur nom anglais.
-                        if (Config.MeterElementColors && s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>(Dalamud.Game.ClientLanguage.English).TryGetRow(s.ActionId, out var englishRow)
+                        if (detailMode == 0 && Config.MeterElementColors && s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>(Dalamud.Game.ClientLanguage.English).TryGetRow(s.ActionId, out var englishRow)
                             && englishRow.Name.ExtractText().StartsWith("Holy", StringComparison.OrdinalIgnoreCase)) skillColor = new Vector4(1, 1, 1, 1);
                         Row(icon, s.Name, CellsOf(s), total > 0 ? (float)(s.Damage / total) : 0, skillColor);
                     }
 
                     // Écart avec le total d'IINACT (DoT, auto-attaques non lues…).
                     if (combatant != null && missing > total * 0.005f)
-                        Row(0, "Non attribué (DoT et autres)", missingCells, (float)(missing / total), new Vector4(0.5f, 0.5f, 0.5f, 1), Ui.Muted);
+                        Row(0, detailMode switch { 1 => "Non attribué (HoT et autres)", 2 => "Non attribué (DoT et autres)", _ => "Non attribué (DoT et autres)" }, missingCells, (float)(missing / total), new Vector4(0.5f, 0.5f, 0.5f, 1), Ui.Muted);
+
+                    // Boucliers posés (montant approché), à part : leur propre total et leurs propres parts.
+                    if (shieldRows.Count > 0)
+                    {
+                        var shieldTotal = shieldRows.Sum(s => s.Damage);
+                        ImGui.Dummy(new Vector2(0, 4 * scale));
+                        ImGui.TextColored(Ui.Muted, $"Boucliers (approchés) : {Short(shieldTotal)}");
+                        foreach (var s in shieldRows)
+                        {
+                            var shieldIcon = s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.ActionId, out var shieldAction) ? (uint)shieldAction.Icon : 0;
+                            var cells = new[] { Short(s.Damage), shieldTotal > 0 ? $"{s.Damage / shieldTotal * 100:0.0}%" : "-", Short(s.Damage / seconds) };
+                            Row(shieldIcon, s.Name.Replace(" (bouclier)", ""), cells, shieldTotal > 0 ? s.Damage / shieldTotal : 0, new Vector4(1f, 0.85f, 0.2f, 1));
+                        }
+                    }
                     ImGui.PopStyleVar();
                 }
 
