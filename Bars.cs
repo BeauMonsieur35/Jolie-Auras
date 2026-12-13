@@ -550,13 +550,16 @@ public sealed class BarsOverlay : IDisposable
                 var count = Math.Clamp(dynamic ? (int)gaugeMax : bar.SegmentCount, 1, 30);
                 var borderPx = bar.Border && bar.BorderWidth > 0 ? MathF.Max(1, MathF.Round(bar.BorderWidth * scale)) : 0;
                 var gap = bar.SegmentMerged ? 0 : MathF.Max(bar.SegmentGap * scale, borderPx > 0 ? 1 : 0);
-                var cell = (inner - gap * (count - 1)) / count;
+                // Cases et espaces en pixels entiers, tous identiques, l'ensemble centré : le dessin reste symétrique.
+                gap = MathF.Round(gap);
+                var cell = MathF.Max(1, MathF.Floor((inner - gap * (count - 1)) / count));
+                var segLeft = left.X + MathF.Floor((inner - (cell * count + gap * (count - 1))) / 2);
                 var full = ImGui.GetColorU32(fillColor);
                 var empty = ImGui.GetColorU32(bar.BackColor);
                 var cellTexture = bar.Texture.Length > 0 ? BarTexture(bar.Texture) : null;
                 for (var i = 0; i < count; i++)
                 {
-                    var x = MathF.Round(left.X + i * (cell + gap));
+                    var x = segLeft + i * (cell + gap);
                     draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell, end.Y), empty);
                     var part = Math.Clamp(fraction * count - i, 0, 1);
                     if (part > 0)
@@ -584,7 +587,7 @@ public sealed class BarsOverlay : IDisposable
                     var lineThickness = MathF.Max(1, MathF.Round((bar.Border && bar.BorderWidth > 0 ? bar.BorderWidth : bar.SplitWidth) * scale));
                     for (var i = 1; i < count; i++)
                     {
-                        var x = MathF.Round(left.X + i * cell);
+                        var x = segLeft + i * cell;
                         draw.AddLine(new Vector2(x, left.Y), new Vector2(x, end.Y), lineColor, lineThickness);
                     }
                 }
