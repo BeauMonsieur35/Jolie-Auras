@@ -16,7 +16,7 @@ public enum BarSource { Action, Mana, Health, Gauge }
 public sealed class ColorRule
 {
     public Guid Key { get; set; } = Guid.NewGuid();
-    // 0 = inférieur à un seuil, 1 = effet présent (sur moi ou sur la cible), 2 = supérieur à un seuil.
+    // 0 = inférieur ou égal à un seuil, 1 = effet présent (sur moi ou sur la cible), 2 = supérieur ou égal à un seuil.
     // Le seuil est en % de la barre, ou en valeur réelle (secondes, jauge, mana, points de vie) si UseValue.
     public int Type { get; set; }
     public int Percent { get; set; } = 30;
@@ -490,8 +490,8 @@ public sealed class BarsOverlay : IDisposable
             {
                 var hit = rule.Type switch
                 {
-                    0 => !idle && (rule.UseValue ? ruleValue < rule.Value : rawFraction * 100f < rule.Percent),
-                    2 => !idle && (rule.UseValue ? ruleValue > rule.Value : rawFraction * 100f > rule.Percent),
+                    0 => !idle && (rule.UseValue ? ruleValue <= rule.Value : rawFraction * 100f <= rule.Percent),
+                    2 => !idle && (rule.UseValue ? ruleValue >= rule.Value : rawFraction * 100f >= rule.Percent),
                     _ => plugin.Data.BuffLeft(rule.BuffId, rule.OnTarget, player, target) is not null,
                 };
                 if (!hit) continue;

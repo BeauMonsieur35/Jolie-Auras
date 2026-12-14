@@ -857,8 +857,8 @@ public sealed partial class SettingsWindow
         foreach (var rule in bar.Rules)
         {
             ImGui.PushID(rule.Key.ToString());
-            var typeLabels = new[] { "Si inférieur à", "Effet présent", "Si supérieur à" };
-            ImGui.SetNextItemWidth(170);
+            var typeLabels = new[] { "Si inférieur ou égal à", "Effet présent", "Si supérieur ou égal à" };
+            ImGui.SetNextItemWidth(200);
             if (ImGui.BeginCombo("##type", typeLabels[rule.Type]))
             {
                 for (var i = 0; i < typeLabels.Length; i++)

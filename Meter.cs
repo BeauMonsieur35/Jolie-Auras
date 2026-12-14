@@ -535,7 +535,23 @@ public sealed class MeterClient : IDisposable
                 var dealt = false;
                 foreach (var effect in effects[t].Effects)
                 {
-                    if (effect.Type is 3 or 5 or 6) dealt = true;
+                    // Soin joint à une attaque (Voie de la tempête…) : un effet de soin sur la cible ennemie revient au lanceur.
+                    if (effect.Type == 4)
+                    {
+                        var selfHeal = (uint)(effect.Value + ((effect.Param4 & 0x40) != 0 ? effect.Param3 << 16 : 0));
+                        LastHealInfo = $"type {header->ActionType} · action {actionId} · lanceur {casterId:X} · soin {selfHeal} (sur le lanceur)";
+                        if (selfHeal > 0)
+                        {
+                            lock (sync)
+                            {
+                                BeginIfEnded(player);
+                                AddTo(heals, player, actionId, name, selfHeal, (effect.Param0 & 0x20) != 0, false, false);
+                            }
+
+                            Hit?.Invoke(new MeterHit(casterId, pet != null, casterId, actionId, header->ActionType, selfHeal, (effect.Param0 & 0x20) != 0, false, true));
+                        }
+                    }
+                    else if (effect.Type is 3 or 5 or 6) dealt = true;
                     else if (effect.Type == 7 && missText.Length == 0) missText = "Invulnérable";
                     else if (effect.Type == 1 && missText.Length == 0) missText = "Raté";
                 }
