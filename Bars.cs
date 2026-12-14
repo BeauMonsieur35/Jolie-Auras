@@ -101,6 +101,9 @@ public sealed class TrackerBar
     public int SplitCount { get; set; } = 4;
     public float SplitWidth { get; set; } = 1;
     public Vector4 SplitColor { get; set; } = new(0, 0, 0, 0.6f);
+    // Part en cours de remplissage (ni vide ni pleine) dessinée plus transparente.
+    public bool PartialDim { get; set; }
+    public int PartialOpacity { get; set; } = 40;
 
     // Couleur selon la valeur : sous ce pourcentage restant, la barre change de couleur.
     // Règles de couleur (seuils, effet présent) : plusieurs possibles, la première vraie gagne.
@@ -149,7 +152,7 @@ public sealed class TrackerBar
         Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
         Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
-        Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor,
+        Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor, PartialDim = b.PartialDim, PartialOpacity = b.PartialOpacity,
         MaxDuration = b.MaxDuration, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
         Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, UseValue = r.UseValue, Value = r.Value, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
         NameAlign = b.NameAlign, NameX = b.NameX, NameY = b.NameY, TimeAlign = b.TimeAlign, TimeX = b.TimeX, TimeY = b.TimeY, TimeColor = b.TimeColor, TextFont = b.TextFont, TextOutline = b.TextOutline, TextOutlineColor = b.TextOutlineColor, TextOutlineWidth = b.TextOutlineWidth,
@@ -585,8 +588,9 @@ public sealed class BarsOverlay : IDisposable
                     var part = Math.Clamp(fraction * count - i, 0, 1);
                     if (part > 0)
                     {
-                        if (cellTexture != null) draw.AddImage(cellTexture.Handle, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), Vector2.Zero, new Vector2(part, 1), full);
-                        else draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), full);
+                        var cellColor = bar.PartialDim && part < 1 ? ImGui.GetColorU32(fillColor with { W = fillColor.W * Math.Clamp(bar.PartialOpacity, 5, 90) / 100f }) : full;
+                        if (cellTexture != null) draw.AddImage(cellTexture.Handle, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), Vector2.Zero, new Vector2(part, 1), cellColor);
+                        else draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), cellColor);
                     }
                     if (i == progSegment && progPart > 0)
                     {
@@ -618,10 +622,25 @@ public sealed class BarsOverlay : IDisposable
                 draw.AddRectFilled(left, end, ImGui.GetColorU32(bar.BackColor));
                 if (fraction > 0)
                 {
-                    var fillEnd = new Vector2(left.X + inner * fraction, end.Y);
+                    // Avec les traits : les parts entières restent pleines, la part en cours est plus transparente.
+                    var solid = bar.PartialDim && bar.Split && bar.SplitCount > 1 && fraction < 1
+                        ? MathF.Floor(fraction * bar.SplitCount + 0.0001f) / bar.SplitCount : fraction;
                     var wrap = bar.Texture.Length > 0 ? BarTexture(bar.Texture) : null;
-                    if (wrap != null) draw.AddImage(wrap.Handle, left, fillEnd, Vector2.Zero, new Vector2(fraction, 1), ImGui.GetColorU32(fillColor));
-                    else draw.AddRectFilled(left, fillEnd, ImGui.GetColorU32(fillColor));
+                    var solidEnd = new Vector2(left.X + inner * solid, end.Y);
+                    if (solid > 0)
+                    {
+                        if (wrap != null) draw.AddImage(wrap.Handle, left, solidEnd, Vector2.Zero, new Vector2(solid, 1), ImGui.GetColorU32(fillColor));
+                        else draw.AddRectFilled(left, solidEnd, ImGui.GetColorU32(fillColor));
+                    }
+
+                    if (fraction > solid)
+                    {
+                        var dim = ImGui.GetColorU32(fillColor with { W = fillColor.W * Math.Clamp(bar.PartialOpacity, 5, 90) / 100f });
+                        var fillEnd = new Vector2(left.X + inner * fraction, end.Y);
+                        var dimStart = new Vector2(solidEnd.X, left.Y);
+                        if (wrap != null) draw.AddImage(wrap.Handle, dimStart, fillEnd, new Vector2(solid, 0), new Vector2(fraction, 1), dim);
+                        else draw.AddRectFilled(dimStart, fillEnd, dim);
+                    }
                 }
                 if (progSegment >= 0 && progPart > 0 && gaugeMax > 0)
                 {

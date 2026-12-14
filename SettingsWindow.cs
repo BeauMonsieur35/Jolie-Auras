@@ -982,6 +982,17 @@ public sealed partial class SettingsWindow
             }
         }
 
+        if (bar.Segmented || (bar.Split && bar.SplitCount > 1))
+        {
+            var dim = bar.PartialDim;
+            if (ImGui.Checkbox("Part en cours de remplissage plus transparente##bar", ref dim)) { bar.PartialDim = dim; changed = true; }
+            if (bar.PartialDim)
+            {
+                var dimOpacity = bar.PartialOpacity;
+                if (Ui.Slider("partialopacity", "Opacité de la part en cours (%)", ref dimOpacity, 5, 90)) { bar.PartialOpacity = dimOpacity; changed = true; }
+            }
+        }
+
         // --- Texte : police, taille, contour, puis le nom et le temps chacun à sa place.
         Ui.Section("Texte");
         var font = bar.TextFont;
