@@ -988,8 +988,8 @@ public sealed partial class SettingsWindow
             if (ImGui.Checkbox("Part en cours de remplissage plus transparente##bar", ref dim)) { bar.PartialDim = dim; changed = true; }
             if (bar.PartialDim)
             {
-                var dimOpacity = bar.PartialOpacity;
-                if (Ui.Slider("partialopacity", "Opacité de la part en cours (%)", ref dimOpacity, 5, 90)) { bar.PartialOpacity = dimOpacity; changed = true; }
+                var dimColor = bar.PartialColor;
+                if (ImGui.ColorEdit4("Couleur de la part en cours##bar", ref dimColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.PartialColor = dimColor; changed = true; }
             }
         }
 
