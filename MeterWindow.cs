@@ -73,7 +73,7 @@ public sealed class MeterWindow : IDisposable
 
         var history = client.History;
         if (shown >= history.Count) shown = -1;
-        var encounter = shown < 0 ? client.Current : history[shown];
+        var encounter = shown == -2 ? client.InstanceEncounter() : shown < 0 ? client.Current : history[shown];
         // Aperçu tant que les réglages sont ouverts (déverrouillé).
         if (Config.MeterPreview && !Config.Locked) encounter = Preview;
 
@@ -241,26 +241,21 @@ public sealed class MeterWindow : IDisposable
                 plugin.Save();
             }
         }
-
         // Historique, bouton « effacer » puis bouton « cacher », à droite.
-        var historyText = shown < 0 ? "En cours" : $"Combat {shown + 1}";
+        var historyText = shown == -2 ? "Instance" : shown < 0 ? "En cours" : $"Combat {shown + 1}";
         var square = ImGui.GetFrameHeight();
         var historyWidth = ImGui.CalcTextSize(historyText).X + ImGui.GetStyle().FramePadding.X * 2;
         var historyX = ImGui.GetWindowContentRegionMax().X - historyWidth - (ImGui.GetStyle().ItemSpacing.X + square) * 2;
-        // Total de l'instance, juste à gauche du bouton « En cours » (seulement s'il reste de la place après les onglets).
+        // Bouton « Instance », juste à gauche de l'historique : le journal passe sur le cumul de tous les combats de l'instance (seulement s'il reste de la place après les onglets).
         var modesEnd = ImGui.GetItemRectMax().X - (ImGui.GetWindowPos().X + ImGui.GetStyle().WindowPadding.X);
-        var instanceTotal = client.InstanceTotal(mode);
-        if (instanceTotal > 0)
+        var instanceWidth = ImGui.CalcTextSize("Instance").X + ImGui.GetStyle().FramePadding.X * 2;
+        var instanceX = historyX - instanceWidth - ImGui.GetStyle().ItemSpacing.X;
+        if (instanceX > modesEnd + ImGui.GetStyle().ItemSpacing.X)
         {
-            var totalText = "Total " + Short(instanceTotal);
-            var totalX = historyX - ImGui.CalcTextSize(totalText).X - ImGui.GetStyle().ItemSpacing.X;
-            if (totalX > modesEnd + ImGui.GetStyle().ItemSpacing.X)
-            {
-                ImGui.SameLine(totalX);
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(Ui.Muted, totalText);
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Total de l'instance (tous les combats depuis ton entrée dans la zone)");
-            }
+            ImGui.SameLine(instanceX);
+            var onInstance = shown == -2;
+            if (onInstance ? Ui.GoldButton("Instance##meterinstance") : ImGui.Button("Instance##meterinstance")) shown = onInstance ? -1 : -2;
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Dégâts, soins et dégâts subis de tous les combats depuis ton entrée dans la zone");
         }
 
         ImGui.SameLine(historyX);

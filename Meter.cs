@@ -62,37 +62,86 @@ public sealed class MeterClient : IDisposable
         }
     }
 
-    // Total de l'instance : tous les combats finis depuis l'entrée dans la zone, plus le combat en cours.
-    private float instDamage, instHealed, instTaken;
+    // Instance : tous les combats finis depuis l'entrée dans la zone (le plus récent en premier).
+    private readonly List<MeterEncounter> instance = new();
 
     public void ResetInstance()
     {
-        lock (sync) { instDamage = instHealed = instTaken = 0; }
+        lock (sync) instance.Clear();
     }
 
-    public float InstanceTotal(int mode)
-    {
-        lock (sync)
-        {
-            var live = current is { Active: true } c ? c : null;
-            return mode switch
-            {
-                1 => instHealed + (live?.Healed ?? 0),
-                2 => instTaken + (live?.DamageTaken ?? 0),
-                _ => instDamage + (live?.Damage ?? 0),
-            };
-        }
-    }
-
-    // Efface tout le journal : l'affichage, l'historique et le total de l'instance.
+    // Efface tout le journal : l'affichage, l'historique et le cumul de l'instance.
     public void ClearAll()
     {
         Clear();
         lock (sync)
         {
             history.Clear();
-            instDamage = instHealed = instTaken = 0;
+            instance.Clear();
         }
+    }
+
+    // Le journal d'un seul combat « Total de l'instance » : tous les combats de l'instance additionnés (dégâts, soins, subis, compétences),
+    // plus le combat en cours. DPS et HPS sur la durée cumulée des combats ; pourcentages recalculés ; taux de critique pondérés par les dégâts.
+    public MeterEncounter? InstanceEncounter()
+    {
+        lock (sync)
+        {
+            var parts = instance.ToList();
+            if (current is { Active: true } live)
+                parts.Add(live with { Skills = SnapshotSkills(skills), HealSkills = SnapshotSkills(heals), TakenSkills = SnapshotSkills(taken) });
+            if (parts.Count == 0) return null;
+
+            var seconds = parts.Sum(p => p.Seconds);
+            var rows = parts.SelectMany(p => p.Combatants.Select(c => (Part: p, Row: c))).GroupBy(x => x.Row.Name).Select(g =>
+            {
+                var damage = g.Sum(x => x.Row.Damage);
+                var healed = g.Sum(x => x.Row.Healed);
+                float Weighted(Func<MeterCombatant, float> pick, Func<MeterCombatant, float> weight)
+                {
+                    var total = g.Sum(x => weight(x.Row));
+                    return total > 0 ? g.Sum(x => pick(x.Row) * weight(x.Row)) / total : 0;
+                }
+
+                return new MeterCombatant(
+                    g.Key, g.Select(x => x.Row.Job).LastOrDefault(j => j.Length > 0) ?? "",
+                    damage, seconds > 0 ? damage / seconds : 0, 0,
+                    Weighted(c => c.CritPct, c => c.Damage), Weighted(c => c.DirectPct, c => c.Damage), Weighted(c => c.CritDirectPct, c => c.Damage),
+                    healed, seconds > 0 ? healed / seconds : 0, 0, Weighted(c => c.OverHealPct, c => c.Healed),
+                    g.Sum(x => x.Row.DamageTaken), g.Sum(x => x.Row.Deaths), g.OrderByDescending(x => x.Row.Damage).Select(x => x.Row.MaxHit).FirstOrDefault(m => m.Length > 0) ?? "");
+            }).ToList();
+
+            var totalDamage = rows.Sum(r => r.Damage);
+            var totalHealed = rows.Sum(r => r.Healed);
+            rows = rows.Select(r => r with { DamagePct = totalDamage > 0 ? r.Damage / totalDamage * 100f : 0, HealedPct = totalHealed > 0 ? r.Healed / totalHealed * 100f : 0 })
+                .OrderByDescending(r => r.Damage).ToList();
+
+            var span = TimeSpan.FromSeconds(seconds);
+            return new MeterEncounter(
+                "Total de l'instance", span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"mm\:ss"), seconds,
+                seconds > 0 ? totalDamage / seconds : 0, totalDamage, seconds > 0 ? totalHealed / seconds : 0, totalHealed,
+                rows.Sum(r => r.DamageTaken), rows.Sum(r => r.Deaths), false, rows,
+                MergeBooks(parts.Select(p => p.Skills)), MergeBooks(parts.Select(p => p.HealSkills)), MergeBooks(parts.Select(p => p.TakenSkills)));
+        }
+    }
+
+    private static Dictionary<string, List<SkillRow>> MergeBooks(IEnumerable<IReadOnlyDictionary<string, List<SkillRow>>?> books)
+    {
+        var merged = new Dictionary<string, Dictionary<string, SkillRow>>();
+        foreach (var book in books)
+        {
+            if (book == null) continue;
+            foreach (var (player, rows) in book)
+            {
+                if (!merged.TryGetValue(player, out var byName)) merged[player] = byName = new Dictionary<string, SkillRow>();
+                foreach (var r in rows)
+                    byName[r.Name] = byName.TryGetValue(r.Name, out var old)
+                        ? old with { Damage = old.Damage + r.Damage, Hits = old.Hits + r.Hits, Crits = old.Crits + r.Crits, Directs = old.Directs + r.Directs, Max = MathF.Max(old.Max, r.Max) }
+                        : r;
+            }
+        }
+
+        return merged.ToDictionary(p => p.Key, p => p.Value.Values.ToList());
     }
 
     // Du plus récent au plus ancien.
@@ -236,8 +285,11 @@ public sealed class MeterClient : IDisposable
         lock (sync)
             return $"Diag : coups lus {hitsRead}, joueurs en direct {skills.Count} ({string.Join(", ", skills.Keys)}), soigneurs lus {heals.Count} ({string.Join(", ", heals.Keys)}), dernier soin : {LastHealInfo}, fin {ended}, "
                    + $"combat affiché {(encounter.Skills == null ? "en direct" : $"archivé ({encounter.Skills.Count} joueurs)")}, historique {history.Count}\n"
+                   + (lastOrphanDot.Length > 0 ? lastOrphanDot + "\n" : "")
                    + string.Join("\n", notes);
     }
+    private string lastOrphanDot = "";
+
     // Combat fini, en attente du suivant : le premier coup porté repart d'un détail vide.
     private bool ended;
 
@@ -248,16 +300,12 @@ public sealed class MeterClient : IDisposable
         // Même combat déjà rangé (renvoyé ou renommé par IINACT) : mis à jour au lieu d'en ajouter un.
         if (history.Count > 0 && Math.Abs(history[0].Seconds - encounter.Seconds) < 3 && (history[0].Title == encounter.Title || ended))
         {
-            instDamage += snapshot.Damage - history[0].Damage;
-            instHealed += snapshot.Healed - history[0].Healed;
-            instTaken += snapshot.DamageTaken - history[0].DamageTaken;
+            if (instance.Count > 0) instance[0] = snapshot; else instance.Insert(0, snapshot);
             history[0] = snapshot;
         }
         else
         {
-            instDamage += snapshot.Damage;
-            instHealed += snapshot.Healed;
-            instTaken += snapshot.DamageTaken;
+            instance.Insert(0, snapshot);
             history.Insert(0, snapshot);
         }
         if (history.Count > 20) history.RemoveAt(history.Count - 1);
@@ -377,7 +425,13 @@ public sealed class MeterClient : IDisposable
             case "24" when line.Length > 18 && line[4] == "DoT":
             {
                 var player = Player(line[17], line[18], out var pet);
-                if (player == null) break;
+                if (player == null)
+                {
+                    // Diagnostic : tick de dégâts sur la durée sans lanceur lisible (ex. effets au sol comme Terre salée).
+                    lock (sync) lastOrphanDot = $"DoT sans lanceur : cible {line[2]}/{line[3]} · effet {line[5]} · dégâts {line[6]} · lanceur « {line[17]} » « {line[18]} » · {line.Length} champs";
+                    break;
+                }
+
                 var effect = Hex(line[5]);
                 var status = effect != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(effect, out var row) ? row.Name.ExtractText() : "";
                 var name = (status.Length > 0 ? status : "Dégâts sur la durée") + (pet != null ? $" ({pet})" : "") + " (DoT)";
