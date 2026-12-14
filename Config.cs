@@ -333,6 +333,10 @@ public sealed class Config : IPluginConfiguration
     public int StackOutlineWidth { get; set; } = 1;
 
     // Texte des stacks.
+    // Raccourci clavier de l'action (lu sur la barre d'action du jeu), en haut à gauche de l'icône.
+    public bool ShowKeybinds { get; set; }
+    public int KeybindSize { get; set; } = 100;
+
     public Vector4 StackColor { get; set; } = Vector4.One;
     // Taille du texte des stacks en % de la taille de base.
     public int StackSize { get; set; } = 100;

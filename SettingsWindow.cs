@@ -1764,6 +1764,16 @@ public sealed partial class SettingsWindow
         var sy = Config.StackY;
         if (ImGui.SliderInt("Décalage vertical##st", ref sy, -40, 40)) { Config.StackY = sy; changed = true; }
 
+        Title("Raccourcis clavier");
+        var showKeys = Config.ShowKeybinds;
+        if (ImGui.Checkbox("Afficher le raccourci clavier sur les icônes##kb", ref showKeys)) { Config.ShowKeybinds = showKeys; changed = true; }
+        ImGui.TextDisabled("Même emplacement, police et couleur que sur la barre d'action du jeu. Rien ne s'affiche si l'action n'est sur aucune barre. (Maj = S, Ctrl = C, Alt = A)");
+        if (showKeys)
+        {
+            var keySize = Config.KeybindSize;
+            if (Ui.Slider("keybindsize", "Taille du texte (% de celle du jeu)", ref keySize, 40, 300)) { Config.KeybindSize = keySize; changed = true; }
+        }
+
         if (changed) plugin.Save();
     }
 
