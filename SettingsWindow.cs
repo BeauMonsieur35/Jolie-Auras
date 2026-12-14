@@ -682,6 +682,12 @@ public sealed partial class SettingsWindow
             }
         }
 
+        if (bar.Source == BarSource.Action && bar.Kind != Kind.Cooldown)
+        {
+            var maxDuration = bar.MaxDuration;
+            if (Ui.Slider("barmaxdur", "Durée max de l'effet (s, 0 = auto)", ref maxDuration, 0, 120)) { bar.MaxDuration = maxDuration; changed = true; }
+        }
+
         var icon = bar.ShowIcon;
         if (ImGui.Checkbox("Afficher l'icône##bar", ref icon)) { bar.ShowIcon = icon; changed = true; }
 

@@ -35,6 +35,8 @@ public sealed class TrackerBar
     public bool Enabled { get; set; } = true;
     public uint JobId { get; set; }
     public BarSource Source { get; set; } = BarSource.Action;
+    // Durée maximale d'un effet suivi, en secondes (0 = automatique : la plus longue vue). Sert de base à la barre pleine.
+    public int MaxDuration { get; set; }
     public Kind Kind { get; set; } = Kind.Buff;
     public uint Id { get; set; }
     // Jauge de job suivie (voir Gauges.cs), quand la source est une jauge.
@@ -148,7 +150,7 @@ public sealed class TrackerBar
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
         Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor,
-        TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
+        MaxDuration = b.MaxDuration, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
         Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, UseValue = r.UseValue, Value = r.Value, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
         NameAlign = b.NameAlign, NameX = b.NameX, NameY = b.NameY, TimeAlign = b.TimeAlign, TimeX = b.TimeX, TimeY = b.TimeY, TimeColor = b.TimeColor, TextFont = b.TextFont, TextOutline = b.TextOutline, TextOutlineColor = b.TextOutlineColor, TextOutlineWidth = b.TextOutlineWidth,
     }).ToList();
@@ -171,6 +173,8 @@ public sealed class BarsOverlay : IDisposable
     public List<Action> TextLayer { get; set; } = new();
     // Durée totale d'un effet : le jeu ne la donne pas, on retient la plus longue durée restante vue depuis son apparition.
     private readonly Dictionary<Guid, float> longest = new();
+    // Durée maximale de buffs connus (identifiant d'effet → secondes) : Vent de tempête (Guerrier) dure 60 s au plus.
+    private static readonly Dictionary<uint, float> KnownMaxDuration = new() { [2677] = 60 };
     private readonly Dictionary<Guid, float> smoothed = new();
 
     public BarsOverlay(Plugin plugin) => this.plugin = plugin;
@@ -449,6 +453,9 @@ public sealed class BarsOverlay : IDisposable
                 {
                     longest[bar.Key] = running ? Math.Max(longest.GetValueOrDefault(bar.Key), remaining) : 0;
                     total = longest[bar.Key];
+                    // Durée maximale connue (réglée sur la barre, ou celle du buff) : la barre n'est pleine qu'à cette durée.
+                    var cap = bar.MaxDuration > 0 ? bar.MaxDuration : KnownMaxDuration.GetValueOrDefault(bar.Id);
+                    if (cap > 0) total = Math.Max(cap, total);
                 }
 
                 idle = !running;

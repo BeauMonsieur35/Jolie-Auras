@@ -163,7 +163,19 @@ public sealed class GameData
     {
         if (jobStatuses.TryGetValue(jobId, out var cached)) return cached;
         var names = JobActions(jobId).Select(a => a.Name).ToHashSet();
-        return jobStatuses[jobId] = statuses.Where(s => names.Contains(s.Name)).ToList();
+        // Plus les effets que le jeu réserve à ce job (colonne « catégorie de job » de l'effet), même sans action du même nom (ex. Vent de tempête).
+        var job = data.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>(ClientLanguage.English).GetRow(jobId).Abbreviation.ExtractText();
+        var categories = data.GetExcelSheet<Lumina.Excel.Sheets.ClassJobCategory>(ClientLanguage.English);
+        var sheet = data.GetExcelSheet<StatusRow>();
+        bool OfJob(SearchResult s)
+        {
+            var ids = sameName.TryGetValue(s.Id, out var set) ? set : new HashSet<uint> { s.Id };
+            return ids.Any(id => sheet.TryGetRow(id, out var row) && row.ClassJobCategory.RowId > 1
+                                 && categories.TryGetRow(row.ClassJobCategory.RowId, out var category)
+                                 && category.Name.ExtractText().Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(job));
+        }
+
+        return jobStatuses[jobId] = statuses.Where(s => names.Contains(s.Name) || OfJob(s)).ToList();
     }
 
     public (string Description, float Recast) Describe(Kind kind, uint id)
