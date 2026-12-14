@@ -195,7 +195,6 @@ public sealed class Plugin : IDalamudPlugin
     public void Save() => PluginInterface.SavePluginConfig(Config);
 
     public string MeterStatus => overlay.MeterStatus;
-    public string TimelineStatus => overlay.TimelineStatus;
 
     private void Open() => Settings.IsOpen = true;
 

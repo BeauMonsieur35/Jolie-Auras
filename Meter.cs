@@ -506,7 +506,7 @@ public sealed class MeterClient : IDisposable
 
     // Chaque coup porté à un ennemi par un joueur ou son familier (pour les dégâts flottants).
     public static event Action<MeterHit>? Hit;
-    // Toute action lancée (lanceur, identifiant) : sert au recalage de la chronologie des boss.
+    // Toute action lancée (lanceur, identifiant) : sert au suivi des boucliers.
     public static event Action<uint, uint>? ActionUsed;
 
     // Ticks de dégâts (DoT) et de soins (HoT) sur la durée : le jeu les envoie dans un paquet de contrôle d'acteur (catégorie 23).
