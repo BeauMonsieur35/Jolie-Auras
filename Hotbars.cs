@@ -29,7 +29,10 @@ public sealed unsafe class Hotbars : IDisposable
 
         // Pendant la modification de la disposition du HUD, tout doit rester visible.
         var layout = Find("_HudLayoutScreen");
-        var editing = layout != null && layout->IsVisible;
+        // Glisser une action (depuis une barre, le livre de sorts…) : toutes les barres restent visibles, pour pouvoir la déposer.
+        var stage = AtkStage.Instance();
+        var dragging = stage != null && stage->DragDropManager.IsDragging;
+        var editing = (layout != null && layout->IsVisible) || dragging;
         var combat = Plugin.Condition[ConditionFlag.InCombat];
 
         for (var i = 0; i < config.Bars.Length; i++)
