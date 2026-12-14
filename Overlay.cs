@@ -683,7 +683,7 @@ public sealed class Overlay
             {
                 using var font = fonts.Push(Config.KeybindFont.Length > 0 ? Config.KeybindFont : "Axis", GameFontFamily.Axis, MathF.Max(8, look.FontSize * size.X * Math.Clamp(Config.KeybindSize, 40, 300) / 100f), Config.ExpresswayPath);
                 var text = ImGui.CalcTextSize(key);
-                var pos = at + look.Anchor * size - new Vector2(look.Column == 0 ? 0 : look.Column == 1 ? text.X / 2 : text.X, look.Row == 0 ? 0 : look.Row == 1 ? text.Y / 2 : text.Y);
+                var pos = at + look.Anchor * size + new Vector2(Config.KeybindX, Config.KeybindY) * (size.X / 44f) - new Vector2(look.Column == 0 ? 0 : look.Column == 1 ? text.X / 2 : text.X, look.Row == 0 ? 0 : look.Row == 1 ? text.Y / 2 : text.Y);
                 Outlined(pos, key, Config.KeybindOutlineColor, Config.KeybindOutline ? Config.KeybindOutlineWidth * MathF.Max(1, MathF.Round(size.X / 44)) : 0, Config.KeybindColor);
             });
         }

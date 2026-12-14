@@ -336,6 +336,8 @@ public sealed class Config : IPluginConfiguration
     // Raccourci clavier de l'action (lu sur la barre d'action du jeu), en haut à gauche de l'icône.
     public bool ShowKeybinds { get; set; }
     public int KeybindSize { get; set; } = 100;
+    public int KeybindX { get; set; }
+    public int KeybindY { get; set; }
     public string KeybindFont { get; set; } = "Axis";
     public Vector4 KeybindColor { get; set; } = Vector4.One;
     public bool KeybindOutline { get; set; } = true;

@@ -1782,6 +1782,10 @@ public sealed partial class SettingsWindow
             { Config.KeybindOutline = keyOutline; Config.KeybindOutlineColor = keyOutlineColor; Config.KeybindOutlineWidth = keyOutlineWidth; changed = true; }
             var keySize = Config.KeybindSize;
             if (Ui.Slider("keybindsize", "Taille du texte (% de celle du jeu)", ref keySize, 40, 300)) { Config.KeybindSize = keySize; changed = true; }
+            var kx = Config.KeybindX;
+            if (ImGui.SliderInt("Décalage horizontal##kb", ref kx, -40, 40)) { Config.KeybindX = kx; changed = true; }
+            var ky = Config.KeybindY;
+            if (ImGui.SliderInt("Décalage vertical##kb", ref ky, -40, 40)) { Config.KeybindY = ky; changed = true; }
         }
 
         if (changed) plugin.Save();
