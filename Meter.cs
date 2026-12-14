@@ -201,7 +201,7 @@ public sealed class MeterClient : IDisposable
     public string Diagnostic(MeterEncounter encounter)
     {
         lock (sync)
-            return $"Diag : coups lus {hitsRead}, joueurs en direct {skills.Count} ({string.Join(", ", skills.Keys)}), fin {ended}, "
+            return $"Diag : coups lus {hitsRead}, joueurs en direct {skills.Count} ({string.Join(", ", skills.Keys)}), soigneurs lus {heals.Count} ({string.Join(", ", heals.Keys)}), dernier soin : {LastHealInfo}, fin {ended}, "
                    + $"combat affiché {(encounter.Skills == null ? "en direct" : $"archivé ({encounter.Skills.Count} joueurs)")}, historique {history.Count}\n"
                    + string.Join("\n", notes);
     }
@@ -414,6 +414,7 @@ public sealed class MeterClient : IDisposable
 
     // Ticks de dégâts (DoT) et de soins (HoT) sur la durée : le jeu les envoie dans un paquet de contrôle d'acteur (catégorie 23).
     public static event Action<uint, uint, bool, uint, uint>? Tick; // cible, source, soin ?, montant, statut
+    public static event Action<uint, uint, string>? Miss; // lanceur, cible, texte (« Invulnérable », « Raté »)
     public static string LastTickInfo = "";
     public static string LastHealInfo = "";
     private Hook<FFXIVClientStructs.FFXIV.Client.Network.PacketDispatcher.Delegates.HandleActorControlPacket>? controlHook;
@@ -529,6 +530,17 @@ public sealed class MeterClient : IDisposable
                 }
 
                 if (!damageOk) continue;
+                // Aucun dégât sur cette cible : cible invulnérable (type 7) ou coup raté (type 1).
+                var missText = "";
+                var dealt = false;
+                foreach (var effect in effects[t].Effects)
+                {
+                    if (effect.Type is 3 or 5 or 6) dealt = true;
+                    else if (effect.Type == 7 && missText.Length == 0) missText = "Invulnérable";
+                    else if (effect.Type == 1 && missText.Length == 0) missText = "Raté";
+                }
+
+                if (!dealt && missText.Length > 0) Miss?.Invoke(casterId, (uint)targets[t].ObjectId, missText);
                 foreach (var effect in effects[t].Effects)
                 {
                     if (effect.Type is not (3 or 5 or 6)) continue; // 3 dégâts, 5 bloqués, 6 parés

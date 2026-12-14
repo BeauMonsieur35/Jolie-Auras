@@ -65,6 +65,8 @@ public sealed class Group
     public float Spacing { get; set; } = 4;
     public bool Collapse { get; set; } = true;
     public int MaxPerLine { get; set; } = 5;
+    // Limite d'icônes par rangée (0 = limite du groupe), dans l'ordre des rangées.
+    public List<int> RowLimits { get; set; } = new();
     public bool CombatOnly { get; set; }
     public uint JobId { get; set; }
     public Guid? Parent { get; set; }
@@ -96,6 +98,7 @@ public sealed class Group
                 Spacing = g.Spacing,
                 Collapse = g.Collapse,
                 MaxPerLine = g.MaxPerLine,
+                RowLimits = new List<int>(g.RowLimits),
                 CombatOnly = g.CombatOnly,
                 JobId = job ?? g.JobId,
                 Parent = g.Parent,

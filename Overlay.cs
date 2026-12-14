@@ -268,9 +268,22 @@ public sealed class Overlay
         };
     }
 
-    // Nombre d'icônes par ligne : tout sur une ligne, ou la limite du groupe.
-    private static int PerLine(Group group, int total) =>
-        group.MaxPerLine > 0 ? Math.Min(group.MaxPerLine, Math.Max(total, 1)) : Math.Max(total, 1);
+    // Nombre d'icônes de chaque rangée : limite propre à la rangée si elle est réglée, sinon limite du groupe, sinon tout sur une rangée.
+    private static List<int> Rows(Group group, int total)
+    {
+        var rows = new List<int>();
+        var left = Math.Max(total, 1);
+        while (left > 0)
+        {
+            var limit = rows.Count < group.RowLimits.Count ? group.RowLimits[rows.Count] : 0;
+            if (limit <= 0) limit = group.MaxPerLine;
+            var n = limit > 0 ? Math.Min(limit, left) : left;
+            rows.Add(n);
+            left -= n;
+        }
+
+        return rows;
+    }
 
     internal static Vector2 BoxSize(Group group, int total)
     {
@@ -279,8 +292,9 @@ public sealed class Overlay
         var scale = ImGuiHelpers.GlobalScale;
         var icon = group.IconSize * scale;
         var gap = group.Spacing * scale;
-        var per = PerLine(group, total);
-        var lines = (total + per - 1) / per;
+        var rows = Rows(group, total);
+        var per = rows.Max();
+        var lines = rows.Count;
         var along = per * icon + (per - 1) * gap;
         var across = lines * icon + (lines - 1) * gap;
         return group.Vertical ? new Vector2(across, along) : new Vector2(along, across);
@@ -288,15 +302,17 @@ public sealed class Overlay
 
     private static float Factor(Group group) => group.Align switch { Align.Start => 0f, Align.End => 1f, _ => 0.5f };
 
-    // Position d'une icône dans le groupe ; la dernière ligne, incomplète, suit l'alignement choisi.
+    // Position d'une icône dans le groupe ; chaque rangée suit l'alignement choisi.
     private static Vector2 ItemOffset(Group group, int total, int index)
     {
         var step = (group.IconSize + group.Spacing) * ImGuiHelpers.GlobalScale;
-        var per = PerLine(group, total);
-        var lines = (total + per - 1) / per;
-        var line = index / per;
-        var inLine = line == lines - 1 ? total - per * (lines - 1) : per;
-        var along = index % per * step + (per - inLine) * step * Factor(group);
+        var rows = Rows(group, total);
+        var per = rows.Max();
+        var line = 0;
+        var start = 0;
+        while (line < rows.Count - 1 && index >= start + rows[line]) { start += rows[line]; line++; }
+        var inLine = rows[line];
+        var along = (index - start) * step + (per - inLine) * step * Factor(group);
         var across = line * step;
         return group.Vertical ? new Vector2(across, along) : new Vector2(along, across);
     }

@@ -48,7 +48,37 @@ public sealed class DamageNumbers : IDisposable
         MeterClient.Hit += OnHit;
         MeterClient.ActionUsed += OnActionUsed;
         MeterClient.Tick += OnTick;
+        MeterClient.Miss += OnMiss;
         Plugin.FlyText.FlyTextCreated += OnGameFlyText;
+    }
+
+    // Textes « Invulnérable » / « Raté » déjà dessinés par nous : celui du jeu, qui arrive juste après, est caché.
+    private readonly List<(string Text, DateTime Time)> replacedTexts = new();
+
+    private void OnMiss(uint casterId, uint targetId, string text)
+    {
+        if (!Config.FlyEnabled) return;
+        var me = Plugin.Objects.LocalPlayer;
+        if (me == null) return;
+        var mine = casterId == me.EntityId
+                   || (Config.FlyPets && Plugin.Objects.SearchByEntityId(casterId) is Dalamud.Game.ClientState.Objects.Types.IBattleNpc npc && npc.OwnerId == me.EntityId);
+        if (!mine) return;
+        var target = Plugin.Objects.SearchByEntityId(targetId);
+        lock (sync)
+        {
+            numbers.Add(new Number
+            {
+                TargetId = targetId,
+                Position = target?.Position ?? Vector3.Zero,
+                Text = text,
+                Value = -2,
+                Pending = true,
+                Created = DateTime.UtcNow,
+                Start = DateTime.UtcNow,
+            });
+            if (numbers.Count > 60) numbers.RemoveAt(0);
+            replacedTexts.Add((text, DateTime.UtcNow));
+        }
     }
 
     public void Dispose()
@@ -56,6 +86,7 @@ public sealed class DamageNumbers : IDisposable
         MeterClient.Hit -= OnHit;
         MeterClient.ActionUsed -= OnActionUsed;
         MeterClient.Tick -= OnTick;
+        MeterClient.Miss -= OnMiss;
         Plugin.FlyText.FlyTextCreated -= OnGameFlyText;
         fonts.Dispose();
     }
@@ -277,6 +308,21 @@ public sealed class DamageNumbers : IDisposable
     {
         if (!Config.FlyEnabled) return;
         // Textes du jeu restants, masqués à la demande (attention : aussi ceux qui s'affichent sur toi).
+        // « Invulnérable » / « Raté » dessinés par nous : celui du jeu (même texte, moins de 3 s) est caché.
+        var missName = kind is FlyTextKind.Invulnerable ? "Invulnérable" : kind is FlyTextKind.Miss or FlyTextKind.NamedMiss ? "Raté" : "";
+        if (missName.Length > 0)
+            lock (sync)
+            {
+                replacedTexts.RemoveAll(r => (DateTime.UtcNow - r.Time).TotalSeconds > 3);
+                var found = replacedTexts.FindIndex(r => r.Text == missName);
+                if (found >= 0)
+                {
+                    replacedTexts.RemoveAt(found);
+                    handled = true;
+                    return;
+                }
+            }
+
         if (Config.FlyHideGameDots && kind is FlyTextKind.AutoAttackOrDot or FlyTextKind.AutoAttackOrDotCrit or FlyTextKind.AutoAttackOrDotDh or FlyTextKind.AutoAttackOrDotCritDh
             && !Replaced(val1))
         {

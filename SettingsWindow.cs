@@ -1942,6 +1942,22 @@ public sealed partial class SettingsWindow
         var perLineLabel = group.Vertical ? "Par colonne (0 = illimité)" : "Par ligne (0 = illimité)";
         if (Ui.Slider("ligne", perLineLabel, ref perLine, 0, 20)) { group.MaxPerLine = perLine; changed = true; }
 
+        if (ImGui.TreeNode("Limite par rangée##rangees"))
+        {
+            ImGui.TextDisabled("0 = utilise la limite du groupe ci-dessus.");
+            for (var r = 0; r < 6; r++)
+            {
+                var limit = r < group.RowLimits.Count ? group.RowLimits[r] : 0;
+                if (!Ui.Slider("rangee" + r, (group.Vertical ? "Colonne " : "Rangée ") + (r + 1), ref limit, 0, 20)) continue;
+                while (group.RowLimits.Count <= r) group.RowLimits.Add(0);
+                group.RowLimits[r] = limit;
+                while (group.RowLimits.Count > 0 && group.RowLimits[^1] == 0) group.RowLimits.RemoveAt(group.RowLimits.Count - 1);
+                changed = true;
+            }
+
+            ImGui.TreePop();
+        }
+
         var vertical = group.Vertical;
         if (ImGui.Checkbox("En colonne", ref vertical)) { group.Vertical = vertical; changed = true; }
 
