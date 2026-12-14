@@ -323,7 +323,7 @@ public sealed class MeterWindow : IDisposable
         if (encounter == null) return;
         var mode = Math.Clamp(Config.MeterMode, 0, 2);
         float Value(MeterCombatant c) => mode switch { 1 => c.Hps, 2 => c.DamageTaken, _ => c.Dps };
-        var rows = encounter.Combatants.Where(c => Value(c) > 0).OrderByDescending(Value).ToList();
+        var rows = encounter.Combatants.Where(c => Value(c) > 0 && JobColors.ContainsKey(c.Job)).OrderByDescending(Value).ToList();
         if (rows.Count == 0) return;
 
         var scale = ImGuiHelpers.GlobalScale;

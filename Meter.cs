@@ -286,9 +286,11 @@ public sealed class MeterClient : IDisposable
             return $"Diag : coups lus {hitsRead}, joueurs en direct {skills.Count} ({string.Join(", ", skills.Keys)}), soigneurs lus {heals.Count} ({string.Join(", ", heals.Keys)}), dernier soin : {LastHealInfo}, fin {ended}, "
                    + $"combat affiché {(encounter.Skills == null ? "en direct" : $"archivé ({encounter.Skills.Count} joueurs)")}, historique {history.Count}\n"
                    + (lastOrphanDot.Length > 0 ? lastOrphanDot + "\n" : "")
+                   + (lastOrphanCast.Length > 0 ? lastOrphanCast + "\n" : "")
                    + string.Join("\n", notes);
     }
     private string lastOrphanDot = "";
+    private string lastOrphanCast = "";
 
     // Combat fini, en attente du suivant : le premier coup porté repart d'un détail vide.
     private bool ended;
@@ -593,7 +595,22 @@ public sealed class MeterClient : IDisposable
             }
 
             var player = Owner(casterId, out var pet);
-            if (player == null) return;
+            if (player == null)
+            {
+                // Diagnostic : dégâts infligés à un ennemi par un lanceur sans propriétaire joueur (ex. effet au sol).
+                var hitsEnemy = false;
+                for (var t = 0; t < header->NumTargets && t < 32; t++)
+                    if (targets[t].ObjectId >> 28 == 4 && effects[t].Effects[0].Type == 3) hitsEnemy = true;
+                if (hitsEnemy)
+                {
+                    var o = Plugin.Objects.SearchByEntityId(casterId);
+                    var owner = (o as Dalamud.Game.ClientState.Objects.Types.IBattleNpc)?.OwnerId ?? 0;
+                    lock (sync) lastOrphanCast = $"Lanceur inconnu : {casterId:X} · « {o?.Name.TextValue} » · {o?.ObjectKind}/{o?.SubKind} · propriétaire {owner:X} · action {header->ActionId} (type {header->ActionType})";
+                }
+
+                return;
+            }
+
             var actionId = header->ActionId;
             var actionName = header->ActionType == 1 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(actionId, out var row)
                 ? row.Name.ExtractText() : "";
