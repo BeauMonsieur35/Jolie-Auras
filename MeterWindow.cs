@@ -60,6 +60,8 @@ public sealed class MeterWindow : IDisposable
     {
         if (!Config.MeterEnabled) return;
         client.WatchShields();
+        WatchZone();
+        DrawClearAsk();
         if (Config.MeterHidden)
         {
             client.Update();
@@ -127,6 +129,50 @@ public sealed class MeterWindow : IDisposable
         Ui.PopStyle();
 
         if (detailPlayer != null && encounter != null) DrawDetail(encounter);
+    }
+
+    // Entrée dans une nouvelle zone : le total de l'instance repart de zéro ; dans un donjon (ou autre contenu), on propose d'effacer le journal.
+    private uint lastZone;
+    private bool askClear;
+
+    private void WatchZone()
+    {
+        var zone = Plugin.ClientState.TerritoryType;
+        if (zone == 0 || zone == lastZone) return;
+        var first = lastZone == 0;
+        lastZone = zone;
+        if (first) return;
+        client.ResetInstance();
+        var duty = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().TryGetRow(zone, out var row) && row.ContentFinderCondition.RowId != 0;
+        if (duty && (client.History.Count > 0 || client.Current != null)) askClear = true;
+    }
+
+    private void DrawClearAsk()
+    {
+        if (!askClear) return;
+        var scale = ImGuiHelpers.GlobalScale;
+        Ui.PushStyle();
+        ImGuiHelpers.ForceNextWindowMainViewport();
+        var viewport = ImGui.GetMainViewport();
+        ImGui.SetNextWindowPos(viewport.Pos + viewport.Size * new Vector2(0.5f, 0.3f), ImGuiCond.Always, new Vector2(0.5f, 0.5f));
+        if (ImGui.Begin("##jolieaurasclearask", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoTitleBar))
+        {
+            ImGui.TextUnformatted("Nouvelle instance : effacer le journal de combat ?");
+            ImGui.Spacing();
+            if (ImGui.Button("Effacer##clearask", new Vector2(120 * scale, 0)))
+            {
+                client.ClearAll();
+                shown = -1;
+                detailPlayer = null;
+                askClear = false;
+            }
+
+            ImGui.SameLine();
+            if (ImGui.Button("Garder##clearask", new Vector2(120 * scale, 0))) askClear = false;
+        }
+
+        ImGui.End();
+        Ui.PopStyle();
     }
 
     // Module caché : il ne reste que le petit bouton « + », à la place du bouton « - » (coin haut droit).
@@ -200,7 +246,24 @@ public sealed class MeterWindow : IDisposable
         var historyText = shown < 0 ? "En cours" : $"Combat {shown + 1}";
         var square = ImGui.GetFrameHeight();
         var historyWidth = ImGui.CalcTextSize(historyText).X + ImGui.GetStyle().FramePadding.X * 2;
-        ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - historyWidth - (ImGui.GetStyle().ItemSpacing.X + square) * 2);
+        var historyX = ImGui.GetWindowContentRegionMax().X - historyWidth - (ImGui.GetStyle().ItemSpacing.X + square) * 2;
+        // Total de l'instance, juste à gauche du bouton « En cours » (seulement s'il reste de la place après les onglets).
+        var modesEnd = ImGui.GetItemRectMax().X - (ImGui.GetWindowPos().X + ImGui.GetStyle().WindowPadding.X);
+        var instanceTotal = client.InstanceTotal(mode);
+        if (instanceTotal > 0)
+        {
+            var totalText = "Total " + Short(instanceTotal);
+            var totalX = historyX - ImGui.CalcTextSize(totalText).X - ImGui.GetStyle().ItemSpacing.X;
+            if (totalX > modesEnd + ImGui.GetStyle().ItemSpacing.X)
+            {
+                ImGui.SameLine(totalX);
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Ui.Muted, totalText);
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Total de l'instance (tous les combats depuis ton entrée dans la zone)");
+            }
+        }
+
+        ImGui.SameLine(historyX);
         if (ImGui.Button(historyText + "##meterhistory")) ImGui.OpenPopup("##meterhistorypopup");
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Combats précédents");
         ImGui.SameLine();

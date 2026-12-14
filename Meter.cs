@@ -62,6 +62,39 @@ public sealed class MeterClient : IDisposable
         }
     }
 
+    // Total de l'instance : tous les combats finis depuis l'entrée dans la zone, plus le combat en cours.
+    private float instDamage, instHealed, instTaken;
+
+    public void ResetInstance()
+    {
+        lock (sync) { instDamage = instHealed = instTaken = 0; }
+    }
+
+    public float InstanceTotal(int mode)
+    {
+        lock (sync)
+        {
+            var live = current is { Active: true } c ? c : null;
+            return mode switch
+            {
+                1 => instHealed + (live?.Healed ?? 0),
+                2 => instTaken + (live?.DamageTaken ?? 0),
+                _ => instDamage + (live?.Damage ?? 0),
+            };
+        }
+    }
+
+    // Efface tout le journal : l'affichage, l'historique et le total de l'instance.
+    public void ClearAll()
+    {
+        Clear();
+        lock (sync)
+        {
+            history.Clear();
+            instDamage = instHealed = instTaken = 0;
+        }
+    }
+
     // Du plus récent au plus ancien.
     public List<MeterEncounter> History { get { lock (sync) return history.ToList(); } }
 
@@ -214,9 +247,19 @@ public sealed class MeterClient : IDisposable
         var snapshot = encounter with { Active = false, Skills = SnapshotSkills(skills), HealSkills = SnapshotSkills(heals), TakenSkills = SnapshotSkills(taken) };
         // Même combat déjà rangé (renvoyé ou renommé par IINACT) : mis à jour au lieu d'en ajouter un.
         if (history.Count > 0 && Math.Abs(history[0].Seconds - encounter.Seconds) < 3 && (history[0].Title == encounter.Title || ended))
+        {
+            instDamage += snapshot.Damage - history[0].Damage;
+            instHealed += snapshot.Healed - history[0].Healed;
+            instTaken += snapshot.DamageTaken - history[0].DamageTaken;
             history[0] = snapshot;
+        }
         else
+        {
+            instDamage += snapshot.Damage;
+            instHealed += snapshot.Healed;
+            instTaken += snapshot.DamageTaken;
             history.Insert(0, snapshot);
+        }
         if (history.Count > 20) history.RemoveAt(history.Count - 1);
     }
 
