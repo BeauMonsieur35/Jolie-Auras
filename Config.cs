@@ -336,6 +336,11 @@ public sealed class Config : IPluginConfiguration
     // Raccourci clavier de l'action (lu sur la barre d'action du jeu), en haut à gauche de l'icône.
     public bool ShowKeybinds { get; set; }
     public int KeybindSize { get; set; } = 100;
+    public string KeybindFont { get; set; } = "Axis";
+    public Vector4 KeybindColor { get; set; } = Vector4.One;
+    public bool KeybindOutline { get; set; } = true;
+    public Vector4 KeybindOutlineColor { get; set; } = new(0, 0, 0, 1);
+    public int KeybindOutlineWidth { get; set; } = 1;
 
     public Vector4 StackColor { get; set; } = Vector4.One;
     // Taille du texte des stacks en % de la taille de base.

@@ -1,4 +1,6 @@
 using System.Numerics;
+using FFXIVClientStructs.FFXIV.Client.System.Input;
+using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 
@@ -43,16 +45,41 @@ public static unsafe class Keybinds
         }
 
         if (cache.TryGetValue(actionId, out var known)) return known;
-        return cache[actionId] = Short(Find(actionId));
+        return cache[actionId] = Find(actionId);
     }
 
-    // « Maj+5 » → « S5 », « Ctrl+5 » → « C5 », « Alt+5 » → « A5 ». Les autres symboles du jeu restent tels quels.
-    private static string Short(string hint)
+    // Texte du raccourci : « C » (Ctrl), « S » (Maj), « A » (Alt) puis la touche, par exemple « S5 » ou « C5 ».
+    // Les modifications viennent du réglage de la touche (pas du texte du jeu, qui les écrit avec des symboles) ; la touche vient du texte du jeu, symboles retirés.
+    private static string Compose(string hint, uint bar, uint slot)
     {
-        if (hint.Length == 0) return hint;
-        foreach (var (word, letter) in new[] { ("Majuscule", "S"), ("Maj", "S"), ("Shift", "S"), ("Contrôle", "C"), ("Control", "C"), ("Ctrl", "C"), ("Ctl", "C"), ("Alt", "A") })
-            hint = hint.Replace(word, letter, StringComparison.OrdinalIgnoreCase);
-        return hint.Replace("+", "").Replace(" ", "").Replace("[", "").Replace("]", "");
+        var key = new string(hint.Where(c => !char.IsWhiteSpace(c) && c != '+' && c != '§' && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.PrivateUse
+                                             && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray());
+        foreach (var word in new[] { "Majuscule", "Maj", "Shift", "Contrôle", "Control", "Ctrl", "Ctl", "Alt" })
+            key = key.Replace(word, "", StringComparison.OrdinalIgnoreCase);
+        var prefix = string.Empty;
+        try
+        {
+            var input = UIInputData.Instance();
+            if (input != null && slot < 12)
+            {
+                var keybind = input->GetKeybind((InputId)(57 + bar * 12 + slot));
+                if (keybind != null)
+                {
+                    // Deux touches possibles pour une même action : on prend la première qui est réglée.
+                    var setting = keybind->KeySettings[0].Key != 0 ? keybind->KeySettings[0] : keybind->KeySettings[1];
+                    var modifier = setting.KeyModifier;
+                    if ((modifier & KeyModifierFlag.Ctrl) != 0) prefix += "C";
+                    if ((modifier & KeyModifierFlag.Shift) != 0) prefix += "S";
+                    if ((modifier & KeyModifierFlag.Alt) != 0) prefix += "A";
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Verbose(e, "Touche de modification illisible");
+        }
+
+        return prefix + key;
     }
 
     private static string Find(uint actionId)
@@ -69,7 +96,7 @@ public static unsafe class Keybinds
                 // L'action peut s'afficher sous sa version améliorée : on compare aussi l'action apparente.
                 if (entry->CommandId != actionId && entry->ApparentActionId != actionId) continue;
                 var hint = entry->KeybindHintString;
-                if (!string.IsNullOrWhiteSpace(hint)) return hint.Trim();
+                if (!string.IsNullOrWhiteSpace(hint)) return Compose(hint.Trim(), bar, slot);
             }
         }
         catch (Exception e)

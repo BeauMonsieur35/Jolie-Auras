@@ -1767,9 +1767,19 @@ public sealed partial class SettingsWindow
         Title("Raccourcis clavier");
         var showKeys = Config.ShowKeybinds;
         if (ImGui.Checkbox("Afficher le raccourci clavier sur les icônes##kb", ref showKeys)) { Config.ShowKeybinds = showKeys; changed = true; }
-        ImGui.TextDisabled("Même emplacement, police et couleur que sur la barre d'action du jeu. Rien ne s'affiche si l'action n'est sur aucune barre. (Maj = S, Ctrl = C, Alt = A)");
+        ImGui.TextDisabled("Même emplacement que sur la barre d'action du jeu ; police, couleur et contour au choix. Rien ne s'affiche si l'action n'est sur aucune barre. (Maj = S, Ctrl = C, Alt = A)");
         if (showKeys)
         {
+            var keyColor = Config.KeybindColor;
+            if (ImGui.ColorEdit4("Couleur##kb", ref keyColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.KeybindColor = keyColor; changed = true; }
+            var keyFont = Config.KeybindFont;
+            if (FontCombo("kb", ref keyFont)) { Config.KeybindFont = keyFont; changed = true; }
+            if (Config.KeybindFont == Fonts.Expressway) ExpresswayInfo();
+            var keyOutline = Config.KeybindOutline;
+            var keyOutlineColor = Config.KeybindOutlineColor;
+            var keyOutlineWidth = Config.KeybindOutlineWidth;
+            if (OutlineEdit("kb", "Contour", ref keyOutline, "Couleur du contour", ref keyOutlineColor, ref keyOutlineWidth))
+            { Config.KeybindOutline = keyOutline; Config.KeybindOutlineColor = keyOutlineColor; Config.KeybindOutlineWidth = keyOutlineWidth; changed = true; }
             var keySize = Config.KeybindSize;
             if (Ui.Slider("keybindsize", "Taille du texte (% de celle du jeu)", ref keySize, 40, 300)) { Config.KeybindSize = keySize; changed = true; }
         }

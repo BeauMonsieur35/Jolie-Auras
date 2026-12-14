@@ -675,16 +675,16 @@ public sealed class Overlay
 
         if (costShown) textLayer.Add(() => DrawCost(group, state, at, size));
 
-        // Raccourci clavier de l'action : même emplacement, même police et mêmes couleurs que sur la barre d'action du jeu.
+        // Raccourci clavier de l'action : même emplacement que sur la barre d'action du jeu ; police, couleur et contour réglables.
         if (Config.ShowKeybinds && slot.Entry.Kind == Kind.Cooldown && !slot.Entry.IsItem && Keybinds.Of(slot.Entry.Id) is { Length: > 0 } key)
         {
             var look = Keybinds.Layout;
             textLayer.Add(() =>
             {
-                using var font = fonts.Push("Axis", GameFontFamily.Axis, MathF.Max(8, look.FontSize * size.X * Math.Clamp(Config.KeybindSize, 40, 300) / 100f), Config.ExpresswayPath);
+                using var font = fonts.Push(Config.KeybindFont.Length > 0 ? Config.KeybindFont : "Axis", GameFontFamily.Axis, MathF.Max(8, look.FontSize * size.X * Math.Clamp(Config.KeybindSize, 40, 300) / 100f), Config.ExpresswayPath);
                 var text = ImGui.CalcTextSize(key);
                 var pos = at + look.Anchor * size - new Vector2(look.Column == 0 ? 0 : look.Column == 1 ? text.X / 2 : text.X, look.Row == 0 ? 0 : look.Row == 1 ? text.Y / 2 : text.Y);
-                Outlined(pos, key, look.Edge, MathF.Max(1, MathF.Round(size.X / 44)), look.Color);
+                Outlined(pos, key, Config.KeybindOutlineColor, Config.KeybindOutline ? Config.KeybindOutlineWidth * MathF.Max(1, MathF.Round(size.X / 44)) : 0, Config.KeybindColor);
             });
         }
 
