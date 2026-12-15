@@ -450,7 +450,12 @@ public sealed class DamageNumbers : IDisposable
                 {
                     LastHotText = $"{kind} · val1 {val1} · val2 {val2} · texte1 « {text1.TextValue} » · texte2 « {text2.TextValue} » · icône {icon} · icône dégâts {damageTypeIcon}";
                     HotFromGame(value, kind == FlyTextKind.HealingCrit, icon, ref handled);
+                    // Ni un soin que nous avons dessiné ni un de tes HoT : c'est un soin reçu d'un autre joueur.
+                    if (!handled && Config.FlyHideGameHealsTaken) handled = true;
                 }
+                // Dégât que nous n'avons pas dessiné : il est subi (tes propres coups sont tous dans la liste).
+                else if (Config.FlyHideGameTaken && kind is FlyTextKind.Damage or FlyTextKind.DamageCrit or FlyTextKind.DamageDh or FlyTextKind.DamageCritDh)
+                    handled = true;
 
                 return;
             }

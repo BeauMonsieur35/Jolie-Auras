@@ -1241,6 +1241,10 @@ public sealed partial class SettingsWindow
         Ui.Section("Autres textes du jeu");
         var hideStatus = Config.FlyHideGameStatus;
         if (ImGui.Checkbox("Cacher les buffs et débuffs du jeu##fly", ref hideStatus)) { Config.FlyHideGameStatus = hideStatus; changed = true; }
+        var hideHealsTaken = Config.FlyHideGameHealsTaken;
+        if (ImGui.Checkbox("Cacher les soins reçus sur moi qui ne viennent pas de moi##fly", ref hideHealsTaken)) { Config.FlyHideGameHealsTaken = hideHealsTaken; changed = true; }
+        var hideTaken = Config.FlyHideGameTaken;
+        if (ImGui.Checkbox("Cacher les dégâts que je subis (texte du jeu)##fly", ref hideTaken)) { Config.FlyHideGameTaken = hideTaken; changed = true; }
         var hideRes = Config.FlyHideGameResource;
         if (ImGui.Checkbox("Cacher les gains de PM du jeu##fly", ref hideRes)) { Config.FlyHideGameResource = hideRes; changed = true; }
         var hideMiss = Config.FlyHideGameMiss;
