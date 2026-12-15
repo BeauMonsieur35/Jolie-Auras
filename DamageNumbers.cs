@@ -200,12 +200,13 @@ public sealed class DamageNumbers : IDisposable
     // Tick d'un effet sur la durée (DoT ou HoT) que tu as posé : dessiné au-dessus de la cible, comme un coup (dégâts) ou un soin.
     private void OnTick(uint targetId, uint sourceId, bool heal, uint amount, uint statusId)
     {
-        if (!Config.FlyEnabled || !Config.FlyTicks) return;
+        if (!Config.FlyEnabled) return;
         var me = Plugin.Objects.LocalPlayer;
         if (me == null) return;
         var mine = sourceId == me.EntityId
                    || (Config.FlyPets && Plugin.Objects.SearchByEntityId(sourceId) is Dalamud.Game.ClientState.Objects.Types.IBattleNpc npc && npc.OwnerId == me.EntityId);
         if (!mine) return;
+        if (heal ? !Config.FlyHots : !Config.FlyTicks) return;
         if (heal && (!Config.FlyHeals || (!Config.FlyHealsOnOthers && targetId != me.EntityId))) return;
         var name = "";
         if (Config.FlyNames && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(statusId, out var status))

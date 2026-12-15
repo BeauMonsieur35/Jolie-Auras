@@ -217,6 +217,7 @@ public sealed class Config : IPluginConfiguration
     // Soins flottants : tes soins, dessinés au-dessus de la cible soignée.
     public bool FlyHeals { get; set; } = true;
     public bool FlyTicks { get; set; } = true;
+    public bool FlyHots { get; set; } = true;
     public bool FlyHealsOnOthers { get; set; } = true;
     public bool FlyHealPlus { get; set; } = true;
     public int FlyMinHeal { get; set; }

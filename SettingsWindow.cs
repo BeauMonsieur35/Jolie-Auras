@@ -1179,7 +1179,7 @@ public sealed partial class SettingsWindow
     {
         var changed = false;
         Ui.Section("Textes flottants (expérimental)");
-        ImGui.TextWrapped("Les chiffres de tes coups sont dessinés par JolieAuras au-dessus des ennemis, avec ta police, tes couleurs et ton animation. Les dégâts sur la durée (DoT) restent ceux du jeu.");
+        ImGui.TextWrapped("Les chiffres de tes coups sont dessinés par JolieAuras au-dessus des ennemis, avec ta police, tes couleurs et ton animation. Les DoT et les HoT ont leurs propres sections plus bas.");
         var on = Config.FlyEnabled;
         if (ImGui.Checkbox("Activer les textes flottants##fly", ref on)) { Config.FlyEnabled = on; changed = true; }
         var preview = Config.FlyPreview;
@@ -1225,14 +1225,19 @@ public sealed partial class SettingsWindow
             if (ImGui.ColorEdit4("Couleur du nom##fly", ref nameColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyNameColor = nameColor; changed = true; }
         }
 
-        ImGui.Spacing();
-        ImGui.TextColored(Ui.Muted, "Textes du jeu restants (attention : aussi ceux qui s'affichent sur toi) :");
+        Ui.Section("Dégâts sur la durée (DoT)");
+        var dots = Config.FlyTicks;
+        if (ImGui.Checkbox("Afficher mes DoT (ticks sur la durée)##fly", ref dots)) { Config.FlyTicks = dots; changed = true; }
         var hideDots = Config.FlyHideGameDots;
-        if (ImGui.Checkbox("Cacher les DoT et autres dégâts du jeu##fly", ref hideDots)) { Config.FlyHideGameDots = hideDots; changed = true; }
+        if (ImGui.Checkbox("Cacher les DoT et autres dégâts du jeu (aussi ceux sur toi)##fly", ref hideDots)) { Config.FlyHideGameDots = hideDots; changed = true; }
+        if (MeterClient.LastTickInfo.Length > 0) ImGui.TextDisabled("Dernier tick lu : " + MeterClient.LastTickInfo);
+
+        Ui.Section("Autres textes du jeu");
         var hideStatus = Config.FlyHideGameStatus;
         if (ImGui.Checkbox("Cacher les buffs et débuffs du jeu##fly", ref hideStatus)) { Config.FlyHideGameStatus = hideStatus; changed = true; }
         var hideMiss = Config.FlyHideGameMiss;
         if (ImGui.Checkbox("Cacher « Esquive », « Raté », « Invulnérable »…##fly", ref hideMiss)) { Config.FlyHideGameMiss = hideMiss; changed = true; }
+
         Ui.Section("Soins flottants (expérimental)");
         var heals = Config.FlyHeals;
         if (ImGui.Checkbox("Afficher tes soins au-dessus de la cible soignée##fly", ref heals)) { Config.FlyHeals = heals; changed = true; }
@@ -1240,9 +1245,8 @@ public sealed partial class SettingsWindow
         {
             var healsOthers = Config.FlyHealsOnOthers;
             if (ImGui.Checkbox("Aussi les soins sur les autres (décoché : seulement sur toi)##fly", ref healsOthers)) { Config.FlyHealsOnOthers = healsOthers; changed = true; }
-            var ticks = Config.FlyTicks;
-            if (ImGui.Checkbox("Dessiner aussi mes DoT et mes HoT (ticks sur la durée)##fly", ref ticks)) { Config.FlyTicks = ticks; changed = true; }
-            if (MeterClient.LastTickInfo.Length > 0) ImGui.TextDisabled("Dernier tick lu : " + MeterClient.LastTickInfo);
+            var hots = Config.FlyHots;
+            if (ImGui.Checkbox("Afficher mes HoT (soins sur la durée)##fly", ref hots)) { Config.FlyHots = hots; changed = true; }
             if (MeterClient.LastHealInfo.Length > 0) ImGui.TextDisabled("Dernier soin lu : " + MeterClient.LastHealInfo);
             var healPlus = Config.FlyHealPlus;
             if (ImGui.Checkbox("Signe + devant le chiffre##fly", ref healPlus)) { Config.FlyHealPlus = healPlus; changed = true; }
@@ -1259,7 +1263,7 @@ public sealed partial class SettingsWindow
                 var shieldColor = Config.FlyShieldColor;
                 if (ImGui.ColorEdit4("Couleur des boucliers##fly", ref shieldColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyShieldColor = shieldColor; changed = true; }
             }
-            ImGui.TextDisabled("Les soins sur la durée (HoT) restent ceux du jeu. Les chiffres de soin du jeu remplacés sont cachés si « Cacher les chiffres du jeu remplacés » est coché.");
+            ImGui.TextDisabled("Les chiffres de soin du jeu remplacés sont cachés si « Cacher les chiffres du jeu remplacés » est coché.");
         }
 
         Ui.Section("Texte");

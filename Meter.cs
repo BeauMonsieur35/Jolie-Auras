@@ -291,6 +291,7 @@ public sealed class MeterClient : IDisposable
     }
     private string lastOrphanDot = "";
     private string lastOrphanCast = "";
+    public string OrphanInfo() { lock (sync) return (lastOrphanDot.Length > 0 ? lastOrphanDot + "\n" : "") + lastOrphanCast; }
 
     // Combat fini, en attente du suivant : le premier coup porté repart d'un détail vide.
     private bool ended;
