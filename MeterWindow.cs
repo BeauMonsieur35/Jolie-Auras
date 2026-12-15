@@ -73,7 +73,7 @@ public sealed class MeterWindow : IDisposable
 
         var history = client.History;
         if (shown >= history.Count) shown = -1;
-        var encounter = shown == -2 ? client.InstanceEncounter() : shown < 0 ? client.Current : history[shown];
+        var encounter = shown == -2 ? client.TotalEncounter() : shown < 0 ? client.Current : history[shown];
         // Aperçu tant que les réglages sont ouverts (déverrouillé).
         if (Config.MeterPreview && !Config.Locked) encounter = Preview;
 
@@ -131,7 +131,7 @@ public sealed class MeterWindow : IDisposable
         if (detailPlayer != null && encounter != null) DrawDetail(encounter);
     }
 
-    // Entrée dans une nouvelle zone : le total de l'instance repart de zéro ; dans un donjon (ou autre contenu), on propose d'effacer le journal.
+    // Entrée dans une nouvelle zone : dans un donjon (ou autre contenu), on propose d'effacer le journal.
     private uint lastZone;
     private bool askClear;
 
@@ -142,7 +142,6 @@ public sealed class MeterWindow : IDisposable
         var first = lastZone == 0;
         lastZone = zone;
         if (first) return;
-        client.ResetInstance();
         var duty = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().TryGetRow(zone, out var row) && row.ContentFinderCondition.RowId != 0;
         if (duty && (client.History.Count > 0 || client.Current != null)) askClear = true;
     }
@@ -242,25 +241,30 @@ public sealed class MeterWindow : IDisposable
             }
         }
         // Historique, bouton « effacer » puis bouton « cacher », à droite.
-        var historyText = shown == -2 ? "Instance" : shown < 0 ? "En cours" : $"Combat {shown + 1}";
+        var historyText = shown < 0 ? "En cours" : $"Combat {shown + 1}"; // sur « Total », ce bouton ramène directement à « En cours »
         var square = ImGui.GetFrameHeight();
         var historyWidth = ImGui.CalcTextSize(historyText).X + ImGui.GetStyle().FramePadding.X * 2;
         var historyX = ImGui.GetWindowContentRegionMax().X - historyWidth - (ImGui.GetStyle().ItemSpacing.X + square) * 2;
-        // Bouton « Instance », juste à gauche de l'historique : le journal passe sur le cumul de tous les combats de l'instance (seulement s'il reste de la place après les onglets).
+        // Bouton « Total », juste à gauche de l'historique : le journal passe sur le cumul de tous les combats enregistrés (seulement s'il reste de la place après les onglets).
         var modesEnd = ImGui.GetItemRectMax().X - (ImGui.GetWindowPos().X + ImGui.GetStyle().WindowPadding.X);
-        var instanceWidth = ImGui.CalcTextSize("Instance").X + ImGui.GetStyle().FramePadding.X * 2;
+        var instanceWidth = ImGui.CalcTextSize("Total").X + ImGui.GetStyle().FramePadding.X * 2;
         var instanceX = historyX - instanceWidth - ImGui.GetStyle().ItemSpacing.X;
         if (instanceX > modesEnd + ImGui.GetStyle().ItemSpacing.X)
         {
             ImGui.SameLine(instanceX);
             var onInstance = shown == -2;
-            if (onInstance ? Ui.GoldButton("Instance##meterinstance") : ImGui.Button("Instance##meterinstance")) shown = onInstance ? -1 : -2;
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Dégâts, soins et dégâts subis de tous les combats depuis ton entrée dans la zone");
+            if (onInstance ? Ui.GoldButton("Total##metertotal") : ImGui.Button("Total##metertotal")) shown = onInstance ? -1 : -2;
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(onInstance ? "Revenir au combat en cours" : "Dégâts, soins et dégâts subis de tous les combats enregistrés");
         }
 
         ImGui.SameLine(historyX);
-        if (ImGui.Button(historyText + "##meterhistory")) ImGui.OpenPopup("##meterhistorypopup");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Combats précédents");
+        if (ImGui.Button(historyText + "##meterhistory"))
+        {
+            if (shown == -2) shown = -1; // depuis « Total » : retour direct, sans choisir un combat
+            else ImGui.OpenPopup("##meterhistorypopup");
+        }
+
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(shown == -2 ? "Revenir au combat en cours" : "Combats précédents");
         ImGui.SameLine();
         if (ImGui.Button("x##meterclear", new Vector2(square)))
         {
@@ -456,7 +460,6 @@ public sealed class MeterWindow : IDisposable
             // Boucliers : listés à part des soins (IINACT en compte peut-être déjà une partie).
             var shieldRows = detailMode == 1 ? skills.Where(s => s.Name.EndsWith(" (bouclier)")).OrderByDescending(s => s.Damage).ToList() : new List<SkillRow>();
             if (shieldRows.Count > 0) skills = skills.Where(s => !s.Name.EndsWith(" (bouclier)")).ToList();
-            var counted = skills.Sum(s => s.Damage);
             var seconds = Math.Max(1, encounter.Seconds);
             if (skills.Count == 0)
                 ImGui.TextDisabled(detailMode switch { 1 => "Aucun soin lu pour ce joueur (le détail est lu à partir du premier soin après le chargement de JolieAuras).", 2 => "Aucun dégât subi lu pour ce joueur.", _ => "Aucune compétence lue pour ce joueur (le détail est lu à partir du premier coup après le chargement de JolieAuras)." });
@@ -471,8 +474,6 @@ public sealed class MeterWindow : IDisposable
                 total > 0 ? $"{s.Damage / total * 100:0.0}%" : "-",
                 Short(s.Damage / seconds),
             };
-            var missing = total - counted;
-            var missingCells = new[] { Short(missing), total > 0 ? $"{missing / total * 100:0.0}%" : "-", Short(missing / seconds) };
             var widths = new float[headers.Length];
             // Fin (droite) de la colonne de chiffres k : les colonnes prennent la largeur de leur contenu, le nom prend le reste.
             float ColumnEnd(int k)
@@ -484,9 +485,9 @@ public sealed class MeterWindow : IDisposable
 
             using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
             {
-                var allCells = skills.Select(CellsOf).Append(missingCells).ToList();
+                var allCells = skills.Select(CellsOf).ToList();
                 for (var k = 0; k < headers.Length; k++)
-                    widths[k] = MathF.Max(ImGui.CalcTextSize(headers[k]).X, allCells.Max(c => ImGui.CalcTextSize(c[k]).X)) + 12 * scale;
+                    widths[k] = MathF.Max(ImGui.CalcTextSize(headers[k]).X, allCells.Count > 0 ? allCells.Max(c => ImGui.CalcTextSize(c[k]).X) : 0) + 12 * scale;
                 // En-têtes des colonnes.
                 var head = ImGui.GetCursorScreenPos();
                 var headDraw = ImGui.GetWindowDrawList();
@@ -526,11 +527,8 @@ public sealed class MeterWindow : IDisposable
                     }
 
                     ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
-                    var showMissing = combatant != null && missing > total * 0.005f;
-                    void MissingRow() => Row(0, detailMode switch { 1 => "Soins sur la durée", 2 => "Dégâts subis sur la durée", _ => "Dégâts sur la durée" }, missingCells, (float)(missing / total), color);
                     foreach (var s in skills.OrderByDescending(s => s.Damage))
                     {
-                        if (showMissing && missing >= s.Damage) { MissingRow(); showMissing = false; }
                         var icon = s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.ActionId, out var action) ? (uint)action.Icon : 0;
                         var skillColor = color;
                         if (detailMode == 0 && Config.MeterElementColors && s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.ActionId, out var elementRow)
@@ -541,8 +539,6 @@ public sealed class MeterWindow : IDisposable
                         Row(icon, s.Name, CellsOf(s), total > 0 ? (float)(s.Damage / total) : 0, skillColor);
                     }
 
-                    // Écart avec le total d'IINACT (DoT, HoT, auto-attaques non lues…) : une ligne comme les autres, à sa place dans le classement.
-                    if (showMissing) MissingRow();
 
                     // Boucliers posés (montant approché), à part : leur propre total et leurs propres parts.
                     if (shieldRows.Count > 0)

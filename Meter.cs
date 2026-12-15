@@ -62,34 +62,25 @@ public sealed class MeterClient : IDisposable
         }
     }
 
-    // Instance : tous les combats finis depuis l'entrée dans la zone (le plus récent en premier).
-    private readonly List<MeterEncounter> instance = new();
-
-    public void ResetInstance()
-    {
-        lock (sync) instance.Clear();
-    }
-
-    // Efface tout le journal : l'affichage, l'historique et le cumul de l'instance.
+    // Efface tout le journal : l'affichage et l'historique.
     public void ClearAll()
     {
         Clear();
         lock (sync)
         {
             history.Clear();
-            instance.Clear();
         }
     }
 
-    // Le journal d'un seul combat « Total de l'instance » : tous les combats de l'instance additionnés (dégâts, soins, subis, compétences),
+    // Le journal d'un seul combat « Total » : tous les combats enregistrés additionnés (dégâts, soins, subis, compétences),
     // plus le combat en cours. DPS et HPS sur la durée cumulée des combats ; pourcentages recalculés ; taux de critique pondérés par les dégâts.
-    public MeterEncounter? InstanceEncounter()
+    public MeterEncounter? TotalEncounter()
     {
         lock (sync)
         {
-            var parts = instance.ToList();
+            var parts = history.ToList();
             if (current is { Active: true } live)
-                parts.Add(live with { Skills = SnapshotSkills(skills), HealSkills = SnapshotSkills(heals), TakenSkills = SnapshotSkills(taken) });
+                parts.Add(live with { Skills = Snapshot(skills, restDamage, 0), HealSkills = Snapshot(heals, restHeal, 1), TakenSkills = Snapshot(taken, restTaken, 2) });
             if (parts.Count == 0) return null;
 
             var seconds = parts.Sum(p => p.Seconds);
@@ -118,7 +109,7 @@ public sealed class MeterClient : IDisposable
 
             var span = TimeSpan.FromSeconds(seconds);
             return new MeterEncounter(
-                "Total de l'instance", span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"mm\:ss"), seconds,
+                "Total", span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"mm\:ss"), seconds,
                 seconds > 0 ? totalDamage / seconds : 0, totalDamage, seconds > 0 ? totalHealed / seconds : 0, totalHealed,
                 rows.Sum(r => r.DamageTaken), rows.Sum(r => r.Deaths), false, rows,
                 MergeBooks(parts.Select(p => p.Skills)), MergeBooks(parts.Select(p => p.HealSkills)), MergeBooks(parts.Select(p => p.TakenSkills)));
@@ -250,6 +241,7 @@ public sealed class MeterClient : IDisposable
                 // dernier coup), ce qui ressemblait à un nouveau combat et vidait le détail. Le détail repart de zéro
                 // seulement au premier coup porté après la fin d'un combat.
                 current = encounter;
+                UpdateRest(encounter);
                 // Combat fini : il part dans l'historique avec une copie du détail. Le détail en direct reste
                 // affiché jusqu'au premier coup du combat suivant.
                 if (!encounter.Active)
@@ -299,16 +291,14 @@ public sealed class MeterClient : IDisposable
     private void Archive(MeterEncounter encounter)
     {
         if (encounter.Combatants.Count == 0) return;
-        var snapshot = encounter with { Active = false, Skills = SnapshotSkills(skills), HealSkills = SnapshotSkills(heals), TakenSkills = SnapshotSkills(taken) };
+        var snapshot = encounter with { Active = false, Skills = Snapshot(skills, restDamage, 0), HealSkills = Snapshot(heals, restHeal, 1), TakenSkills = Snapshot(taken, restTaken, 2) };
         // Même combat déjà rangé (renvoyé ou renommé par IINACT) : mis à jour au lieu d'en ajouter un.
         if (history.Count > 0 && Math.Abs(history[0].Seconds - encounter.Seconds) < 3 && (history[0].Title == encounter.Title || ended))
         {
-            if (instance.Count > 0) instance[0] = snapshot; else instance.Insert(0, snapshot);
             history[0] = snapshot;
         }
         else
         {
-            instance.Insert(0, snapshot);
             history.Insert(0, snapshot);
         }
         if (history.Count > 20) history.RemoveAt(history.Count - 1);
@@ -371,6 +361,9 @@ public sealed class MeterClient : IDisposable
         skills = new Dictionary<string, Dictionary<string, SkillStat>>();
         heals = new Dictionary<string, Dictionary<string, SkillStat>>();
         taken = new Dictionary<string, Dictionary<string, SkillStat>>();
+        restDamage.Clear();
+        restHeal.Clear();
+        restTaken.Clear();
         ended = false;
         Note($"vidé : nouvel événement de {who}");
     }
@@ -444,8 +437,44 @@ public sealed class MeterClient : IDisposable
         }
     }
 
-    private static Dictionary<string, List<SkillRow>> SnapshotSkills(Dictionary<string, Dictionary<string, SkillStat>> book) =>
-        book.ToDictionary(p => p.Key, p => p.Value.Values.Select(s => new SkillRow(s.ActionId, s.Name, s.Damage, s.Hits, s.Crits, s.Directs, s.Max, s.Dot)).ToList());
+    // Dégâts / soins / dégâts subis que le détail par compétence ne couvre pas (DoT, HoT…) : total d'IINACT moins ce qu'on a lu,
+    // calculé à chaque envoi d'IINACT (les deux chiffres au même instant) et jamais en baisse pendant le combat.
+    private readonly Dictionary<string, float> restDamage = new();
+    private readonly Dictionary<string, float> restHeal = new();
+    private readonly Dictionary<string, float> restTaken = new();
+
+    private static string RestName(int mode) => mode switch { 1 => "Soins sur la durée", 2 => "Dégâts subis sur la durée", _ => "Dégâts sur la durée" };
+
+    private static void Bump(Dictionary<string, Dictionary<string, SkillStat>> book, Dictionary<string, float> rest, string player, float total)
+    {
+        if (!book.TryGetValue(player, out var list)) return;
+        var value = total - list.Values.Where(s => !s.Name.EndsWith(" (bouclier)")).Sum(s => s.Damage);
+        if (value > (rest.TryGetValue(player, out var old) ? old : 0)) rest[player] = value;
+    }
+
+    private void UpdateRest(MeterEncounter encounter)
+    {
+        foreach (var c in encounter.Combatants)
+        {
+            Bump(skills, restDamage, c.Name, c.Damage);
+            Bump(heals, restHeal, c.Name, c.Healed);
+            Bump(taken, restTaken, c.Name, c.DamageTaken);
+        }
+    }
+
+    // Liste de compétences d'un joueur, avec la ligne « sur la durée » (si elle pèse plus de 0,5 % du total).
+    private static List<SkillRow> RowsOf(Dictionary<string, SkillStat> list, Dictionary<string, float> rest, string player, int mode)
+    {
+        var rows = list.Values.Select(s => new SkillRow(s.ActionId, s.Name, s.Damage, s.Hits, s.Crits, s.Directs, s.Max, s.Dot)).ToList();
+        var counted = list.Values.Where(s => !s.Name.EndsWith(" (bouclier)")).Sum(s => s.Damage);
+        if (rest.TryGetValue(player, out var value) && value > 0 && value > (counted + value) * 0.005f)
+            rows.Add(new SkillRow(0, RestName(mode), value, 0, 0, 0, 0, true));
+        return rows;
+    }
+
+    private Dictionary<string, List<SkillRow>> Snapshot(Dictionary<string, Dictionary<string, SkillStat>> book, Dictionary<string, float> rest, int mode) =>
+        book.ToDictionary(p => p.Key, p => RowsOf(p.Value, rest, p.Key, mode));
+
 
     // Compétences d'un joueur pour un combat, selon l'onglet (0 dégâts, 1 soins, 2 dégâts subis) :
     // figées pour l'historique, en direct pour le combat en cours.
@@ -456,9 +485,8 @@ public sealed class MeterClient : IDisposable
         lock (sync)
         {
             var book = mode switch { 1 => heals, 2 => taken, _ => skills };
-            return book.TryGetValue(player, out var live)
-                ? live.Values.Select(s => new SkillRow(s.ActionId, s.Name, s.Damage, s.Hits, s.Crits, s.Directs, s.Max, s.Dot)).ToList()
-                : new List<SkillRow>();
+            var rest = mode switch { 1 => restHeal, 2 => restTaken, _ => restDamage };
+            return book.TryGetValue(player, out var live) ? RowsOf(live, rest, player, mode) : new List<SkillRow>();
         }
     }
 
