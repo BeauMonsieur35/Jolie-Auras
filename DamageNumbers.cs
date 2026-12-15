@@ -319,6 +319,18 @@ public sealed class DamageNumbers : IDisposable
             return flyKinds.Count == 0 ? "aucun" : string.Join("\n", flyKinds.OrderByDescending(p => p.Value.Time).Take(8).Select(p => $"{p.Key} : {p.Value.Sample}"));
     }
 
+    // Un effet de soin sur la durée (HoT) se reconnaît à sa description : « Des PV sont récupérés périodiquement » / « Regenerating HP over time ».
+    private readonly Dictionary<uint, bool> regenCache = new();
+
+    private bool IsRegen(uint statusId)
+    {
+        if (regenCache.TryGetValue(statusId, out var known)) return known;
+        var text = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(statusId, out var row) ? row.Description.ExtractText().ToLowerInvariant() : "";
+        var regen = text.Contains("hp over time") || text.Contains("regenerating hp") || (text.Contains("pv") && text.Contains("périodiquement"));
+        regenCache[statusId] = regen;
+        return regen;
+    }
+
     private void HotFromGame(int value, bool crit, uint gameIcon, ref bool handled)
     {
         // Le jeu met parfois 0 ou -1 (0xFFFFFFFF) quand le texte n'a pas d'icône : ce n'est pas un identifiant valide.
@@ -336,8 +348,17 @@ public sealed class DamageNumbers : IDisposable
         {
             if (obj is not Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter p) continue;
             if (!Config.FlyHealsOnOthers && p.EntityId != me.EntityId) continue;
-            if (p.StatusList.Any(s => s.StatusId != 0 && s.SourceId == me.EntityId)) candidates.Add(p);
+            if (p.StatusList.Any(s => s.StatusId != 0 && s.SourceId == me.EntityId && IsRegen(s.StatusId))) candidates.Add(p);
         }
+
+        // Langue du jeu non reconnue : repli sur n'importe quel effet posé par toi.
+        if (candidates.Count == 0)
+            foreach (var obj in Plugin.Objects)
+            {
+                if (obj is not Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter p) continue;
+                if (!Config.FlyHealsOnOthers && p.EntityId != me.EntityId) continue;
+                if (p.StatusList.Any(s => s.StatusId != 0 && s.SourceId == me.EntityId)) candidates.Add(p);
+            }
 
         if (candidates.Count == 0) return;
         var target = candidates.FirstOrDefault(p => hpGain.TryGetValue(p.EntityId, out var g) && g.Delta == value && (DateTime.UtcNow - g.Time).TotalSeconds < 1.5)
@@ -346,7 +367,10 @@ public sealed class DamageNumbers : IDisposable
         var icon = 0u;
         var name = "";
         if (Config.FlyIcons && gameIcon != 0) icon = gameIcon;
-        if ((Config.FlyIcons || Config.FlyNames) && mine.Count == 1 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(mine[0].StatusId, out var status))
+        // L'effet de soin sur la durée qui tick ; à défaut (langue inconnue), le seul effet que tu as posé.
+        var regen = mine.Where(s => IsRegen(s.StatusId)).ToList();
+        var shown = regen.Count > 0 ? regen[0] : mine.Count == 1 ? mine[0] : default;
+        if ((Config.FlyIcons || Config.FlyNames) && shown.StatusId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(shown.StatusId, out var status))
         {
             if (Config.FlyIcons) icon = gameIcon != 0 ? gameIcon : status.Icon;
             if (Config.FlyNames) name = status.Name.ExtractText();
