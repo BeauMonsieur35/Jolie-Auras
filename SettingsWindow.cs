@@ -1199,7 +1199,10 @@ public sealed partial class SettingsWindow
         var marks = Config.FlyMarks;
         if (ImGui.Checkbox("Marques : ! critique, * coup direct, !! les deux##fly", ref marks)) { Config.FlyMarks = marks; changed = true; }
 
-
+        ImGui.Spacing();
+        var flyTabs = ImGui.BeginTabBar("flytabs");
+        if (flyTabs && Ui.Tab("Dégâts##fly"))
+        {
         Ui.Section("Masquer");
         var showNormal = Config.FlyShowNormal;
         if (ImGui.Checkbox("Coups normaux##flyshow", ref showNormal)) { Config.FlyShowNormal = showNormal; changed = true; }
@@ -1231,6 +1234,7 @@ public sealed partial class SettingsWindow
         var hideDots = Config.FlyHideGameDots;
         if (ImGui.Checkbox("Cacher les DoT et autres dégâts du jeu (aussi ceux sur toi)##fly", ref hideDots)) { Config.FlyHideGameDots = hideDots; changed = true; }
         if (MeterClient.LastTickInfo.Length > 0) ImGui.TextDisabled("Dernier tick lu : " + MeterClient.LastTickInfo);
+        if (MeterClient.LastEnemyTickInfo.Length > 0) ImGui.TextDisabled("Dernier tick sur un ennemi : " + MeterClient.LastEnemyTickInfo);
 
         Ui.Section("Autres textes du jeu");
         var hideStatus = Config.FlyHideGameStatus;
@@ -1238,6 +1242,11 @@ public sealed partial class SettingsWindow
         var hideMiss = Config.FlyHideGameMiss;
         if (ImGui.Checkbox("Cacher « Esquive », « Raté », « Invulnérable »…##fly", ref hideMiss)) { Config.FlyHideGameMiss = hideMiss; changed = true; }
 
+            ImGui.EndTabItem();
+        }
+
+        if (flyTabs && Ui.Tab("Soins##fly"))
+        {
         Ui.Section("Soins flottants (expérimental)");
         var heals = Config.FlyHeals;
         if (ImGui.Checkbox("Afficher tes soins au-dessus de la cible soignée##fly", ref heals)) { Config.FlyHeals = heals; changed = true; }
@@ -1266,6 +1275,11 @@ public sealed partial class SettingsWindow
             ImGui.TextDisabled("Les chiffres de soin du jeu remplacés sont cachés si « Cacher les chiffres du jeu remplacés » est coché.");
         }
 
+            ImGui.EndTabItem();
+        }
+
+        if (flyTabs && Ui.Tab("Apparence##fly"))
+        {
         Ui.Section("Texte");
         var current = Config.FlyFont;
         if (ImGui.BeginCombo("Police##fly", Fonts.Choices.FirstOrDefault(c => c.Name == current).Label ?? current))
@@ -1313,6 +1327,10 @@ public sealed partial class SettingsWindow
         if (Ui.Slider("flyrandom", "Zone d'apparition aléatoire (0 = toujours au même endroit)", ref randomZone, 0, 120)) { Config.FlyRandom = randomZone; changed = true; }
         var height = Config.FlyHeight;
         if (Ui.Slider("flyheight", "Hauteur au-dessus de l'ennemi", ref height, 0, 80)) { Config.FlyHeight = height; changed = true; }
+            ImGui.EndTabItem();
+        }
+
+        if (flyTabs) ImGui.EndTabBar();
 
         if (changed) plugin.Save();
     }

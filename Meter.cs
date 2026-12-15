@@ -516,6 +516,7 @@ public sealed class MeterClient : IDisposable
     public static event Action<uint, uint, bool, uint, uint>? Tick; // cible, source, soin ?, montant, statut
     public static event Action<uint, uint, string>? Miss; // lanceur, cible, texte (« Invulnérable », « Raté »)
     public static string LastTickInfo = "";
+    public static string LastEnemyTickInfo = "";
     public static string LastHealInfo = "";
     private Hook<FFXIVClientStructs.FFXIV.Client.Network.PacketDispatcher.Delegates.HandleActorControlPacket>? controlHook;
 
@@ -541,6 +542,7 @@ public sealed class MeterClient : IDisposable
             // 23 : tick d'un effet sur la durée. p1 = statut, p2 = 3 dégâts / 4 soins, p3 = montant, p4 = source.
             if (category != 23) return;
             LastTickInfo = $"cible {entityId:X} · statut {p1} · type {p2} · montant {p3} · source {p4:X}";
+            if (entityId >> 28 == 4) LastEnemyTickInfo = $"cible ennemie {entityId:X} · statut {p1} · type {p2} · montant {p3} · source {p4:X} · moi {Plugin.Objects.LocalPlayer?.EntityId:X}";
             if (p3 == 0) return;
             Tick?.Invoke(entityId, p4, p2 == 4, p3, p1);
         }
