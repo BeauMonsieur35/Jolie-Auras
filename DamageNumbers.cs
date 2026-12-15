@@ -312,6 +312,12 @@ public sealed class DamageNumbers : IDisposable
     private readonly Dictionary<uint, (int Delta, DateTime Time)> hpGain = new();
 
     public static string LastHotText = "";
+    private static readonly Dictionary<string, (string Sample, DateTime Time)> flyKinds = new();
+    public static string FlyKindsSummary()
+    {
+        lock (flyKinds)
+            return flyKinds.Count == 0 ? "aucun" : string.Join("\n", flyKinds.OrderByDescending(p => p.Value.Time).Take(8).Select(p => $"{p.Key} : {p.Value.Sample}"));
+    }
 
     private void HotFromGame(int value, bool crit, uint gameIcon, ref bool handled)
     {
@@ -361,6 +367,7 @@ public sealed class DamageNumbers : IDisposable
     private void OnGameFlyText(ref FlyTextKind kind, ref int val1, ref int val2, ref SeString text1, ref SeString text2,
         ref uint color, ref uint icon, ref uint damageTypeIcon, ref float yOffset, ref bool handled)
     {
+        lock (flyKinds) flyKinds[kind.ToString()] = ($"val1 {val1} · val2 {val2} · « {text1.TextValue} » · « {text2.TextValue} » · icône {icon}", DateTime.UtcNow);
         if (!Config.FlyEnabled) return;
         // Textes du jeu restants, masqués à la demande (attention : aussi ceux qui s'affichent sur toi).
         // « Invulnérable » / « Raté » dessinés par nous : celui du jeu (même texte, moins de 3 s) est caché.
