@@ -295,6 +295,18 @@ public sealed class MeterClient : IDisposable
         // Même combat déjà rangé (renvoyé ou renommé par IINACT) : mis à jour au lieu d'en ajouter un.
         if (history.Count > 0 && Math.Abs(history[0].Seconds - encounter.Seconds) < 3 && (history[0].Title == encounter.Title || ended))
         {
+            // IINACT renvoie parfois le même combat plus tard (changement de zone, sortie du donjon) alors que le détail en direct a déjà
+            // été vidé par un nouvel événement : un détail plus pauvre ne remplace jamais celui qui est déjà rangé.
+            var old = history[0];
+            static float Sum(IReadOnlyDictionary<string, List<SkillRow>>? book) => book == null ? 0 : book.Values.Sum(rows => rows.Sum(r => r.Damage));
+            if (old.Skills != null && Sum(snapshot.Skills) < Sum(old.Skills) * 0.9f)
+            {
+                snapshot = snapshot with { Skills = old.Skills };
+                Note("détail des dégâts conservé (combat renvoyé par IINACT)");
+            }
+
+            if (old.HealSkills != null && Sum(snapshot.HealSkills) < Sum(old.HealSkills) * 0.9f) snapshot = snapshot with { HealSkills = old.HealSkills };
+            if (old.TakenSkills != null && Sum(snapshot.TakenSkills) < Sum(old.TakenSkills) * 0.9f) snapshot = snapshot with { TakenSkills = old.TakenSkills };
             history[0] = snapshot;
         }
         else
