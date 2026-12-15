@@ -396,6 +396,7 @@ public sealed partial class SettingsWindow
                     other.Visibility = selected.Visibility;
                     other.FollowCombo = selected.FollowCombo;
                     other.NoAuto = selected.NoAuto;
+                    other.ComboDim = selected.ComboDim;
                 }
             }
 
@@ -1179,31 +1180,28 @@ public sealed partial class SettingsWindow
     {
         var changed = false;
         Ui.Section("Textes flottants (expérimental)");
-        ImGui.TextWrapped("Les chiffres de tes coups sont dessinés par JolieAuras au-dessus des ennemis, avec ta police, tes couleurs et ton animation. Les DoT et les HoT ont leurs propres sections plus bas.");
+        ImGui.TextWrapped("Les chiffres de tes coups et de tes soins sont dessinés par JolieAuras au-dessus de la cible, avec ta police, tes couleurs et ton animation.");
         var on = Config.FlyEnabled;
         if (ImGui.Checkbox("Activer les textes flottants##fly", ref on)) { Config.FlyEnabled = on; changed = true; }
         var preview = Config.FlyPreview;
         if (ImGui.Checkbox("Aperçu au-dessus de ta cible (tant que les réglages sont ouverts)##fly", ref preview)) { Config.FlyPreview = preview; changed = true; }
         var hide = Config.FlyHideGame;
         if (ImGui.Checkbox("Cacher les chiffres du jeu remplacés##fly", ref hide)) { Config.FlyHideGame = hide; changed = true; }
-        var pets = Config.FlyPets;
-        if (ImGui.Checkbox("Inclure ton familier##fly", ref pets)) { Config.FlyPets = pets; changed = true; }
-        var autos = Config.FlyAutoAttacks;
-        if (ImGui.Checkbox("Afficher les dégâts des attaques automatiques (décoché : retirés, aussi ceux du jeu)##fly", ref autos)) { Config.FlyAutoAttacks = autos; changed = true; }
-        var delay = Config.FlyDelay;
-        if (Ui.Slider("flydelay", "Délai avant d'afficher le chiffre (dixièmes de seconde)", ref delay, 0, 20)) { Config.FlyDelay = delay; changed = true; }
-        var icons = Config.FlyIcons;
-        if (ImGui.Checkbox("Icône de la compétence à côté du chiffre##fly", ref icons)) { Config.FlyIcons = icons; changed = true; }
-        var shortNumbers = Config.FlyShort;
-        if (ImGui.Checkbox("Chiffres abrégés (12,3k)##fly", ref shortNumbers)) { Config.FlyShort = shortNumbers; changed = true; }
-        var marks = Config.FlyMarks;
-        if (ImGui.Checkbox("Marques : ! critique, * coup direct, !! les deux##fly", ref marks)) { Config.FlyMarks = marks; changed = true; }
 
         ImGui.Spacing();
         var flyTabs = ImGui.BeginTabBar("flytabs");
         if (flyTabs && Ui.Tab("Dégâts##fly"))
         {
-        Ui.Section("Masquer");
+        Ui.Section("Coups");
+        var pets = Config.FlyPets;
+        if (ImGui.Checkbox("Inclure ton familier##fly", ref pets)) { Config.FlyPets = pets; changed = true; }
+        var autos = Config.FlyAutoAttacks;
+        if (ImGui.Checkbox("Afficher les dégâts des attaques automatiques (décoché : retirés, aussi ceux du jeu)##fly", ref autos)) { Config.FlyAutoAttacks = autos; changed = true; }
+        var minDamage = Config.FlyMinDamage;
+        ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
+        if (ImGui.InputInt("Cacher les coups sous ce montant (0 = tous affichés)##fly", ref minDamage, 1000, 10000)) { Config.FlyMinDamage = Math.Max(0, minDamage); changed = true; }
+
+        Ui.Section("Types de coups affichés");
         var showNormal = Config.FlyShowNormal;
         if (ImGui.Checkbox("Coups normaux##flyshow", ref showNormal)) { Config.FlyShowNormal = showNormal; changed = true; }
         ImGui.SameLine();
@@ -1216,9 +1214,86 @@ public sealed partial class SettingsWindow
         var showCritDirect = Config.FlyShowCritDirect;
         if (ImGui.Checkbox("Critiques directs##flyshow", ref showCritDirect)) { Config.FlyShowCritDirect = showCritDirect; changed = true; }
         ImGui.TextDisabled("Décoché : ce type de coup ne s'affiche plus du tout (ni JolieAuras, ni le jeu).");
-        var minDamage = Config.FlyMinDamage;
-        ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
-        if (ImGui.InputInt("Cacher les coups sous ce montant (0 = tous affichés)##fly", ref minDamage, 1000, 10000)) { Config.FlyMinDamage = Math.Max(0, minDamage); changed = true; }
+
+        Ui.Section("Couleurs des dégâts");
+        var normal = Config.FlyColor;
+        if (ImGui.ColorEdit4("Normal##fly", ref normal, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyColor = normal; changed = true; }
+        ImGui.SameLine();
+        var crit = Config.FlyCritColor;
+        if (ImGui.ColorEdit4("Critique##fly", ref crit, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyCritColor = crit; changed = true; }
+        ImGui.SameLine();
+        var direct = Config.FlyDirectColor;
+        if (ImGui.ColorEdit4("Coup direct##fly", ref direct, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyDirectColor = direct; changed = true; }
+        ImGui.SameLine();
+        var critDirect = Config.FlyCritDirectColor;
+        if (ImGui.ColorEdit4("Critique direct##fly", ref critDirect, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyCritDirectColor = critDirect; changed = true; }
+
+        Ui.Section("Dégâts sur la durée (DoT)");
+        var dots = Config.FlyTicks;
+        if (ImGui.Checkbox("Afficher mes DoT (ticks sur la durée)##fly", ref dots)) { Config.FlyTicks = dots; changed = true; }
+        var hideDots = Config.FlyHideGameDots;
+        if (ImGui.Checkbox("Cacher les DoT et autres dégâts du jeu (aussi ceux sur toi)##fly", ref hideDots)) { Config.FlyHideGameDots = hideDots; changed = true; }
+
+        Ui.Section("Dégâts subis");
+        var hideTaken = Config.FlyHideGameTaken;
+        if (ImGui.Checkbox("Cacher les dégâts que je subis (texte du jeu)##fly", ref hideTaken)) { Config.FlyHideGameTaken = hideTaken; changed = true; }
+        var hideMiss = Config.FlyHideGameMiss;
+        if (ImGui.Checkbox("Cacher « Esquive », « Raté », « Invulnérable »…##fly", ref hideMiss)) { Config.FlyHideGameMiss = hideMiss; changed = true; }
+
+            ImGui.EndTabItem();
+        }
+
+        if (flyTabs && Ui.Tab("Soins##fly"))
+        {
+        Ui.Section("Soins");
+        var heals = Config.FlyHeals;
+        if (ImGui.Checkbox("Afficher tes soins au-dessus de la cible soignée##fly", ref heals)) { Config.FlyHeals = heals; changed = true; }
+        if (heals)
+        {
+            var healsOthers = Config.FlyHealsOnOthers;
+            if (ImGui.Checkbox("Aussi les soins sur les autres (décoché : seulement sur toi)##fly", ref healsOthers)) { Config.FlyHealsOnOthers = healsOthers; changed = true; }
+            var healPlus = Config.FlyHealPlus;
+            if (ImGui.Checkbox("Signe + devant le chiffre##fly", ref healPlus)) { Config.FlyHealPlus = healPlus; changed = true; }
+            var minHeal = Config.FlyMinHeal;
+            ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
+            if (ImGui.InputInt("Cacher les soins sous ce montant (0 = tous affichés)##fly", ref minHeal, 500, 5000)) { Config.FlyMinHeal = Math.Max(0, minHeal); changed = true; }
+            var healColor = Config.FlyHealColor;
+            if (ImGui.ColorEdit4("Couleur des soins##fly", ref healColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyHealColor = healColor; changed = true; }
+            ImGui.TextDisabled("Les chiffres de soin du jeu remplacés sont cachés si « Cacher les chiffres du jeu remplacés » est coché.");
+
+            Ui.Section("Soins sur la durée (HoT)");
+            var hots = Config.FlyHots;
+            if (ImGui.Checkbox("Afficher mes HoT (soins sur la durée)##fly", ref hots)) { Config.FlyHots = hots; changed = true; }
+
+            Ui.Section("Boucliers");
+            var shields = Config.FlyShields;
+            if (ImGui.Checkbox("Pourcentage de bouclier que tu poses (PV max), entre parenthèses##fly", ref shields)) { Config.FlyShields = shields; changed = true; }
+            if (shields)
+            {
+                ImGui.SameLine();
+                var shieldColor = Config.FlyShieldColor;
+                if (ImGui.ColorEdit4("Couleur des boucliers##fly", ref shieldColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyShieldColor = shieldColor; changed = true; }
+            }
+        }
+
+        Ui.Section("Soins reçus");
+        var hideHealsTaken = Config.FlyHideGameHealsTaken;
+        if (ImGui.Checkbox("Cacher les soins reçus sur moi qui ne viennent pas de moi##fly", ref hideHealsTaken)) { Config.FlyHideGameHealsTaken = hideHealsTaken; changed = true; }
+
+            ImGui.EndTabItem();
+        }
+
+        if (flyTabs && Ui.Tab("Autres##fly"))
+        {
+        Ui.Section("Chiffres");
+        var delay = Config.FlyDelay;
+        if (Ui.Slider("flydelay", "Délai avant d'afficher le chiffre (dixièmes de seconde)", ref delay, 0, 20)) { Config.FlyDelay = delay; changed = true; }
+        var shortNumbers = Config.FlyShort;
+        if (ImGui.Checkbox("Chiffres abrégés (12,3k)##fly", ref shortNumbers)) { Config.FlyShort = shortNumbers; changed = true; }
+        var marks = Config.FlyMarks;
+        if (ImGui.Checkbox("Marques : ! critique, * coup direct, !! les deux##fly", ref marks)) { Config.FlyMarks = marks; changed = true; }
+        var icons = Config.FlyIcons;
+        if (ImGui.Checkbox("Icône de la compétence à côté du chiffre##fly", ref icons)) { Config.FlyIcons = icons; changed = true; }
         var names = Config.FlyNames;
         if (ImGui.Checkbox("Nom de la compétence à côté du chiffre##fly", ref names)) { Config.FlyNames = names; changed = true; }
         if (names)
@@ -1228,70 +1303,14 @@ public sealed partial class SettingsWindow
             if (ImGui.ColorEdit4("Couleur du nom##fly", ref nameColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyNameColor = nameColor; changed = true; }
         }
 
-        Ui.Section("Dégâts sur la durée (DoT)");
-        var dots = Config.FlyTicks;
-        if (ImGui.Checkbox("Afficher mes DoT (ticks sur la durée)##fly", ref dots)) { Config.FlyTicks = dots; changed = true; }
-        var hideDots = Config.FlyHideGameDots;
-        if (ImGui.Checkbox("Cacher les DoT et autres dégâts du jeu (aussi ceux sur toi)##fly", ref hideDots)) { Config.FlyHideGameDots = hideDots; changed = true; }
-        ImGui.TextDisabled("Dernier tick lu : " + (MeterClient.LastTickInfo.Length > 0 ? MeterClient.LastTickInfo : "aucun reçu"));
-        ImGui.TextDisabled("Dernier tick sur un ennemi : " + (MeterClient.LastEnemyTickInfo.Length > 0 ? MeterClient.LastEnemyTickInfo : "aucun reçu"));
-        ImGui.TextDisabled("Dernier tick d'un effet (statut non nul) : " + (MeterClient.LastStatusTickInfo.Length > 0 ? MeterClient.LastStatusTickInfo : "aucun reçu"));
-        ImGui.TextDisabled("Paquets d'acteur reçus (catégorie, nombre, dernier : cible · p1 · p2 · p3 · source) :\n" + MeterClient.ControlSummary());
-
-        Ui.Section("Autres textes du jeu");
+        Ui.Section("Autres textes du jeu à cacher");
         var hideStatus = Config.FlyHideGameStatus;
         if (ImGui.Checkbox("Cacher les buffs et débuffs du jeu##fly", ref hideStatus)) { Config.FlyHideGameStatus = hideStatus; changed = true; }
-        var hideHealsTaken = Config.FlyHideGameHealsTaken;
-        if (ImGui.Checkbox("Cacher les soins reçus sur moi qui ne viennent pas de moi##fly", ref hideHealsTaken)) { Config.FlyHideGameHealsTaken = hideHealsTaken; changed = true; }
-        var hideTaken = Config.FlyHideGameTaken;
-        if (ImGui.Checkbox("Cacher les dégâts que je subis (texte du jeu)##fly", ref hideTaken)) { Config.FlyHideGameTaken = hideTaken; changed = true; }
+        var hideExp = Config.FlyHideGameExp;
+        if (ImGui.Checkbox("Cacher les gains d'expérience du jeu##fly", ref hideExp)) { Config.FlyHideGameExp = hideExp; changed = true; }
         var hideRes = Config.FlyHideGameResource;
         if (ImGui.Checkbox("Cacher les gains de PM du jeu##fly", ref hideRes)) { Config.FlyHideGameResource = hideRes; changed = true; }
-        var hideMiss = Config.FlyHideGameMiss;
-        if (ImGui.Checkbox("Cacher « Esquive », « Raté », « Invulnérable »…##fly", ref hideMiss)) { Config.FlyHideGameMiss = hideMiss; changed = true; }
 
-            ImGui.EndTabItem();
-        }
-
-        if (flyTabs && Ui.Tab("Soins##fly"))
-        {
-        Ui.Section("Soins flottants (expérimental)");
-        var heals = Config.FlyHeals;
-        if (ImGui.Checkbox("Afficher tes soins au-dessus de la cible soignée##fly", ref heals)) { Config.FlyHeals = heals; changed = true; }
-        if (heals)
-        {
-            var healsOthers = Config.FlyHealsOnOthers;
-            if (ImGui.Checkbox("Aussi les soins sur les autres (décoché : seulement sur toi)##fly", ref healsOthers)) { Config.FlyHealsOnOthers = healsOthers; changed = true; }
-            ImGui.TextDisabled("Dernier texte de HoT du jeu : " + (DamageNumbers.LastHotText.Length > 0 ? DamageNumbers.LastHotText : "aucun reçu"));
-            ImGui.TextDisabled("Textes du jeu reçus (type : dernier exemple) :\n" + DamageNumbers.FlyKindsSummary());
-            var hots = Config.FlyHots;
-            if (ImGui.Checkbox("Afficher mes HoT (soins sur la durée)##fly", ref hots)) { Config.FlyHots = hots; changed = true; }
-            if (MeterClient.LastHealInfo.Length > 0) ImGui.TextDisabled("Dernier soin lu : " + MeterClient.LastHealInfo);
-            ImGui.TextDisabled("Dernier tick d'un effet (statut non nul) : " + (MeterClient.LastStatusTickInfo.Length > 0 ? MeterClient.LastStatusTickInfo : "aucun reçu"));
-        ImGui.TextDisabled("Paquets d'acteur reçus (catégorie, nombre, dernier : cible · p1 · p2 · p3 · source) :\n" + MeterClient.ControlSummary());
-            var healPlus = Config.FlyHealPlus;
-            if (ImGui.Checkbox("Signe + devant le chiffre##fly", ref healPlus)) { Config.FlyHealPlus = healPlus; changed = true; }
-            var minHeal = Config.FlyMinHeal;
-            ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
-            if (ImGui.InputInt("Cacher les soins sous ce montant (0 = tous affichés)##fly", ref minHeal, 500, 5000)) { Config.FlyMinHeal = Math.Max(0, minHeal); changed = true; }
-            var healColor = Config.FlyHealColor;
-            if (ImGui.ColorEdit4("Couleur des soins##fly", ref healColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyHealColor = healColor; changed = true; }
-            var shields = Config.FlyShields;
-            if (ImGui.Checkbox("Pourcentage de bouclier que tu poses (PV max), entre parenthèses##fly", ref shields)) { Config.FlyShields = shields; changed = true; }
-            if (shields)
-            {
-                ImGui.SameLine();
-                var shieldColor = Config.FlyShieldColor;
-                if (ImGui.ColorEdit4("Couleur des boucliers##fly", ref shieldColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyShieldColor = shieldColor; changed = true; }
-            }
-            ImGui.TextDisabled("Les chiffres de soin du jeu remplacés sont cachés si « Cacher les chiffres du jeu remplacés » est coché.");
-        }
-
-            ImGui.EndTabItem();
-        }
-
-        if (flyTabs && Ui.Tab("Apparence##fly"))
-        {
         Ui.Section("Texte");
         var current = Config.FlyFont;
         if (ImGui.BeginCombo("Police##fly", Fonts.Choices.FirstOrDefault(c => c.Name == current).Label ?? current))
@@ -1315,19 +1334,6 @@ public sealed partial class SettingsWindow
             if (ImGui.ColorEdit4("Couleur du contour##fly", ref edge, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyOutlineColor = edge; changed = true; }
         }
 
-        Ui.Section("Couleurs");
-        var normal = Config.FlyColor;
-        if (ImGui.ColorEdit4("Normal##fly", ref normal, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyColor = normal; changed = true; }
-        ImGui.SameLine();
-        var crit = Config.FlyCritColor;
-        if (ImGui.ColorEdit4("Critique##fly", ref crit, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyCritColor = crit; changed = true; }
-        ImGui.SameLine();
-        var direct = Config.FlyDirectColor;
-        if (ImGui.ColorEdit4("Coup direct##fly", ref direct, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyDirectColor = direct; changed = true; }
-        ImGui.SameLine();
-        var critDirect = Config.FlyCritDirectColor;
-        if (ImGui.ColorEdit4("Critique direct##fly", ref critDirect, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FlyCritDirectColor = critDirect; changed = true; }
-
         Ui.Section("Animation");
         var duration = Config.FlyDuration;
         if (Ui.Slider("flyduration", "Durée (dixièmes de seconde)", ref duration, 3, 40)) { Config.FlyDuration = duration; changed = true; }
@@ -1339,6 +1345,16 @@ public sealed partial class SettingsWindow
         if (Ui.Slider("flyrandom", "Zone d'apparition aléatoire (0 = toujours au même endroit)", ref randomZone, 0, 120)) { Config.FlyRandom = randomZone; changed = true; }
         var height = Config.FlyHeight;
         if (Ui.Slider("flyheight", "Hauteur au-dessus de l'ennemi", ref height, 0, 80)) { Config.FlyHeight = height; changed = true; }
+
+        Ui.Section("Diagnostic");
+        ImGui.TextDisabled("Dernier texte de HoT du jeu : " + (DamageNumbers.LastHotText.Length > 0 ? DamageNumbers.LastHotText : "aucun reçu"));
+        ImGui.TextDisabled("Textes du jeu reçus (type : dernier exemple) :\n" + DamageNumbers.FlyKindsSummary());
+        if (MeterClient.LastHealInfo.Length > 0) ImGui.TextDisabled("Dernier soin lu : " + MeterClient.LastHealInfo);
+        ImGui.TextDisabled("Dernier tick lu : " + (MeterClient.LastTickInfo.Length > 0 ? MeterClient.LastTickInfo : "aucun reçu"));
+        ImGui.TextDisabled("Dernier tick sur un ennemi : " + (MeterClient.LastEnemyTickInfo.Length > 0 ? MeterClient.LastEnemyTickInfo : "aucun reçu"));
+        ImGui.TextDisabled("Dernier tick d'un effet (statut non nul) : " + (MeterClient.LastStatusTickInfo.Length > 0 ? MeterClient.LastStatusTickInfo : "aucun reçu"));
+        ImGui.TextDisabled("Paquets d'acteur reçus (catégorie, nombre, dernier : cible · p1 · p2 · p3 · source) :\n" + MeterClient.ControlSummary());
+
             ImGui.EndTabItem();
         }
 
@@ -2164,6 +2180,9 @@ public sealed partial class SettingsWindow
             var auto = !selected.NoAuto;
             if (ImGui.Checkbox("Remplacement automatique du jeu##sel", ref auto)) { selected.NoAuto = !auto; plugin.Save(); }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Décoche pour qu'une action comme Suppuration ne se change pas d'elle-même en Aspiration d'énergie.");
+            var comboDim = selected.ComboDim;
+            if (ImGui.Checkbox("Assombrir tant que le combo n'est pas à cette étape##sel", ref comboDim)) { selected.ComboDim = comboDim; plugin.Save(); }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Pour la 2e ou 3e action d'un combo : l'icône reste affichée mais sombre tant que l'action précédente du combo n'a pas été lancée.\nDécoche aussi « Suivre le combo » pour garder cette action sur l'icône.");
 
             // Sous la mini-barre, les boutons de remplacement sont en bas avec les autres (voir DrawGroupSettings).
             if (selected.Alternate != 0)

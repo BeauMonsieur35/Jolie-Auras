@@ -219,11 +219,23 @@ public sealed class GameData
         if (entry.Kind != Kind.Cooldown) return ReadStatus(entry, player, target);
 
         var first = ReadCooldown(entry.Id, entry.FollowCombo, entry.NoAuto, player, target);
+        if (entry.ComboDim) first = DimUnlessCombo(first);
         if (entry.Alternate == 0) return first;
 
         // Deux actions sur un bouton : la seconde remplace la première dès qu'elle est utilisable.
         var second = ReadCooldown(entry.Alternate, entry.FollowCombo, entry.NoAuto, player, target);
         return Usable(second) ? second : first;
+    }
+
+    // 2e ou 3e action d'un combo : sombre tant que l'action précédente du combo n'a pas été lancée (ou que le combo est expiré).
+    private unsafe State DimUnlessCombo(State state)
+    {
+        if (state.Unavailable || state.Unusable || state.Id == 0) return state;
+        if (!data.GetExcelSheet<ActionRow>().TryGetRow(state.Id, out var row) || row.ActionCombo.RowId == 0) return state;
+        var combo = ActionManager.Instance()->Combo;
+        var previous = row.ActionCombo.RowId;
+        var reached = combo.Timer > 0 && (combo.Action == previous || combo.Action == ActionManager.Instance()->GetAdjustedActionId(previous));
+        return reached ? state : state with { Unusable = true };
     }
 
     private static bool Usable(State state) => !state.Unavailable && !state.Unusable;

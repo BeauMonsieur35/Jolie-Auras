@@ -1336,6 +1336,8 @@ public sealed class Overlay
 
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Suivre le combo", string.Empty, entry.FollowCombo))
             pending = () => entry.FollowCombo = !entry.FollowCombo;
+        if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Assombrir hors combo", string.Empty, entry.ComboDim))
+            pending = () => entry.ComboDim = !entry.ComboDim;
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Remplacement automatique du jeu", string.Empty, !entry.NoAuto))
             pending = () => entry.NoAuto = !entry.NoAuto;
 

@@ -443,6 +443,12 @@ public sealed class DamageNumbers : IDisposable
             return;
         }
 
+        if (Config.FlyHideGameExp && kind is FlyTextKind.Exp or FlyTextKind.IslandExp or FlyTextKind.PhantomExp)
+        {
+            handled = true;
+            return;
+        }
+
         if (Config.FlyHideGameResource && kind is FlyTextKind.MpRegen)
         {
             handled = true;
