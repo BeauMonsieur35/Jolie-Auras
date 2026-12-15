@@ -1882,6 +1882,8 @@ public sealed partial class SettingsWindow
 
         var sweep = Config.Sweep;
         if (ImGui.Checkbox("Balayage de recharge", ref sweep)) { Config.Sweep = sweep; changed = true; }
+        var grayCooldown = Config.GrayOnCooldown;
+        if (ImGui.Checkbox("Icône en gris pendant la recharge", ref grayCooldown)) { Config.GrayOnCooldown = grayCooldown; changed = true; }
 
         var gcd = Config.GcdSweep;
         if (ImGui.Checkbox("Balayage du GCD (recharge globale)", ref gcd)) { Config.GcdSweep = gcd; changed = true; }

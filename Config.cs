@@ -157,6 +157,7 @@ public sealed class Config : IPluginConfiguration
     // Les icônes grandissent en apparaissant (jeu verrouillé).
     public bool ZoomIn { get; set; }
     public bool Sweep { get; set; } = true;
+    public bool GrayOnCooldown { get; set; }
     // Anciens réglages généraux : repris sur chaque icône au passage à la version 5, puis plus utilisés.
     public bool FadeOnCooldown { get; set; }
     public float FadeAlpha { get; set; } = 0.45f;

@@ -554,15 +554,20 @@ public sealed class Overlay
         var state = slot.State;
         var iconId = slot.Entry.CustomIcon != 0 ? slot.Entry.CustomIcon : state.IconId;
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
-        if (state.Unavailable && gray.Get(iconId) is { } grey) texture = grey;
-        var highlighted = (slot.Entry.HighlightProcs && state.Highlighted) || slot.Glow != null;
         var cooling = slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
+        if ((state.Unavailable || (Config.GrayOnCooldown && cooling)) && gray.Get(iconId) is { } grey) texture = grey;
+        var highlighted = (slot.Entry.HighlightProcs && state.Highlighted) || slot.Glow != null;
         // Avec le balayage, c'est lui qui assombrit l'icône en recharge.
         // Recharge globale en cours sur une action prête (jamais par-dessus sa propre recharge).
         var gcdActive = Config.GcdSweep && !state.Unavailable && !cooling && state.GcdRemaining > 0 && state.GcdDuration > 0;
         var shade = state.Active || highlighted || (cooling && Config.Sweep) ? 1f : 0.35f;
         if (state.Unavailable) shade = 0.7f; // non appris : niveaux de gris
-        else if (state.Unusable && !cooling) shade = MathF.Min(shade, 0.45f); // ressource manquante : couleurs conservées
+        // Ressource manquante : couleurs conservées, assombri. Une action à charges l'est aussi pendant sa recharge (plus aucune charge).
+        else if (state.Unusable && (!cooling || state.HasCharges)) shade = MathF.Min(shade, 0.45f);
+        // Plusieurs charges : au moins une prête = claire (le balayage seul montre la recharge de la suivante) ; aucune = sombre + balayage.
+        else if (cooling && state.HasCharges && slot.Entry.Kind == Kind.Cooldown) shade = MathF.Min(shade, 0.45f);
+        // Gris pendant la recharge : le gris remplace l'assombrissement (le balayage reste).
+        if (Config.GrayOnCooldown && cooling && !state.Unavailable) shade = 1f;
         if ((gcdActive || state.CastBlocked) && Config.GcdDarken && casting) shade = MathF.Min(shade, 0.6f);
         var alpha = slot.Entry.Fade && !state.Active ? slot.Entry.FadeAlpha : 1f;
         // Apparition (fondu et/ou zoom) : le temps depuis que l'icône est (re)devenue visible.
