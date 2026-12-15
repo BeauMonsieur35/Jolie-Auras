@@ -518,6 +518,13 @@ public sealed class MeterClient : IDisposable
     public static string LastTickInfo = "";
     public static string LastEnemyTickInfo = "";
     public static string LastStatusTickInfo = "";
+    // Diagnostic : tous les paquets de contrôle d'acteur reçus (catégorie → nombre, dernier exemple).
+    private static readonly Dictionary<uint, (int Count, string Sample, DateTime Time)> controlSeen = new();
+    public static string ControlSummary()
+    {
+        lock (controlSeen)
+            return controlSeen.Count == 0 ? "aucun paquet reçu" : string.Join("\n", controlSeen.OrderByDescending(p => p.Value.Time).Take(10).Select(p => $"cat {p.Key} ×{p.Value.Count} · {p.Value.Sample}"));
+    }
     public static string LastHealInfo = "";
     private Hook<FFXIVClientStructs.FFXIV.Client.Network.PacketDispatcher.Delegates.HandleActorControlPacket>? controlHook;
 
@@ -541,6 +548,12 @@ public sealed class MeterClient : IDisposable
         try
         {
             // 23 : tick d'un effet sur la durée. p1 = statut, p2 = 3 dégâts / 4 soins, p3 = montant, p4 = source.
+            lock (controlSeen)
+            {
+                controlSeen.TryGetValue(category, out var seen);
+                controlSeen[category] = (seen.Count + 1, $"cible {entityId:X} · {p1} · {p2} · {p3} · {p4:X}", DateTime.UtcNow);
+            }
+
             if (category != 23) return;
             LastTickInfo = $"cible {entityId:X} · statut {p1} · type {p2} · montant {p3} · source {p4:X}";
             if (p1 != 0) LastStatusTickInfo = $"cible {entityId:X} · statut {p1} · type {p2} · montant {p3} · source {p4:X}";
