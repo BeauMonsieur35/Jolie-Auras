@@ -331,6 +331,28 @@ public sealed class DamageNumbers : IDisposable
         return regen;
     }
 
+    // Un de tes dégâts sur la durée est actif sur un ennemi (description « dégâts périodiques » / « damage over time »).
+    private readonly Dictionary<uint, bool> dotCache = new();
+
+    private bool IsDot(uint statusId)
+    {
+        if (dotCache.TryGetValue(statusId, out var known)) return known;
+        var text = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(statusId, out var row) ? row.Description.ExtractText().ToLowerInvariant() : "";
+        var dot = text.Contains("damage over time") || text.Contains("dégâts périodiques");
+        dotCache[statusId] = dot;
+        return dot;
+    }
+
+    private bool HasMyDotOnEnemy()
+    {
+        var me = Plugin.Objects.LocalPlayer;
+        if (me == null) return false;
+        foreach (var obj in Plugin.Objects)
+            if (obj is Dalamud.Game.ClientState.Objects.Types.IBattleChara b && b.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.BattleNpc
+                && b.StatusList.Any(s => s.StatusId != 0 && s.SourceId == me.EntityId && IsDot(s.StatusId))) return true;
+        return false;
+    }
+
     private void HotFromGame(int value, bool crit, uint gameIcon, ref bool handled)
     {
         // Le jeu met parfois 0 ou -1 (0xFFFFFFFF) quand le texte n'a pas d'icône : ce n'est pas un identifiant valide.
@@ -455,6 +477,10 @@ public sealed class DamageNumbers : IDisposable
                 }
                 // Dégât que nous n'avons pas dessiné : il est subi (tes propres coups sont tous dans la liste).
                 else if (Config.FlyHideGameTaken && kind is FlyTextKind.Damage or FlyTextKind.DamageCrit or FlyTextKind.DamageDh or FlyTextKind.DamageCritDh)
+                    handled = true;
+                // Coups d'un ennemi (ou DoT) sans icône : subis. Gardés tant qu'un de tes DoT est sur un ennemi, car le jeu ne dit pas à qui est le texte.
+                else if (Config.FlyHideGameTaken && kind is FlyTextKind.AutoAttackOrDot or FlyTextKind.AutoAttackOrDotCrit or FlyTextKind.AutoAttackOrDotDh or FlyTextKind.AutoAttackOrDotCritDh
+                         && !HasMyDotOnEnemy())
                     handled = true;
 
                 return;
