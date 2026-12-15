@@ -321,6 +321,13 @@ public sealed class DamageNumbers : IDisposable
 
     private void HotFromGame(int value, bool crit, uint gameIcon, ref bool handled)
     {
+        // Le jeu met parfois 0 ou -1 (0xFFFFFFFF) quand le texte n'a pas d'icône : ce n'est pas un identifiant valide.
+        if (gameIcon == 0 || gameIcon > 1_000_000) gameIcon = 0;
+        HotFromGameCore(value, crit, gameIcon, ref handled);
+    }
+
+    private void HotFromGameCore(int value, bool crit, uint gameIcon, ref bool handled)
+    {
         if (!Config.FlyHeals || !Config.FlyHots || value <= 0) return;
         var me = Plugin.Objects.LocalPlayer;
         if (me == null) return;
@@ -528,11 +535,11 @@ public sealed class DamageNumbers : IDisposable
             draw.AddText(font, px, where, ImGui.GetColorU32(col with { W = col.W * alpha }), value);
         }
 
-        if (icon != 0)
+        if (icon != 0 && icon <= 1_000_000 && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(icon), out var iconTexture))
         {
             var side = height * 0.9f;
             var iconAt = new Vector2(pos.X - side - 4 * scale, pos.Y + (textSize.Y - side) / 2);
-            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, iconAt, iconAt + new Vector2(side),
+            draw.AddImage(iconTexture.GetWrapOrEmpty().Handle, iconAt, iconAt + new Vector2(side),
                 Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)));
         }
 
