@@ -171,6 +171,9 @@ public sealed class DamageNumbers : IDisposable
         {
             if (obj is not Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter player) continue;
             seen.Add(player.EntityId);
+            var hpNow = (int)player.CurrentHp;
+            if (lastHp.TryGetValue(player.EntityId, out var hpBefore) && hpNow > hpBefore) hpGain[player.EntityId] = (hpNow - hpBefore, DateTime.UtcNow);
+            lastHp[player.EntityId] = hpNow;
             var now = player.ShieldPercentage;
             lastShield.TryGetValue(player.EntityId, out var before);
             lastShield[player.EntityId] = now;
@@ -303,6 +306,57 @@ public sealed class DamageNumbers : IDisposable
                    || numbers.Any(n => n.Pending && n.Value == value);
     }
 
+    // Soins sur la durée : le jeu affiche lui-même chaque tick de HoT (texte flottant « soin » que nous n'avons pas dessiné).
+    // Le texte du jeu ne dit pas qui est soigné : c'est un joueur qui porte un effet posé par toi (de préférence celui dont les PV viennent de monter de ce montant).
+    private readonly Dictionary<uint, int> lastHp = new();
+    private readonly Dictionary<uint, (int Delta, DateTime Time)> hpGain = new();
+
+    public static string LastHotText = "";
+
+    private void HotFromGame(int value, bool crit, uint gameIcon, ref bool handled)
+    {
+        if (!Config.FlyHeals || !Config.FlyHots || value <= 0) return;
+        var me = Plugin.Objects.LocalPlayer;
+        if (me == null) return;
+        var candidates = new List<Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter>();
+        foreach (var obj in Plugin.Objects)
+        {
+            if (obj is not Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter p) continue;
+            if (!Config.FlyHealsOnOthers && p.EntityId != me.EntityId) continue;
+            if (p.StatusList.Any(s => s.StatusId != 0 && s.SourceId == me.EntityId)) candidates.Add(p);
+        }
+
+        if (candidates.Count == 0) return;
+        var target = candidates.FirstOrDefault(p => hpGain.TryGetValue(p.EntityId, out var g) && g.Delta == value && (DateTime.UtcNow - g.Time).TotalSeconds < 1.5)
+                     ?? candidates.FirstOrDefault(p => p.EntityId == me.EntityId) ?? candidates[0];
+        var mine = target.StatusList.Where(s => s.StatusId != 0 && s.SourceId == me.EntityId).ToList();
+        var icon = 0u;
+        var name = "";
+        if (Config.FlyIcons && gameIcon != 0) icon = gameIcon;
+        if ((Config.FlyIcons || Config.FlyNames) && mine.Count == 1 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(mine[0].StatusId, out var status))
+        {
+            if (Config.FlyIcons) icon = gameIcon != 0 ? gameIcon : status.Icon;
+            if (Config.FlyNames) name = status.Name.ExtractText();
+        }
+        if (value < Config.FlyMinHeal) { handled = Config.FlyHideGame; return; }
+        numbers.Add(new Number
+        {
+            TargetId = target.EntityId,
+            Position = target.Position,
+            Text = (Config.FlyHealPlus ? "+" : "") + Format((uint)value, false, false),
+            Name = name,
+            Icon = icon,
+            Crit = crit,
+            Heal = true,
+            Value = value,
+            Pending = true,
+            Created = DateTime.UtcNow,
+            Start = DateTime.UtcNow,
+        });
+        if (numbers.Count > 60) numbers.RemoveAt(0);
+        if (Config.FlyHideGame) handled = true;
+    }
+
     // Texte flottant du jeu : caché s'il correspond à un coup qu'on vient de dessiner (même valeur, moins de 3 s).
     private void OnGameFlyText(ref FlyTextKind kind, ref int val1, ref int val2, ref SeString text1, ref SeString text2,
         ref uint color, ref uint icon, ref uint damageTypeIcon, ref float yOffset, ref bool handled)
@@ -355,7 +409,17 @@ public sealed class DamageNumbers : IDisposable
             // Coups à cacher (remplacés par les nôtres, ou retirés) : la liste ne contient que ceux-là.
             replaced.RemoveAll(r => (DateTime.UtcNow - r.Time).TotalSeconds > 3);
             var index = replaced.FindIndex(r => r.Value == value);
-            if (index < 0) return;
+            if (index < 0)
+            {
+                if (kind is FlyTextKind.Healing or FlyTextKind.HealingCrit)
+                {
+                    LastHotText = $"{kind} · val1 {val1} · val2 {val2} · texte1 « {text1.TextValue} » · texte2 « {text2.TextValue} » · icône {icon} · icône dégâts {damageTypeIcon}";
+                    HotFromGame(value, kind == FlyTextKind.HealingCrit, icon, ref handled);
+                }
+
+                return;
+            }
+
             replaced.RemoveAt(index);
             handled = true;
         }

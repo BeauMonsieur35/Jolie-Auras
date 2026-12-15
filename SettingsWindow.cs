@@ -1256,6 +1256,7 @@ public sealed partial class SettingsWindow
         {
             var healsOthers = Config.FlyHealsOnOthers;
             if (ImGui.Checkbox("Aussi les soins sur les autres (décoché : seulement sur toi)##fly", ref healsOthers)) { Config.FlyHealsOnOthers = healsOthers; changed = true; }
+            ImGui.TextDisabled("Dernier texte de HoT du jeu : " + (DamageNumbers.LastHotText.Length > 0 ? DamageNumbers.LastHotText : "aucun reçu"));
             var hots = Config.FlyHots;
             if (ImGui.Checkbox("Afficher mes HoT (soins sur la durée)##fly", ref hots)) { Config.FlyHots = hots; changed = true; }
             if (MeterClient.LastHealInfo.Length > 0) ImGui.TextDisabled("Dernier soin lu : " + MeterClient.LastHealInfo);
