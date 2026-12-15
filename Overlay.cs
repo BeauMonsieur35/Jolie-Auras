@@ -67,6 +67,9 @@ public sealed class Overlay
         if (player == null
             || Plugin.Condition[ConditionFlag.WatchingCutscene]
             || Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent]
+            // Cinématiques dans une instance (entre deux phases d'un combat) et interface cachée par le jeu.
+            || Plugin.Condition[ConditionFlag.WatchingCutscene78]
+            || Plugin.GameGui.GameUiHidden
             // Dialogue avec un PNJ (quête, vendeur, etc.).
             || Plugin.Condition[ConditionFlag.OccupiedInQuestEvent]
             || Plugin.Condition[ConditionFlag.OccupiedInEvent]

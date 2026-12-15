@@ -239,6 +239,7 @@ public sealed class Config : IPluginConfiguration
     public int FlyMinDamage { get; set; }
     public bool FlyHideGameDots { get; set; }
     public bool FlyHideGameStatus { get; set; }
+    public bool FlyHideGameResource { get; set; } = true;
     public bool FlyHideGameMiss { get; set; }
     public string FlyFont { get; set; } = "Expressway";
     public int FlySize { get; set; } = 26;

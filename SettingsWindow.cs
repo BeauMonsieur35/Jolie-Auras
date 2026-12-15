@@ -1241,6 +1241,8 @@ public sealed partial class SettingsWindow
         Ui.Section("Autres textes du jeu");
         var hideStatus = Config.FlyHideGameStatus;
         if (ImGui.Checkbox("Cacher les buffs et débuffs du jeu##fly", ref hideStatus)) { Config.FlyHideGameStatus = hideStatus; changed = true; }
+        var hideRes = Config.FlyHideGameResource;
+        if (ImGui.Checkbox("Cacher les gains de PM du jeu##fly", ref hideRes)) { Config.FlyHideGameResource = hideRes; changed = true; }
         var hideMiss = Config.FlyHideGameMiss;
         if (ImGui.Checkbox("Cacher « Esquive », « Raté », « Invulnérable »…##fly", ref hideMiss)) { Config.FlyHideGameMiss = hideMiss; changed = true; }
 

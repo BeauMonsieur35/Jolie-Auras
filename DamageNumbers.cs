@@ -351,15 +351,6 @@ public sealed class DamageNumbers : IDisposable
             if (p.StatusList.Any(s => s.StatusId != 0 && s.SourceId == me.EntityId && IsRegen(s.StatusId))) candidates.Add(p);
         }
 
-        // Langue du jeu non reconnue : repli sur n'importe quel effet posé par toi.
-        if (candidates.Count == 0)
-            foreach (var obj in Plugin.Objects)
-            {
-                if (obj is not Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter p) continue;
-                if (!Config.FlyHealsOnOthers && p.EntityId != me.EntityId) continue;
-                if (p.StatusList.Any(s => s.StatusId != 0 && s.SourceId == me.EntityId)) candidates.Add(p);
-            }
-
         if (candidates.Count == 0) return;
         var target = candidates.FirstOrDefault(p => hpGain.TryGetValue(p.EntityId, out var g) && g.Delta == value && (DateTime.UtcNow - g.Time).TotalSeconds < 1.5)
                      ?? candidates.FirstOrDefault(p => p.EntityId == me.EntityId) ?? candidates[0];
@@ -425,6 +416,12 @@ public sealed class DamageNumbers : IDisposable
 
         if (Config.FlyHideGameStatus && kind is FlyTextKind.Buff or FlyTextKind.Debuff or FlyTextKind.BuffFading or FlyTextKind.DebuffFading
             or FlyTextKind.DebuffNoEffect or FlyTextKind.DebuffResisted or FlyTextKind.DebuffInvulnerable)
+        {
+            handled = true;
+            return;
+        }
+
+        if (Config.FlyHideGameResource && kind is FlyTextKind.MpRegen)
         {
             handled = true;
             return;
