@@ -588,7 +588,7 @@ public sealed class BarsOverlay : IDisposable
                     var part = Math.Clamp(fraction * count - i, 0, 1);
                     if (part > 0)
                     {
-                        var cellColor = bar.PartialDim && part < 1 ? ImGui.GetColorU32(bar.PartialColor) : full;
+                        var cellColor = bar.PartialDim && part < 0.999f ? ImGui.GetColorU32(bar.PartialColor) : full;
                         if (cellTexture != null) draw.AddImage(cellTexture.Handle, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), Vector2.Zero, new Vector2(part, 1), cellColor);
                         else draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), cellColor);
                     }
@@ -623,7 +623,7 @@ public sealed class BarsOverlay : IDisposable
                 if (fraction > 0)
                 {
                     // Avec les traits : les parts entières restent pleines, la part en cours est plus transparente.
-                    var solid = bar.PartialDim && bar.Split && bar.SplitCount > 1 && fraction < 1
+                    var solid = bar.PartialDim && bar.Split && bar.SplitCount > 1 && fraction < 0.999f
                         ? MathF.Floor(fraction * bar.SplitCount + 0.0001f) / bar.SplitCount : fraction;
                     var wrap = bar.Texture.Length > 0 ? BarTexture(bar.Texture) : null;
                     var solidEnd = new Vector2(left.X + inner * solid, end.Y);
