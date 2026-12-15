@@ -1233,8 +1233,9 @@ public sealed partial class SettingsWindow
         if (ImGui.Checkbox("Afficher mes DoT (ticks sur la durée)##fly", ref dots)) { Config.FlyTicks = dots; changed = true; }
         var hideDots = Config.FlyHideGameDots;
         if (ImGui.Checkbox("Cacher les DoT et autres dégâts du jeu (aussi ceux sur toi)##fly", ref hideDots)) { Config.FlyHideGameDots = hideDots; changed = true; }
-        if (MeterClient.LastTickInfo.Length > 0) ImGui.TextDisabled("Dernier tick lu : " + MeterClient.LastTickInfo);
-        if (MeterClient.LastEnemyTickInfo.Length > 0) ImGui.TextDisabled("Dernier tick sur un ennemi : " + MeterClient.LastEnemyTickInfo);
+        ImGui.TextDisabled("Dernier tick lu : " + (MeterClient.LastTickInfo.Length > 0 ? MeterClient.LastTickInfo : "aucun reçu"));
+        ImGui.TextDisabled("Dernier tick sur un ennemi : " + (MeterClient.LastEnemyTickInfo.Length > 0 ? MeterClient.LastEnemyTickInfo : "aucun reçu"));
+        ImGui.TextDisabled("Dernier tick d'un effet (statut non nul) : " + (MeterClient.LastStatusTickInfo.Length > 0 ? MeterClient.LastStatusTickInfo : "aucun reçu"));
 
         Ui.Section("Autres textes du jeu");
         var hideStatus = Config.FlyHideGameStatus;
@@ -1257,6 +1258,7 @@ public sealed partial class SettingsWindow
             var hots = Config.FlyHots;
             if (ImGui.Checkbox("Afficher mes HoT (soins sur la durée)##fly", ref hots)) { Config.FlyHots = hots; changed = true; }
             if (MeterClient.LastHealInfo.Length > 0) ImGui.TextDisabled("Dernier soin lu : " + MeterClient.LastHealInfo);
+            ImGui.TextDisabled("Dernier tick d'un effet (statut non nul) : " + (MeterClient.LastStatusTickInfo.Length > 0 ? MeterClient.LastStatusTickInfo : "aucun reçu"));
             var healPlus = Config.FlyHealPlus;
             if (ImGui.Checkbox("Signe + devant le chiffre##fly", ref healPlus)) { Config.FlyHealPlus = healPlus; changed = true; }
             var minHeal = Config.FlyMinHeal;

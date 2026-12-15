@@ -291,7 +291,7 @@ public sealed class MeterClient : IDisposable
     }
     private string lastOrphanDot = "";
     private string lastOrphanCast = "";
-    public string OrphanInfo() { lock (sync) return (lastOrphanDot.Length > 0 ? lastOrphanDot + "\n" : "") + lastOrphanCast; }
+    public string OrphanInfo() { lock (sync) return (lastOrphanDot.Length > 0 ? lastOrphanDot + "\n" : "") + (lastOrphanCast.Length > 0 ? lastOrphanCast + "\n" : "") + "Tick sur ennemi : " + (LastEnemyTickInfo.Length > 0 ? LastEnemyTickInfo : "aucun reçu") + "\nTick d'un effet : " + (LastStatusTickInfo.Length > 0 ? LastStatusTickInfo : "aucun reçu"); }
 
     // Combat fini, en attente du suivant : le premier coup porté repart d'un détail vide.
     private bool ended;
@@ -517,6 +517,7 @@ public sealed class MeterClient : IDisposable
     public static event Action<uint, uint, string>? Miss; // lanceur, cible, texte (« Invulnérable », « Raté »)
     public static string LastTickInfo = "";
     public static string LastEnemyTickInfo = "";
+    public static string LastStatusTickInfo = "";
     public static string LastHealInfo = "";
     private Hook<FFXIVClientStructs.FFXIV.Client.Network.PacketDispatcher.Delegates.HandleActorControlPacket>? controlHook;
 
@@ -542,6 +543,7 @@ public sealed class MeterClient : IDisposable
             // 23 : tick d'un effet sur la durée. p1 = statut, p2 = 3 dégâts / 4 soins, p3 = montant, p4 = source.
             if (category != 23) return;
             LastTickInfo = $"cible {entityId:X} · statut {p1} · type {p2} · montant {p3} · source {p4:X}";
+            if (p1 != 0) LastStatusTickInfo = $"cible {entityId:X} · statut {p1} · type {p2} · montant {p3} · source {p4:X}";
             if (entityId >> 28 == 4) LastEnemyTickInfo = $"cible ennemie {entityId:X} · statut {p1} · type {p2} · montant {p3} · source {p4:X} · moi {Plugin.Objects.LocalPlayer?.EntityId:X}";
             if (p3 == 0) return;
             Tick?.Invoke(entityId, p4, p2 == 4, p3, p1);
@@ -607,6 +609,7 @@ public sealed class MeterClient : IDisposable
                 if (hitsEnemy)
                 {
                     var o = Plugin.Objects.SearchByEntityId(casterId);
+                    if (o is Dalamud.Game.ClientState.Objects.Types.IBattleNpc hostile && hostile.StatusFlags.HasFlag(Dalamud.Game.ClientState.Objects.Enums.StatusFlags.Hostile)) return; // un monstre qui frappe un autre PNJ : du bruit
                     var owner = (o as Dalamud.Game.ClientState.Objects.Types.IBattleNpc)?.OwnerId ?? 0;
                     lock (sync) lastOrphanCast = $"Lanceur inconnu : {casterId:X} · « {o?.Name.TextValue} » · {o?.ObjectKind}/{o?.SubKind} · propriétaire {owner:X} · action {header->ActionId} (type {header->ActionType})";
                 }
