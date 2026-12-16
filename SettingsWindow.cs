@@ -1238,7 +1238,7 @@ public sealed partial class SettingsWindow
         var hideTaken = Config.FlyHideGameTaken;
         if (ImGui.Checkbox("Cacher les dégâts que je subis (texte du jeu)##fly", ref hideTaken)) { Config.FlyHideGameTaken = hideTaken; changed = true; }
         var hideMiss = Config.FlyHideGameMiss;
-        if (ImGui.Checkbox("Cacher « Esquive », « Raté », « Invulnérable »…##fly", ref hideMiss)) { Config.FlyHideGameMiss = hideMiss; changed = true; }
+        if (ImGui.Checkbox("Cacher « Esquive », « Raté », « Renvoi », « Interrompu »…##fly", ref hideMiss)) { Config.FlyHideGameMiss = hideMiss; changed = true; }
 
             ImGui.EndTabItem();
         }

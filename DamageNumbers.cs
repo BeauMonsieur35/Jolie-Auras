@@ -172,6 +172,8 @@ public sealed class DamageNumbers : IDisposable
             if (obj is not Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter player) continue;
             seen.Add(player.EntityId);
             var hpNow = (int)player.CurrentHp;
+            if (player.EntityId == Plugin.Objects.LocalPlayer?.EntityId && lastHp.TryGetValue(player.EntityId, out var hpPrev) && hpNow < hpPrev)
+                lock (myLoss) { myLoss.Add((hpPrev - hpNow, DateTime.UtcNow)); myLoss.RemoveAll(l => (DateTime.UtcNow - l.Time).TotalSeconds > 2); }
             if (lastHp.TryGetValue(player.EntityId, out var hpBefore) && hpNow > hpBefore) hpGain[player.EntityId] = (hpNow - hpBefore, DateTime.UtcNow);
             lastHp[player.EntityId] = hpNow;
             var now = player.ShieldPercentage;
@@ -334,6 +336,18 @@ public sealed class DamageNumbers : IDisposable
     // Un de tes dégâts sur la durée est actif sur un ennemi (description « dégâts périodiques » / « damage over time »).
     private readonly Dictionary<uint, bool> dotCache = new();
 
+    // PV perdus par ton personnage ces dernières secondes : un texte de dégâts sans icône est un coup subi si tes PV viennent de baisser.
+    private readonly List<(int Amount, DateTime Time)> myLoss = new();
+
+    private bool LostHpRecently(int value)
+    {
+        var me = Plugin.Objects.LocalPlayer;
+        var total = 0;
+        lock (myLoss) total = myLoss.Where(l => (DateTime.UtcNow - l.Time).TotalSeconds < 1.0).Sum(l => l.Amount);
+        if (me != null && lastHp.TryGetValue(me.EntityId, out var before) && (int)me.CurrentHp < before) total += before - (int)me.CurrentHp;
+        return total > 0 && total >= value * 0.5;
+    }
+
     private bool IsDot(uint statusId)
     {
         if (dotCache.TryGetValue(statusId, out var known)) return known;
@@ -421,7 +435,7 @@ public sealed class DamageNumbers : IDisposable
     {
         OnGameFlyTextCore(ref kind, ref val1, ref val2, ref text1, ref text2, ref color, ref icon, ref damageTypeIcon, ref yOffset, ref handled);
         if (!handled)
-            lock (shownKinds) shownKinds[kind.ToString()] = ($"val1 {val1} · val2 {val2} · « {text1.TextValue} » · « {text2.TextValue} » · icône {icon}", DateTime.UtcNow);
+            lock (shownKinds) shownKinds[kind.ToString()] = ($"val1 {val1} · val2 {val2} · « {text1.TextValue} » · « {text2.TextValue} » · icône {icon} · couleur {color:X8} · PV perdus {LostHpRecently(val1)}", DateTime.UtcNow);
     }
 
     private void OnGameFlyTextCore(ref FlyTextKind kind, ref int val1, ref int val2, ref SeString text1, ref SeString text2,
@@ -472,7 +486,7 @@ public sealed class DamageNumbers : IDisposable
             var words = (text1.TextValue + " " + text2.TextValue).ToLowerInvariant();
             var blocked = words.Contains("blocage") || words.Contains("parade") || words.Contains("block") || words.Contains("parry");
             var damageText = damageTypeIcon != 0 && val1 > 0 && kind is not (FlyTextKind.Healing or FlyTextKind.HealingCrit);
-            if (blocked || (damageText && !Replaced(val1) && !HasMyDotOnEnemy()))
+            if (blocked || (damageText && !Replaced(val1) && (!HasMyDotOnEnemy() || LostHpRecently(val1))))
             {
                 handled = true;
                 return;
@@ -486,7 +500,7 @@ public sealed class DamageNumbers : IDisposable
         }
 
         if (Config.FlyHideGameMiss && kind is FlyTextKind.Miss or FlyTextKind.NamedMiss or FlyTextKind.Dodge or FlyTextKind.NamedDodge
-            or FlyTextKind.Invulnerable or FlyTextKind.FullyResisted or FlyTextKind.HasNoEffect or FlyTextKind.Resist or FlyTextKind.Reflect or FlyTextKind.Reflected)
+            or FlyTextKind.FullyResisted or FlyTextKind.HasNoEffect or FlyTextKind.Resist or FlyTextKind.Reflect or FlyTextKind.Reflected or FlyTextKind.Interrupted)
         {
             handled = true;
             return;
@@ -516,7 +530,7 @@ public sealed class DamageNumbers : IDisposable
                     handled = true;
                 // Coups d'un ennemi (ou DoT) sans icône : subis. Gardés tant qu'un de tes DoT est sur un ennemi, car le jeu ne dit pas à qui est le texte.
                 else if (Config.FlyHideGameTaken && kind is FlyTextKind.AutoAttackOrDot or FlyTextKind.AutoAttackOrDotCrit or FlyTextKind.AutoAttackOrDotDh or FlyTextKind.AutoAttackOrDotCritDh
-                         && !HasMyDotOnEnemy())
+                         && (!Config.FlyTicks || !HasMyDotOnEnemy() || LostHpRecently(value)))
                     handled = true;
 
                 return;
