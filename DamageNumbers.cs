@@ -408,7 +408,23 @@ public sealed class DamageNumbers : IDisposable
     }
 
     // Texte flottant du jeu : caché s'il correspond à un coup qu'on vient de dessiner (même valeur, moins de 3 s).
+    // Textes du jeu qui restent affichés (aucune de nos règles ne les a cachés) : sert à voir ce qui manque.
+    private static readonly Dictionary<string, (string Sample, DateTime Time)> shownKinds = new();
+    public static string ShownKindsSummary()
+    {
+        lock (shownKinds)
+            return shownKinds.Count == 0 ? "aucun" : string.Join("\n", shownKinds.OrderByDescending(p => p.Value.Time).Take(10).Select(p => $"{p.Key} : {p.Value.Sample}"));
+    }
+
     private void OnGameFlyText(ref FlyTextKind kind, ref int val1, ref int val2, ref SeString text1, ref SeString text2,
+        ref uint color, ref uint icon, ref uint damageTypeIcon, ref float yOffset, ref bool handled)
+    {
+        OnGameFlyTextCore(ref kind, ref val1, ref val2, ref text1, ref text2, ref color, ref icon, ref damageTypeIcon, ref yOffset, ref handled);
+        if (!handled)
+            lock (shownKinds) shownKinds[kind.ToString()] = ($"val1 {val1} · val2 {val2} · « {text1.TextValue} » · « {text2.TextValue} » · icône {icon}", DateTime.UtcNow);
+    }
+
+    private void OnGameFlyTextCore(ref FlyTextKind kind, ref int val1, ref int val2, ref SeString text1, ref SeString text2,
         ref uint color, ref uint icon, ref uint damageTypeIcon, ref float yOffset, ref bool handled)
     {
         lock (flyKinds) flyKinds[kind.ToString()] = ($"val1 {val1} · val2 {val2} · « {text1.TextValue} » · « {text2.TextValue} » · icône {icon}", DateTime.UtcNow);
@@ -456,7 +472,7 @@ public sealed class DamageNumbers : IDisposable
         }
 
         if (Config.FlyHideGameMiss && kind is FlyTextKind.Miss or FlyTextKind.NamedMiss or FlyTextKind.Dodge or FlyTextKind.NamedDodge
-            or FlyTextKind.Invulnerable or FlyTextKind.FullyResisted or FlyTextKind.HasNoEffect or FlyTextKind.Resist)
+            or FlyTextKind.Invulnerable or FlyTextKind.FullyResisted or FlyTextKind.HasNoEffect or FlyTextKind.Resist or FlyTextKind.Reflect or FlyTextKind.Reflected)
         {
             handled = true;
             return;
