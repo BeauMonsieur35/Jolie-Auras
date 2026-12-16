@@ -465,6 +465,20 @@ public sealed class DamageNumbers : IDisposable
             return;
         }
 
+        // Dégâts subis, quel que soit leur type : un texte de dégât du jeu (icône de type de dégâts) que nous n'avons pas dessiné.
+        // Les mentions « Blocage », « Parade »… sont cachées avec lui, aussi.
+        if (Config.FlyHideGameTaken)
+        {
+            var words = (text1.TextValue + " " + text2.TextValue).ToLowerInvariant();
+            var blocked = words.Contains("blocage") || words.Contains("parade") || words.Contains("block") || words.Contains("parry");
+            var damageText = damageTypeIcon != 0 && val1 > 0 && kind is not (FlyTextKind.Healing or FlyTextKind.HealingCrit);
+            if (blocked || (damageText && !Replaced(val1) && !HasMyDotOnEnemy()))
+            {
+                handled = true;
+                return;
+            }
+        }
+
         if (Config.FlyHideGameResource && kind is FlyTextKind.MpRegen)
         {
             handled = true;
