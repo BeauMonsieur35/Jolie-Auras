@@ -324,6 +324,20 @@ public sealed class DamageNumbers : IDisposable
     // Un effet de soin sur la durée (HoT) se reconnaît à sa description : « Des PV sont récupérés périodiquement » / « Regenerating HP over time ».
     private readonly Dictionary<uint, bool> regenCache = new();
 
+    // Icône carrée de l'action qui pose l'effet (même nom : Aurore, Récup…), comme pour les autres chiffres ; 0 si aucune.
+    private readonly Dictionary<string, uint> actionIconCache = new();
+
+    private uint ActionIcon(string name)
+    {
+        if (name.Length == 0) return 0;
+        if (actionIconCache.TryGetValue(name, out var known)) return known;
+        var icon = 0u;
+        foreach (var row in Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>())
+            if (row.IsPlayerAction && row.Icon != 0 && row.Name.ExtractText() == name) { icon = row.Icon; break; }
+        actionIconCache[name] = icon;
+        return icon;
+    }
+
     private bool IsRegen(uint statusId)
     {
         if (regenCache.TryGetValue(statusId, out var known)) return known;
@@ -399,7 +413,7 @@ public sealed class DamageNumbers : IDisposable
         var shown = regen.Count > 0 ? regen[0] : mine.Count == 1 ? mine[0] : default;
         if ((Config.FlyIcons || Config.FlyNames) && shown.StatusId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(shown.StatusId, out var status))
         {
-            if (Config.FlyIcons) icon = gameIcon != 0 ? gameIcon : status.Icon;
+            if (Config.FlyIcons) icon = ActionIcon(status.Name.ExtractText()) is var own && own != 0 ? own : gameIcon != 0 ? gameIcon : status.Icon;
             if (Config.FlyNames) name = status.Name.ExtractText();
         }
         if (value < Config.FlyMinHeal) { handled = Config.FlyHideGame; return; }
