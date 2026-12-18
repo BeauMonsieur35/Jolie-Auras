@@ -487,7 +487,8 @@ public sealed class DamageNumbers : IDisposable
             var blocked = words.Contains("blocage") || words.Contains("parade") || words.Contains("block") || words.Contains("parry");
             var damageText = damageTypeIcon != 0 && val1 > 0 && kind is not (FlyTextKind.Healing or FlyTextKind.HealingCrit);
             // Les dégâts subis ont une couleur propre dans le jeu (rouge sombre, 0x8A0000 en RVB) : repère le plus fiable.
-            var redText = val1 > 0 && kind is not (FlyTextKind.Healing or FlyTextKind.HealingCrit) && (color & 0xFFFFFF) == 0x00008A;
+            var redText = kind is (FlyTextKind.AutoAttackOrDot or FlyTextKind.AutoAttackOrDotCrit or FlyTextKind.AutoAttackOrDotDh or FlyTextKind.AutoAttackOrDotCritDh
+                or FlyTextKind.Damage or FlyTextKind.DamageCrit or FlyTextKind.DamageDh or FlyTextKind.DamageCritDh) && (color & 0xFFFFFF) == 0x00008A;
             if (blocked || redText || (damageText && !Replaced(val1) && (!HasMyDotOnEnemy() || LostHpRecently(val1))))
             {
                 handled = true;
