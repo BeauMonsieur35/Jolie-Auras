@@ -190,7 +190,8 @@ public sealed class DamageNumbers : IDisposable
                 {
                     TargetId = player.EntityId,
                     Position = player.Position,
-                    Text = $"({now - before}%)",
+                    // Le jeu tronque le pourcentage (25 % donne souvent 24) : on arrondit vers le haut, sauf multiple de 5 déjà juste.
+                    Text = $"({((now - before) % 5 == 0 ? now - before : now - before + 1)}%)",
                     Shield = true,
                     Value = -1,
                     Pending = true,
