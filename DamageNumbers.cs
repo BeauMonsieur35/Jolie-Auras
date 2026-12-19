@@ -29,6 +29,7 @@ public sealed class DamageNumbers : IDisposable
         public bool Pending;
         public bool Heal;
         public bool Shield;
+        public string ShieldText = ""; // pourcentage de bouclier posé par ce soin, affiché à la suite
         public DateTime Created;
     }
 
@@ -584,6 +585,17 @@ public sealed class DamageNumbers : IDisposable
         lock (sync)
         {
             var life = Math.Clamp(Config.FlyDuration, 3, 40) / 10f;
+            // Un soin qui pose aussi un bouclier : le pourcentage suit le chiffre du soin au lieu d'apparaître à part.
+            foreach (var shield in numbers.Where(n => n.Shield).ToList())
+            {
+                var heal = numbers.Where(n => n.Heal && !n.Shield && n.TargetId == shield.TargetId && n.ShieldText.Length == 0
+                                              && Math.Abs((n.Created - shield.Created).TotalSeconds) < 2)
+                    .OrderBy(n => Math.Abs((n.Created - shield.Created).TotalSeconds)).FirstOrDefault();
+                if (heal == null) continue;
+                heal.ShieldText = shield.Text;
+                numbers.Remove(shield);
+            }
+
             // Le jeu n'a rien affiché (texte caché, hors écran…) : le chiffre apparaît quand même après un court délai.
             var delay = Math.Clamp(Config.FlyDelay, 0, 20) / 10.0;
             foreach (var n in numbers.Where(n => n.Pending && (DateTime.UtcNow - n.Created).TotalSeconds >= delay).ToList()) Show(n);
@@ -622,12 +634,12 @@ public sealed class DamageNumbers : IDisposable
             if (n.Position == Vector3.Zero) continue;
             if (!Plugin.GameGui.WorldToScreen(n.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at)) continue;
             var progress = (float)((DateTime.UtcNow - n.Start).TotalSeconds / duration);
-            DrawNumber(draw, at + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, size, critSize, n.Name, n.Heal, n.Shield);
+            DrawNumber(draw, at + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, size, critSize, n.Name, n.Heal, n.Shield, n.ShieldText);
         }
     }
 
     // Un chiffre : il monte, grossit un instant au départ (critique), puis s'efface. Nom de la compétence à droite (option).
-    private void DrawNumber(ImDrawListPtr draw, Vector2 at, string text, uint icon, bool crit, bool direct, float progress, float size, float critSize, string name = "", bool heal = false, bool shield = false)
+    private void DrawNumber(ImDrawListPtr draw, Vector2 at, string text, uint icon, bool crit, bool direct, float progress, float size, float critSize, string name = "", bool heal = false, bool shield = false, string shieldText = "")
     {
         var scale = ImGuiHelpers.GlobalScale;
         progress = Math.Clamp(progress, 0, 1);
@@ -668,6 +680,13 @@ public sealed class DamageNumbers : IDisposable
             var small = size * 0.6f;
             var nameSize = ImGui.CalcTextSize(name) * (small / ImGui.GetFontSize());
             Write(name, new Vector2(pos.X + textSize.X + 5 * scale, pos.Y + textSize.Y - nameSize.Y - textSize.Y * 0.08f), small, Config.FlyNameColor);
+        }
+
+        if (shieldText.Length > 0)
+        {
+            var after = pos.X + textSize.X + 6 * scale;
+            if (name.Length > 0) after += ImGui.CalcTextSize(name).X * (size * 0.6f / ImGui.GetFontSize()) + 6 * scale;
+            Write(shieldText, new Vector2(after, pos.Y), height, Config.FlyShieldColor);
         }
     }
 
