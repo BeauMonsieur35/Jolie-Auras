@@ -955,16 +955,38 @@ public sealed partial class SettingsWindow
 
         // --- Segments : barre continue avec traits, ou une case par part.
         Ui.Section("Segments");
+        var drkMana = bar.Source == BarSource.Mana && (bar.JobId == 32 || bar.JobId == 0 && Plugin.Objects.LocalPlayer?.ClassJob.RowId == 32);
+        if (drkMana)
+        {
+            var darkOn = bar.DarkArtsColorOn;
+            if (ImGui.Checkbox("Autre couleur avec Art ténébreux##bar", ref darkOn)) { bar.DarkArtsColorOn = darkOn; changed = true; }
+            if (darkOn)
+            {
+                ImGui.SameLine();
+                var darkColor = bar.DarkArtsColor;
+                if (ImGui.ColorEdit4("Couleur avec Art ténébreux##bar", ref darkColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.DarkArtsColor = darkColor; changed = true; }
+            }
+        }
+        if (drkMana)
+        {
+            var drkSegments = bar.DrkSegments;
+            if (ImGui.Checkbox("Segments de 3000 PM (Chevalier noir)##bar", ref drkSegments))
+            {
+                bar.DrkSegments = drkSegments;
+                if (drkSegments) bar.PartialDim = true;
+                changed = true;
+            }
+        }
         var segmented = bar.Segmented;
         if (ImGui.Checkbox("Barre par segments (une case par part)##bar", ref segmented)) { bar.Segmented = segmented; changed = true; }
-        if (bar.Segmented)
+        if (bar.Segmented || drkMana && bar.DrkSegments)
         {
             var merged = bar.SegmentMerged;
             if (ImGui.RadioButton("Cases séparées##seg", !merged)) { bar.SegmentMerged = false; changed = true; }
             ImGui.SameLine();
             if (ImGui.RadioButton("Cases fusionnées (trait noir)##seg", merged)) { bar.SegmentMerged = true; changed = true; }
             var count = bar.SegmentCount;
-            if (ImGui.SliderInt("Nombre de cases##bar", ref count, 1, 30)) { bar.SegmentCount = count; changed = true; }
+            if (!(drkMana && bar.DrkSegments) && ImGui.SliderInt("Nombre de cases##bar", ref count, 1, 30)) { bar.SegmentCount = count; changed = true; }
             var gap = bar.SegmentGap;
             if (!bar.SegmentMerged && ImGui.SliderFloat("Espace entre les cases##bar", ref gap, 0, 10, "%.1f")) { bar.SegmentGap = gap; changed = true; }
         }
@@ -983,7 +1005,7 @@ public sealed partial class SettingsWindow
             }
         }
 
-        if (bar.Segmented || (bar.Split && bar.SplitCount > 1))
+        if (bar.Segmented || drkMana && bar.DrkSegments || (bar.Split && bar.SplitCount > 1))
         {
             var dim = bar.PartialDim;
             if (ImGui.Checkbox("Part en cours de remplissage plus transparente##bar", ref dim)) { bar.PartialDim = dim; changed = true; }

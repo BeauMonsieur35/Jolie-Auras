@@ -745,6 +745,14 @@ public sealed class GameData
             }
         }
 
+        // Art ténébreux : Flot et Tranchant (d'ombre ou de ténèbres) sont gratuits, on n'affiche plus leur coût.
+        if (id is 16466 or 16467 or 16469 or 16470)
+        {
+            var darkArts = false;
+            try { darkArts = Plugin.JobGauges.Get<Dalamud.Game.ClientState.JobGauge.Types.DRKGauge>().HasDarkArts; } catch { darkArts = false; }
+            if (darkArts) { cost = 0; lack = false; }
+        }
+
         var highlighted = Convert.ToBoolean(manager->IsActionHighlighted(ActionType.Action, id));
 
         highlighted |= wanted != start;

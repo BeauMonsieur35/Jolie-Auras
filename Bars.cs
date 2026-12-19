@@ -70,6 +70,9 @@ public sealed class TrackerBar
     public int PolyProgressOpacity { get; set; } = 35;
     public bool HeartsColorOn { get; set; }
     public Vector4 HeartsColor { get; set; } = new(0.6f, 0.4f, 1f, 1f);
+    // Chevalier noir : couleur à part pendant Art ténébreux, fond compris, pour rester visible sans mana.
+    public bool DarkArtsColorOn { get; set; } = true;
+    public Vector4 DarkArtsColor { get; set; } = new(1f, 0.25f, 0.55f, 1f);
     public bool ManaMark { get; set; }
     public int ManaMarkValue { get; set; } = 2400;
     public int ManaMarkWidth { get; set; } = 2;
@@ -92,6 +95,8 @@ public sealed class TrackerBar
     public bool Segmented { get; set; }
     // Cases fusionnées : collées, avec un trait noir entre chaque case et une seule bordure autour (sinon cases séparées, chacune avec sa bordure).
     public bool SegmentMerged { get; set; }
+    // Chevalier noir, barre de mana : trois cases de 3000 PM (le coût d'un sort) sur toute la largeur.
+    public bool DrkSegments { get; set; }
     public int SegmentCount { get; set; } = 5;
     public float SegmentGap { get; set; } = 2;
     public Vector4 EmptySegmentColor { get; set; } = new(0.12f, 0.12f, 0.14f, 0.9f);
@@ -149,9 +154,9 @@ public sealed class TrackerBar
         Name = b.Name, Enabled = b.Enabled, JobId = b.JobId, Source = b.Source, Kind = b.Kind, Id = b.Id, GaugeId = b.GaugeId,
         Position = b.Position, Width = b.Width, Height = b.Height, ShowIcon = b.ShowIcon, ShowName = b.ShowName,
         ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
-        Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
+        Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, DarkArtsColorOn = b.DarkArtsColorOn, DarkArtsColor = b.DarkArtsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
-        Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
+        DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor, PartialDim = b.PartialDim, PartialColor = b.PartialColor,
         MaxDuration = b.MaxDuration, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
         Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, UseValue = r.UseValue, Value = r.Value, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
@@ -510,6 +515,17 @@ public sealed class BarsOverlay : IDisposable
             }
         }
 
+        // Art ténébreux (un état de la jauge, pas un effet) : remplissage et fond colorés, visibles même à 0 PM.
+        var backColor = bar.BackColor;
+        var darkArts = false;
+        if (bar.DarkArtsColorOn && bar.Source == BarSource.Mana && player.ClassJob.RowId == 32)
+            try { darkArts = Plugin.JobGauges.Get<Dalamud.Game.ClientState.JobGauge.Types.DRKGauge>().HasDarkArts; } catch { darkArts = false; }
+        if (darkArts)
+        {
+            fillColor = bar.DarkArtsColor;
+            backColor = bar.DarkArtsColor with { W = bar.DarkArtsColor.W * 0.45f };
+        }
+
         if (bar.TextFormat.Length > 0)
         {
             string Short(float v) => v >= 1_000_000 ? $"{v / 1_000_000:0.0}M" : v >= 1000 ? $"{v / 1000:0.0}k" : $"{v:0}";
@@ -567,11 +583,15 @@ public sealed class BarsOverlay : IDisposable
             var end = origin + size;
             var inner = end.X - left.X;
 
-            if (bar.Segmented)
+            var drk = bar.DrkSegments && bar.Source == BarSource.Mana && player.ClassJob.RowId == 32;
+            // Les 1000 PM au-delà de 9000 ne permettent aucun sort de plus : à 9000, la barre est pleine.
+            if (drk) fraction = Math.Clamp(fraction * maxValue / 9000f, 0, 1);
+
+            if (bar.Segmented || drk)
             {
                 // Une case par part, toutes de même largeur sur la largeur réelle ; la dernière case pleine peut être partielle.
                 var dynamic = bar.Source == BarSource.Gauge && gaugeMax > 0 && Gauges.Find(bar.GaugeId)?.Unit == GaugeUnit.Count;
-                var count = Math.Clamp(dynamic ? (int)gaugeMax : bar.SegmentCount, 1, 30);
+                var count = drk ? 3 : Math.Clamp(dynamic ? (int)gaugeMax : bar.SegmentCount, 1, 30);
                 var borderPx = bar.Border && bar.BorderWidth > 0 ? MathF.Max(1, MathF.Round(bar.BorderWidth * scale)) : 0;
                 var gap = bar.SegmentMerged ? 0 : MathF.Max(bar.SegmentGap * scale, borderPx > 0 ? 1 : 0);
                 // Cases et espaces en pixels entiers, tous identiques, l'ensemble centré : le dessin reste symétrique.
@@ -579,7 +599,7 @@ public sealed class BarsOverlay : IDisposable
                 var cell = MathF.Max(1, MathF.Floor((inner - gap * (count - 1)) / count));
                 var segLeft = left.X + MathF.Floor((inner - (cell * count + gap * (count - 1))) / 2);
                 var full = ImGui.GetColorU32(fillColor);
-                var empty = ImGui.GetColorU32(bar.BackColor);
+                var empty = ImGui.GetColorU32(backColor);
                 var cellTexture = bar.Texture.Length > 0 ? BarTexture(bar.Texture) : null;
                 for (var i = 0; i < count; i++)
                 {
@@ -588,7 +608,7 @@ public sealed class BarsOverlay : IDisposable
                     var part = Math.Clamp(fraction * count - i, 0, 1);
                     if (part > 0)
                     {
-                        var cellColor = bar.PartialDim && part < 0.999f ? ImGui.GetColorU32(bar.PartialColor) : full;
+                        var cellColor = bar.PartialDim && part < 0.999f && !darkArts ? ImGui.GetColorU32(bar.PartialColor) : full;
                         if (cellTexture != null) draw.AddImage(cellTexture.Handle, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), Vector2.Zero, new Vector2(part, 1), cellColor);
                         else draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), cellColor);
                     }
@@ -619,7 +639,7 @@ public sealed class BarsOverlay : IDisposable
             }
             else
             {
-                draw.AddRectFilled(left, end, ImGui.GetColorU32(bar.BackColor));
+                draw.AddRectFilled(left, end, ImGui.GetColorU32(backColor));
                 if (fraction > 0)
                 {
                     // Avec les traits : les parts entières restent pleines, la part en cours est plus transparente.
@@ -635,7 +655,7 @@ public sealed class BarsOverlay : IDisposable
 
                     if (fraction > solid)
                     {
-                        var dim = ImGui.GetColorU32(bar.PartialColor);
+                        var dim = ImGui.GetColorU32(darkArts ? fillColor : bar.PartialColor);
                         var fillEnd = new Vector2(left.X + inner * fraction, end.Y);
                         var dimStart = new Vector2(solidEnd.X, left.Y);
                         if (wrap != null) draw.AddImage(wrap.Handle, dimStart, fillEnd, new Vector2(solid, 0), new Vector2(fraction, 1), dim);
@@ -676,7 +696,7 @@ public sealed class BarsOverlay : IDisposable
                 {
                     var from = MathF.Round(left.X + inner * (fraction - costFraction));
                     var to = MathF.Round(left.X + inner * fraction);
-                    draw.AddRectFilled(new Vector2(from, left.Y), new Vector2(to, end.Y), ImGui.GetColorU32(bar.BackColor));
+                    draw.AddRectFilled(new Vector2(from, left.Y), new Vector2(to, end.Y), ImGui.GetColorU32(backColor));
                     draw.AddRectFilled(new Vector2(from, left.Y), new Vector2(to, end.Y), ghost);
                 }
 
@@ -699,7 +719,7 @@ public sealed class BarsOverlay : IDisposable
             }
 
             // Par segments : chaque case a sa propre bordure ; sinon une bordure autour de la barre.
-            if (bar.Border && bar.BorderWidth > 0 && (!bar.Segmented || bar.SegmentMerged))
+            if (bar.Border && bar.BorderWidth > 0 && (!(bar.Segmented || drk) || bar.SegmentMerged))
             {
                 // Bordure à l'intérieur de la barre, sur des pixels entiers : elle ne déborde plus sur la barre voisine.
                 var edge = MathF.Max(1, MathF.Round(bar.BorderWidth * scale));
