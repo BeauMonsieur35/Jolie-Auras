@@ -102,12 +102,21 @@ public sealed class Overlay
             foreach (var entry in group.Entries)
             {
                 // Anciennes options converties en règles (une fois), puis conditions de l'icône évaluées.
-                if (entry.RulesVersion == 0) IconRules.Migrate(entry);
+                if (entry.RulesVersion < 2) IconRules.Migrate(entry);
                 var state = plugin.Data.Read(entry, player, target);
                 var buffLeft = plugin.Data.TrackLeft(entry, player, target) ?? 0;
                 var look = plugin.Data.Evaluate(entry, state, buffLeft, player, target);
-                // Une règle « cacher » ne joue qu'en jeu : pendant les réglages, l'icône reste visible.
-                var visible = !Config.Locked || !look.Hide;
+                // Réglage de base de l'icône (toujours, si prêt, si en recharge, si utilisable), en jeu seulement ;
+                // une règle « afficher » ou « cacher » qui s'applique passe avant lui.
+                var baseVisible = entry.Visibility == Visibility.WhenUsable
+                    ? state.Active && !state.Unavailable && !state.Unusable && !state.LackMp
+                    : state.Unavailable || entry.Visibility switch
+                    {
+                        Visibility.WhenActive => state.Active,
+                        Visibility.WhenInactive => !state.Active,
+                        _ => true,
+                    };
+                var visible = !Config.Locked || (look.Show ?? baseVisible);
                 if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible, look.Glow, buffLeft, look));
             }
 
@@ -591,7 +600,8 @@ public sealed class Overlay
         // Gris pendant la recharge : le gris remplace l'assombrissement (le balayage reste).
         if (Config.GrayOnCooldown && cooling && !state.Unavailable) shade = 1f;
         if ((gcdActive || state.CastBlocked) && Config.GcdDarken && casting) shade = MathF.Min(shade, 0.6f);
-        var alpha = look.Fade ?? 1f;
+        // Transparence : celle d'une règle, sinon le réglage de base de l'icône.
+        var alpha = look.Fade ?? (slot.Entry.Fade && !state.Active ? slot.Entry.FadeAlpha : 1f);
         // Apparition (fondu et/ou zoom) : le temps depuis que l'icône est (re)devenue visible.
         if ((Config.FadeIn || Config.ZoomIn) && Config.Locked)
         {
@@ -1335,6 +1345,15 @@ public sealed class Overlay
         var entry = slot.Entry;
 
         ImGui.TextUnformatted(slot.State.Name);
+        ImGui.Separator();
+
+        // Réglage de base : une règle de la section « Conditions » passe avant lui.
+        var active = entry.Kind == Kind.Cooldown ? "prêt" : "actif";
+        var inactive = entry.Kind == Kind.Cooldown ? "en recharge" : "absent";
+        if (ImGui.MenuItem("Toujours afficher (grisé sinon)")) pending = () => entry.Visibility = Visibility.Always;
+        if (ImGui.MenuItem($"Seulement si {active}")) pending = () => entry.Visibility = Visibility.WhenActive;
+        if (ImGui.MenuItem($"Seulement si {inactive}")) pending = () => entry.Visibility = Visibility.WhenInactive;
+        if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Seulement si utilisable")) pending = () => entry.Visibility = Visibility.WhenUsable;
         ImGui.Separator();
 
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Suivre le combo", string.Empty, entry.FollowCombo))

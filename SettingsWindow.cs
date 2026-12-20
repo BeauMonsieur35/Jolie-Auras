@@ -392,8 +392,11 @@ public sealed partial class SettingsWindow
                 // Les conditions sont copiées telles quelles (les anciennes options sont déjà converties en règles).
                 IconRules.Migrate(other);
                 other.Rules = selected.Rules.Select(r => r.Clone()).ToList();
+                other.Fade = selected.Fade;
+                other.FadeAlpha = selected.FadeAlpha;
                 if (other.Kind == selected.Kind)
                 {
+                    other.Visibility = selected.Visibility;
                     other.FollowCombo = selected.FollowCombo;
                     other.NoAuto = selected.NoAuto;
                     other.ComboDim = selected.ComboDim;
@@ -2318,7 +2321,28 @@ public sealed partial class SettingsWindow
     {
         IconRules.Migrate(selected);
         Ui.Section("Réglages de base");
-        ImGui.TextColored(Ui.Muted, "L'affichage (cacher, griser, surbrillance, clignotement...) se règle dans « Conditions », plus bas.");
+        ImGui.TextColored(Ui.Muted, "Ces réglages valent par défaut. Une règle de la section « Conditions » (plus bas) passe avant eux.");
+
+        var labels = selected.Kind == Kind.Cooldown ? VisibilityCooldown : VisibilityStatus;
+        if (ImGui.BeginCombo("Affichage##sel", labels[(int)selected.Visibility]))
+        {
+            for (var v = 0; v < labels.Length; v++)
+            {
+                if (!ImGui.Selectable(labels[v], v == (int)selected.Visibility)) continue;
+                selected.Visibility = (Visibility)v;
+                plugin.Save();
+            }
+
+            ImGui.EndCombo();
+        }
+
+        var fade = selected.Fade;
+        if (ImGui.Checkbox("Icône transparente quand indisponible##sel", ref fade)) { selected.Fade = fade; plugin.Save(); }
+        if (selected.Fade)
+        {
+            var alpha = selected.FadeAlpha;
+            if (ImGui.SliderFloat("Opacité##sel", ref alpha, 0.1f, 0.9f)) { selected.FadeAlpha = alpha; plugin.Save(); }
+        }
 
         if (selected.Kind == Kind.Cooldown && !selected.IsItem)
         {

@@ -25,7 +25,8 @@ public enum ActType
     Gray,       // icône en niveaux de gris
     Fade,       // transparence (opacité)
     Pulse,      // l'icône respire
-    Hide,       // l'icône disparaît (en jeu, pas pendant les réglages)
+    Hide,       // l'icône disparaît (en jeu, pas pendant les réglages) ; prioritaire sur le réglage de base
+    Show,       // l'icône est affichée, même si le réglage de base la cacherait
     ShowCost,   // coût en mana affiché
     HideCost,   // coût en mana caché
     EffectIcon, // l'icône de l'effet suivi remplace celle de l'action tant qu'il est actif
@@ -80,7 +81,8 @@ public sealed class Look
     public bool Gray;
     public float? Fade;
     public bool Pulse;
-    public bool Hide;
+    // Visibilité décidée par une règle (null = réglage de base de l'icône).
+    public bool? Show;
     // 0 = réglage général, 1 = affiché, 2 = caché.
     public int Cost;
     public bool EffectIcon;
@@ -92,8 +94,16 @@ public static class IconRules
     // Reprend les anciennes options de l'icône sous forme de règles (une seule fois par icône).
     public static void Migrate(Entry e)
     {
-        if (e.RulesVersion >= 1) return;
-        e.RulesVersion = 1;
+        if (e.RulesVersion >= 2) return;
+        if (e.RulesVersion == 1)
+        {
+            // Version 1 : l'affichage et la transparence avaient été convertis en règles. Ils redeviennent des réglages de base.
+            e.RulesVersion = 2;
+            RemoveBaseRules(e);
+            return;
+        }
+
+        e.RulesVersion = 2;
 
         IconRule Rule(IconCond[] conds, params IconAct[] acts) => new() { If = conds.ToList(), Then = acts.ToList() };
         IconCond Cond(CondType type, bool not = false, uint effect = 0, bool onTarget = false, int seconds = 5) =>
@@ -103,20 +113,6 @@ public static class IconRules
 
         var rules = new List<IconRule>();
 
-        switch (e.Visibility)
-        {
-            case Visibility.WhenActive:
-                rules.Add(Rule(new[] { Cond(CondType.Active, true), Cond(CondType.Unavailable, true) }, Act(ActType.Hide)));
-                break;
-            case Visibility.WhenInactive:
-                rules.Add(Rule(new[] { Cond(CondType.Active), Cond(CondType.Unavailable, true) }, Act(ActType.Hide)));
-                break;
-            case Visibility.WhenUsable:
-                rules.Add(Rule(new[] { Cond(CondType.Ready, true) }, Act(ActType.Hide)));
-                break;
-        }
-
-        if (e.Fade) rules.Add(Rule(new[] { Cond(CondType.Active, true) }, Act(ActType.Fade, alpha: e.FadeAlpha)));
         if (e.GlowUsable && e.Kind == Kind.Cooldown) rules.Add(Rule(new[] { Cond(CondType.Ready) }, Act(ActType.Glow, e.GlowUsableColor)));
         if (e.GlowWhenMissing && e.TrackBuff != 0 && e.Kind == Kind.Cooldown)
             rules.Add(Rule(new[] { Cond(CondType.Ready), Cond(CondType.EffectActive, true, e.TrackBuff, e.TrackBuffOnTarget) }, Act(ActType.Glow, e.GlowMissingColor)));
@@ -131,6 +127,26 @@ public static class IconRules
         if (e.CostMode == 2) rules.Add(Rule(Array.Empty<IconCond>(), Act(ActType.HideCost)));
 
         e.Rules.AddRange(rules);
+    }
+
+    // Retire les règles créées par la première conversion pour l'affichage (Visibility) et la transparence (Fade).
+    private static void RemoveBaseRules(Entry e)
+    {
+        static bool Is(IconCond c, CondType type, bool not) => c.Type == type && c.Not == not;
+        var hide = e.Rules.FirstOrDefault(r => r.Then.Count == 1 && r.Then[0].Type == ActType.Hide && e.Visibility switch
+        {
+            Visibility.WhenActive => r.If.Count == 2 && Is(r.If[0], CondType.Active, true) && Is(r.If[1], CondType.Unavailable, true),
+            Visibility.WhenInactive => r.If.Count == 2 && Is(r.If[0], CondType.Active, false) && Is(r.If[1], CondType.Unavailable, true),
+            Visibility.WhenUsable => r.If.Count == 1 && Is(r.If[0], CondType.Ready, true),
+            _ => false,
+        });
+        if (hide != null) e.Rules.Remove(hide);
+
+        if (e.Fade)
+        {
+            var fade = e.Rules.FirstOrDefault(r => r.Then.Count == 1 && r.Then[0].Type == ActType.Fade && r.If.Count == 1 && Is(r.If[0], CondType.Active, true));
+            if (fade != null) e.Rules.Remove(fade);
+        }
     }
 
     public static string Label(CondType type) => type switch
@@ -157,6 +173,7 @@ public static class IconRules
         ActType.Fade => "Transparence",
         ActType.Pulse => "Pulser",
         ActType.Hide => "Cacher l'icône",
+        ActType.Show => "Afficher l'icône",
         ActType.ShowCost => "Afficher le coût en mana",
         ActType.HideCost => "Cacher le coût en mana",
         ActType.EffectIcon => "Icône de l'effet suivi",

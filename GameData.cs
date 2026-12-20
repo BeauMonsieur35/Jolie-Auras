@@ -435,7 +435,8 @@ public sealed class GameData
                     case ActType.Gray: look.Gray = true; break;
                     case ActType.Fade: look.Fade = act.Alpha; break;
                     case ActType.Pulse: look.Pulse = true; break;
-                    case ActType.Hide: look.Hide = true; break;
+                    case ActType.Hide: look.Show = false; break;
+                    case ActType.Show: look.Show = true; break;
                     case ActType.ShowCost: look.Cost = 1; break;
                     case ActType.HideCost: look.Cost = 2; break;
                     case ActType.EffectIcon: look.EffectIcon = true; break;
