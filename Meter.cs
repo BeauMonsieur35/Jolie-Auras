@@ -11,7 +11,8 @@ namespace JolieAuras;
 // Une ligne du compteur : un joueur (ou un familier, la Limite) du combat.
 public sealed record MeterCombatant(
     string Name, string Job, float Damage, float Dps, float DamagePct, float CritPct, float DirectPct, float CritDirectPct,
-    float Healed, float Hps, float HealedPct, float OverHealPct, float DamageTaken, int Deaths, string MaxHit);
+    float Healed, float Hps, float HealedPct, float OverHealPct, float DamageTaken, int Deaths, string MaxHit,
+    float DamageShield = -1); // boucliers selon IINACT ; -1 quand il ne les envoie pas
 
 // Un combat tel qu'IINACT le donne (mêmes calculs qu'ACT).
 public sealed record MeterEncounter(
@@ -57,7 +58,6 @@ public sealed class MeterClient : IDisposable
         lock (sync)
         {
             clearedAt = DateTime.UtcNow;
-            shieldTotals.Clear();
             current = null;
         }
     }
@@ -99,7 +99,8 @@ public sealed class MeterClient : IDisposable
                     damage, seconds > 0 ? damage / seconds : 0, 0,
                     Weighted(c => c.CritPct, c => c.Damage), Weighted(c => c.DirectPct, c => c.Damage), Weighted(c => c.CritDirectPct, c => c.Damage),
                     healed, seconds > 0 ? healed / seconds : 0, 0, Weighted(c => c.OverHealPct, c => c.Healed),
-                    g.Sum(x => x.Row.DamageTaken), g.Sum(x => x.Row.Deaths), g.OrderByDescending(x => x.Row.Damage).Select(x => x.Row.MaxHit).FirstOrDefault(m => m.Length > 0) ?? "");
+                    g.Sum(x => x.Row.DamageTaken), g.Sum(x => x.Row.Deaths), g.OrderByDescending(x => x.Row.Damage).Select(x => x.Row.MaxHit).FirstOrDefault(m => m.Length > 0) ?? "",
+                    g.Any(x => x.Row.DamageShield >= 0) ? g.Sum(x => Math.Max(0, x.Row.DamageShield)) : -1);
             }).ToList();
 
             var totalDamage = rows.Sum(r => r.Damage);
@@ -173,48 +174,6 @@ public sealed class MeterClient : IDisposable
             Connected = false;
             Status = "IINACT introuvable (installé et activé ?)";
         }
-    }
-
-    // Boucliers : comptés à part des soins (IINACT en compte peut-être déjà une partie). Le jeu ne donne que le pourcentage de PV max de la cible ; une hausse juste après
-    // qu'un joueur a visé cette cible compte pour ce joueur (montant approché, au pourcent de PV max près).
-    public static bool CountShields = true;
-    private readonly Dictionary<string, float> shieldTotals = new();
-    private readonly Dictionary<uint, (string Name, string Skill, uint ActionId, DateTime Time)> shieldSource = new();
-    private readonly Dictionary<uint, byte> lastShieldPct = new();
-    private bool wasInCombat;
-
-    public void WatchShields()
-    {
-        var inCombat = Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat];
-        if (inCombat && !wasInCombat) lock (sync) shieldTotals.Clear();
-        wasInCombat = inCombat;
-
-        var seen = new HashSet<uint>();
-        foreach (var obj in Plugin.Objects)
-        {
-            if (obj is not Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter player) continue;
-            seen.Add(player.EntityId);
-            var now = player.ShieldPercentage;
-            lastShieldPct.TryGetValue(player.EntityId, out var before);
-            lastShieldPct[player.EntityId] = now;
-            if (!CountShields || now <= before || player.MaxHp == 0) continue;
-            lock (sync)
-            {
-                if (!shieldSource.TryGetValue(player.EntityId, out var source) || (DateTime.UtcNow - source.Time).TotalSeconds > 1.6) continue;
-                var amount = (now - before) / 100f * player.MaxHp;
-                shieldTotals[source.Name] = shieldTotals.GetValueOrDefault(source.Name) + amount;
-                BeginIfEnded(source.Name);
-                AddTo(heals, source.Name, source.ActionId, source.Skill + " (bouclier)", amount, false, false, false);
-            }
-        }
-
-        foreach (var gone in lastShieldPct.Keys.Where(k => !seen.Contains(k)).ToList()) lastShieldPct.Remove(gone);
-    }
-
-    // Total des boucliers posés par un joueur dans ce combat (montant approché), à part des soins d'IINACT.
-    public float ShieldOf(string player)
-    {
-        lock (sync) return shieldTotals.GetValueOrDefault(player);
     }
 
 
@@ -460,7 +419,7 @@ public sealed class MeterClient : IDisposable
     private static void Bump(Dictionary<string, Dictionary<string, SkillStat>> book, Dictionary<string, float> rest, string player, float total)
     {
         if (!book.TryGetValue(player, out var list)) return;
-        var value = total - list.Values.Where(s => !s.Name.EndsWith(" (bouclier)")).Sum(s => s.Damage);
+        var value = total - list.Values.Sum(s => s.Damage);
         if (value > (rest.TryGetValue(player, out var old) ? old : 0)) rest[player] = value;
     }
 
@@ -478,7 +437,7 @@ public sealed class MeterClient : IDisposable
     private static List<SkillRow> RowsOf(Dictionary<string, SkillStat> list, Dictionary<string, float> rest, string player, int mode)
     {
         var rows = list.Values.Select(s => new SkillRow(s.ActionId, s.Name, s.Damage, s.Hits, s.Crits, s.Directs, s.Max, s.Dot)).ToList();
-        var counted = list.Values.Where(s => !s.Name.EndsWith(" (bouclier)")).Sum(s => s.Damage);
+        var counted = list.Values.Sum(s => s.Damage);
         if (rest.TryGetValue(player, out var value) && value > 0 && value > (counted + value) * 0.005f)
             rows.Add(new SkillRow(0, RestName(mode), value, 0, 0, 0, 0, true));
         return rows;
@@ -528,7 +487,8 @@ public sealed class MeterClient : IDisposable
                 Num(c["damage"]), Num(c["encdps"]), Num(c["damage%"]),
                 Pct("crithits", "crithit%"), Pct("DirectHitCount", "DirectHitPct"), Pct("CritDirectHitCount", "CritDirectHitPct"),
                 Num(c["healed"]), Num(c["enchps"]), Num(c["healed%"]), Num(c["OverHealPct"]),
-                Num(c["damagetaken"]), (int)Num(c["deaths"]), c["maxhit"]?.ToString() ?? ""));
+                Num(c["damagetaken"]), (int)Num(c["deaths"]), c["maxhit"]?.ToString() ?? "",
+                c["damageShield"] != null ? Num(c["damageShield"]) : -1));
         }
 
         var duration = enc["duration"]?.ToString() ?? "00:00";
@@ -681,8 +641,6 @@ public sealed class MeterClient : IDisposable
                 if (targets[t].ObjectId >> 28 != 4)
                 {
                     // Alliés : seulement les soins (type 4), pour les soins flottants.
-                    // Qui a visé cette cible à l'instant : si un bouclier apparaît, il lui sera attribué.
-                    lock (sync) shieldSource[(uint)targets[t].ObjectId] = (player, name, actionId, DateTime.UtcNow);
                     foreach (var effect in effects[t].Effects)
                     {
                         if (effect.Type != 4) continue;

@@ -59,7 +59,6 @@ public sealed class MeterWindow : IDisposable
     public void Draw(List<(Vector2 Min, Vector2 Max)> covers)
     {
         if (!Config.MeterEnabled) return;
-        client.WatchShields();
         WatchZone();
         DrawClearAsk();
         if (Config.MeterHidden)
@@ -369,13 +368,13 @@ public sealed class MeterWindow : IDisposable
                 draw.AddRect(at + new Vector2(edge / 2 - 0.5f), at + new Vector2(width, height) - new Vector2(edge / 2 - 0.5f), ImGui.GetColorU32(Config.MeterBorderColor), 0, ImDrawFlags.None, edge);
             }
 
-            var shieldShown = mode == 1 && encounter != Preview ? client.ShieldOf(c.Name) : 0f;
+            var shieldShown = c.DamageShield >= 0 ? Short(c.DamageShield) : "-"; // donné par IINACT
             var pct = mode switch { 1 => c.HealedPct, 2 => takenTotal > 0 ? c.DamageTaken / takenTotal * 100 : 0, _ => c.DamagePct };
             var left = Config.MeterShowRank ? $"{i + 1}. {c.Name}" : c.Name;
             // Dégâts totaux, DPS et part en % (soins : total, HPS et part ; subis : total et part).
             var right = mode switch
             {
-                1 => $"{Short(c.Healed)}   {Short(shieldShown)}   {Short(c.Hps)}   {pct:0}%",
+                1 => $"{Short(c.Healed)}   {shieldShown}   {Short(c.Hps)}   {pct:0}%",
                 2 => $"{Short(c.DamageTaken)}   {pct:0}%",
                 _ => $"{Short(c.Damage)}   {Short(c.Dps)}   {pct:0}%",
             };
@@ -457,9 +456,6 @@ public sealed class MeterWindow : IDisposable
             ImGui.Separator();
 
             var total = detailMode switch { 1 => combatant?.Healed, 2 => combatant?.DamageTaken, _ => combatant?.Damage } ?? skills.Sum(s => s.Damage);
-            // Boucliers : listés à part des soins (IINACT en compte peut-être déjà une partie).
-            var shieldRows = detailMode == 1 ? skills.Where(s => s.Name.EndsWith(" (bouclier)")).OrderByDescending(s => s.Damage).ToList() : new List<SkillRow>();
-            if (shieldRows.Count > 0) skills = skills.Where(s => !s.Name.EndsWith(" (bouclier)")).ToList();
             var seconds = Math.Max(1, encounter.Seconds);
             if (skills.Count == 0)
                 ImGui.TextDisabled(detailMode switch { 1 => "Aucun soin lu pour ce joueur (le détail est lu à partir du premier soin après le chargement de JolieAuras).", 2 => "Aucun dégât subi lu pour ce joueur.", _ => "Aucune compétence lue pour ce joueur (le détail est lu à partir du premier coup après le chargement de JolieAuras)." });
@@ -487,7 +483,7 @@ public sealed class MeterWindow : IDisposable
             {
                 var allCells = skills.Select(CellsOf).ToList();
                 for (var k = 0; k < headers.Length; k++)
-                    widths[k] = MathF.Max(ImGui.CalcTextSize(headers[k]).X, allCells.Count > 0 ? allCells.Max(c => ImGui.CalcTextSize(c[k]).X) : 0) + 12 * scale;
+                    widths[k] = MathF.Max(ImGui.CalcTextSize(headers[k]).X, allCells.Count > 0 ? allCells.Max(c => ImGui.CalcTextSize(c[k]).X) : 0) + 18 * scale;
                 // En-têtes des colonnes.
                 var head = ImGui.GetCursorScreenPos();
                 var headDraw = ImGui.GetWindowDrawList();
@@ -540,19 +536,13 @@ public sealed class MeterWindow : IDisposable
                     }
 
 
-                    // Boucliers posés (montant approché), à part : leur propre total et leurs propres parts.
-                    if (shieldRows.Count > 0)
+                    // Boucliers : la valeur d'IINACT, comme dans l'overlay d'ACT (il ne la détaille pas par compétence).
+                    if (detailMode == 1 && combatant is { DamageShield: >= 0 })
                     {
-                        var shieldTotal = shieldRows.Sum(s => s.Damage);
                         ImGui.Dummy(new Vector2(0, 4 * scale));
-                        ImGui.TextColored(Ui.Muted, $"Boucliers (approchés) : {Short(shieldTotal)}");
-                        foreach (var s in shieldRows)
-                        {
-                            var shieldIcon = s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.ActionId, out var shieldAction) ? (uint)shieldAction.Icon : 0;
-                            var cells = new[] { Short(s.Damage), shieldTotal > 0 ? $"{s.Damage / shieldTotal * 100:0.0}%" : "-", Short(s.Damage / seconds) };
-                            Row(shieldIcon, s.Name.Replace(" (bouclier)", ""), cells, shieldTotal > 0 ? s.Damage / shieldTotal : 0, new Vector4(1f, 0.85f, 0.2f, 1));
-                        }
+                        ImGui.TextColored(Ui.Muted, $"Boucliers (IINACT) : {Short(combatant.DamageShield)}");
                     }
+
                     ImGui.PopStyleVar();
                 }
 
