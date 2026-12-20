@@ -58,6 +58,7 @@ public sealed partial class SettingsWindow
         pickerEntry = alternateFor?.Key;
         pickerGlow = glow;
         pickerTrack = track;
+        pickerCond = null;
         customIconEntry = null;
         pickerGroupIcon = false;
         pickerBar = null;
@@ -388,12 +389,11 @@ public sealed partial class SettingsWindow
             foreach (var other in group.Entries)
             {
                 if (other == selected) continue;
-                other.Fade = selected.Fade;
-                other.FadeAlpha = selected.FadeAlpha;
-                other.GlowUsable = selected.GlowUsable && other.Kind == Kind.Cooldown;
+                // Les conditions sont copiées telles quelles (les anciennes options sont déjà converties en règles).
+                IconRules.Migrate(other);
+                other.Rules = selected.Rules.Select(r => r.Clone()).ToList();
                 if (other.Kind == selected.Kind)
                 {
-                    other.Visibility = selected.Visibility;
                     other.FollowCombo = selected.FollowCombo;
                     other.NoAuto = selected.NoAuto;
                     other.ComboDim = selected.ComboDim;
@@ -2176,31 +2176,149 @@ public sealed partial class SettingsWindow
         if (ImGui.Button("Retirer le remplacement##alt")) { entry.Alternate = 0; plugin.Save(); }
     }
 
+    private IconCond? pickerCond; // condition « effet présent » dont on choisit l'effet
+
+    // Conditions de l'icône : des règles « si… alors… ». Une règle plus bas l'emporte sur celles du dessus.
+    private void DrawConditions(Group group, Entry entry)
+    {
+        Ui.Section("Conditions");
+        ImGui.TextColored(Ui.Muted, "Quand toutes les conditions d'une règle sont vraies, ses effets s'appliquent. Sans condition, elle s'applique toujours. Une règle plus bas l'emporte sur celles du dessus.");
+
+        IconRule? moved = null;
+        var move = 0;
+        for (var r = 0; r < entry.Rules.Count; r++)
+        {
+            var rule = entry.Rules[r];
+            ImGui.PushID(rule.Key.ToString());
+            ImGui.Separator();
+            var enabled = rule.Enabled;
+            if (ImGui.Checkbox($"Règle {r + 1}##on", ref enabled)) { rule.Enabled = enabled; plugin.Save(); }
+            ImGui.SameLine();
+            if (ImGui.ArrowButton("##haut", ImGuiDir.Up)) { moved = rule; move = -1; }
+            ImGui.SameLine();
+            if (ImGui.ArrowButton("##bas", ImGuiDir.Down)) { moved = rule; move = 1; }
+            ImGui.SameLine();
+            if (ImGui.Button("Supprimer la règle##del")) { moved = rule; move = 0; }
+
+            ImGui.Indent();
+            ImGui.TextColored(Ui.Muted, "Si");
+            IconCond? dropCond = null;
+            foreach (var cond in rule.If)
+            {
+                ImGui.PushID(rule.If.IndexOf(cond));
+                var not = cond.Not;
+                if (ImGui.Checkbox("pas##not", ref not)) { cond.Not = not; plugin.Save(); }
+                ImGui.SameLine();
+                ImGui.SetNextItemWidth(280);
+                if (ImGui.BeginCombo("##ctype", IconRules.Label(cond.Type)))
+                {
+                    foreach (var type in Enum.GetValues<CondType>())
+                        if (ImGui.Selectable(IconRules.Label(type), type == cond.Type)) { cond.Type = type; plugin.Save(); }
+                    ImGui.EndCombo();
+                }
+
+                if (cond.Type == CondType.TimeBelow)
+                {
+                    ImGui.SameLine();
+                    var seconds = cond.Seconds;
+                    ImGui.SetNextItemWidth(80);
+                    if (ImGui.InputInt("s##sec", ref seconds, 0, 0)) { cond.Seconds = Math.Clamp(seconds, 1, 600); plugin.Save(); }
+                }
+                else if (cond.Type == CondType.EffectActive)
+                {
+                    ImGui.SameLine();
+                    var what = cond.EffectId != 0
+                        ? plugin.Data.EntryName(new Entry { Kind = Kind.Buff, Id = cond.EffectId }) + (cond.OnTarget ? " (cible)" : " (moi)")
+                        : "choisir l'effet";
+                    if (ImGui.Button($"{what}##effet")) { OpenPicker(group, entry, true, false); pickerCond = cond; }
+                }
+
+                ImGui.SameLine();
+                if (ImGui.Button("x##dropcond")) dropCond = cond;
+                ImGui.PopID();
+            }
+
+            if (dropCond != null) { rule.If.Remove(dropCond); plugin.Save(); }
+            if (ImGui.Button("+ Condition##addcond")) { rule.If.Add(new IconCond { Type = CondType.Ready }); plugin.Save(); }
+
+            ImGui.TextColored(Ui.Muted, "Alors");
+            IconAct? dropAct = null;
+            foreach (var act in rule.Then)
+            {
+                ImGui.PushID(1000 + rule.Then.IndexOf(act));
+                ImGui.SetNextItemWidth(280);
+                if (ImGui.BeginCombo("##atype", IconRules.Label(act.Type)))
+                {
+                    foreach (var type in Enum.GetValues<ActType>())
+                        if (ImGui.Selectable(IconRules.Label(type), type == act.Type)) { act.Type = type; plugin.Save(); }
+                    ImGui.EndCombo();
+                }
+
+                ImGui.SameLine();
+                switch (act.Type)
+                {
+                    case ActType.Glow:
+                    case ActType.TextColor:
+                        var color = act.Color;
+                        if (ImGui.ColorEdit4("##couleur", ref color, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { act.Color = color; plugin.Save(); }
+                        if (act.Type == ActType.Glow) { ImGui.SameLine(); ImGui.TextColored(Ui.Muted, "(blanc = celle du jeu)"); }
+                        break;
+                    case ActType.Fade:
+                        var alpha = act.Alpha;
+                        ImGui.SetNextItemWidth(160);
+                        if (ImGui.SliderFloat("##alpha", ref alpha, 0.1f, 0.9f, "opacité %.2f")) { act.Alpha = alpha; plugin.Save(); }
+                        break;
+                    case ActType.Blink:
+                        var speed = act.Speed;
+                        ImGui.SetNextItemWidth(160);
+                        if (ImGui.SliderInt("##speed", ref speed, 1, 10, "vitesse %d")) { act.Speed = speed; plugin.Save(); }
+                        break;
+                }
+
+                ImGui.SameLine();
+                if (ImGui.Button("x##dropact")) dropAct = act;
+                ImGui.PopID();
+            }
+
+            if (dropAct != null) { rule.Then.Remove(dropAct); plugin.Save(); }
+            if (ImGui.Button("+ Effet##addact")) { rule.Then.Add(new IconAct { Type = ActType.Glow }); plugin.Save(); }
+            ImGui.Unindent();
+            ImGui.PopID();
+        }
+
+        if (moved != null)
+        {
+            var at = entry.Rules.IndexOf(moved);
+            entry.Rules.RemoveAt(at);
+            if (move != 0) entry.Rules.Insert(Math.Clamp(at + move, 0, entry.Rules.Count), moved);
+            plugin.Save();
+        }
+
+        ImGui.Separator();
+        if (ImGui.Button("+ Ajouter une règle##addrule")) ImGui.OpenPopup("modeles");
+        if (ImGui.BeginPopup("modeles"))
+        {
+            IconRule Make(IconCond[] conds, params IconAct[] acts) => new() { If = conds.ToList(), Then = acts.ToList() };
+            IconCond C(CondType type, bool not = false, int seconds = 5) => new() { Type = type, Not = not, Seconds = seconds };
+            IconAct A(ActType type, float alpha = 0.45f) => new() { Type = type, Alpha = alpha };
+            if (ImGui.MenuItem("Règle vide")) { entry.Rules.Add(new IconRule()); plugin.Save(); }
+            ImGui.Separator();
+            if (ImGui.MenuItem("Surbrillance quand l'action est utilisable")) { entry.Rules.Add(Make(new[] { C(CondType.Ready) }, A(ActType.Glow))); plugin.Save(); }
+            if (ImGui.MenuItem("Icône grise pendant la recharge")) { entry.Rules.Add(Make(new[] { C(CondType.Cooldown) }, A(ActType.Gray))); plugin.Save(); }
+            if (ImGui.MenuItem("Icône transparente quand elle n'est pas prête")) { entry.Rules.Add(Make(new[] { C(CondType.Active, true) }, A(ActType.Fade))); plugin.Save(); }
+            if (ImGui.MenuItem("Cacher l'icône quand elle n'est pas prête")) { entry.Rules.Add(Make(new[] { C(CondType.Active, true), C(CondType.Unavailable, true) }, A(ActType.Hide))); plugin.Save(); }
+            if (ImGui.MenuItem("Clignoter sous 5 secondes")) { entry.Rules.Add(Make(new[] { C(CondType.TimeBelow, seconds: 5) }, A(ActType.Blink))); plugin.Save(); }
+            if (ImGui.MenuItem("Pulser quand l'action est utilisable")) { entry.Rules.Add(Make(new[] { C(CondType.Ready) }, A(ActType.Pulse))); plugin.Save(); }
+            ImGui.EndPopup();
+        }
+    }
+
     // Réglages d'une icône (affichage, combo, remplacement, surbrillance, ordre, retrait) : sous la mini-barre et dans le menu du clic droit.
     private void DrawEntryEditor(Group group, Entry selected, bool menu)
     {
-        Ui.Section("Affichage");
-
-        var labels = selected.Kind == Kind.Cooldown ? VisibilityCooldown : VisibilityStatus;
-        if (ImGui.BeginCombo("Affichage##sel", labels[(int)selected.Visibility]))
-        {
-            for (var v = 0; v < labels.Length; v++)
-            {
-                if (!ImGui.Selectable(labels[v], v == (int)selected.Visibility)) continue;
-                selected.Visibility = (Visibility)v;
-                plugin.Save();
-            }
-
-            ImGui.EndCombo();
-        }
-
-        var fade = selected.Fade;
-        if (ImGui.Checkbox("Icône transparente quand indisponible##sel", ref fade)) { selected.Fade = fade; plugin.Save(); }
-        if (selected.Fade)
-        {
-            var alpha = selected.FadeAlpha;
-            if (ImGui.SliderFloat("Opacité##sel", ref alpha, 0.1f, 0.9f)) { selected.FadeAlpha = alpha; plugin.Save(); }
-        }
+        IconRules.Migrate(selected);
+        Ui.Section("Réglages de base");
+        ImGui.TextColored(Ui.Muted, "L'affichage (cacher, griser, surbrillance, clignotement...) se règle dans « Conditions », plus bas.");
 
         if (selected.Kind == Kind.Cooldown && !selected.IsItem)
         {
@@ -2219,18 +2337,8 @@ public sealed partial class SettingsWindow
             if (menu) ReplacementButtons(group, selected);
         }
 
-        // Ancienne surbrillance « effet présent » : elle utilise désormais l'effet suivi de la section « Durée d'un effet ».
-        if (selected.GlowBuff != 0 && selected.TrackBuff == 0)
-        {
-            selected.TrackBuff = selected.GlowBuff;
-            selected.TrackBuffOnTarget = selected.GlowBuffOnTarget;
-            selected.GlowTracked = true;
-            selected.GlowBuff = 0;
-            plugin.Save();
-        }
-
         ImGui.Spacing();
-        Ui.Section("Surbrillance");
+        Ui.Section("Surbrillance du jeu");
         if (selected.Kind == Kind.Cooldown)
         {
             var procs = selected.HighlightProcs;
@@ -2239,45 +2347,8 @@ public sealed partial class SettingsWindow
 
         var hlSpeed = selected.HighlightSpeed;
         if (Ui.Slider("hlspeed" + selected.Key, "Vitesse des pointillés", ref hlSpeed, 2, 40)) { selected.HighlightSpeed = hlSpeed; plugin.Save(); }
-        if (selected.Kind == Kind.Cooldown)
-        {
-            var glowUsable = selected.GlowUsable;
-            if (ImGui.Checkbox("Quand l'action est utilisable##sel", ref glowUsable)) { selected.GlowUsable = glowUsable; plugin.Save(); }
-            if (selected.GlowUsable)
-            {
-                var usableColor = selected.GlowUsableColor;
-                if (ImGui.ColorEdit4("Couleur (blanc = celle du jeu)##glowusable", ref usableColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { selected.GlowUsableColor = usableColor; plugin.Save(); }
-            }
-        }
-
-
-        // Apparence : clignotement et icône personnalisée.
+        // Apparence : icône personnalisée.
         Ui.Section("Apparence");
-        if (selected.Kind == Kind.Cooldown && !selected.IsItem)
-        {
-            // Coût en mana : suit le réglage général, ou forcé pour cette icône.
-            var costNames = new[] { "Selon le réglage général", "Toujours afficher", "Ne jamais afficher" };
-            ImGui.SetNextItemWidth(220);
-            if (ImGui.BeginCombo("Coût en mana##selcost", costNames[Math.Clamp(selected.CostMode, 0, 2)]))
-            {
-                for (var i = 0; i < costNames.Length; i++)
-                    if (ImGui.Selectable(costNames[i], selected.CostMode == i)) { selected.CostMode = i; plugin.Save(); }
-                ImGui.EndCombo();
-            }
-        }
-
-        var blink = selected.Blink;
-        var pulse = selected.Pulse;
-        if (ImGui.Checkbox("Pulser doucement quand l'icône est prête##sel", ref pulse)) { selected.Pulse = pulse; plugin.Save(); }
-        if (ImGui.Checkbox("Clignoter quand il reste peu de temps##sel", ref blink)) { selected.Blink = blink; plugin.Save(); }
-        if (selected.Blink)
-        {
-            var below = selected.BlinkBelow;
-            if (Ui.Slider("blinkbelow", "Seuil (secondes)", ref below, 1, 30)) { selected.BlinkBelow = below; plugin.Save(); }
-            var speed = selected.BlinkSpeed;
-            if (Ui.Slider("blinkspeed", "Vitesse", ref speed, 1, 10)) { selected.BlinkSpeed = speed; plugin.Save(); }
-        }
-
         if (selected.CustomIcon == 0)
         {
             if (ImGui.Button("Icône personnalisée : choisir##icone"))
@@ -2303,7 +2374,7 @@ public sealed partial class SettingsWindow
         if (true)
         {
             Ui.Section("Durée d'un effet sur l'icône");
-            ImGui.TextColored(Ui.Muted, "Tant que l'effet est actif, son temps remplace la recharge, et il peut allumer la surbrillance.");
+            ImGui.TextColored(Ui.Muted, "Tant que l'effet est actif, son temps remplace la recharge. Son icône et sa surbrillance se règlent dans « Conditions ».");
             if (selected.TrackBuff == 0)
             {
                 if (ImGui.Button("Choisir l'effet à suivre##track")) OpenPicker(group, selected, true, true);
@@ -2322,27 +2393,11 @@ public sealed partial class SettingsWindow
                 var untilReplaced = selected.TrackAfterReplacement;
                 if (ImGui.Checkbox("Seulement après avoir lancé l'action de remplacement##trackrep", ref untilReplaced)) { selected.TrackAfterReplacement = untilReplaced; plugin.Save(); }
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("Exemple : Sans pitié est remplacé par Rupture sonique. Le temps vert et la surbrillance n'apparaissent qu'une fois Rupture sonique lancée.");
-                var showIcon = selected.TrackShowIcon;
-                if (ImGui.Checkbox("Afficher l'icône de l'effet tant qu'il est actif##trackicon", ref showIcon)) { selected.TrackShowIcon = showIcon; plugin.Save(); }
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip("L'icône de l'effet remplace celle du sort, avec son décompte.");
-                var glowMissing = selected.GlowWhenMissing;
-                if (ImGui.Checkbox("Surbrillance du sort quand l'effet est absent##glowmissing", ref glowMissing)) { selected.GlowWhenMissing = glowMissing; plugin.Save(); }
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Le sort brille quand il est prêt et que l'effet n'est pas sur la cible (ou sur moi). Sans cible, rien ne brille.");
-                if (selected.GlowWhenMissing)
-                {
-                    var missingColor = selected.GlowMissingColor;
-                    if (ImGui.ColorEdit4("Couleur de la surbrillance (effet absent)##glowmissingcolor", ref missingColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { selected.GlowMissingColor = missingColor; plugin.Save(); }
-                }
-
-                var glowTracked = selected.GlowTracked;
-                if (ImGui.Checkbox("Surbrillance tant que l'effet est actif##glowtrack", ref glowTracked)) { selected.GlowTracked = glowTracked; plugin.Save(); }
-                if (selected.GlowTracked)
-                {
-                    var buffColor = selected.GlowBuffColor;
-                    if (ImGui.ColorEdit4("Couleur de la surbrillance##glowbuff", ref buffColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { selected.GlowBuffColor = buffColor; plugin.Save(); }
-                }
             }
         }
+
+        ImGui.Spacing();
+        DrawConditions(group, selected);
 
         // Retirer : seulement dans le menu du clic droit (l'ordre se règle en glissant les icônes).
         if (!menu) return;
@@ -2390,7 +2445,7 @@ public sealed partial class SettingsWindow
         }
 
         ImGui.End();
-        if (!open) { pickerGroup = null; pickerEntry = null; pickerGlow = false; pickerGroupIcon = false; pickerBar = null; }
+        if (!open) { pickerGroup = null; pickerEntry = null; pickerGlow = false; pickerGroupIcon = false; pickerBar = null; pickerCond = null; }
     }
 
     private uint pickerJob;
@@ -2486,6 +2541,16 @@ public sealed partial class SettingsWindow
                     customIconEntry = null;
                     pickerGroup = null;
                     pickerGroupIcon = false;
+                }
+                else if (pickerCond != null)
+                {
+                    // L'onglet choisi donne le côté : buff sur moi, débuff sur la cible.
+                    pickerCond.EffectId = result.Id;
+                    pickerCond.OnTarget = kind == Kind.Debuff;
+                    pickerCond = null;
+                    pickerGroup = null;
+                    pickerEntry = null;
+                    pickerGlow = false;
                 }
                 else if (glowFor != null)
                 {

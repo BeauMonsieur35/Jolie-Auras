@@ -59,7 +59,7 @@ public sealed class Overlay
 
     private Config Config => plugin.Config;
 
-    private sealed record Slot(Entry Entry, State State, bool Visible, Vector4? Glow = null, float BuffLeft = 0);
+    private sealed record Slot(Entry Entry, State State, bool Visible, Vector4? Glow = null, float BuffLeft = 0, Look? Look = null);
 
     public void Draw()
     {
@@ -101,17 +101,14 @@ public sealed class Overlay
             var list = new List<Slot>();
             foreach (var entry in group.Entries)
             {
+                // Anciennes options converties en règles (une fois), puis conditions de l'icône évaluées.
+                if (entry.RulesVersion == 0) IconRules.Migrate(entry);
                 var state = plugin.Data.Read(entry, player, target);
-                // « Seulement si utilisable » : prêt et lançable (ressource, condition), sinon l'icône disparaît.
-                var visible = !Config.Locked || (entry.Visibility == Visibility.WhenUsable
-                    ? state.Active && !state.Unavailable && !state.Unusable && !state.LackMp
-                    : state.Unavailable || entry.Visibility switch
-                    {
-                        Visibility.WhenActive => state.Active,
-                        Visibility.WhenInactive => !state.Active,
-                        _ => true,
-                    });
-                if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible, plugin.Data.Glows(entry, state, player, target), plugin.Data.TrackLeft(entry, player, target) ?? 0));
+                var buffLeft = plugin.Data.TrackLeft(entry, player, target) ?? 0;
+                var look = plugin.Data.Evaluate(entry, state, buffLeft, player, target);
+                // Une règle « cacher » ne joue qu'en jeu : pendant les réglages, l'icône reste visible.
+                var visible = !Config.Locked || !look.Hide;
+                if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible, look.Glow, buffLeft, look));
             }
 
             slots[group.Key] = list;
@@ -573,18 +570,19 @@ public sealed class Overlay
         var draw = ImGui.GetWindowDrawList();
         var state = slot.State;
         // Effet suivi actif et option cochée : l'icône de l'effet remplace celle de l'action, avec son décompte.
-        var tracking = slot.Entry.TrackShowIcon && slot.Entry.TrackBuff != 0 && slot.BuffLeft > 0;
+        var look = slot.Look ?? Look.None;
+        var tracking = look.EffectIcon && slot.Entry.TrackBuff != 0 && slot.BuffLeft > 0;
         var iconId = tracking ? plugin.Data.IconOf(new Entry { Kind = Kind.Buff, Id = slot.Entry.TrackBuff }) : slot.Entry.CustomIcon != 0 ? slot.Entry.CustomIcon : state.IconId;
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
         var cooling = !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
-        if (!tracking && (state.Unavailable || (Config.GrayOnCooldown && cooling)) && gray.Get(iconId) is { } grey) texture = grey;
+        if (!tracking && (state.Unavailable || look.Gray || (Config.GrayOnCooldown && cooling)) && gray.Get(iconId) is { } grey) texture = grey;
         // La surbrillance du jeu (combo, proc) ne s'affiche pas pendant la recharge : l'action n'est pas utilisable.
         var highlighted = (slot.Entry.HighlightProcs && state.Highlighted && !cooling) || slot.Glow != null;
         // Avec le balayage, c'est lui qui assombrit l'icône en recharge.
         // Recharge globale en cours sur une action prête (jamais par-dessus sa propre recharge).
         var gcdActive = Config.GcdSweep && !tracking && !state.Unavailable && !cooling && state.GcdRemaining > 0 && state.GcdDuration > 0;
         var shade = state.Active || highlighted || (cooling && Config.Sweep) ? 1f : 0.35f;
-        if (tracking) shade = 1f;
+        if (tracking || (look.Gray && !state.Unavailable)) shade = 1f;
         else if (state.Unavailable) shade = 0.7f; // non appris : niveaux de gris
         // Ressource manquante : couleurs conservées, assombri. Une action à charges l'est aussi pendant sa recharge (plus aucune charge).
         else if (state.Unusable && (!cooling || state.HasCharges)) shade = MathF.Min(shade, 0.45f);
@@ -593,7 +591,7 @@ public sealed class Overlay
         // Gris pendant la recharge : le gris remplace l'assombrissement (le balayage reste).
         if (Config.GrayOnCooldown && cooling && !state.Unavailable) shade = 1f;
         if ((gcdActive || state.CastBlocked) && Config.GcdDarken && casting) shade = MathF.Min(shade, 0.6f);
-        var alpha = slot.Entry.Fade && !state.Active ? slot.Entry.FadeAlpha : 1f;
+        var alpha = look.Fade ?? 1f;
         // Apparition (fondu et/ou zoom) : le temps depuis que l'icône est (re)devenue visible.
         if ((Config.FadeIn || Config.ZoomIn) && Config.Locked)
         {
@@ -611,12 +609,11 @@ public sealed class Overlay
         }
 
         // Clignotement quand il reste peu de temps (effet, ou recharge qui se termine).
-        var timeLeft = slot.BuffLeft > 0 ? slot.BuffLeft : state.Remaining;
-        if (slot.Entry.Blink && timeLeft > 0 && timeLeft <= slot.Entry.BlinkBelow)
-            alpha *= 0.35f + 0.65f * (0.5f + 0.5f * MathF.Sin((float)ImGui.GetTime() * slot.Entry.BlinkSpeed * MathF.PI));
+        if (look.Blink)
+            alpha *= 0.35f + 0.65f * (0.5f + 0.5f * MathF.Sin((float)ImGui.GetTime() * look.BlinkSpeed * MathF.PI));
 
         // Pulsation : l'icône prête à l'emploi grossit et rétrécit doucement.
-        if (slot.Entry.Pulse && state.Active && !state.Unusable && !state.Unavailable)
+        if (look.Pulse && !state.Unavailable)
         {
             var wave = 0.5f + 0.5f * MathF.Sin((float)ImGui.GetTime() * 3f);
             var factor = 1f + 0.06f * wave;
@@ -674,7 +671,7 @@ public sealed class Overlay
 
         if (Config.Mask) DrawPart(at, size, 0, 0);
         // Pour une action qui coûte de la mana, la portée se lit sur le coût (en rouge), pas par une croix.
-        var costShown = (slot.Entry.CostMode == 0 ? Config.ShowCost : slot.Entry.CostMode == 1) && !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
+        var costShown = (look.Cost == 0 ? Config.ShowCost : look.Cost == 1) && !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
                         && state.MpCost != 0;
 
         // Huit images d'animation : colonnes 2 à 4 de la texture, ligne par ligne.
@@ -696,7 +693,7 @@ public sealed class Overlay
             var room = size * 0.6f;
             var textDraw = ImGui.GetWindowDrawList();
             textDraw.PushClipRect(at - room, at + size + room, false);
-            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + shift, text, Config.CooldownOutlineColor, Config.CooldownOutline ? Config.CooldownOutlineWidth : 0, slot.BuffLeft > 0 && !tracking ? slot.Entry.TrackColor : CooldownColor(shownTime));
+            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + shift, text, Config.CooldownOutlineColor, Config.CooldownOutline ? Config.CooldownOutlineWidth : 0, look.TextColor ?? (slot.BuffLeft > 0 && !tracking ? slot.Entry.TrackColor : CooldownColor(shownTime)));
             textDraw.PopClipRect();
         });
 
@@ -707,12 +704,12 @@ public sealed class Overlay
         // Raccourci clavier de l'action : même emplacement que sur la barre d'action du jeu ; police, couleur et contour réglables.
         if (Config.ShowKeybinds && slot.Entry.Kind == Kind.Cooldown && !slot.Entry.IsItem && Keybinds.Of(slot.Entry.Id) is { Length: > 0 } key)
         {
-            var look = Keybinds.Layout;
+            var keyLook = Keybinds.Layout;
             textLayer.Add(() =>
             {
-                using var font = fonts.Push(Config.KeybindFont.Length > 0 ? Config.KeybindFont : "Axis", GameFontFamily.Axis, MathF.Max(8, look.FontSize * size.X * Math.Clamp(Config.KeybindSize, 40, 300) / 100f), Config.ExpresswayPath);
+                using var font = fonts.Push(Config.KeybindFont.Length > 0 ? Config.KeybindFont : "Axis", GameFontFamily.Axis, MathF.Max(8, keyLook.FontSize * size.X * Math.Clamp(Config.KeybindSize, 40, 300) / 100f), Config.ExpresswayPath);
                 var text = ImGui.CalcTextSize(key);
-                var pos = at + look.Anchor * size + new Vector2(Config.KeybindX, Config.KeybindY) * (size.X / 44f) - new Vector2(look.Column == 0 ? 0 : look.Column == 1 ? text.X / 2 : text.X, look.Row == 0 ? 0 : look.Row == 1 ? text.Y / 2 : text.Y);
+                var pos = at + keyLook.Anchor * size + new Vector2(Config.KeybindX, Config.KeybindY) * (size.X / 44f) - new Vector2(keyLook.Column == 0 ? 0 : keyLook.Column == 1 ? text.X / 2 : text.X, keyLook.Row == 0 ? 0 : keyLook.Row == 1 ? text.Y / 2 : text.Y);
                 Outlined(pos, key, Config.KeybindOutlineColor, Config.KeybindOutline ? Config.KeybindOutlineWidth * MathF.Max(1, MathF.Round(size.X / 44)) : 0, Config.KeybindColor);
             });
         }
@@ -1338,14 +1335,6 @@ public sealed class Overlay
         var entry = slot.Entry;
 
         ImGui.TextUnformatted(slot.State.Name);
-        ImGui.Separator();
-
-        var active = entry.Kind == Kind.Cooldown ? "prêt" : "actif";
-        var inactive = entry.Kind == Kind.Cooldown ? "en recharge" : "absent";
-        if (ImGui.MenuItem("Toujours afficher (grisé sinon)")) pending = () => entry.Visibility = Visibility.Always;
-        if (ImGui.MenuItem($"Seulement si {active}")) pending = () => entry.Visibility = Visibility.WhenActive;
-        if (ImGui.MenuItem($"Seulement si {inactive}")) pending = () => entry.Visibility = Visibility.WhenInactive;
-        if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Seulement si utilisable")) pending = () => entry.Visibility = Visibility.WhenUsable;
         ImGui.Separator();
 
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Suivre le combo", string.Empty, entry.FollowCombo))

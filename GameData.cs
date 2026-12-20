@@ -417,24 +417,67 @@ public sealed class GameData
         return new State(remaining <= 0, remaining, count, icon, name, Duration: total, HasCharges: true, Unusable: count == 0);
     }
 
-    // Surbrillance choisie pour cette icône : null si aucune, sinon sa couleur (effet présent prioritaire sur « utilisable »).
-    public Vector4? Glows(Entry entry, State state, IBattleChara player, IBattleChara? target)
+    // Règles de l'icône, dans l'ordre : quand toutes les conditions d'une règle sont vraies, ses effets s'appliquent.
+    // Une règle plus bas dans la liste l'emporte sur celles du dessus (pour le même effet).
+    public Look Evaluate(Entry entry, State state, float buffLeft, IBattleChara player, IBattleChara? target)
     {
-        if (entry.GlowTracked && entry.TrackBuff != 0 && TrackLeft(entry, player, target) is not null)
-            return entry.GlowBuffColor;
+        if (entry.Rules.Count == 0) return Look.None;
+        var look = new Look();
+        foreach (var rule in entry.Rules)
+        {
+            if (!rule.Enabled || !rule.If.All(c => Holds(c, entry, state, buffLeft, player, target))) continue;
+            foreach (var act in rule.Then)
+            {
+                switch (act.Type)
+                {
+                    case ActType.Glow: look.Glow = act.Color; break;
+                    case ActType.Blink: look.Blink = true; look.BlinkSpeed = Math.Max(1, act.Speed); break;
+                    case ActType.Gray: look.Gray = true; break;
+                    case ActType.Fade: look.Fade = act.Alpha; break;
+                    case ActType.Pulse: look.Pulse = true; break;
+                    case ActType.Hide: look.Hide = true; break;
+                    case ActType.ShowCost: look.Cost = 1; break;
+                    case ActType.HideCost: look.Cost = 2; break;
+                    case ActType.EffectIcon: look.EffectIcon = true; break;
+                    case ActType.TextColor: look.TextColor = act.Color; break;
+                }
+            }
+        }
 
-        if (entry.GlowBuff != 0 && BuffLeft(entry.GlowBuff, entry.GlowBuffOnTarget, player, target) is not null)
-            return entry.GlowBuffColor;
+        return look;
+    }
 
-        // Effet suivi absent (sur la cible : seulement si on en a une) et action prête : l'action est en surbrillance.
-        if (entry.GlowWhenMissing && entry.TrackBuff != 0 && entry.Kind == Kind.Cooldown && state.Active && !state.Unavailable && !state.Unusable && !state.LackMp
-            && (!entry.TrackBuffOnTarget || (target != null && (!IsHarmful(entry.TrackBuff) || IsEnemy(target)))) && BuffLeft(entry.TrackBuff, entry.TrackBuffOnTarget, player, target) is null)
-            return entry.GlowMissingColor;
+    private bool Holds(IconCond c, Entry entry, State state, float buffLeft, IBattleChara player, IBattleChara? target)
+    {
+        bool result;
+        switch (c.Type)
+        {
+            case CondType.Ready: result = state.Active && !state.Unavailable && !state.Unusable && !state.LackMp; break;
+            case CondType.Active: result = state.Active; break;
+            case CondType.Cooldown: result = !state.Active && state.Remaining > 0; break;
+            case CondType.Unavailable: result = state.Unavailable; break;
+            case CondType.TimeBelow:
+                var left = buffLeft > 0 ? buffLeft : state.Remaining;
+                result = left > 0 && left <= c.Seconds;
+                break;
+            case CondType.NoCharge: result = state.HasCharges && state.Charges == 0; break;
+            case CondType.InCombat: result = Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]; break;
+            case CondType.TargetEnemy: result = target != null && IsEnemy(target); break;
+            case CondType.LackMp: result = state.LackMp; break;
+            case CondType.OutOfRange: result = state.OutOfRange; break;
+            case CondType.EffectActive:
+                if (c.EffectId == 0) return false;
+                // L'effet suivi sur l'icône respecte « seulement après le remplacement » ; les autres sont lus tels quels.
+                var present = c.EffectId == entry.TrackBuff && c.OnTarget == entry.TrackBuffOnTarget && !c.Not
+                    ? TrackLeft(entry, player, target) is not null
+                    : BuffLeft(c.EffectId, c.OnTarget, player, target) is not null;
+                // « Absent » sur la cible : il faut une cible, et pour un débuff une cible ennemie (pas un allié).
+                if (c.Not) return c.OnTarget ? target != null && (!IsHarmful(c.EffectId) || IsEnemy(target)) && !present : !present;
+                return present;
+            default: return false;
+        }
 
-        if (entry.GlowUsable && entry.Kind == Kind.Cooldown && state.Active && !state.Unavailable && !state.Unusable && !state.LackMp)
-            return entry.GlowUsableColor;
-
-        return null;
+        return c.Not ? !result : result;
     }
 
     // Effet nuisible (débuff) : un de ses regroupements est de catégorie « nuisible ».
