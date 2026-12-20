@@ -998,6 +998,37 @@ public sealed partial class SettingsWindow
             if (!(drkMana && bar.DrkSegments) && ImGui.SliderInt("Nombre de cases##bar", ref count, 1, 30)) { bar.SegmentCount = count; changed = true; }
             var gap = bar.SegmentGap;
             if (!bar.SegmentMerged && ImGui.SliderFloat("Espace entre les cases##bar", ref gap, 0, 10, "%.1f")) { bar.SegmentGap = gap; changed = true; }
+            // Une couleur par case : chaque case se règle seule.
+            var own = bar.SegmentColorsOn;
+            if (ImGui.Checkbox("Une couleur par case##seg", ref own)) { bar.SegmentColorsOn = own; changed = true; }
+            if (bar.SegmentColorsOn)
+            {
+                var gaugeDef = bar.Source == BarSource.Gauge ? Gauges.Find(bar.GaugeId) : null;
+                var cells = drkMana && bar.DrkSegments ? 3
+                    : gaugeDef?.Unit == GaugeUnit.Count ? (int)Gauges.MaxFor(gaugeDef, Plugin.Objects.LocalPlayer?.Level ?? 100)
+                    : bar.SegmentCount;
+                cells = Math.Clamp(cells, 1, 30);
+                while (bar.SegmentColors.Count < cells) bar.SegmentColors.Add(bar.Color);
+                while (bar.SegmentAltColors.Count < cells) bar.SegmentAltColors.Add(bar.AltColor);
+                var twoStates = gaugeDef?.CellsAlt != null;
+                for (var i = 0; i < cells; i++)
+                {
+                    var cellColor = bar.SegmentColors[i];
+                    var title = twoStates ? (i < 3 ? $"Atout {i + 1}" : "Arcane mineur") : $"Case {i + 1}";
+                    ImGui.TextUnformatted(title);
+                    ImGui.SameLine(130);
+                    if (ImGui.ColorEdit4($"##segcolor{i}", ref cellColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.SegmentColors[i] = cellColor; changed = true; }
+                    if (twoStates)
+                    {
+                        CardNames(AstralCards);
+                        ImGui.SameLine(0, 24);
+                        var altCell = bar.SegmentAltColors[i];
+                        if (ImGui.ColorEdit4($"##segalt{i}", ref altCell, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.SegmentAltColors[i] = altCell; changed = true; }
+                        CardNames(UmbralCards);
+                    }
+                    if (!twoStates && i % 4 != 3 && i < cells - 1) ImGui.SameLine();
+                }
+            }
         }
         else
         {
@@ -2235,6 +2266,23 @@ public sealed partial class SettingsWindow
         if (ImGui.Button("Changer l'action de remplacement##alt")) OpenPicker(group, entry);
         ImGui.SameLine();
         if (ImGui.Button("Retirer le remplacement##alt")) { entry.Alternate = 0; plugin.Save(); }
+    }
+
+    // Cartes de l'Astromancien (actions du jeu : nom et icône viennent de ses données).
+    private static readonly uint[] AstralCards = { 4401, 4402, 4406 };
+    private static readonly uint[] UmbralCards = { 4404, 4405, 4403 };
+
+    private void CardNames(uint[] ids)
+    {
+        foreach (var id in ids)
+        {
+            var card = new Entry { Kind = Kind.Cooldown, Id = id };
+            ImGui.SameLine();
+            var icon = Plugin.Textures.GetFromGameIcon(new GameIconLookup(plugin.Data.IconOf(card))).GetWrapOrEmpty();
+            ImGui.Image(icon.Handle, new Vector2(20));
+            ImGui.SameLine(0, 4);
+            ImGui.TextUnformatted(plugin.Data.EntryName(card));
+        }
     }
 
     private IconCond? pickerCond; // condition « effet présent » dont on choisit l'effet

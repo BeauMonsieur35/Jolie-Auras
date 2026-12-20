@@ -102,6 +102,10 @@ public sealed class TrackerBar
     public int SegmentCount { get; set; } = 5;
     public float SegmentGap { get; set; } = 2;
     public Vector4 EmptySegmentColor { get; set; } = new(0.12f, 0.12f, 0.14f, 0.9f);
+    // Couleur propre à chaque case (la case i prend la couleur i) ; sinon toutes les cases ont la couleur de la barre.
+    public bool SegmentColorsOn { get; set; }
+    public List<Vector4> SegmentColors { get; set; } = new();
+    public List<Vector4> SegmentAltColors { get; set; } = new();
 
     // Segmentation d'une barre continue : de simples traits, sans couper le remplissage.
     public bool Split { get; set; }
@@ -158,7 +162,7 @@ public sealed class TrackerBar
         ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
         Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, LucidPreview = b.LucidPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, DarkArtsColorOn = b.DarkArtsColorOn, DarkArtsColor = b.DarkArtsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
-        DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
+        DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor, SegmentColorsOn = b.SegmentColorsOn, SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(),
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor, PartialDim = b.PartialDim, PartialColor = b.PartialColor,
         MaxDuration = b.MaxDuration, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
         Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, UseValue = r.UseValue, Value = r.Value, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
@@ -309,6 +313,7 @@ public sealed class BarsOverlay : IDisposable
         var idle = false;
         float gaugeMax = 0;
         bool[]? cells = null;
+        bool[]? cellsAlt = null;
         float overFraction = 0;
         var progSegment = -1;
         float progPart = 0;
@@ -405,6 +410,7 @@ public sealed class BarsOverlay : IDisposable
                 try { altState = def.Alt?.Invoke(Plugin.JobGauges) ?? false; } catch { altState = false; }
                 gaugeMax = Gauges.MaxFor(def, player.Level);
                 try { cells = def.Cells?.Invoke(Plugin.JobGauges); } catch { cells = null; }
+                try { cellsAlt = def.CellsAlt?.Invoke(Plugin.JobGauges); } catch { cellsAlt = null; }
                 // Sage, Bile de vipère (Addersgall) : une charge toutes les 20 s, le compteur monte de 0 à 20 000 ms.
                 if (def.Id == "sge.addersgall" && bar.PolyProgress && value < gaugeMax)
                 {
@@ -628,6 +634,13 @@ public sealed class BarsOverlay : IDisposable
                     if (part > 0)
                     {
                         var cellColor = bar.PartialDim && part < 0.999f && !darkArts ? ImGui.GetColorU32(bar.PartialColor) : full;
+                        var isAlt = cellsAlt != null && i < cellsAlt.Length && cellsAlt[i];
+                        if (cellsAlt != null) cellColor = ImGui.GetColorU32(isAlt ? bar.AltColor : bar.Color);
+                        if (bar.SegmentColorsOn)
+                        {
+                            var own = isAlt ? (i < bar.SegmentAltColors.Count ? bar.SegmentAltColors[i] : bar.AltColor) : (i < bar.SegmentColors.Count ? bar.SegmentColors[i] : bar.Color);
+                            cellColor = ImGui.GetColorU32(own);
+                        }
                         if (cellTexture != null) draw.AddImage(cellTexture.Handle, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), Vector2.Zero, new Vector2(part, 1), cellColor);
                         else draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), cellColor);
                     }

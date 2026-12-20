@@ -572,7 +572,7 @@ public sealed class Overlay
         // Effet suivi actif et option cochée : l'icône de l'effet remplace celle de l'action, avec son décompte.
         var look = slot.Look ?? Look.None;
         var tracking = look.EffectIcon && slot.Entry.TrackBuff != 0 && slot.BuffLeft > 0;
-        var iconId = tracking ? (slot.StatusIcon != 0 ? slot.StatusIcon : plugin.Data.IconOf(new Entry { Kind = Kind.Buff, Id = slot.Entry.TrackBuff })) : slot.Entry.CustomIcon != 0 ? slot.Entry.CustomIcon : state.IconId;
+        var iconId = slot.Entry.CustomIcon != 0 ? slot.Entry.CustomIcon : state.IconId;
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
         var cooling = !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
         if ((look.Gray || (!tracking && (state.Unavailable || (Config.GrayOnCooldown && cooling)))) && gray.Get(iconId) is { } grey) texture = grey;

@@ -9,7 +9,7 @@ public enum GaugeUnit { Count, Gauge, Seconds }
 
 // Une ressource propre à un job : son identifiant (enregistré), son nom, le job, son maximum et sa lecture.
 // Alt : la jauge a un deuxième état (ex. Glace ombrale au lieu de Feu astral), dessiné avec la deuxième couleur de la barre.
-public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit, float Max, Func<IJobGauges, float> Read, Func<IJobGauges, bool>? Alt = null, string AltLabel = "", Func<IJobGauges, bool[]>? Cells = null);
+public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit, float Max, Func<IJobGauges, float> Read, Func<IJobGauges, bool>? Alt = null, string AltLabel = "", Func<IJobGauges, bool[]>? Cells = null, Func<IJobGauges, bool[]>? CellsAlt = null);
 
 public static class Gauges
 {
@@ -63,6 +63,13 @@ public static class Gauges
             {
                 var gauge = g.Get<ASTGauge>();
                 return new[] { gauge.Card1 != CardType.None, gauge.Card2 != CardType.None, gauge.Card3 != CardType.None, gauge.DrawnCrownCard != CardType.None };
+            },
+            // Carte ombrale (Bole, Ewer, Spear, Lady) ou astrale (Balance, Arrow, Spire, Lord), case par case.
+            g =>
+            {
+                var gauge = g.Get<ASTGauge>();
+                static bool Umbral(CardType c) => c is CardType.Bole or CardType.Ewer or CardType.Spear or CardType.Lady;
+                return new[] { Umbral(gauge.Card1), Umbral(gauge.Card2), Umbral(gauge.Card3), Umbral(gauge.DrawnCrownCard) };
             }),
         Count("ast.cards", AST, "Cartes tirées", 3, g =>
         {
