@@ -75,7 +75,9 @@ public sealed class Overlay
             || Plugin.Condition[ConditionFlag.OccupiedInEvent]
             // Changement de zone : écran de chargement ou téléportation.
             || Plugin.Condition[ConditionFlag.BetweenAreas]
-            || Plugin.Condition[ConditionFlag.BetweenAreas51])
+            || Plugin.Condition[ConditionFlag.BetweenAreas51]
+            // Intermission en défi ou raid : le jeu cache son interface de combat sans lancer de cinématique.
+            || (Config.Locked && Plugin.Condition[ConditionFlag.BoundByDuty] && GameHudHidden()))
             return;
 
         // Fin de l'assombrissement un peu avant la fin de l'incantation, comme sur la barre du jeu.
@@ -153,6 +155,16 @@ public sealed class Overlay
             pending = null;
             plugin.Save();
         }
+    }
+
+    // Vrai quand la barre d'actions et la barre de PV/PM du jeu sont cachées toutes les deux.
+    // Les deux sont exigées : on peut en masquer une seule dans sa disposition d'interface.
+    private static bool GameHudHidden() => AddonHidden("_ActionBar") && AddonHidden("_ParameterWidget");
+
+    private static unsafe bool AddonHidden(string name)
+    {
+        var addon = (FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)Plugin.GameGui.GetAddonByName(name).Address;
+        return addon != null && !addon->IsVisible;
     }
 
     // Fenêtres du jeu qui peuvent recouvrir les groupes.
@@ -717,67 +729,61 @@ public sealed class Overlay
         textLayer.Clear();
     }
 
-    private bool buttonDragging;
-    private Vector2 buttonRaw;
 
-    // Petit bouton à l'écran, avec l'icône du plugin : un clic ouvre ou ferme les réglages ; on le déplace en le glissant.
-    private void DrawButton(List<(Vector2 Min, Vector2 Max)> covers)
+    // Bouton carré fixé au cadre de la mini-carte, dans le style de ses boutons (+, -, boussole) : un clic ouvre ou ferme les réglages.
+    private unsafe void DrawButton(List<(Vector2 Min, Vector2 Max)> covers)
     {
         if (!Config.ShowButton) return;
         var wrap = Plugin.Textures.GetFromManifestResource(typeof(Overlay).Assembly, "JolieAuras.images.icon.png").GetWrapOrDefault();
         if (wrap == null) return;
 
-        var size = new Vector2(Math.Clamp(Config.ButtonSize, 16, 128) * ImGuiHelpers.GlobalScale);
+        // Le bouton suit la mini-carte (place et taille) ; carte cachée, bouton caché.
+        var map = (FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)Plugin.GameGui.GetAddonByName("_NaviMap").Address;
+        if (map == null || map->RootNode == null || !map->IsVisible) return;
+
+        var scale = map->Scale;
         var viewport = ImGui.GetMainViewport();
+        var size = new Vector2(MathF.Round(Math.Clamp(Config.MapButtonSize, 16, 64) * scale));
+        var corner = new Vector2(map->X, map->Y) + new Vector2(map->RootNode->Width, map->RootNode->Height) * scale;
+        var rectMin = viewport.Pos + corner - size + new Vector2(Config.MapButtonX, Config.MapButtonY) * scale;
+        rectMin = new Vector2(MathF.Round(rectMin.X), MathF.Round(rectMin.Y));
+        var rectMax = rectMin + size;
 
         // Le bouton passe devant l'interface fixe, mais s'efface derrière les fenêtres que tu ouvres (comme les groupes).
-        var rectMin = viewport.Pos + Config.ButtonPos;
-        var rectMax = rectMin + size;
         if (covers.Any(c => rectMin.X < c.Max.X && rectMax.X > c.Min.X && rectMin.Y < c.Max.Y && rectMax.Y > c.Min.Y)) return;
         ImGuiHelpers.ForceNextWindowMainViewport();
-        ImGui.SetNextWindowPos(viewport.Pos + Config.ButtonPos);
+        ImGui.SetNextWindowPos(rectMin);
         ImGui.SetNextWindowSize(size);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
         if (ImGui.Begin("##jolieaurasbutton", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
             var pos = ImGui.GetCursorScreenPos();
-            ImGui.InvisibleButton("##jabtn", size);
+            var clicked = ImGui.InvisibleButton("##jabtn", size);
             var hovered = ImGui.IsItemHovered();
-            // Seulement le rond central de l'icône (sans le fond carré), découpé en cercle.
-            ImGui.GetWindowDrawList().AddImageRounded(wrap.Handle, pos, pos + size, new Vector2(0.14f), new Vector2(0.86f), ImGui.GetColorU32(new Vector4(1, 1, 1, hovered ? 1f : 0.85f)), size.X / 2);
-            // Contour noir autour du rond.
-            var thickness = Math.Max(1f, ImGuiHelpers.GlobalScale);
-            ImGui.GetWindowDrawList().AddCircle(pos + size / 2, size.X / 2 - thickness / 2, ImGui.GetColorU32(new Vector4(0, 0, 0, 1)), 0, thickness);
-            if (hovered) ImGui.SetTooltip((Config.Locked ? "JolieAuras : clic pour ouvrir les réglages" : "JolieAuras : clic pour ouvrir ou fermer les réglages, glisser pour déplacer (sur la grille)") + "\nClic droit : afficher ou cacher le journal de combat");
+            var draw = ImGui.GetWindowDrawList();
+            var rounding = Math.Max(2f, size.X * 0.1f);
+            var line = Math.Max(1f, scale);
+            // Fond gris foncé, liseré clair à l'intérieur et contour noir.
+            var shade = hovered ? 0.24f : 0.15f;
+            draw.AddRectFilled(pos, pos + size, ImGui.GetColorU32(new Vector4(shade, shade, shade, 1)), rounding);
+            draw.AddRect(pos + new Vector2(line), pos + size - new Vector2(line), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.14f)), rounding, ImDrawFlags.None, line);
+            draw.AddRect(pos, pos + size, ImGui.GetColorU32(new Vector4(0, 0, 0, 1)), rounding, ImDrawFlags.None, line);
+            // Seulement le rond central de l'icône du plugin, avec une marge comme les symboles de la carte.
+            var pad = new Vector2(MathF.Round(size.X * 0.14f));
+            draw.AddImageRounded(wrap.Handle, pos + pad, pos + size - pad, new Vector2(0.14f), new Vector2(0.86f), ImGui.GetColorU32(new Vector4(1, 1, 1, hovered ? 1f : 0.9f)), size.X / 2 - pad.X);
+            if (hovered) ImGui.SetTooltip("JolieAuras : clic pour ouvrir ou fermer les réglages\nClic droit : afficher ou cacher le journal de combat");
+            if (clicked) plugin.Settings.IsOpen = !plugin.Settings.IsOpen;
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
             {
                 Config.MeterHidden = !Config.MeterHidden;
                 plugin.Save();
             }
-            // Déverrouillé seulement ; le bouton se pose toujours sur un point de la grille (centre de l'écran en repère).
-            if (!Config.Locked && ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 4))
-            {
-                if (!buttonDragging) buttonRaw = Config.ButtonPos;
-                buttonDragging = true;
-                buttonRaw += ImGui.GetIO().MouseDelta;
-                var screen = viewport.Size;
-                var step = Math.Max(10, Config.GridSize);
-                float Snap(float center, float middle) => middle + MathF.Round((center - middle) / step) * step;
-                var center = buttonRaw + size / 2;
-                Config.ButtonPos = new Vector2(Snap(center.X, screen.X / 2), Snap(center.Y, screen.Y / 2)) - size / 2;
-            }
-
-            if (ImGui.IsItemDeactivated())
-            {
-                if (buttonDragging) plugin.Save();
-                else if (hovered) plugin.Settings.IsOpen = !plugin.Settings.IsOpen;
-                buttonDragging = false;
-            }
         }
 
         ImGui.End();
-        ImGui.PopStyleVar(2);
+        ImGui.PopStyleVar(3);
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]

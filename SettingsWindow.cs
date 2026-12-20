@@ -1545,11 +1545,15 @@ public sealed partial class SettingsWindow
         }
 
         var showButton = Config.ShowButton;
-        if (ImGui.Checkbox("Bouton JolieAuras à l'écran (ouvre les réglages)", ref showButton)) { Config.ShowButton = showButton; changed = true; }
+        if (ImGui.Checkbox("Bouton JolieAuras sur la mini-carte (ouvre les réglages)", ref showButton)) { Config.ShowButton = showButton; changed = true; }
         if (Config.ShowButton)
         {
-            var buttonSize = Config.ButtonSize;
-            if (Ui.Slider("buttonsize", "Taille du bouton", ref buttonSize, 16, 128)) { Config.ButtonSize = buttonSize; changed = true; }
+            var buttonSize = Config.MapButtonSize;
+            if (Ui.Slider("buttonsize", "Taille du bouton", ref buttonSize, 16, 64)) { Config.MapButtonSize = buttonSize; changed = true; }
+            var buttonX = Config.MapButtonX;
+            if (Ui.Slider("buttonx", "Décalage X du bouton", ref buttonX, -300, 100)) { Config.MapButtonX = buttonX; changed = true; }
+            var buttonY = Config.MapButtonY;
+            if (Ui.Slider("buttony", "Décalage Y du bouton", ref buttonY, -300, 100)) { Config.MapButtonY = buttonY; changed = true; }
         }
 
         var ring = Config.CursorRing;

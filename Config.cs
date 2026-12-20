@@ -200,10 +200,12 @@ public sealed class Config : IPluginConfiguration
     public bool PetReminder { get; set; } = true;
     public bool KardiaReminder { get; set; } = true;
     public Vector2 RoleReminderOffset { get; set; }
-    // Bouton JolieAuras à l écran (icône du plugin) : afficher, taille, place.
+    // Bouton JolieAuras à l écran (icône du plugin).
     public bool ShowButton { get; set; } = true;
-    public int ButtonSize { get; set; } = 40;
-    public Vector2 ButtonPos { get; set; } = new(20, 200);
+    // Bouton fixé à la mini-carte : taille et décalage (depuis son coin bas droit), à l'échelle de la carte.
+    public int MapButtonSize { get; set; } = 28;
+    public int MapButtonX { get; set; }
+    public int MapButtonY { get; set; }
     // Rond autour du curseur : couleur selon la position par rapport à la cible (mêlée) et balayage du GCD.
     // Journal de combat (données d'IINACT) : place, taille, apparence et mode (0 DPS, 1 soins, 2 dégâts subis).
     public bool MeterEnabled { get; set; } = true;
