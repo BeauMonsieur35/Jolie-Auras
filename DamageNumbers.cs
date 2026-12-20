@@ -664,12 +664,15 @@ public sealed class DamageNumbers : IDisposable
         if (shown.Count == 0 && !(Config.FlyPreview && plugin.Settings.IsOpen)) return;
         var scale = ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetBackgroundDrawList();
-        var size = Math.Clamp(Config.FlySize, 10, 80) * scale;
-        var critSize = size * Math.Clamp(Config.FlyCritSize, 100, 250) / 100f;
+        var size = Math.Clamp(Config.FlyDamageSize > 0 ? Config.FlyDamageSize : Config.FlySize, 10, 80) * scale;
+        var healSize = Math.Clamp(Config.FlyHealSize > 0 ? Config.FlyHealSize : Config.FlySize, 10, 80) * scale;
+        var critFactor = Math.Clamp(Config.FlyCritSize, 100, 250) / 100f;
+        var critSize = size * critFactor;
+        var healCritSize = healSize * critFactor;
         var duration = Math.Clamp(Config.FlyDuration, 3, 40) / 10f;
 
         // Police chargée à la plus grande taille (critiques) : les autres chiffres sont réduits, donc restent nets.
-        using var font = fonts.Push(Config.FlyFont.Length > 0 ? Config.FlyFont : Fonts.Expressway, GameFontFamily.Axis, critSize, Config.ExpresswayPath);
+        using var font = fonts.Push(Config.FlyFont.Length > 0 ? Config.FlyFont : Fonts.Expressway, GameFontFamily.Axis, MathF.Max(critSize, healCritSize), Config.ExpresswayPath);
 
         // Aperçu : quelques chiffres au-dessus de ta cible (ou de toi) tant que les réglages sont ouverts.
         if (Config.FlyPreview && plugin.Settings.IsOpen)
@@ -681,6 +684,7 @@ public sealed class DamageNumbers : IDisposable
                 DrawNumber(draw, at + new Vector2(-90 * scale, 0), Format(12_345, false, false), 0, false, false, t, size, critSize);
                 DrawNumber(draw, at, Format(48_210, true, false), 0, true, false, (t + 0.33f) % 1, size, critSize, Config.FlyNames ? "Compétence" : "");
                 DrawNumber(draw, at + new Vector2(90 * scale, 0), Format(31_400, false, true), 0, false, true, (t + 0.66f) % 1, size, critSize);
+                DrawNumber(draw, at + new Vector2(0, 45 * scale), "+" + Format(9_800, false, false), 0, false, false, (t + 0.5f) % 1, healSize, healCritSize, heal: true);
             }
         }
 
@@ -692,7 +696,7 @@ public sealed class DamageNumbers : IDisposable
             if (n.Position == Vector3.Zero) continue;
             if (!Plugin.GameGui.WorldToScreen(n.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at)) continue;
             var progress = (float)((DateTime.UtcNow - n.Start).TotalSeconds / duration);
-            DrawNumber(draw, at + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, size, critSize, n.Name, n.Heal, n.Shield, n.ShieldText);
+            DrawNumber(draw, at + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, n.Heal || n.Shield ? healSize : size, n.Heal || n.Shield ? healCritSize : critSize, n.Name, n.Heal, n.Shield, n.ShieldText);
         }
     }
 

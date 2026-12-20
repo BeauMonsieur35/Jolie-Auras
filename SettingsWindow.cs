@@ -1221,6 +1221,8 @@ public sealed partial class SettingsWindow
         if (flyTabs && Ui.Tab("Dégâts##fly"))
         {
         Ui.Section("Coups");
+        var damageSize = Config.FlyDamageSize > 0 ? Config.FlyDamageSize : Config.FlySize;
+        if (Ui.Slider("flydamagesize", "Taille du texte des dégâts", ref damageSize, 10, 80)) { Config.FlyDamageSize = damageSize; changed = true; }
         var pets = Config.FlyPets;
         if (ImGui.Checkbox("Inclure ton familier##fly", ref pets)) { Config.FlyPets = pets; changed = true; }
         var autos = Config.FlyAutoAttacks;
@@ -1274,6 +1276,8 @@ public sealed partial class SettingsWindow
         if (flyTabs && Ui.Tab("Soins##fly"))
         {
         Ui.Section("Soins");
+        var healSize = Config.FlyHealSize > 0 ? Config.FlyHealSize : Config.FlySize;
+        if (Ui.Slider("flyhealsize", "Taille du texte des soins et boucliers", ref healSize, 10, 80)) { Config.FlyHealSize = healSize; changed = true; }
         var heals = Config.FlyHeals;
         if (ImGui.Checkbox("Afficher tes soins au-dessus de la cible soignée##fly", ref heals)) { Config.FlyHeals = heals; changed = true; }
         if (heals)
@@ -1348,8 +1352,6 @@ public sealed partial class SettingsWindow
             ImGui.EndCombo();
         }
 
-        var size = Config.FlySize;
-        if (Ui.Slider("flysize", "Taille du texte", ref size, 10, 80)) { Config.FlySize = size; changed = true; }
         var critSize = Config.FlyCritSize;
         if (Ui.Slider("flycritsize", "Taille des critiques (%)", ref critSize, 100, 250)) { Config.FlyCritSize = critSize; changed = true; }
         var outline = Config.FlyOutline;

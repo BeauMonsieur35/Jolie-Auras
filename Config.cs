@@ -247,6 +247,9 @@ public sealed class Config : IPluginConfiguration
     public bool FlyHideGameMiss { get; set; }
     public string FlyFont { get; set; } = "Expressway";
     public int FlySize { get; set; } = 26;
+    // Taille du texte des dégâts et des soins ; 0 = pas encore réglée, on garde l'ancienne taille unique (FlySize).
+    public int FlyDamageSize { get; set; }
+    public int FlyHealSize { get; set; }
     public int FlyCritSize { get; set; } = 140;
     public int FlyDuration { get; set; } = 12;
     public int FlyRise { get; set; } = 70;
