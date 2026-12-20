@@ -28,6 +28,7 @@ public sealed class DamageNumbers : IDisposable
         public int Value;
         public bool Pending;
         public bool Heal;
+        public bool Tick; // tick de HoT sur un allié
         public bool Shield;
         public string ShieldText = ""; // pourcentage de bouclier posé par ce soin, affiché à la suite
         public DateTime Created;
@@ -43,6 +44,11 @@ public sealed class DamageNumbers : IDisposable
 
     private Config Config => plugin.Config;
 
+    // Tous les textes à l'écran du jeu passent par cette fonction, avec la cible et la source : c'est elle qui permet
+    // d'afficher tes HoT sur les alliés (Dalamud ne signale que les textes affichés sur ton personnage).
+    private readonly Dalamud.Hooking.Hook<FFXIVClientStructs.FFXIV.Client.Game.BattleLog.Delegates.AddToScreenLogWithScreenLogKind>? screenHook;
+    public static string LastAllyText = "";
+
     public DamageNumbers(Plugin plugin)
     {
         this.plugin = plugin;
@@ -51,6 +57,17 @@ public sealed class DamageNumbers : IDisposable
         MeterClient.Tick += OnTick;
         MeterClient.Miss += OnMiss;
         Plugin.FlyText.FlyTextCreated += OnGameFlyText;
+        try
+        {
+            unsafe
+            {
+                screenHook = Plugin.GameInterop.HookFromAddress<FFXIVClientStructs.FFXIV.Client.Game.BattleLog.Delegates.AddToScreenLogWithScreenLogKind>(
+                    FFXIVClientStructs.FFXIV.Client.Game.BattleLog.Addresses.AddToScreenLogWithScreenLogKind.Value, OnScreenLog);
+            }
+
+            screenHook.Enable();
+        }
+        catch (Exception e) { LastAllyText = "lecture impossible : " + e.Message; }
     }
 
     // Textes « Invulnérable » / « Raté » déjà dessinés par nous : celui du jeu, qui arrive juste après, est caché.
@@ -82,12 +99,72 @@ public sealed class DamageNumbers : IDisposable
         }
     }
 
+    private unsafe void OnScreenLog(FFXIVClientStructs.FFXIV.Client.Game.Character.BattleChara* target, FFXIVClientStructs.FFXIV.Client.Game.Character.BattleChara* source,
+        int logKind, byte option, byte actionKind, uint actionId, int value1, int value2, int value3)
+    {
+        var hide = false;
+        try
+        {
+            if (target != null && source != null)
+                hide = AllyHot(target->EntityId, source->EntityId, (FlyTextKind)logKind, value1, actionKind, actionId);
+        }
+        catch (Exception e) { LastAllyText = "erreur : " + e.Message; }
+
+        if (!hide) screenHook!.Original(target, source, logKind, option, actionKind, actionId, value1, value2, value3);
+    }
+
+    // Tick d'un de tes HoT sur un allié. Vrai = le texte du jeu est remplacé par le nôtre. Toi-même : voir HotFromGame.
+    private bool AllyHot(uint targetId, uint sourceId, FlyTextKind kind, int value, byte actionKind, uint actionId)
+    {
+        if (!Config.FlyEnabled || kind is not (FlyTextKind.Healing or FlyTextKind.HealingCrit) || value <= 0) return false;
+        var me = Plugin.Objects.LocalPlayer;
+        if (me == null || sourceId != me.EntityId || targetId == me.EntityId) return false;
+        if (Plugin.Objects.SearchByEntityId(targetId) is not Dalamud.Game.ClientState.Objects.Types.IBattleChara target) return false;
+        var regen = target.StatusList.FirstOrDefault(s => s.StatusId != 0 && s.SourceId == me.EntityId && IsRegen(s.StatusId));
+        LastAllyText = $"{kind} · {value} · action {actionKind}/{actionId} · HoT à toi : {(regen == null ? "aucun" : regen.StatusId.ToString())}";
+        if (regen == null || !Config.FlyHeals || !Config.FlyHots || !Config.FlyHealsOnOthers) return false;
+
+        lock (sync)
+        {
+            // Un soin direct de même valeur est déjà dessiné par nous : ce n'est pas un tick.
+            if (numbers.Any(n => n.Heal && !n.Tick && !n.Shield && n.TargetId == targetId && n.Value == value && (DateTime.UtcNow - n.Created).TotalSeconds < 3)) return false;
+            if (value < Config.FlyMinHeal) return Config.FlyHideGame;
+
+            var icon = 0u;
+            var name = "";
+            if ((Config.FlyIcons || Config.FlyNames) && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(regen.StatusId, out var status))
+            {
+                if (Config.FlyIcons) icon = ActionIcon(status.Name.ExtractText()) is var own && own != 0 ? own : status.Icon;
+                if (Config.FlyNames) name = status.Name.ExtractText();
+            }
+
+            var number = new Number
+            {
+                TargetId = targetId,
+                Position = target.Position,
+                Text = (Config.FlyHealPlus ? "+" : "") + Format((uint)value, false, false),
+                Name = name,
+                Icon = icon,
+                Crit = kind == FlyTextKind.HealingCrit,
+                Heal = true,
+                Tick = true,
+                Value = value,
+                Created = DateTime.UtcNow,
+            };
+            numbers.Add(number);
+            Show(number);
+            if (numbers.Count > 60) numbers.RemoveAt(0);
+            return Config.FlyHideGame;
+        }
+    }
+
     public void Dispose()
     {
         MeterClient.Hit -= OnHit;
         MeterClient.ActionUsed -= OnActionUsed;
         MeterClient.Tick -= OnTick;
         MeterClient.Miss -= OnMiss;
+        screenHook?.Dispose();
         Plugin.FlyText.FlyTextCreated -= OnGameFlyText;
         fonts.Dispose();
     }
@@ -474,6 +551,13 @@ public sealed class DamageNumbers : IDisposable
                     return;
                 }
             }
+
+        // Gain de PM (Rêve lucide…) : selon le cas le jeu l'annonce comme un autre type de texte, on le reconnaît à l'unité.
+        if (Config.FlyHideGameResource && System.Text.RegularExpressions.Regex.IsMatch(text1.TextValue + " " + text2.TextValue, @"\b(PM|MP)\b"))
+        {
+            handled = true;
+            return;
+        }
 
         if (Config.FlyHideGameDots && kind is FlyTextKind.AutoAttackOrDot or FlyTextKind.AutoAttackOrDotCrit or FlyTextKind.AutoAttackOrDotDh or FlyTextKind.AutoAttackOrDotCritDh
             && !Replaced(val1))

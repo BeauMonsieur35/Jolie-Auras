@@ -789,6 +789,12 @@ public sealed partial class SettingsWindow
             }
         }
 
+        if (bar.Source == BarSource.Mana)
+        {
+            var lucid = bar.LucidPreview;
+            if (ImGui.Checkbox("Prévisualiser le mana rendu par Rêve lucide##bar", ref lucid)) { bar.LucidPreview = lucid; changed = true; }
+        }
+
         // Mage noir : repère sur la barre de mana.
         if (bar.Source == BarSource.Mana && (bar.JobId == 25 || bar.JobId == 0 && Plugin.Objects.LocalPlayer?.ClassJob.RowId == 25))
         {
@@ -1370,6 +1376,7 @@ public sealed partial class SettingsWindow
 
         Ui.Section("Diagnostic");
         ImGui.TextDisabled("Dernier texte de HoT du jeu : " + (DamageNumbers.LastHotText.Length > 0 ? DamageNumbers.LastHotText : "aucun reçu"));
+        ImGui.TextDisabled("Dernier soin à toi sur un allié : " + (DamageNumbers.LastAllyText.Length > 0 ? DamageNumbers.LastAllyText : "aucun"));
         ImGui.TextDisabled("Textes du jeu reçus (type : dernier exemple) :\n" + DamageNumbers.FlyKindsSummary());
         ImGui.TextDisabled("Textes du jeu restés affichés (aucune règle ne les cache) :\n" + DamageNumbers.ShownKindsSummary());
         if (MeterClient.LastHealInfo.Length > 0) ImGui.TextDisabled("Dernier soin lu : " + MeterClient.LastHealInfo);

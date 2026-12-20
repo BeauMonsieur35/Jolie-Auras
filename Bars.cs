@@ -65,6 +65,8 @@ public sealed class TrackerBar
     // Mana : pendant une incantation, la part que le sort va coûter s'affiche dans une autre couleur.
     public bool CostPreview { get; set; }
     public int PreviewOpacity { get; set; } = 35;
+    // Mana : ce que Rêve lucide va encore rendre, en transparence.
+    public bool LucidPreview { get; set; } = true;
     // Mage noir, Polyglottes : la charge en cours de recharge se remplit petit à petit, plus transparente.
     public bool PolyProgress { get; set; } = true;
     public int PolyProgressOpacity { get; set; } = 35;
@@ -154,7 +156,7 @@ public sealed class TrackerBar
         Name = b.Name, Enabled = b.Enabled, JobId = b.JobId, Source = b.Source, Kind = b.Kind, Id = b.Id, GaugeId = b.GaugeId,
         Position = b.Position, Width = b.Width, Height = b.Height, ShowIcon = b.ShowIcon, ShowName = b.ShowName,
         ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
-        Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, DarkArtsColorOn = b.DarkArtsColorOn, DarkArtsColor = b.DarkArtsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
+        Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, LucidPreview = b.LucidPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, DarkArtsColorOn = b.DarkArtsColorOn, DarkArtsColor = b.DarkArtsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
         DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor,
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor, PartialDim = b.PartialDim, PartialColor = b.PartialColor,
@@ -365,6 +367,16 @@ public sealed class BarsOverlay : IDisposable
                     if (castGain > 0 && !gained) gainFraction = Math.Clamp((float)castGain / max, 0, 1 - fraction);
                 }
                 else if (mana && !player.IsCasting) castId = 0;
+
+                // Rêve lucide (effet 1204) : 550 PM toutes les 3 secondes, le mana encore à venir est prévisualisé.
+                if (mana && bar.LucidPreview && max > 0)
+                    foreach (var status in player.StatusList)
+                        if (status.StatusId == 1204)
+                        {
+                            var coming = (int)MathF.Ceiling(MathF.Abs(status.RemainingTime) / 3f) * 550;
+                            gainFraction = Math.Clamp(gainFraction + (float)coming / max, 0, 1 - fraction);
+                            break;
+                        }
 
                 // Mage noir : couleur à part tant que des Cœurs ombraux sont disponibles.
                 if (mana && bar.HeartsColorOn && player.ClassJob.RowId == 25)
@@ -585,7 +597,11 @@ public sealed class BarsOverlay : IDisposable
 
             var drk = bar.DrkSegments && bar.Source == BarSource.Mana && player.ClassJob.RowId == 32;
             // Les 1000 PM au-delà de 9000 ne permettent aucun sort de plus : à 9000, la barre est pleine.
-            if (drk) fraction = Math.Clamp(fraction * maxValue / 9000f, 0, 1);
+            if (drk)
+            {
+                fraction = Math.Clamp(fraction * maxValue / 9000f, 0, 1);
+                gainFraction = Math.Clamp(gainFraction * maxValue / 9000f, 0, 1 - fraction);
+            }
 
             if (bar.Segmented || drk)
             {
