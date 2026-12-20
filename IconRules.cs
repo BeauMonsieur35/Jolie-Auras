@@ -149,6 +149,23 @@ public static class IconRules
         }
     }
 
+    // Texte de la condition, dans son sens normal ou inversé (« pas utilisable », « effet absent »...).
+    public static string Label(CondType type, bool not) => !not ? Label(type) : type switch
+    {
+        CondType.Ready => "L'action n'est PAS utilisable",
+        CondType.Active => "L'action n'est PAS prête / l'effet est ABSENT",
+        CondType.Cooldown => "L'action n'est PAS en recharge",
+        CondType.Unavailable => "L'action est apprise",
+        CondType.EffectActive => "Un effet est ABSENT",
+        CondType.TimeBelow => "Temps restant supérieur à (ou aucun)",
+        CondType.NoCharge => "Il reste au moins une charge",
+        CondType.InCombat => "Je ne suis PAS en combat",
+        CondType.TargetEnemy => "Ma cible n'est PAS un ennemi",
+        CondType.LackMp => "La mana est suffisante",
+        CondType.OutOfRange => "La cible est à portée",
+        _ => "PAS : " + Label(type),
+    };
+
     public static string Label(CondType type) => type switch
     {
         CondType.Ready => "L'action est utilisable",

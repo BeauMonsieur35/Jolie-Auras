@@ -2209,16 +2209,23 @@ public sealed partial class SettingsWindow
             foreach (var cond in rule.If)
             {
                 ImGui.PushID(rule.If.IndexOf(cond));
-                var not = cond.Not;
-                if (ImGui.Checkbox("pas##not", ref not)) { cond.Not = not; plugin.Save(); }
+                // OUI = la condition doit être vraie ; NON = son contraire (le texte de la condition change et passe en rouge).
+                ImGui.PushStyleColor(ImGuiCol.Button, cond.Not ? new Vector4(0.62f, 0.14f, 0.14f, 1f) : new Vector4(0.15f, 0.45f, 0.2f, 1f));
+                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, cond.Not ? new Vector4(0.80f, 0.20f, 0.20f, 1f) : new Vector4(0.2f, 0.6f, 0.3f, 1f));
+                if (ImGui.Button((cond.Not ? "NON" : "OUI") + "##not", new Vector2(56, 0))) { cond.Not = !cond.Not; plugin.Save(); }
+                ImGui.PopStyleColor(2);
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Clique pour inverser la condition.\nOUI : elle doit être vraie.\nNON : son contraire (le texte à droite change).");
                 ImGui.SameLine();
-                ImGui.SetNextItemWidth(280);
-                if (ImGui.BeginCombo("##ctype", IconRules.Label(cond.Type)))
+                ImGui.SetNextItemWidth(320);
+                if (cond.Not) ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.55f, 0.55f, 1f));
+                if (ImGui.BeginCombo("##ctype", IconRules.Label(cond.Type, cond.Not)))
                 {
                     foreach (var type in Enum.GetValues<CondType>())
-                        if (ImGui.Selectable(IconRules.Label(type), type == cond.Type)) { cond.Type = type; plugin.Save(); }
+                        if (ImGui.Selectable(IconRules.Label(type, cond.Not), type == cond.Type)) { cond.Type = type; plugin.Save(); }
                     ImGui.EndCombo();
                 }
+
+                if (cond.Not) ImGui.PopStyleColor();
 
                 if (cond.Type == CondType.TimeBelow)
                 {
