@@ -1,3 +1,4 @@
+using System.Numerics;
 using Dalamud.Game.ClientState.JobGauge.Enums;
 using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Plugin.Services;
@@ -9,7 +10,7 @@ public enum GaugeUnit { Count, Gauge, Seconds }
 
 // Une ressource propre à un job : son identifiant (enregistré), son nom, le job, son maximum et sa lecture.
 // Alt : la jauge a un deuxième état (ex. Glace ombrale au lieu de Feu astral), dessiné avec la deuxième couleur de la barre.
-public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit, float Max, Func<IJobGauges, float> Read, Func<IJobGauges, bool>? Alt = null, string AltLabel = "", Func<IJobGauges, bool[]>? Cells = null, Func<IJobGauges, bool[]>? CellsAlt = null);
+public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit, float Max, Func<IJobGauges, float> Read, Func<IJobGauges, bool>? Alt = null, string AltLabel = "", Func<IJobGauges, bool[]>? Cells = null, Func<IJobGauges, int[]>? CellCards = null);
 
 public static class Gauges
 {
@@ -64,22 +65,12 @@ public static class Gauges
                 var gauge = g.Get<ASTGauge>();
                 return new[] { gauge.Card1 != CardType.None, gauge.Card2 != CardType.None, gauge.Card3 != CardType.None, gauge.DrawnCrownCard != CardType.None };
             },
-            // Carte ombrale (Bole, Ewer, Spear, Lady) ou astrale (Balance, Arrow, Spire, Lord), case par case.
+            // Type de la carte de chaque case (0 = aucune), pour la couleur propre à chaque carte.
             g =>
             {
                 var gauge = g.Get<ASTGauge>();
-                static bool Umbral(CardType c) => c is CardType.Bole or CardType.Ewer or CardType.Spear or CardType.Lady;
-                return new[] { Umbral(gauge.Card1), Umbral(gauge.Card2), Umbral(gauge.Card3), Umbral(gauge.DrawnCrownCard) };
+                return new[] { (int)gauge.Card1, (int)gauge.Card2, (int)gauge.Card3, (int)gauge.DrawnCrownCard };
             }),
-        Count("ast.cards", AST, "Cartes tirées", 3, g =>
-        {
-            var gauge = g.Get<ASTGauge>();
-            return (gauge.Card1 != CardType.None ? 1 : 0) + (gauge.Card2 != CardType.None ? 1 : 0) + (gauge.Card3 != CardType.None ? 1 : 0);
-        }),
-        Count("ast.card1", AST, "Carte 1", 1, g => g.Get<ASTGauge>().Card1 != CardType.None ? 1 : 0),
-        Count("ast.card2", AST, "Carte 2", 1, g => g.Get<ASTGauge>().Card2 != CardType.None ? 1 : 0),
-        Count("ast.card3", AST, "Carte 3", 1, g => g.Get<ASTGauge>().Card3 != CardType.None ? 1 : 0),
-        Count("ast.crown", AST, "Carte de la couronne tirée", 1, g => g.Get<ASTGauge>().DrawnCrownCard != CardType.None ? 1 : 0),
         Count("sge.addersgall", SGE, "Addersgall", 3, g => g.Get<SGEGauge>().Addersgall),
         Count("sge.addersting", SGE, "Dards (Addersting)", 3, g => g.Get<SGEGauge>().Addersting),
 
@@ -135,5 +126,18 @@ public static class Gauges
     public static GaugeDef? Find(string id) => All.FirstOrDefault(g => g.Id == id);
 
     // Les jauges d'un job : seules celles-là sont proposées à ses barres.
+    // Les 8 cartes de l'Astromancien : type du jeu, action (nom et icône), couleur par défaut (astral orange, ombral bleu).
+    public static readonly (int Type, uint Action, Vector4 Default)[] AstCards =
+    {
+        ((int)CardType.Balance, 4401, new Vector4(1f, 0.55f, 0.1f, 1f)),
+        ((int)CardType.Arrow, 4402, new Vector4(1f, 0.7f, 0.2f, 1f)),
+        ((int)CardType.Spire, 4406, new Vector4(1f, 0.85f, 0.3f, 1f)),
+        ((int)CardType.Lord, 7444, new Vector4(1f, 0.4f, 0.2f, 1f)),
+        ((int)CardType.Bole, 4404, new Vector4(0.35f, 0.6f, 1f, 1f)),
+        ((int)CardType.Ewer, 4405, new Vector4(0.45f, 0.75f, 1f, 1f)),
+        ((int)CardType.Spear, 4403, new Vector4(0.55f, 0.5f, 1f, 1f)),
+        ((int)CardType.Lady, 7445, new Vector4(0.3f, 0.45f, 0.9f, 1f)),
+    };
+
     public static IEnumerable<GaugeDef> For(uint job) => All.Where(g => g.Job == job);
 }

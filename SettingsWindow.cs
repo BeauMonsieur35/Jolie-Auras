@@ -453,34 +453,6 @@ public sealed partial class SettingsWindow
             ImGui.EndCombo();
         }
 
-        // Astromancien : une seule barre, une case par carte (la 4e avec l'Arcane mineur), orange en tirage astral et bleue en tirage ombral.
-        if (job == 33)
-        {
-            ImGui.SameLine();
-            if (ImGui.Button("Ajouter la barre de cartes"))
-            {
-                var created = new TrackerBar
-                {
-                    JobId = job,
-                    Source = BarSource.Gauge,
-                    GaugeId = "ast.arcana",
-                    Name = "Cartes",
-                    Position = new Vector2(600, 300),
-                    Width = 220,
-                    Height = 16,
-                    Segmented = true,
-                    ShowIcon = false,
-                    ShowName = false,
-                    ShowTime = false,
-                    HideWhenIdle = false,
-                    Color = new Vector4(1f, 0.55f, 0.1f, 1f),
-                    AltColor = new Vector4(0.45f, 0.6f, 1f, 1f),
-                };
-                plugin.Bars.Add(created);
-                selectedBar = created.Key;
-                plugin.Save();
-            }
-        }
 
         string BarTitle(TrackerBar b)
         {
@@ -998,6 +970,25 @@ public sealed partial class SettingsWindow
             if (!(drkMana && bar.DrkSegments) && ImGui.SliderInt("Nombre de cases##bar", ref count, 1, 30)) { bar.SegmentCount = count; changed = true; }
             var gap = bar.SegmentGap;
             if (!bar.SegmentMerged && ImGui.SliderFloat("Espace entre les cases##bar", ref gap, 0, 10, "%.1f")) { bar.SegmentGap = gap; changed = true; }
+            // Barre de cartes : une couleur par carte (8 cartes, Arcane mineur compris), chacune indépendante.
+            var cardGauge = bar.Source == BarSource.Gauge ? Gauges.Find(bar.GaugeId) : null;
+            if (cardGauge?.CellCards != null)
+            {
+                ImGui.TextDisabled("Couleur de chaque carte (la case prend la couleur de la carte qu'elle contient)");
+                foreach (var card in Gauges.AstCards)
+                {
+                    var entryCard = new Entry { Kind = Kind.Cooldown, Id = card.Action };
+                    var cardTexture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(plugin.Data.IconOf(entryCard))).GetWrapOrEmpty();
+                    ImGui.Image(cardTexture.Handle, new Vector2(22));
+                    ImGui.SameLine();
+                    ImGui.TextUnformatted(plugin.Data.EntryName(entryCard));
+                    ImGui.SameLine(220);
+                    var cardColor = bar.CardColors.TryGetValue(card.Type, out var chosen) ? chosen : card.Default;
+                    if (ImGui.ColorEdit4($"##card{card.Type}", ref cardColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.CardColors[card.Type] = cardColor; changed = true; }
+                }
+            }
+            else
+            {
             // Une couleur par case : chaque case se règle seule.
             var own = bar.SegmentColorsOn;
             if (ImGui.Checkbox("Une couleur par case##seg", ref own)) { bar.SegmentColorsOn = own; changed = true; }
@@ -1010,7 +1001,7 @@ public sealed partial class SettingsWindow
                 cells = Math.Clamp(cells, 1, 30);
                 while (bar.SegmentColors.Count < cells) bar.SegmentColors.Add(bar.Color);
                 while (bar.SegmentAltColors.Count < cells) bar.SegmentAltColors.Add(bar.AltColor);
-                var twoStates = gaugeDef?.CellsAlt != null;
+                var twoStates = false;
                 for (var i = 0; i < cells; i++)
                 {
                     var cellColor = bar.SegmentColors[i];
@@ -1028,6 +1019,7 @@ public sealed partial class SettingsWindow
                     }
                     if (!twoStates && i % 4 != 3 && i < cells - 1) ImGui.SameLine();
                 }
+            }
             }
         }
         else
