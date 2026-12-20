@@ -682,7 +682,7 @@ public sealed class Overlay
         var shownTime = slot.BuffLeft > 0 ? slot.BuffLeft : state.Remaining;
         if (shownTime > 0) textLayer.Add(() =>
         {
-            using var font = fonts.Push(Config.CooldownFont, GameFontFamily.TrumpGothic, group.IconSize * 0.68f * (slot.BuffLeft > 0 ? Math.Clamp(slot.Entry.TrackSize, 30, 300) / 100f : CooldownSize(state.Remaining)), Config.ExpresswayPath);
+            using var font = fonts.Push(Config.CooldownFont, GameFontFamily.TrumpGothic, group.IconSize * 0.68f * (slot.BuffLeft > 0 && !tracking ? Math.Clamp(slot.Entry.TrackSize, 30, 300) / 100f : CooldownSize(shownTime)), Config.ExpresswayPath);
             var seconds = (int)MathF.Ceiling(shownTime);
             var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
             // Les décalages sont proportionnels à la taille de l'icône (44 = taille de base).
@@ -691,7 +691,7 @@ public sealed class Overlay
             var room = size * 0.6f;
             var textDraw = ImGui.GetWindowDrawList();
             textDraw.PushClipRect(at - room, at + size + room, false);
-            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + shift, text, Config.CooldownOutlineColor, Config.CooldownOutline ? Config.CooldownOutlineWidth : 0, slot.BuffLeft > 0 ? slot.Entry.TrackColor : CooldownColor(state.Remaining));
+            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + shift, text, Config.CooldownOutlineColor, Config.CooldownOutline ? Config.CooldownOutlineWidth : 0, slot.BuffLeft > 0 && !tracking ? slot.Entry.TrackColor : CooldownColor(shownTime));
             textDraw.PopClipRect();
         });
 

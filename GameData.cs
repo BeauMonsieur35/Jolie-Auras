@@ -428,7 +428,7 @@ public sealed class GameData
 
         // Effet suivi absent (sur la cible : seulement si on en a une) et action prête : l'action est en surbrillance.
         if (entry.GlowWhenMissing && entry.TrackBuff != 0 && entry.Kind == Kind.Cooldown && state.Active && !state.Unavailable && !state.Unusable && !state.LackMp
-            && (!entry.TrackBuffOnTarget || target != null) && BuffLeft(entry.TrackBuff, entry.TrackBuffOnTarget, player, target) is null)
+            && (!entry.TrackBuffOnTarget || (target != null && (!IsHarmful(entry.TrackBuff) || IsEnemy(target)))) && BuffLeft(entry.TrackBuff, entry.TrackBuffOnTarget, player, target) is null)
             return entry.GlowMissingColor;
 
         if (entry.GlowUsable && entry.Kind == Kind.Cooldown && state.Active && !state.Unavailable && !state.Unusable && !state.LackMp)
@@ -436,6 +436,18 @@ public sealed class GameData
 
         return null;
     }
+
+    // Effet nuisible (débuff) : un de ses regroupements est de catégorie « nuisible ».
+    private bool IsHarmful(uint id)
+    {
+        var sheet = data.GetExcelSheet<StatusRow>();
+        var ids = sameName.TryGetValue(id, out var set) ? set : new HashSet<uint> { id };
+        return ids.Any(i => sheet.TryGetRow(i, out var row) && row.StatusCategory == 2);
+    }
+
+    // Cible ennemie : un monstre hostile (ni joueur, ni allié, ni familier).
+    private static bool IsEnemy(IBattleChara target) =>
+        target.StatusFlags.HasFlag(Dalamud.Game.ClientState.Objects.Enums.StatusFlags.Hostile);
 
     // Le jeu a remplacé l'action par une autre qui n'est pas une simple amélioration de niveau (Sans pitié -> Rupture sonique).
     public unsafe bool Replaced(Entry entry)
