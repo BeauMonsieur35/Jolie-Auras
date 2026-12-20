@@ -567,17 +567,20 @@ public sealed class Overlay
     {
         var draw = ImGui.GetWindowDrawList();
         var state = slot.State;
-        var iconId = slot.Entry.CustomIcon != 0 ? slot.Entry.CustomIcon : state.IconId;
+        // Effet suivi actif et option cochée : l'icône de l'effet remplace celle de l'action, avec son décompte.
+        var tracking = slot.Entry.TrackShowIcon && slot.Entry.TrackBuff != 0 && slot.BuffLeft > 0;
+        var iconId = tracking ? plugin.Data.IconOf(new Entry { Kind = Kind.Buff, Id = slot.Entry.TrackBuff }) : slot.Entry.CustomIcon != 0 ? slot.Entry.CustomIcon : state.IconId;
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
-        var cooling = slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
-        if ((state.Unavailable || (Config.GrayOnCooldown && cooling)) && gray.Get(iconId) is { } grey) texture = grey;
+        var cooling = !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
+        if (!tracking && (state.Unavailable || (Config.GrayOnCooldown && cooling)) && gray.Get(iconId) is { } grey) texture = grey;
         // La surbrillance du jeu (combo, proc) ne s'affiche pas pendant la recharge : l'action n'est pas utilisable.
         var highlighted = (slot.Entry.HighlightProcs && state.Highlighted && !cooling) || slot.Glow != null;
         // Avec le balayage, c'est lui qui assombrit l'icône en recharge.
         // Recharge globale en cours sur une action prête (jamais par-dessus sa propre recharge).
-        var gcdActive = Config.GcdSweep && !state.Unavailable && !cooling && state.GcdRemaining > 0 && state.GcdDuration > 0;
+        var gcdActive = Config.GcdSweep && !tracking && !state.Unavailable && !cooling && state.GcdRemaining > 0 && state.GcdDuration > 0;
         var shade = state.Active || highlighted || (cooling && Config.Sweep) ? 1f : 0.35f;
-        if (state.Unavailable) shade = 0.7f; // non appris : niveaux de gris
+        if (tracking) shade = 1f;
+        else if (state.Unavailable) shade = 0.7f; // non appris : niveaux de gris
         // Ressource manquante : couleurs conservées, assombri. Une action à charges l'est aussi pendant sa recharge (plus aucune charge).
         else if (state.Unusable && (!cooling || state.HasCharges)) shade = MathF.Min(shade, 0.45f);
         // Plusieurs charges : au moins une prête = claire (le balayage seul montre la recharge de la suivante) ; aucune = sombre + balayage.
@@ -620,7 +623,7 @@ public sealed class Overlay
         var tint = new Vector4(shade, shade, shade, alpha);
         var color = ImGui.GetColorU32(tint);
 
-        var cooldown = slot.Entry.Kind == Kind.Cooldown;
+        var cooldown = slot.Entry.Kind == Kind.Cooldown && !tracking;
         if (Config.Mask)
         {
             // Même découpe carrée pour tous ; les icônes d'effet sont recadrées sur leur centre.
@@ -635,7 +638,7 @@ public sealed class Overlay
             draw.AddImage(texture.Handle, at + margin, at + size - margin, Vector2.Zero, Vector2.One, color);
         }
 
-        if (Config.Sweep && slot.Entry.Kind == Kind.Cooldown && state.Remaining > 0 && state.Duration > 0)
+        if (Config.Sweep && !tracking && slot.Entry.Kind == Kind.Cooldown && state.Remaining > 0 && state.Duration > 0)
             DrawSweep(at, size, Math.Clamp(1 - state.Remaining / state.Duration, 0, 1));
 
         // Recharge globale : seulement sur une action prête, jamais par-dessus sa propre recharge.
@@ -666,7 +669,7 @@ public sealed class Overlay
 
         if (Config.Mask) DrawPart(at, size, 0, 0);
         // Pour une action qui coûte de la mana, la portée se lit sur le coût (en rouge), pas par une croix.
-        var costShown = Config.ShowCost && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
+        var costShown = Config.ShowCost && !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
                         && state.MpCost != 0;
 
         // Huit images d'animation : colonnes 2 à 4 de la texture, ligne par ligne.
@@ -692,7 +695,7 @@ public sealed class Overlay
             textDraw.PopClipRect();
         });
 
-        if (state.HasCharges) textLayer.Add(() => DrawCharges(group, state.Charges, at, size));
+        if (state.HasCharges && !tracking) textLayer.Add(() => DrawCharges(group, state.Charges, at, size));
 
         if (costShown) textLayer.Add(() => DrawCost(group, state, at, size));
 

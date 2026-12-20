@@ -44,20 +44,93 @@ public sealed class GameData
             }
         }
 
-        // Plusieurs effets portent le même nom : on les regroupe.
-        var named = data.GetExcelSheet<StatusRow>()
-            .Where(r => r.Icon != 0 && r.Name.ExtractText().Length > 0)
-            .GroupBy(r => r.Name.ExtractText());
-
-        foreach (var group in named)
+        // Les effets de même nom sont regroupés, ainsi que les variantes d'un même effet (chiffre romain, « supérieur »)
+        // et les remplacements connus (Aero II -> Dia), comme pour les actions.
+        var english = data.GetExcelSheet<StatusRow>(ClientLanguage.English);
+        var rows = data.GetExcelSheet<StatusRow>().Where(r => r.Icon != 0 && r.Name.ExtractText().Length > 0).ToList();
+        var parent = new Dictionary<uint, uint>();
+        uint Find(uint x)
         {
-            var ids = group.Select(r => r.RowId).ToHashSet();
+            while (parent.TryGetValue(x, out var up) && up != x) x = up;
+            return x;
+        }
+
+        void Union(uint a, uint b)
+        {
+            parent.TryAdd(a, a);
+            parent.TryAdd(b, b);
+            parent[Find(a)] = Find(b);
+        }
+
+        static string BaseName(string name)
+        {
+            var cut = System.Text.RegularExpressions.Regex.Replace(name, @"\s+(?:[IVX]+|\d+|supérieure?|améliorée?|superior|improved)$", string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+            return cut.Length >= 4 ? cut : name;
+        }
+
+        var firstOfKey = new Dictionary<string, uint>();
+        var englishIds = new Dictionary<string, List<uint>>();
+        foreach (var row in rows)
+        {
+            var englishName = english.TryGetRow(row.RowId, out var en) ? en.Name.ExtractText() : string.Empty;
+            if (englishName.Length > 0)
+            {
+                if (!englishIds.TryGetValue(englishName, out var list)) englishIds[englishName] = list = new List<uint>();
+                list.Add(row.RowId);
+            }
+
+            parent.TryAdd(row.RowId, row.RowId);
+            foreach (var key in new[] { "N:" + row.Name.ExtractText(), "L:" + BaseName(row.Name.ExtractText()), englishName.Length > 0 ? "E:" + BaseName(englishName) : string.Empty })
+            {
+                if (key.Length == 0) continue;
+                if (firstOfKey.TryGetValue(key, out var other)) Union(row.RowId, other);
+                else firstOfKey[key] = row.RowId;
+            }
+        }
+
+        // Remplacements connus dont les noms n'ont rien en commun ; le dernier nom de chaque ligne est celui qui est proposé.
+        var preferred = new HashSet<uint>();
+        foreach (var line in KnownStatusUpgrades)
+        {
+            uint? anchor = null;
+            foreach (var name in line)
+            {
+                if (!englishIds.TryGetValue(name, out var ids)) continue;
+                foreach (var id in ids)
+                {
+                    if (anchor is null) anchor = id;
+                    else Union(id, anchor.Value);
+                }
+            }
+
+            if (englishIds.TryGetValue(line[^1], out var newest)) foreach (var id in newest) preferred.Add(id);
+        }
+
+        foreach (var group in rows.GroupBy(r => Find(r.RowId)))
+        {
+            var members = group.ToList();
+            var ids = members.Select(r => r.RowId).ToHashSet();
             foreach (var id in ids) sameName[id] = ids;
-            var first = group.First();
-            statuses.Add(new SearchResult(first.RowId, first.Icon, group.Key));
-            statusCategories[first.RowId] = group.Select(r => r.StatusCategory).ToHashSet();
+            // Nom proposé : celui de la ligne connue la plus récente, sinon le plus court (la version de base).
+            var first = members.Where(r => preferred.Contains(r.RowId)).Concat(members.OrderBy(r => r.Name.ExtractText().Length).ThenBy(r => r.RowId)).First();
+            statuses.Add(new SearchResult(first.RowId, first.Icon, first.Name.ExtractText()));
+            statusCategories[first.RowId] = members.Select(r => r.StatusCategory).ToHashSet();
+            statusAliases[first.RowId] = members.Select(r => r.Name.ExtractText()).Distinct().ToList();
         }
     }
+
+    // Autres noms des effets regroupés (la recherche les trouve aussi).
+    private readonly Dictionary<uint, List<string>> statusAliases = new();
+
+    // Anciens effets remplacés par un nouveau de nom différent (noms anglais, du plus ancien au plus récent).
+    private static readonly string[][] KnownStatusUpgrades =
+    {
+        new[] { "Aero", "Aero II", "Dia" },
+        new[] { "Bio", "Bio II", "Biolysis" },
+        new[] { "Windbite", "Stormbite" },
+        new[] { "Venomous Bite", "Caustic Bite" },
+        new[] { "Thunder", "High Thunder" },
+    };
 
     private List<(uint Id, string Name, string Category)>? jobs;
 
@@ -113,7 +186,7 @@ public sealed class GameData
         var source = kind == Kind.Cooldown ? JobActions(job) : all ? statuses : JobStatuses(job);
         return source
             .Where(r => Matches(kind, r))
-            .Where(r => r.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase))
+            .Where(r => r.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase) || (kind != Kind.Cooldown && statusAliases.TryGetValue(r.Id, out var aliases) && aliases.Any(a => a.Contains(text, StringComparison.CurrentCultureIgnoreCase))))
             .Take(60);
     }
 
@@ -175,7 +248,7 @@ public sealed class GameData
                                  && category.Name.ExtractText().Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(job));
         }
 
-        return jobStatuses[jobId] = statuses.Where(s => names.Contains(s.Name) || OfJob(s)).ToList();
+        return jobStatuses[jobId] = statuses.Where(s => names.Contains(s.Name) || (statusAliases.TryGetValue(s.Id, out var aliases) && aliases.Any(names.Contains)) || OfJob(s)).ToList();
     }
 
     public (string Description, float Recast) Describe(Kind kind, uint id)
@@ -352,6 +425,11 @@ public sealed class GameData
 
         if (entry.GlowBuff != 0 && BuffLeft(entry.GlowBuff, entry.GlowBuffOnTarget, player, target) is not null)
             return entry.GlowBuffColor;
+
+        // Effet suivi absent (sur la cible : seulement si on en a une) et action prête : l'action est en surbrillance.
+        if (entry.GlowWhenMissing && entry.TrackBuff != 0 && entry.Kind == Kind.Cooldown && state.Active && !state.Unavailable && !state.Unusable && !state.LackMp
+            && (!entry.TrackBuffOnTarget || target != null) && BuffLeft(entry.TrackBuff, entry.TrackBuffOnTarget, player, target) is null)
+            return entry.GlowMissingColor;
 
         if (entry.GlowUsable && entry.Kind == Kind.Cooldown && state.Active && !state.Unavailable && !state.Unusable && !state.LackMp)
             return entry.GlowUsableColor;

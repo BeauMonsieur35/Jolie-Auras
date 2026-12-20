@@ -2306,6 +2306,18 @@ public sealed partial class SettingsWindow
                 var untilReplaced = selected.TrackAfterReplacement;
                 if (ImGui.Checkbox("Seulement après avoir lancé l'action de remplacement##trackrep", ref untilReplaced)) { selected.TrackAfterReplacement = untilReplaced; plugin.Save(); }
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("Exemple : Sans pitié est remplacé par Rupture sonique. Le temps vert et la surbrillance n'apparaissent qu'une fois Rupture sonique lancée.");
+                var showIcon = selected.TrackShowIcon;
+                if (ImGui.Checkbox("Afficher l'icône de l'effet tant qu'il est actif##trackicon", ref showIcon)) { selected.TrackShowIcon = showIcon; plugin.Save(); }
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("L'icône de l'effet remplace celle du sort, avec son décompte.");
+                var glowMissing = selected.GlowWhenMissing;
+                if (ImGui.Checkbox("Surbrillance du sort quand l'effet est absent##glowmissing", ref glowMissing)) { selected.GlowWhenMissing = glowMissing; plugin.Save(); }
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Le sort brille quand il est prêt et que l'effet n'est pas sur la cible (ou sur moi). Sans cible, rien ne brille.");
+                if (selected.GlowWhenMissing)
+                {
+                    var missingColor = selected.GlowMissingColor;
+                    if (ImGui.ColorEdit4("Couleur de la surbrillance (effet absent)##glowmissingcolor", ref missingColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { selected.GlowMissingColor = missingColor; plugin.Save(); }
+                }
+
                 var glowTracked = selected.GlowTracked;
                 if (ImGui.Checkbox("Surbrillance tant que l'effet est actif##glowtrack", ref glowTracked)) { selected.GlowTracked = glowTracked; plugin.Save(); }
                 if (selected.GlowTracked)
