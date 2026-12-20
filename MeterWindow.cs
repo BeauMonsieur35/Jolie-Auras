@@ -459,7 +459,6 @@ public sealed class MeterWindow : IDisposable
             var seconds = Math.Max(1, encounter.Seconds);
             if (skills.Count == 0)
                 ImGui.TextDisabled(detailMode switch { 1 => "Aucun soin lu pour ce joueur (le détail est lu à partir du premier soin après le chargement de JolieAuras).", 2 => "Aucun dégât subi lu pour ce joueur.", _ => "Aucune compétence lue pour ce joueur (le détail est lu à partir du premier coup après le chargement de JolieAuras)." });
-            if (skills.Count == 0 && encounter != Preview) ImGui.TextColored(new Vector4(1f, 0.85f, 0.3f, 1f), client.Diagnostic(encounter));
 
             // Une barre par compétence, longueur = sa part des dégâts du joueur, couleur du job, texture et contour du module.
             var headers = detailMode switch { 1 => new[] { "Soins", "%", "HPS" }, 2 => new[] { "Subis", "%", "par s" }, _ => new[] { "Dégâts", "%", "DPS" } };

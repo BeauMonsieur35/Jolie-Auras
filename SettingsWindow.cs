@@ -1374,16 +1374,6 @@ public sealed partial class SettingsWindow
         var height = Config.FlyHeight;
         if (Ui.Slider("flyheight", "Hauteur au-dessus de l'ennemi", ref height, 0, 80)) { Config.FlyHeight = height; changed = true; }
 
-        Ui.Section("Diagnostic");
-        ImGui.TextDisabled("Dernier texte de HoT du jeu : " + (DamageNumbers.LastHotText.Length > 0 ? DamageNumbers.LastHotText : "aucun reçu"));
-        ImGui.TextDisabled("Dernier soin à toi sur un allié : " + (DamageNumbers.LastAllyText.Length > 0 ? DamageNumbers.LastAllyText : "aucun"));
-        ImGui.TextDisabled("Textes du jeu reçus (type : dernier exemple) :\n" + DamageNumbers.FlyKindsSummary());
-        ImGui.TextDisabled("Textes du jeu restés affichés (aucune règle ne les cache) :\n" + DamageNumbers.ShownKindsSummary());
-        if (MeterClient.LastHealInfo.Length > 0) ImGui.TextDisabled("Dernier soin lu : " + MeterClient.LastHealInfo);
-        ImGui.TextDisabled("Dernier tick lu : " + (MeterClient.LastTickInfo.Length > 0 ? MeterClient.LastTickInfo : "aucun reçu"));
-        ImGui.TextDisabled("Dernier tick sur un ennemi : " + (MeterClient.LastEnemyTickInfo.Length > 0 ? MeterClient.LastEnemyTickInfo : "aucun reçu"));
-        ImGui.TextDisabled("Dernier tick d'un effet (statut non nul) : " + (MeterClient.LastStatusTickInfo.Length > 0 ? MeterClient.LastStatusTickInfo : "aucun reçu"));
-        ImGui.TextDisabled("Paquets d'acteur reçus (catégorie, nombre, dernier : cible · p1 · p2 · p3 · source) :\n" + MeterClient.ControlSummary());
 
             ImGui.EndTabItem();
         }

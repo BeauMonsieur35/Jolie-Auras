@@ -9,7 +9,7 @@ using StatusRow = Lumina.Excel.Sheets.Status;
 
 namespace JolieAuras;
 
-public readonly record struct State(bool Active, float Remaining, int Charges, uint IconId, string Name, bool Highlighted = false, bool OutOfRange = false, float Duration = 0, bool Unavailable = false, bool HasCharges = false, uint Id = 0, bool Unusable = false, float GcdRemaining = 0, float GcdDuration = 0, int MpCost = 0, bool LackMp = false, int CostBase = 0, int CostReal = 0, int CostType = 0, int CostValue = 0, bool CastBlocked = false);
+public readonly record struct State(bool Active, float Remaining, int Charges, uint IconId, string Name, bool Highlighted = false, bool OutOfRange = false, float Duration = 0, bool Unavailable = false, bool HasCharges = false, uint Id = 0, bool Unusable = false, float GcdRemaining = 0, float GcdDuration = 0, int MpCost = 0, bool LackMp = false, bool CastBlocked = false);
 public readonly record struct SearchResult(uint Id, uint IconId, string Name);
 
 public sealed class GameData
@@ -707,10 +707,6 @@ public sealed class GameData
         // Coût en mana (type 3 de la feuille des actions, en centaines) ; 0 pour tout le reste = « Tout ».
         var cost = 0;
         var lack = false;
-        var costBase = 0;
-        var costReal = 0;
-        if (row.PrimaryCostType != 0 && row.PrimaryCostType != 3 && row.PrimaryCostType != 4)
-            costReal = ActionManager.GetActionCost(ActionType.Action, id, 0, 0, 0, 0); // pour le diagnostic seulement
         if (row.PrimaryCostType == 4)
         {
             // Type 4 (Brasier, Brasier de feu du désespoir...) : toute la mana, avec un minimum de valeur x 100.
@@ -722,8 +718,6 @@ public sealed class GameData
         {
             var baseCost = row.PrimaryCostValue * 100;
             var actual = ActionManager.GetActionCost(ActionType.Action, id, 0, 0, 0, 0);
-            costBase = baseCost;
-            costReal = actual;
 
             // « Tout » seulement pour un coût spécial (10000) ; un sort au coût fixe n'affiche jamais « Tout »,
             // même si son coût (doublé ou triplé par l'état du jeu) égale ta mana du moment. Brasier : type 4, vu plus haut.
@@ -769,7 +763,7 @@ public sealed class GameData
         if (!unusable && player.IsCasting)
             castBlocked = manager->GetActionStatus(ActionType.Action, id, outOfRange ? 0xE000_0000u : target?.EntityId ?? 0xE000_0000u, false, true) != 0;
 
-        return new State(ready, remaining, charges, row.Icon, row.Name.ExtractText(), highlighted, outOfRange, duration, HasCharges: max > 1, Id: id, Unusable: unusable, GcdRemaining: gcdRemaining, GcdDuration: gcdDuration, MpCost: cost, LackMp: lack, CostBase: costBase, CostReal: costReal, CostType: row.PrimaryCostType, CostValue: row.PrimaryCostValue, CastBlocked: castBlocked);
+        return new State(ready, remaining, charges, row.Icon, row.Name.ExtractText(), highlighted, outOfRange, duration, HasCharges: max > 1, Id: id, Unusable: unusable, GcdRemaining: gcdRemaining, GcdDuration: gcdDuration, MpCost: cost, LackMp: lack, CastBlocked: castBlocked);
     }
 
     private static bool IsOutOfRange(ActionRow row, IBattleChara player, IBattleChara? target)

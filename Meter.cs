@@ -206,7 +206,6 @@ public sealed class MeterClient : IDisposable
                 if (!encounter.Active)
                 {
                     Archive(encounter);
-                    if (!ended) Note($"fin du combat {encounter.Title} {encounter.Duration}");
                     ended = true;
                 }
             }
@@ -221,28 +220,6 @@ public sealed class MeterClient : IDisposable
     }
 
 
-    // Diagnostic temporaire du détail par compétence (affiché dans la fenêtre de détail).
-    private int hitsRead;
-    private readonly List<string> notes = new();
-
-    private void Note(string text)
-    {
-        notes.Add($"{DateTime.Now:HH:mm:ss} {text}");
-        if (notes.Count > 6) notes.RemoveAt(0);
-    }
-
-    public string Diagnostic(MeterEncounter encounter)
-    {
-        lock (sync)
-            return $"Diag : coups lus {hitsRead}, joueurs en direct {skills.Count} ({string.Join(", ", skills.Keys)}), soigneurs lus {heals.Count} ({string.Join(", ", heals.Keys)}), dernier soin : {LastHealInfo}, fin {ended}, "
-                   + $"combat affiché {(encounter.Skills == null ? "en direct" : $"archivé ({encounter.Skills.Count} joueurs)")}, historique {history.Count}\n"
-                   + (lastOrphanDot.Length > 0 ? lastOrphanDot + "\n" : "")
-                   + (lastOrphanCast.Length > 0 ? lastOrphanCast + "\n" : "")
-                   + string.Join("\n", notes);
-    }
-    private string lastOrphanDot = "";
-    private string lastOrphanCast = "";
-    public string OrphanInfo() { lock (sync) return (lastOrphanDot.Length > 0 ? lastOrphanDot + "\n" : "") + (lastOrphanCast.Length > 0 ? lastOrphanCast + "\n" : "") + "Tick sur ennemi : " + (LastEnemyTickInfo.Length > 0 ? LastEnemyTickInfo : "aucun reçu") + "\nTick d'un effet : " + (LastStatusTickInfo.Length > 0 ? LastStatusTickInfo : "aucun reçu"); }
 
     // Combat fini, en attente du suivant : le premier coup porté repart d'un détail vide.
     private bool ended;
@@ -261,7 +238,6 @@ public sealed class MeterClient : IDisposable
             if (old.Skills != null && Sum(snapshot.Skills) < Sum(old.Skills) * 0.9f)
             {
                 snapshot = snapshot with { Skills = old.Skills };
-                Note("détail des dégâts conservé (combat renvoyé par IINACT)");
             }
 
             if (old.HealSkills != null && Sum(snapshot.HealSkills) < Sum(old.HealSkills) * 0.9f) snapshot = snapshot with { HealSkills = old.HealSkills };
@@ -336,7 +312,6 @@ public sealed class MeterClient : IDisposable
         restHeal.Clear();
         restTaken.Clear();
         ended = false;
-        Note($"vidé : nouvel événement de {who}");
     }
 
     private void Add(string player, uint actionId, string name, float damage, bool crit, bool direct, bool dot)
@@ -394,8 +369,6 @@ public sealed class MeterClient : IDisposable
                 var player = Player(line[17], line[18], out var pet);
                 if (player == null)
                 {
-                    // Diagnostic : tick de dégâts sur la durée sans lanceur lisible (ex. effets au sol comme Terre salée).
-                    lock (sync) lastOrphanDot = $"DoT sans lanceur : cible {line[2]}/{line[3]} · effet {line[5]} · dégâts {line[6]} · lanceur « {line[17]} » « {line[18]} » · {line.Length} champs";
                     break;
                 }
 
@@ -515,17 +488,6 @@ public sealed class MeterClient : IDisposable
     // Ticks de dégâts (DoT) et de soins (HoT) sur la durée : le jeu les envoie dans un paquet de contrôle d'acteur (catégorie 23).
     public static event Action<uint, uint, bool, uint, uint>? Tick; // cible, source, soin ?, montant, statut
     public static event Action<uint, uint, string>? Miss; // lanceur, cible, texte (« Invulnérable », « Raté »)
-    public static string LastTickInfo = "";
-    public static string LastEnemyTickInfo = "";
-    public static string LastStatusTickInfo = "";
-    // Diagnostic : tous les paquets de contrôle d'acteur reçus (catégorie → nombre, dernier exemple).
-    private static readonly Dictionary<uint, (int Count, string Sample, DateTime Time)> controlSeen = new();
-    public static string ControlSummary()
-    {
-        lock (controlSeen)
-            return controlSeen.Count == 0 ? "aucun paquet reçu" : string.Join("\n", controlSeen.OrderByDescending(p => p.Value.Time).Take(10).Select(p => $"cat {p.Key} ×{p.Value.Count} · {p.Value.Sample}"));
-    }
-    public static string LastHealInfo = "";
     private Hook<FFXIVClientStructs.FFXIV.Client.Network.PacketDispatcher.Delegates.HandleActorControlPacket>? controlHook;
 
     private unsafe void StartTickHook()
@@ -548,16 +510,8 @@ public sealed class MeterClient : IDisposable
         try
         {
             // 23 : tick d'un effet sur la durée. p1 = statut, p2 = 3 dégâts / 4 soins, p3 = montant, p4 = source.
-            lock (controlSeen)
-            {
-                controlSeen.TryGetValue(category, out var seen);
-                controlSeen[category] = (seen.Count + 1, $"cible {entityId:X} · {p1} · {p2} · {p3} · {p4:X}", DateTime.UtcNow);
-            }
 
             if (category != 23) return;
-            LastTickInfo = $"cible {entityId:X} · statut {p1} · type {p2} · montant {p3} · source {p4:X}";
-            if (p1 != 0) LastStatusTickInfo = $"cible {entityId:X} · statut {p1} · type {p2} · montant {p3} · source {p4:X}";
-            if (entityId >> 28 == 4) LastEnemyTickInfo = $"cible ennemie {entityId:X} · statut {p1} · type {p2} · montant {p3} · source {p4:X} · moi {Plugin.Objects.LocalPlayer?.EntityId:X}";
             if (p3 == 0) return;
             Tick?.Invoke(entityId, p4, p2 == 4, p3, p1);
         }
@@ -613,22 +567,7 @@ public sealed class MeterClient : IDisposable
             }
 
             var player = Owner(casterId, out var pet);
-            if (player == null)
-            {
-                // Diagnostic : dégâts infligés à un ennemi par un lanceur sans propriétaire joueur (ex. effet au sol).
-                var hitsEnemy = false;
-                for (var t = 0; t < header->NumTargets && t < 32; t++)
-                    if (targets[t].ObjectId >> 28 == 4 && effects[t].Effects[0].Type == 3) hitsEnemy = true;
-                if (hitsEnemy)
-                {
-                    var o = Plugin.Objects.SearchByEntityId(casterId);
-                    if (o is Dalamud.Game.ClientState.Objects.Types.IBattleNpc hostile && hostile.StatusFlags.HasFlag(Dalamud.Game.ClientState.Objects.Enums.StatusFlags.Hostile)) return; // un monstre qui frappe un autre PNJ : du bruit
-                    var owner = (o as Dalamud.Game.ClientState.Objects.Types.IBattleNpc)?.OwnerId ?? 0;
-                    lock (sync) lastOrphanCast = $"Lanceur inconnu : {casterId:X} · « {o?.Name.TextValue} » · {o?.ObjectKind}/{o?.SubKind} · propriétaire {owner:X} · action {header->ActionId} (type {header->ActionType})";
-                }
-
-                return;
-            }
+            if (player == null) return;
 
             var actionId = header->ActionId;
             var actionName = header->ActionType == 1 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(actionId, out var row)
@@ -645,7 +584,6 @@ public sealed class MeterClient : IDisposable
                     {
                         if (effect.Type != 4) continue;
                         var heal = (uint)(effect.Value + ((effect.Param4 & 0x40) != 0 ? effect.Param3 << 16 : 0));
-                        LastHealInfo = $"type {header->ActionType} · action {actionId} · lanceur {casterId:X} · soin {heal}";
                         if (heal > 0)
                             lock (sync)
                             {
@@ -670,7 +608,6 @@ public sealed class MeterClient : IDisposable
                     if (effect.Type == 4)
                     {
                         var selfHeal = (uint)(effect.Value + ((effect.Param4 & 0x40) != 0 ? effect.Param3 << 16 : 0));
-                        LastHealInfo = $"type {header->ActionType} · action {actionId} · lanceur {casterId:X} · soin {selfHeal} (sur le lanceur)";
                         if (selfHeal > 0)
                         {
                             lock (sync)
@@ -696,7 +633,6 @@ public sealed class MeterClient : IDisposable
                     {
                         // Premier coup après la fin d'un combat : nouveau détail.
                         BeginIfEnded(player);
-                        hitsRead++;
                         lastHit = DateTime.UtcNow;
                         Add(player, actionId, name, damage, (effect.Param0 & 0x20) != 0, (effect.Param0 & 0x40) != 0, false);
                     }

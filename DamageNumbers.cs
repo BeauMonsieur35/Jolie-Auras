@@ -47,7 +47,6 @@ public sealed class DamageNumbers : IDisposable
     // Tous les textes à l'écran du jeu passent par cette fonction, avec la cible et la source : c'est elle qui permet
     // d'afficher tes HoT sur les alliés (Dalamud ne signale que les textes affichés sur ton personnage).
     private readonly Dalamud.Hooking.Hook<FFXIVClientStructs.FFXIV.Client.Game.BattleLog.Delegates.AddToScreenLogWithScreenLogKind>? screenHook;
-    public static string LastAllyText = "";
 
     public DamageNumbers(Plugin plugin)
     {
@@ -67,7 +66,7 @@ public sealed class DamageNumbers : IDisposable
 
             screenHook.Enable();
         }
-        catch (Exception e) { LastAllyText = "lecture impossible : " + e.Message; }
+        catch (Exception e) { Plugin.Log.Warning(e, "Lecture des textes à l'écran impossible"); }
     }
 
     // Textes « Invulnérable » / « Raté » déjà dessinés par nous : celui du jeu, qui arrive juste après, est caché.
@@ -108,7 +107,7 @@ public sealed class DamageNumbers : IDisposable
             if (target != null && source != null)
                 hide = AllyHot(target->EntityId, source->EntityId, (FlyTextKind)logKind, value1, actionKind, actionId);
         }
-        catch (Exception e) { LastAllyText = "erreur : " + e.Message; }
+        catch (Exception e) { Plugin.Log.Verbose(e, "Texte à l'écran illisible"); }
 
         if (!hide) screenHook!.Original(target, source, logKind, option, actionKind, actionId, value1, value2, value3);
     }
@@ -121,7 +120,6 @@ public sealed class DamageNumbers : IDisposable
         if (me == null || sourceId != me.EntityId || targetId == me.EntityId) return false;
         if (Plugin.Objects.SearchByEntityId(targetId) is not Dalamud.Game.ClientState.Objects.Types.IBattleChara target) return false;
         var regen = target.StatusList.FirstOrDefault(s => s.StatusId != 0 && s.SourceId == me.EntityId && IsRegen(s.StatusId));
-        LastAllyText = $"{kind} · {value} · action {actionKind}/{actionId} · HoT à toi : {(regen == null ? "aucun" : regen.StatusId.ToString())}";
         if (regen == null || !Config.FlyHeals || !Config.FlyHots || !Config.FlyHealsOnOthers) return false;
 
         lock (sync)
@@ -392,13 +390,6 @@ public sealed class DamageNumbers : IDisposable
     private readonly Dictionary<uint, int> lastHp = new();
     private readonly Dictionary<uint, (int Delta, DateTime Time)> hpGain = new();
 
-    public static string LastHotText = "";
-    private static readonly Dictionary<string, (string Sample, DateTime Time)> flyKinds = new();
-    public static string FlyKindsSummary()
-    {
-        lock (flyKinds)
-            return flyKinds.Count == 0 ? "aucun" : string.Join("\n", flyKinds.OrderByDescending(p => p.Value.Time).Take(8).Select(p => $"{p.Key} : {p.Value.Sample}"));
-    }
 
     // Un effet de soin sur la durée (HoT) se reconnaît à sa description : « Des PV sont récupérés périodiquement » / « Regenerating HP over time ».
     private readonly Dictionary<uint, bool> regenCache = new();
@@ -515,26 +506,9 @@ public sealed class DamageNumbers : IDisposable
     }
 
     // Texte flottant du jeu : caché s'il correspond à un coup qu'on vient de dessiner (même valeur, moins de 3 s).
-    // Textes du jeu qui restent affichés (aucune de nos règles ne les a cachés) : sert à voir ce qui manque.
-    private static readonly Dictionary<string, (string Sample, DateTime Time)> shownKinds = new();
-    public static string ShownKindsSummary()
-    {
-        lock (shownKinds)
-            return shownKinds.Count == 0 ? "aucun" : string.Join("\n", shownKinds.OrderByDescending(p => p.Value.Time).Take(10).Select(p => $"{p.Key} : {p.Value.Sample}"));
-    }
-
     private void OnGameFlyText(ref FlyTextKind kind, ref int val1, ref int val2, ref SeString text1, ref SeString text2,
         ref uint color, ref uint icon, ref uint damageTypeIcon, ref float yOffset, ref bool handled)
     {
-        OnGameFlyTextCore(ref kind, ref val1, ref val2, ref text1, ref text2, ref color, ref icon, ref damageTypeIcon, ref yOffset, ref handled);
-        if (!handled)
-            lock (shownKinds) shownKinds[kind.ToString()] = ($"val1 {val1} · val2 {val2} · « {text1.TextValue} » · « {text2.TextValue} » · icône {icon} · couleur {color:X8} · PV perdus {LostHpRecently(val1)}", DateTime.UtcNow);
-    }
-
-    private void OnGameFlyTextCore(ref FlyTextKind kind, ref int val1, ref int val2, ref SeString text1, ref SeString text2,
-        ref uint color, ref uint icon, ref uint damageTypeIcon, ref float yOffset, ref bool handled)
-    {
-        lock (flyKinds) flyKinds[kind.ToString()] = ($"val1 {val1} · val2 {val2} · « {text1.TextValue} » · « {text2.TextValue} » · icône {icon}", DateTime.UtcNow);
         if (!Config.FlyEnabled) return;
         // Textes du jeu restants, masqués à la demande (attention : aussi ceux qui s'affichent sur toi).
         // « Invulnérable » / « Raté » dessinés par nous : celui du jeu (même texte, moins de 3 s) est caché.
@@ -623,7 +597,6 @@ public sealed class DamageNumbers : IDisposable
             {
                 if (kind is FlyTextKind.Healing or FlyTextKind.HealingCrit)
                 {
-                    LastHotText = $"{kind} · val1 {val1} · val2 {val2} · texte1 « {text1.TextValue} » · texte2 « {text2.TextValue} » · icône {icon} · icône dégâts {damageTypeIcon}";
                     HotFromGame(value, kind == FlyTextKind.HealingCrit, icon, ref handled);
                     // Ni un soin que nous avons dessiné ni un de tes HoT : c'est un soin reçu d'un autre joueur.
                     if (!handled && Config.FlyHideGameHealsTaken) handled = true;
