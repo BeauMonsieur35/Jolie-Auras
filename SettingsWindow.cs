@@ -1584,6 +1584,9 @@ public sealed partial class SettingsWindow
         var avoid = Config.AvoidWindows;
         if (ImGui.Checkbox("Masquer les groupes et les barres sous les fenêtres du jeu", ref avoid)) { Config.AvoidWindows = avoid; changed = true; }
 
+        var immersion = Config.Immersion;
+        if (ImGui.Checkbox("Immersion : cacher les icônes et les barres sur une monture", ref immersion)) { Config.Immersion = immersion; changed = true; }
+
         Ui.Section("Infobulle");
         var tooltips = Config.Tooltips;
         if (ImGui.Checkbox("Infobulle au survol", ref tooltips)) { Config.Tooltips = tooltips; changed = true; }
@@ -2250,6 +2253,19 @@ public sealed partial class SettingsWindow
 
         // Apparence : clignotement et icône personnalisée.
         Ui.Section("Apparence");
+        if (selected.Kind == Kind.Cooldown && !selected.IsItem)
+        {
+            // Coût en mana : suit le réglage général, ou forcé pour cette icône.
+            var costNames = new[] { "Selon le réglage général", "Toujours afficher", "Ne jamais afficher" };
+            ImGui.SetNextItemWidth(220);
+            if (ImGui.BeginCombo("Coût en mana##selcost", costNames[Math.Clamp(selected.CostMode, 0, 2)]))
+            {
+                for (var i = 0; i < costNames.Length; i++)
+                    if (ImGui.Selectable(costNames[i], selected.CostMode == i)) { selected.CostMode = i; plugin.Save(); }
+                ImGui.EndCombo();
+            }
+        }
+
         var blink = selected.Blink;
         var pulse = selected.Pulse;
         if (ImGui.Checkbox("Pulser doucement quand l'icône est prête##sel", ref pulse)) { selected.Pulse = pulse; plugin.Save(); }

@@ -50,6 +50,8 @@ public sealed class Entry
     // Suivi d'un effet : l'icône de l'effet remplace celle de l'action tant qu'il est actif, et la surbrillance s'allume quand il est absent (action prête ; sur la cible : seulement avec une cible).
     public bool TrackShowIcon { get; set; }
     public bool GlowWhenMissing { get; set; }
+    // Coût en mana de cette icône : 0 = réglage général, 1 = toujours affiché, 2 = jamais.
+    public int CostMode { get; set; }
     public Vector4 GlowMissingColor { get; set; } = Vector4.One;
     // Coché : l effet suivi (temps et surbrillance) ne s affiche qu une fois l action de remplacement lancée (ex. Sans pitié -> Rupture sonique) : pas de chevauchement avec l icône de remplacement.
     public bool TrackAfterReplacement { get; set; } = true;
@@ -114,7 +116,7 @@ public sealed class Group
                 DelvAnchor = g.DelvAnchor,
                 DelvSide = g.DelvSide,
                 DelvOffset = g.DelvOffset,
-                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, ComboDim = e.ComboDim, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor, TrackShowIcon = e.TrackShowIcon, GlowWhenMissing = e.GlowWhenMissing, GlowMissingColor = e.GlowMissingColor }).ToList(),
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, ComboDim = e.ComboDim, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor, TrackShowIcon = e.TrackShowIcon, GlowWhenMissing = e.GlowWhenMissing, GlowMissingColor = e.GlowMissingColor, CostMode = e.CostMode }).ToList(),
             };
             map[g.Key] = copy.Key;
             result.Add(copy);
@@ -183,6 +185,8 @@ public sealed class Config : IPluginConfiguration
     public int TooltipX { get; set; } = 20;
     public int TooltipY { get; set; } = 20;
     public bool AvoidWindows { get; set; } = true;
+    // Immersion : icônes et barres cachées sur une monture.
+    public bool Immersion { get; set; }
     public int HighlightSpeed { get; set; } = 40;
     public BarMode[] Bars { get; set; } = new BarMode[10];
     public BarMode InventoryMode { get; set; }

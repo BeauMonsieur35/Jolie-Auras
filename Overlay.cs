@@ -124,17 +124,22 @@ public sealed class Overlay
         // Joué (verrouillé) : un groupe s'efface tant qu'une fenêtre du jeu le recouvre.
         var covers = Config.Locked && Config.AvoidWindows ? GameWindows() : new List<(Vector2 Min, Vector2 Max)>();
         var origin = ImGui.GetMainViewport().Pos;
-        foreach (var group in shown)
+        // Immersion : les icônes et les barres se cachent sur une monture (en jeu seulement, pas pendant la mise en place).
+        var immersed = Config.Locked && Config.Immersion && Plugin.Condition[ConditionFlag.Mounted];
+        if (!immersed)
         {
-            var (pos, size) = boxes[group.Key];
-            var min = origin + pos;
-            var max = min + size;
-            if (covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y)) continue;
-            DrawGroup(group, slots[group.Key]);
-        }
+            foreach (var group in shown)
+            {
+                var (pos, size) = boxes[group.Key];
+                var min = origin + pos;
+                var max = min + size;
+                if (covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y)) continue;
+                DrawGroup(group, slots[group.Key]);
+            }
 
-        bars.Draw(player, target, id => boxes.TryGetValue(id, out var b) ? b : null,
-            (min, max) => covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y));
+            bars.Draw(player, target, id => boxes.TryGetValue(id, out var b) ? b : null,
+                (min, max) => covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y));
+        }
 
         DrawTextLayer();
         damageNumbers.Draw();
@@ -669,7 +674,7 @@ public sealed class Overlay
 
         if (Config.Mask) DrawPart(at, size, 0, 0);
         // Pour une action qui coûte de la mana, la portée se lit sur le coût (en rouge), pas par une croix.
-        var costShown = Config.ShowCost && !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
+        var costShown = (slot.Entry.CostMode == 0 ? Config.ShowCost : slot.Entry.CostMode == 1) && !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
                         && state.MpCost != 0;
 
         // Huit images d'animation : colonnes 2 à 4 de la texture, ligne par ligne.
