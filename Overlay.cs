@@ -54,7 +54,7 @@ public sealed class Overlay
 
     private Config Config => plugin.Config;
 
-    private sealed record Slot(Entry Entry, State State, bool Visible, Vector4? Glow = null, float BuffLeft = 0, Look? Look = null);
+    private sealed record Slot(Entry Entry, State State, bool Visible, Vector4? Glow = null, float BuffLeft = 0, Look? Look = null, uint StatusIcon = 0);
 
     public void Draw()
     {
@@ -110,7 +110,7 @@ public sealed class Overlay
                         _ => true,
                     };
                 var visible = !Config.Locked || (look.Show ?? baseVisible);
-                if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible, look.Glow, buffLeft, look));
+                if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible, look.Glow, buffLeft, look, look.EffectIcon && buffLeft > 0 ? plugin.Data.TrackIcon(entry, player, target) : 0));
             }
 
             slots[group.Key] = list;
@@ -572,10 +572,10 @@ public sealed class Overlay
         // Effet suivi actif et option cochée : l'icône de l'effet remplace celle de l'action, avec son décompte.
         var look = slot.Look ?? Look.None;
         var tracking = look.EffectIcon && slot.Entry.TrackBuff != 0 && slot.BuffLeft > 0;
-        var iconId = tracking ? plugin.Data.IconOf(new Entry { Kind = Kind.Buff, Id = slot.Entry.TrackBuff }) : slot.Entry.CustomIcon != 0 ? slot.Entry.CustomIcon : state.IconId;
+        var iconId = tracking ? (slot.StatusIcon != 0 ? slot.StatusIcon : plugin.Data.IconOf(new Entry { Kind = Kind.Buff, Id = slot.Entry.TrackBuff })) : slot.Entry.CustomIcon != 0 ? slot.Entry.CustomIcon : state.IconId;
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
         var cooling = !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
-        if (!tracking && (state.Unavailable || look.Gray || (Config.GrayOnCooldown && cooling)) && gray.Get(iconId) is { } grey) texture = grey;
+        if ((look.Gray || (!tracking && (state.Unavailable || (Config.GrayOnCooldown && cooling)))) && gray.Get(iconId) is { } grey) texture = grey;
         // La surbrillance du jeu (combo, proc) ne s'affiche pas pendant la recharge : l'action n'est pas utilisable.
         var highlighted = (slot.Entry.HighlightProcs && state.Highlighted && !cooling) || slot.Glow != null;
         // Avec le balayage, c'est lui qui assombrit l'icône en recharge.
@@ -590,7 +590,7 @@ public sealed class Overlay
         else if (cooling && state.HasCharges && slot.Entry.Kind == Kind.Cooldown) shade = MathF.Min(shade, 0.45f);
         // Gris pendant la recharge : le gris remplace l'assombrissement (le balayage reste).
         if (Config.GrayOnCooldown && cooling && !state.Unavailable) shade = 1f;
-        if ((gcdActive || state.CastBlocked) && Config.GcdDarken && casting) shade = MathF.Min(shade, 0.6f);
+        if (!tracking && (gcdActive || state.CastBlocked) && Config.GcdDarken && casting) shade = MathF.Min(shade, 0.6f);
         // Transparence : celle d'une règle, sinon le réglage de base de l'icône.
         var alpha = look.Fade ?? (slot.Entry.Fade && !state.Active ? slot.Entry.FadeAlpha : 1f);
         // Apparition (fondu et/ou zoom) : le temps depuis que l'icône est (re)devenue visible.

@@ -727,6 +727,25 @@ public sealed class GameData
         return entry.Alternate == 0 ? name : $"{name}  ou  {NameOf(entry.Alternate)}";
     }
 
+    // Icône de l'effet réellement présent (sa variante selon le niveau ou la synchro), sinon celle de l'effet choisi.
+    public uint TrackIcon(Entry entry, IBattleChara player, IBattleChara? target)
+    {
+        var holder = entry.TrackBuffOnTarget ? target : player;
+        if (holder != null && entry.TrackBuff != 0)
+        {
+            var ids = sameName.TryGetValue(entry.TrackBuff, out var group) ? group : new HashSet<uint> { entry.TrackBuff };
+            var sheet = data.GetExcelSheet<StatusRow>();
+            foreach (var status in holder.StatusList)
+            {
+                if (!ids.Contains(status.StatusId)) continue;
+                if (entry.TrackBuffOnTarget && status.SourceId != player.EntityId) continue;
+                if (sheet.TryGetRow(status.StatusId, out var row) && row.Icon != 0) return (uint)row.Icon;
+            }
+        }
+
+        return IconOf(new Entry { Kind = Kind.Buff, Id = entry.TrackBuff });
+    }
+
     public uint IconOf(Entry entry)
     {
         if (entry.IsItem)
