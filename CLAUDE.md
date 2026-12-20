@@ -35,7 +35,7 @@ Plugin Dalamud (FFXIV) nommé **JolieAuras** : un suivi de recharges, buffs (sur
 ## Comportements à connaître
 - **Lignées d'actions** : `GameData.EnsureLineage` regroupe les versions améliorées d'une même action, grâce à `GetAdjustedActionId`, à `IsUpgrade`, au nom avec chiffre romain, et au tableau `KnownUpgrades`. Ce tableau a été écrit de mémoire : s'il manque une paire d'actions, l'ajouter.
 - **Entrées** : Visibilité (Toujours, Si actif, Si inactif, Si utilisable), Suivre le combo, Remplacement automatique du jeu (`NoAuto`), Action de remplacement (`Alternate`, affichée dès qu'elle est utilisable).
-- **Info-bulle** : celle du jeu est repositionnée par `AddonLifecycle` sur l'événement `PreDraw` de l'addon `ActionDetail`.
+- **Info-bulle** : celle de JolieAuras (ImGui, `Overlay.Tooltip` et `TooltipText.cs` pour les couleurs des termes). Plus d'info-bulle du jeu ni de cadre déplaçable.
 - **Polices** : vraies polices ImGui de taille réelle (19 pour les réglages, 21 pour le sélecteur), jamais `SetWindowFontScale` (texte flou).
 - Au premier lancement, la config des anciens noms (`JolieAura`, `PistoAuras`) est importée.
 

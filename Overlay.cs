@@ -25,8 +25,6 @@ public sealed class Overlay
     private Vector2 dragRaw;
     private Entry? dragEntry;
     private bool casting;
-    private bool tooltipThisFrame;
-    private bool gameTooltipShown;
     private readonly Dictionary<uint, double> flashes = new();
     private readonly Dictionary<int, (bool Active, float Elapsed)> recasts = new();
     private Group? dragFrom;
@@ -43,13 +41,10 @@ public sealed class Overlay
         bars = new BarsOverlay(plugin) { TextLayer = textLayer };
         meter = new MeterWindow(plugin);
         damageNumbers = new DamageNumbers(plugin);
-        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, "ActionDetail", OnTooltipPreDraw);
     }
 
     public void Dispose()
     {
-        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PreDraw, "ActionDetail", OnTooltipPreDraw);
-        HideGameTooltip();
         fonts.Dispose();
         gray.Dispose();
         bars.Dispose();
@@ -83,11 +78,9 @@ public sealed class Overlay
         // Fin de l'assombrissement un peu avant la fin de l'incantation, comme sur la barre du jeu.
         casting = player.IsCasting && player.TotalCastTime > 0
                   && player.CurrentCastTime / player.TotalCastTime < Config.DarkenEnd / 100f;
-        tooltipThisFrame = false;
         textLayer.Clear();
         if (Config.Flash) DetectUse();
         if (!Config.Locked && Config.ShowGrid) DrawGrid();
-        if (!Config.Locked && Config.TooltipFrame) DrawTooltipFrame();
 
         var target = Plugin.Targets.Target as IBattleChara;
         var slots = new Dictionary<Guid, List<Slot>>();
@@ -102,7 +95,7 @@ public sealed class Overlay
             foreach (var entry in group.Entries)
             {
                 // Anciennes options converties en règles (une fois), puis conditions de l'icône évaluées.
-                if (entry.RulesVersion < 2) IconRules.Migrate(entry);
+                if (entry.RulesVersion < 3) IconRules.Migrate(entry);
                 var state = plugin.Data.Read(entry, player, target);
                 var buffLeft = plugin.Data.TrackLeft(entry, player, target) ?? 0;
                 var look = plugin.Data.Evaluate(entry, state, buffLeft, player, target);
@@ -156,8 +149,6 @@ public sealed class Overlay
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);
 
-        // L'infobulle du jeu disparaît dès que la souris quitte l'icône.
-        if (!tooltipThisFrame) HideGameTooltip();
 
         // Les suppressions et déplacements sont appliqués après le dessin.
         if (pending != null)
@@ -681,7 +672,7 @@ public sealed class Overlay
 
         if (Config.Mask) DrawPart(at, size, 0, 0);
         // Pour une action qui coûte de la mana, la portée se lit sur le coût (en rouge), pas par une croix.
-        var costShown = (look.Cost == 0 ? Config.ShowCost : look.Cost == 1) && !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
+        var costShown = (look.Cost != 0 ? look.Cost == 1 : slot.Entry.CostMode == 0 ? Config.ShowCost : slot.Entry.CostMode == 1) && !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
                         && state.MpCost != 0;
 
         // Huit images d'animation : colonnes 2 à 4 de la texture, ligne par ligne.
@@ -1065,109 +1056,6 @@ public sealed class Overlay
         return best?.Color ?? Config.CooldownColor;
     }
 
-    private uint gameTooltipId;
-
-    // Cadre à déplacer (déverrouillé) : l'infobulle s'affiche à partir de son coin supérieur gauche.
-    private void DrawTooltipFrame()
-    {
-        var origin = ImGui.GetMainViewport().Pos;
-        ImGui.SetNextWindowPos(origin + Config.TooltipAnchor, ImGuiCond.Appearing);
-        // Même taille que la vraie infobulle (relevée la dernière fois qu'elle s'est affichée).
-        if (seenSize.X > 50 && seenSize.Y > 50 && (MathF.Abs(seenSize.X - Config.TooltipW) > 1 || MathF.Abs(seenSize.Y - Config.TooltipH) > 1))
-        {
-            Config.TooltipW = seenSize.X;
-            Config.TooltipH = seenSize.Y;
-            plugin.Save();
-        }
-
-        ImGui.SetNextWindowSize(new Vector2(Config.TooltipW, Config.TooltipH), ImGuiCond.Always);
-        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.1f, 0.25f, 0.35f, 0.75f));
-        if (ImGui.Begin("Cadre de l'infobulle###jolietooltip", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoResize))
-        {
-            ImGui.TextWrapped("Cadre de l'infobulle, à sa taille réelle : déplace-le, l'infobulle des actions s'affichera exactement ici.");
-            ImGui.TextWrapped("(Survole une icône une fois pour qu'il prenne la taille exacte.)");
-            var moved = ImGui.GetWindowPos() - origin;
-            if (moved != Config.TooltipAnchor)
-            {
-                Config.TooltipAnchor = moved;
-                if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) plugin.Save();
-            }
-        }
-
-        ImGui.End();
-        ImGui.PopStyleColor();
-    }
-    // Infobulle d'action du jeu, accrochée à une barre d'action existante ; faux si le jeu ne la montre pas.
-    private unsafe bool ShowGameTooltip(uint actionId)
-    {
-        var bar = (AtkUnitBase*)Plugin.GameGui.GetAddonByName("_ActionBar").Address;
-        var stage = AtkStage.Instance();
-        if (bar == null || bar->RootNode == null || stage == null) return false;
-        if (gameTooltipShown && gameTooltipId == actionId)
-        {
-            MoveGameTooltip();
-            return true;
-        }
-
-        var args = new AtkTooltipManager.AtkTooltipArgs();
-        args.ActionArgs.Id = (int)actionId;
-        args.ActionArgs.Flags = 1;
-        args.ActionArgs.Kind = DetailKind.Action;
-        stage->TooltipManager.ShowTooltip(AtkTooltipType.Action, bar->Id, bar->RootNode, &args);
-
-        gameTooltipShown = true;
-        gameTooltipId = actionId;
-        tooltipFrames = 0;
-        MoveGameTooltip();
-        return true;
-    }
-
-    private int tooltipFrames;
-    private bool tooltipMoves;
-    private Vector2 tooltipTarget;
-    private Vector2 seenSize;
-
-    // Calcule où l'infobulle doit être (cadre déplaçable, sinon près de la souris).
-    private void MoveGameTooltip()
-    {
-        tooltipMoves = Config.TooltipFrame || Config.TooltipNearMouse;
-        if (!tooltipMoves) return;
-        var from = Config.TooltipFrame ? Config.TooltipAnchor : ImGui.GetMousePos() - ImGui.GetMainViewport().Pos;
-        tooltipTarget = from + new Vector2(Config.TooltipX, Config.TooltipY);
-    }
-
-    // Juste avant que le jeu dessine l'infobulle : on la place alors, après son propre placement, pour qu'elle ne saute pas.
-    // Elle reste transparente les toutes premières images.
-    private unsafe void OnTooltipPreDraw(AddonEvent type, AddonArgs args)
-    {
-        if (!gameTooltipShown || !tooltipMoves) return;
-        var detail = (AtkUnitBase*)args.Addon.Address;
-        if (detail == null) return;
-
-        if (detail->RootNode != null && detail->RootNode->Width > 0)
-            seenSize = new Vector2(detail->RootNode->Width, detail->RootNode->Height) * detail->Scale;
-        detail->SetPosition((short)Math.Clamp(tooltipTarget.X, 0, short.MaxValue), (short)Math.Clamp(tooltipTarget.Y, 0, short.MaxValue));
-        if (detail->RootNode == null) return;
-        if (tooltipFrames < 2)
-        {
-            detail->RootNode->Color.A = 0;
-            tooltipFrames++;
-        }
-        else
-        {
-            detail->RootNode->Color.A = 255;
-        }
-    }
-
-    private unsafe void HideGameTooltip()
-    {
-        if (!gameTooltipShown) return;
-        gameTooltipShown = false;
-        var bar = (AtkUnitBase*)Plugin.GameGui.GetAddonByName("_ActionBar").Address;
-        var stage = AtkStage.Instance();
-        if (bar != null && stage != null) stage->TooltipManager.HideTooltip(bar->Id);
-    }
-
     // Une action vient d'être utilisée quand l'un de ses groupes de recharge (GCD compris) redémarre.
     private unsafe void DetectUse()
     {
@@ -1191,36 +1079,34 @@ public sealed class Overlay
         foreach (var old in flashes.Where(f => now - f.Value > 1).Select(f => f.Key).ToList()) flashes.Remove(old);
     }
 
-    // Testé à la position de la souris : la fenêtre verrouillée laisse passer les clics.
+    // Infobulle JolieAuras, testée à la position de la souris : la fenêtre verrouillée laisse passer les clics.
     private void Tooltip(Slot slot, Vector2 at, Vector2 size)
     {
         var mouse = ImGui.GetMousePos();
         if (mouse.X < at.X || mouse.Y < at.Y || mouse.X >= at.X + size.X || mouse.Y >= at.Y + size.Y) return;
 
-        tooltipThisFrame = true;
+        var state = slot.State;
+        var width = ImGui.GetFontSize() * 24;
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10));
+        ImGui.BeginTooltip();
+        ImGui.TextColored(new Vector4(1f, 0.85f, 0.45f, 1f), state.Name);
+
         if (slot.Entry.IsItem)
         {
-            ImGui.SetTooltip($"{slot.State.Name} : {slot.State.Charges} en inventaire");
-            return;
+            TooltipText.Draw($"{state.Charges} en inventaire", width);
         }
-
-        if (slot.Entry.Kind == Kind.Cooldown && ShowGameTooltip(slot.State.Id)) return;
-
-        var (description, recast) = plugin.Data.Describe(slot.Entry.Kind, slot.State.Id);
-        if (Config.TooltipFrame)
-            ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + Config.TooltipAnchor + new Vector2(Config.TooltipX, Config.TooltipY));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8));
-        ImGui.BeginTooltip();
-        ImGui.PushTextWrapPos(ImGui.GetFontSize() * 24);
-        ImGui.TextUnformatted(slot.State.Name);
-        if (recast > 0) ImGui.TextUnformatted($"Recharge : {recast:0.#} s");
-        if (description.Length > 0)
+        else
         {
-            ImGui.Separator();
-            ImGui.TextUnformatted(description);
+            var (description, recast) = plugin.Data.Describe(slot.Entry.Kind, state.Id);
+            if (recast > 0) TooltipText.Draw($"Recharge : {recast:0.#} s", width);
+            if (slot.Entry.Kind == Kind.Cooldown && state.MpCost > 0) TooltipText.Draw($"Coût : {state.MpCost} PM", width);
+            if (description.Length > 0)
+            {
+                ImGui.Separator();
+                TooltipText.Draw(description, width);
+            }
         }
 
-        ImGui.PopTextWrapPos();
         ImGui.EndTooltip();
         ImGui.PopStyleVar();
     }

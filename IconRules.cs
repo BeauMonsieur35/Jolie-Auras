@@ -94,16 +94,18 @@ public static class IconRules
     // Reprend les anciennes options de l'icône sous forme de règles (une seule fois par icône).
     public static void Migrate(Entry e)
     {
-        if (e.RulesVersion >= 2) return;
-        if (e.RulesVersion == 1)
+        if (e.RulesVersion >= 3) return;
+        if (e.RulesVersion >= 1)
         {
-            // Version 1 : l'affichage et la transparence avaient été convertis en règles. Ils redeviennent des réglages de base.
-            e.RulesVersion = 2;
-            RemoveBaseRules(e);
+            // Versions 1 et 2 : l'affichage, la transparence (v1) et le coût en mana (v1 et v2) avaient été convertis en règles.
+            // Ce sont des réglages de base : les règles ainsi créées sont retirées.
+            if (e.RulesVersion == 1) RemoveBaseRules(e);
+            RemoveCostRule(e);
+            e.RulesVersion = 3;
             return;
         }
 
-        e.RulesVersion = 2;
+        e.RulesVersion = 3;
 
         IconRule Rule(IconCond[] conds, params IconAct[] acts) => new() { If = conds.ToList(), Then = acts.ToList() };
         IconCond Cond(CondType type, bool not = false, uint effect = 0, bool onTarget = false, int seconds = 5) =>
@@ -123,10 +125,17 @@ public static class IconRules
         if (e.TrackShowIcon && e.TrackBuff != 0) rules.Add(Rule(Array.Empty<IconCond>(), Act(ActType.EffectIcon)));
         if (e.Pulse) rules.Add(Rule(new[] { Cond(CondType.Ready) }, Act(ActType.Pulse)));
         if (e.Blink) rules.Add(Rule(new[] { Cond(CondType.TimeBelow, seconds: e.BlinkBelow) }, Act(ActType.Blink, speed: e.BlinkSpeed)));
-        if (e.CostMode == 1) rules.Add(Rule(Array.Empty<IconCond>(), Act(ActType.ShowCost)));
-        if (e.CostMode == 2) rules.Add(Rule(Array.Empty<IconCond>(), Act(ActType.HideCost)));
 
         e.Rules.AddRange(rules);
+    }
+
+    // Retire la règle sans condition créée pour le coût en mana (CostMode).
+    private static void RemoveCostRule(Entry e)
+    {
+        var wanted = e.CostMode == 1 ? ActType.ShowCost : e.CostMode == 2 ? ActType.HideCost : (ActType?)null;
+        if (wanted == null) return;
+        var rule = e.Rules.FirstOrDefault(r => r.If.Count == 0 && r.Then.Count == 1 && r.Then[0].Type == wanted);
+        if (rule != null) e.Rules.Remove(rule);
     }
 
     // Retire les règles créées par la première conversion pour l'affichage (Visibility) et la transparence (Fade).

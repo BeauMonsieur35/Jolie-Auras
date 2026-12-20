@@ -176,17 +176,8 @@ public sealed class Config : IPluginConfiguration
     public bool GcdSweep { get; set; } = true;
     public bool GcdDarken { get; set; } = true;
     public int DarkenEnd { get; set; } = 90;
-    public bool GameTooltip { get; set; } = true;
-    // Taille de l'infobulle du jeu, relevée à son dernier affichage : sert à dimensionner le cadre déplaçable.
-    public float TooltipW { get; set; } = 556;
-    public float TooltipH { get; set; } = 458;
     public bool Flash { get; set; } = true;
     public int FlashIntensity { get; set; } = 100;
-    public bool TooltipNearMouse { get; set; } = true;
-    public bool TooltipFrame { get; set; } = true;
-    public Vector2 TooltipAnchor { get; set; } = new(700, 420);
-    public int TooltipX { get; set; } = 20;
-    public int TooltipY { get; set; } = 20;
     public bool AvoidWindows { get; set; } = true;
     // Immersion : icônes et barres cachées sur une monture.
     public bool Immersion { get; set; }

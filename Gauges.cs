@@ -9,7 +9,7 @@ public enum GaugeUnit { Count, Gauge, Seconds }
 
 // Une ressource propre à un job : son identifiant (enregistré), son nom, le job, son maximum et sa lecture.
 // Alt : la jauge a un deuxième état (ex. Glace ombrale au lieu de Feu astral), dessiné avec la deuxième couleur de la barre.
-public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit, float Max, Func<IJobGauges, float> Read, Func<IJobGauges, bool>? Alt = null, string AltLabel = "");
+public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit, float Max, Func<IJobGauges, float> Read, Func<IJobGauges, bool>? Alt = null, string AltLabel = "", Func<IJobGauges, bool[]>? Cells = null);
 
 public static class Gauges
 {
@@ -27,7 +27,13 @@ public static class Gauges
     private static GaugeDef Timer(string id, uint job, string label, float max, Func<IJobGauges, float> read) => new(id, job, label, GaugeUnit.Seconds, max, read);
 
     // Maximum réel selon le niveau (synchronisation comprise) : Pistosabreur, 2 cartouches avant le niveau 88.
-    public static float MaxFor(GaugeDef def, int level) => def.Id == "gnb.ammo" ? (level >= 88 ? 3 : 2) : def.Max;
+    public static float MaxFor(GaugeDef def, int level) => def.Id switch
+    {
+        "gnb.ammo" => level >= 88 ? 3 : 2,
+        // Astromancien : 3 cartes, plus la carte de l'Arcane mineur (niveau 70).
+        "ast.arcana" => level >= 70 ? 4 : 3,
+        _ => def.Max,
+    };
 
     public static readonly GaugeDef[] All =
     {
@@ -45,6 +51,19 @@ public static class Gauges
         Count("sch.aetherflow", SCH, "Flux d'éther", 3, g => g.Get<SCHGauge>().Aetherflow),
         Gauge("sch.fairy", SCH, "Jauge de la fée", g => g.Get<SCHGauge>().FairyGauge),
         Timer("sch.seraph", SCH, "Durée de Séraphin", 22, g => Sec(g.Get<SCHGauge>().SeraphTimer)),
+        // Une case par carte (allumée quand la carte est tirée), la 4e pour l'Arcane mineur ; l'autre couleur marque le tirage ombral.
+        new("ast.arcana", AST, "Cartes (3, ou 4 avec Arcane mineur)", GaugeUnit.Count, 4,
+            g =>
+            {
+                var gauge = g.Get<ASTGauge>();
+                return (gauge.Card1 != CardType.None ? 1 : 0) + (gauge.Card2 != CardType.None ? 1 : 0) + (gauge.Card3 != CardType.None ? 1 : 0) + (gauge.DrawnCrownCard != CardType.None ? 1 : 0);
+            },
+            g => g.Get<ASTGauge>().ActiveDraw == DrawType.Umbral, "Tirage ombral",
+            g =>
+            {
+                var gauge = g.Get<ASTGauge>();
+                return new[] { gauge.Card1 != CardType.None, gauge.Card2 != CardType.None, gauge.Card3 != CardType.None, gauge.DrawnCrownCard != CardType.None };
+            }),
         Count("ast.cards", AST, "Cartes tirées", 3, g =>
         {
             var gauge = g.Get<ASTGauge>();

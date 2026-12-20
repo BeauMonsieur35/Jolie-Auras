@@ -392,6 +392,7 @@ public sealed partial class SettingsWindow
                 // Les conditions sont copiées telles quelles (les anciennes options sont déjà converties en règles).
                 IconRules.Migrate(other);
                 other.Rules = selected.Rules.Select(r => r.Clone()).ToList();
+                other.CostMode = selected.CostMode;
                 other.Fade = selected.Fade;
                 other.FadeAlpha = selected.FadeAlpha;
                 if (other.Kind == selected.Kind)
@@ -452,32 +453,31 @@ public sealed partial class SettingsWindow
             ImGui.EndCombo();
         }
 
-        // Astrologue : trois barres distinctes, une par carte, orange quand la carte est tirée.
+        // Astromancien : une seule barre, une case par carte (la 4e avec l'Arcane mineur), orange en tirage astral et bleue en tirage ombral.
         if (job == 33)
         {
             ImGui.SameLine();
-            if (ImGui.Button("Ajouter les 3 barres de cartes"))
+            if (ImGui.Button("Ajouter la barre de cartes"))
             {
-                var start = new Vector2(600, 300);
-                for (var i = 1; i <= 3; i++)
+                var created = new TrackerBar
                 {
-                    plugin.Bars.Add(new TrackerBar
-                    {
-                        JobId = job,
-                        Source = BarSource.Gauge,
-                        GaugeId = $"ast.card{i}",
-                        Name = $"Carte {i}",
-                        Position = start + new Vector2((i - 1) * 74, 0),
-                        Width = 70,
-                        Height = 14,
-                        ShowIcon = false,
-                        ShowName = false,
-                        ShowTime = false,
-                        HideWhenIdle = false,
-                        Color = new Vector4(1f, 0.55f, 0.1f, 1f),
-                    });
-                }
-
+                    JobId = job,
+                    Source = BarSource.Gauge,
+                    GaugeId = "ast.arcana",
+                    Name = "Cartes",
+                    Position = new Vector2(600, 300),
+                    Width = 220,
+                    Height = 16,
+                    Segmented = true,
+                    ShowIcon = false,
+                    ShowName = false,
+                    ShowTime = false,
+                    HideWhenIdle = false,
+                    Color = new Vector4(1f, 0.55f, 0.1f, 1f),
+                    AltColor = new Vector4(0.45f, 0.6f, 1f, 1f),
+                };
+                plugin.Bars.Add(created);
+                selectedBar = created.Key;
                 plugin.Save();
             }
         }
@@ -1198,6 +1198,12 @@ public sealed partial class SettingsWindow
             ImGui.EndTabItem();
         }
 
+        if (Ui.Tab("Curseur"))
+        {
+            DrawCursor();
+            ImGui.EndTabItem();
+        }
+
         if (Ui.Tab("Outils"))
         {
             DrawTools();
@@ -1522,55 +1528,131 @@ public sealed partial class SettingsWindow
     }
 
     // Affichage général, infobulle et animations.
+    // Sous-options : décalées vers la droite, avec un trait vertical qui les relie à l'option au-dessus.
+    private Vector2 subStart;
+
+    private void SubBegin()
+    {
+        ImGui.Indent(26);
+        subStart = ImGui.GetCursorScreenPos();
+    }
+
+    private void SubEnd()
+    {
+        var end = ImGui.GetCursorScreenPos();
+        var x = subStart.X - 14;
+        ImGui.GetWindowDrawList().AddLine(new Vector2(x, subStart.Y), new Vector2(x, end.Y - ImGui.GetStyle().ItemSpacing.Y), ImGui.GetColorU32(new Vector4(0.35f, 0.8f, 1f, 0.55f)), 2f);
+        ImGui.Unindent(26);
+    }
+
+    // Curseur compact : étroit, avec son nom à droite.
+    private static bool Slim(string label, ref int value, int min, int max)
+    {
+        ImGui.SetNextItemWidth(260);
+        return ImGui.SliderInt(label, ref value, min, max);
+    }
+
     private void DrawGeneral()
     {
         var changed = false;
 
-        Ui.Section("Affichage");
+        Ui.Section("Icônes et barres");
         var mask = Config.Mask;
         if (ImGui.Checkbox("Masque (style interface modifiée)", ref mask)) { Config.Mask = mask; changed = true; }
-
         var cost = Config.ShowCost;
         if (ImGui.Checkbox("Afficher le coût en mana", ref cost)) { Config.ShowCost = cost; changed = true; }
+        var avoid = Config.AvoidWindows;
+        if (ImGui.Checkbox("Masquer sous les fenêtres du jeu", ref avoid)) { Config.AvoidWindows = avoid; changed = true; }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Les groupes et les barres s'effacent tant qu'une fenêtre du jeu (inventaire, carte...) les recouvre.");
+        var immersion = Config.Immersion;
+        if (ImGui.Checkbox("Immersion : cacher les icônes et les barres sur une monture", ref immersion)) { Config.Immersion = immersion; changed = true; }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Cache toutes les icônes et barres de JolieAuras, y compris celles accrochées à DelvUI. Les réglages restent visibles quand le plugin est déverrouillé.");
 
+        Ui.Section("Rappels au milieu de l'écran");
         var role = Config.RoleReminder;
-        if (ImGui.Checkbox("Rappel de posture de tank manquante (au milieu de l'écran)", ref role)) { Config.RoleReminder = role; changed = true; }
+        if (ImGui.Checkbox("Posture de tank manquante", ref role)) { Config.RoleReminder = role; changed = true; }
         var foodRemind = Config.FoodReminder;
-        if (ImGui.Checkbox("Rappel de nourriture manquante (au milieu de l'écran)", ref foodRemind)) { Config.FoodReminder = foodRemind; changed = true; }
+        if (ImGui.Checkbox("Nourriture manquante", ref foodRemind)) { Config.FoodReminder = foodRemind; changed = true; }
         var petRemind = Config.PetReminder;
-        if (ImGui.Checkbox("Rappel de familier absent (Invocateur, Érudit)", ref petRemind)) { Config.PetReminder = petRemind; changed = true; }
+        if (ImGui.Checkbox("Familier absent (Invocateur, Érudit)", ref petRemind)) { Config.PetReminder = petRemind; changed = true; }
         var kardiaRemind = Config.KardiaReminder;
-        if (ImGui.Checkbox("Rappel de Kardia absente (Sage)", ref kardiaRemind)) { Config.KardiaReminder = kardiaRemind; changed = true; }
+        if (ImGui.Checkbox("Kardia absente (Sage)", ref kardiaRemind)) { Config.KardiaReminder = kardiaRemind; changed = true; }
         if (Config.RoleReminder || Config.FoodReminder || Config.PetReminder || Config.KardiaReminder)
         {
-            var roleSize = Config.RoleReminderSize;
-            if (ImGui.SliderFloat("Taille du rappel##role", ref roleSize, 30, 200, "%.0f")) { Config.RoleReminderSize = roleSize; changed = true; }
+            SubBegin();
+            var roleSize = (int)Config.RoleReminderSize;
+            if (Slim("Taille des rappels##role", ref roleSize, 30, 200)) { Config.RoleReminderSize = roleSize; changed = true; }
+            SubEnd();
         }
 
+        Ui.Section("Bouton sur la mini-carte");
         var showButton = Config.ShowButton;
-        if (ImGui.Checkbox("Bouton JolieAuras sur la mini-carte (ouvre les réglages)", ref showButton)) { Config.ShowButton = showButton; changed = true; }
+        if (ImGui.Checkbox("Afficher le bouton JolieAuras (ouvre les réglages)", ref showButton)) { Config.ShowButton = showButton; changed = true; }
         if (Config.ShowButton)
         {
+            SubBegin();
             var buttonSize = Config.MapButtonSize;
-            if (Ui.Slider("buttonsize", "Taille du bouton", ref buttonSize, 16, 64)) { Config.MapButtonSize = buttonSize; changed = true; }
+            if (Slim("Taille##buttonsize", ref buttonSize, 16, 64)) { Config.MapButtonSize = buttonSize; changed = true; }
             var buttonX = Config.MapButtonX;
-            if (Ui.Slider("buttonx", "Décalage X du bouton", ref buttonX, -300, 100)) { Config.MapButtonX = buttonX; changed = true; }
+            if (Slim("Décalage X##buttonx", ref buttonX, -300, 100)) { Config.MapButtonX = buttonX; changed = true; }
             var buttonY = Config.MapButtonY;
-            if (Ui.Slider("buttony", "Décalage Y du bouton", ref buttonY, -300, 100)) { Config.MapButtonY = buttonY; changed = true; }
+            if (Slim("Décalage Y##buttony", ref buttonY, -300, 100)) { Config.MapButtonY = buttonY; changed = true; }
+            SubEnd();
         }
 
+        Ui.Section("Infobulle");
+        var tooltips = Config.Tooltips;
+        if (ImGui.Checkbox("Infobulle JolieAuras au survol des icônes", ref tooltips)) { Config.Tooltips = tooltips; changed = true; }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Affiche le nom, la recharge, le coût et la description. Elle passe toujours devant le reste. Le jeu n'affiche plus la sienne.");
+        if (Config.Tooltips)
+        {
+            SubBegin();
+            ImGui.TextColored(Ui.Muted, "Code couleur des termes :");
+            ImGui.TextColored(TooltipText.Damage, "Dégâts, puissance");
+            ImGui.SameLine();
+            ImGui.TextColored(TooltipText.Heal, "Soins, PV");
+            ImGui.SameLine();
+            ImGui.TextColored(TooltipText.Mana, "Mana, PM");
+            ImGui.TextColored(TooltipText.Time, "Durées, recharge");
+            ImGui.SameLine();
+            ImGui.TextColored(TooltipText.Effect, "Effets, bonus");
+            ImGui.SameLine();
+            ImGui.TextColored(TooltipText.Condition, "Conditions, combo");
+            ImGui.SameLine();
+            ImGui.TextColored(TooltipText.Number, "Nombres");
+            SubEnd();
+        }
+
+        Ui.Section("Animations");
+        var fadeIn = Config.FadeIn;
+        if (ImGui.Checkbox("Icônes qui apparaissent en fondu", ref fadeIn)) { Config.FadeIn = fadeIn; changed = true; }
+        var zoomIn = Config.ZoomIn;
+        if (ImGui.Checkbox("Icônes qui grandissent en apparaissant", ref zoomIn)) { Config.ZoomIn = zoomIn; changed = true; }
+
+        if (changed) plugin.Save();
+    }
+
+    // Curseur : le rond qui suit la souris (position par rapport à la cible, GCD).
+    private void DrawCursor()
+    {
+        var changed = false;
+
+        Ui.Section("Rond autour du curseur");
+        ImGui.TextColored(Ui.Muted, "Un rond suit ta souris. Sa couleur donne ta position par rapport à la cible, et un arc jaune balaie le rond pendant le GCD.");
         var ring = Config.CursorRing;
-        if (ImGui.Checkbox("Rond autour du curseur (position par rapport à la cible, GCD)", ref ring)) { Config.CursorRing = ring; changed = true; }
+        if (ImGui.Checkbox("Afficher le rond (position par rapport à la cible, GCD)", ref ring)) { Config.CursorRing = ring; changed = true; }
         if (Config.CursorRing)
         {
+            SubBegin();
             var ringSize = Config.CursorRingSize;
-            if (Ui.Slider("ringsize", "Taille du rond", ref ringSize, 16, 96)) { Config.CursorRingSize = ringSize; changed = true; }
+            if (Slim("Taille##ringsize", ref ringSize, 16, 96)) { Config.CursorRingSize = ringSize; changed = true; }
             var ringX = Config.CursorRingDx;
-            if (Ui.Slider("ringx", "Décalage horizontal", ref ringX, -40, 40)) { Config.CursorRingDx = ringX; changed = true; }
+            if (Slim("Décalage horizontal##ringx", ref ringX, -40, 40)) { Config.CursorRingDx = ringX; changed = true; }
             var ringY = Config.CursorRingDy;
-            if (Ui.Slider("ringy", "Décalage vertical", ref ringY, -40, 40)) { Config.CursorRingDy = ringY; changed = true; }
+            if (Slim("Décalage vertical##ringy", ref ringY, -40, 40)) { Config.CursorRingDy = ringY; changed = true; }
             var ringGcd = Config.CursorRingGcd;
             if (ImGui.Checkbox("Balayage du GCD sur le rond", ref ringGcd)) { Config.CursorRingGcd = ringGcd; changed = true; }
+            ImGui.TextColored(Ui.Muted, "Couleurs selon ta position par rapport à la cible :");
             var cBack = Config.RingBackColor;
             if (ImGui.ColorEdit4("Dos##ring", ref cBack, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.RingBackColor = cBack; changed = true; }
             ImGui.SameLine();
@@ -1582,32 +1664,8 @@ public sealed partial class SettingsWindow
             ImGui.SameLine();
             var cNone = Config.RingNoneColor;
             if (ImGui.ColorEdit4("Sans cible##ring", ref cNone, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.RingNoneColor = cNone; changed = true; }
+            SubEnd();
         }
-
-        var avoid = Config.AvoidWindows;
-        if (ImGui.Checkbox("Masquer les groupes et les barres sous les fenêtres du jeu", ref avoid)) { Config.AvoidWindows = avoid; changed = true; }
-
-        var immersion = Config.Immersion;
-        if (ImGui.Checkbox("Immersion : cacher les icônes et les barres sur une monture", ref immersion)) { Config.Immersion = immersion; changed = true; }
-
-        Ui.Section("Infobulle");
-        var tooltips = Config.Tooltips;
-        if (ImGui.Checkbox("Infobulle au survol", ref tooltips)) { Config.Tooltips = tooltips; changed = true; }
-
-        if (Config.Tooltips)
-        {
-            var frame = Config.TooltipFrame;
-            if (ImGui.Checkbox("Infobulle dans un cadre déplaçable (déverrouillé)", ref frame)) { Config.TooltipFrame = frame; changed = true; }
-
-            var near = Config.TooltipNearMouse;
-            if (!Config.TooltipFrame && ImGui.Checkbox("Infobulle du jeu près de la souris", ref near)) { Config.TooltipNearMouse = near; changed = true; }
-        }
-
-        Ui.Section("Animations");
-        var fadeIn = Config.FadeIn;
-        if (ImGui.Checkbox("Icônes qui apparaissent en fondu", ref fadeIn)) { Config.FadeIn = fadeIn; changed = true; }
-        var zoomIn = Config.ZoomIn;
-        if (ImGui.Checkbox("Icônes qui grandissent en apparaissant", ref zoomIn)) { Config.ZoomIn = zoomIn; changed = true; }
 
         if (changed) plugin.Save();
     }
@@ -2327,8 +2385,12 @@ public sealed partial class SettingsWindow
     private void DrawEntryEditor(Group group, Entry selected, bool menu)
     {
         IconRules.Migrate(selected);
-        Ui.Section("Réglages de base");
-        ImGui.TextColored(Ui.Muted, "Ces réglages valent par défaut. Une règle de la section « Conditions » (plus bas) passe avant eux.");
+        // Catégories en onglets : réglages de base, surbrillance, apparence, durée d'un effet, conditions.
+        if (ImGui.BeginTabBar("icontabs"))
+        {
+        if (Ui.Tab("Réglages de base"))
+        {
+        ImGui.TextColored(Ui.Muted, "Ces réglages valent par défaut. Une règle de l'onglet « Conditions » passe avant eux.");
 
         var labels = selected.Kind == Kind.Cooldown ? VisibilityCooldown : VisibilityStatus;
         if (ImGui.BeginCombo("Affichage##sel", labels[(int)selected.Visibility]))
@@ -2341,6 +2403,19 @@ public sealed partial class SettingsWindow
             }
 
             ImGui.EndCombo();
+        }
+
+        if (selected.Kind == Kind.Cooldown && !selected.IsItem)
+        {
+            // Coût en mana : suit le réglage général, ou forcé pour cette icône (une règle peut le changer).
+            var costNames = new[] { "Selon le réglage général", "Toujours afficher", "Ne jamais afficher" };
+            ImGui.SetNextItemWidth(220);
+            if (ImGui.BeginCombo("Coût en mana##selcost", costNames[Math.Clamp(selected.CostMode, 0, 2)]))
+            {
+                for (var i = 0; i < costNames.Length; i++)
+                    if (ImGui.Selectable(costNames[i], selected.CostMode == i)) { selected.CostMode = i; plugin.Save(); }
+                ImGui.EndCombo();
+            }
         }
 
         var fade = selected.Fade;
@@ -2369,7 +2444,8 @@ public sealed partial class SettingsWindow
         }
 
         ImGui.Spacing();
-        Ui.Section("Surbrillance du jeu");
+        Ui.Section("Surbrillance");
+        ImGui.TextColored(Ui.Muted, "Surbrillance du jeu (combos et procs). Pour une surbrillance personnalisée, utilise l'onglet « Conditions ».");
         if (selected.Kind == Kind.Cooldown)
         {
             var procs = selected.HighlightProcs;
@@ -2378,7 +2454,7 @@ public sealed partial class SettingsWindow
 
         var hlSpeed = selected.HighlightSpeed;
         if (Ui.Slider("hlspeed" + selected.Key, "Vitesse des pointillés", ref hlSpeed, 2, 40)) { selected.HighlightSpeed = hlSpeed; plugin.Save(); }
-        // Apparence : icône personnalisée.
+        ImGui.Spacing();
         Ui.Section("Apparence");
         if (selected.CustomIcon == 0)
         {
@@ -2402,9 +2478,9 @@ public sealed partial class SettingsWindow
         ImGui.SetNextItemWidth(140);
         if (ImGui.InputInt("Numéro d'icône du jeu##icone", ref typed, 0, 0)) { selected.CustomIcon = (uint)Math.Clamp(typed, 0, 999999); plugin.Save(); }
 
-        if (true)
+        ImGui.Spacing();
+        Ui.Section("Durée d'un effet sur l'icône");
         {
-            Ui.Section("Durée d'un effet sur l'icône");
             ImGui.TextColored(Ui.Muted, "Tant que l'effet est actif, son temps remplace la recharge. Son icône et sa surbrillance se règlent dans « Conditions ».");
             if (selected.TrackBuff == 0)
             {
@@ -2427,8 +2503,17 @@ public sealed partial class SettingsWindow
             }
         }
 
-        ImGui.Spacing();
+        ImGui.EndTabItem();
+        }
+
+        if (Ui.Tab("Conditions"))
+        {
         DrawConditions(group, selected);
+        ImGui.EndTabItem();
+        }
+
+        ImGui.EndTabBar();
+        }
 
         // Retirer : seulement dans le menu du clic droit (l'ordre se règle en glissant les icônes).
         if (!menu) return;
