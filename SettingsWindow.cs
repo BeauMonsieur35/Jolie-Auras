@@ -1951,31 +1951,7 @@ public sealed partial class SettingsWindow
             }
         }
 
-        Title("Texte libre des icônes");
-        ImGui.TextDisabled("Le texte et sa place se choisissent sur chaque icône (réglages de base). Son aspect se règle ici, pour toutes les icônes.");
-        var customColor = Config.CustomTextColor;
-        if (ImGui.ColorEdit4("Couleur##ct", ref customColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.CustomTextColor = customColor; changed = true; }
-        var customFont = Config.CustomTextFont;
-        if (FontCombo("ct", ref customFont)) { Config.CustomTextFont = customFont; changed = true; }
-        var ctOutline = Config.CustomTextOutline;
-        var ctOutlineColor = Config.CustomTextOutlineColor;
-        var ctOutlineWidth = Config.CustomTextOutlineWidth;
-        if (OutlineEdit("ct", "Contour", ref ctOutline, "Couleur du contour", ref ctOutlineColor, ref ctOutlineWidth))
-        { Config.CustomTextOutline = ctOutline; Config.CustomTextOutlineColor = ctOutlineColor; Config.CustomTextOutlineWidth = ctOutlineWidth; changed = true; }
-        var customSize = Config.CustomTextSize;
-        if (Ui.Slider("customtextsize", "Taille du texte (%)", ref customSize, 40, 300)) { Config.CustomTextSize = customSize; changed = true; }
-        var ctx = Config.CustomTextX;
-        if (ImGui.SliderInt("Décalage horizontal##ct", ref ctx, -40, 40)) { Config.CustomTextX = ctx; changed = true; }
-        var cty = Config.CustomTextY;
-        if (ImGui.SliderInt("Décalage vertical##ct", ref cty, -40, 40)) { Config.CustomTextY = cty; changed = true; }
-        if (ImGui.SmallButton("Police et couleur par défaut##ct"))
-        {
-            Config.CustomTextFont = "Axis";
-            Config.CustomTextColor = Vector4.One;
-            changed = true;
-        }
-
-        if (Config.CooldownFont == Fonts.Expressway || Config.CostFont == Fonts.Expressway || Config.StackFont == Fonts.Expressway || Config.KeybindFont == Fonts.Expressway || Config.CustomTextFont == Fonts.Expressway)
+        if (Config.CooldownFont == Fonts.Expressway || Config.CostFont == Fonts.Expressway || Config.StackFont == Fonts.Expressway || Config.KeybindFont == Fonts.Expressway)
             ExpresswayInfo();
 
         if (changed) plugin.Save();
@@ -2497,7 +2473,28 @@ public sealed partial class SettingsWindow
                 ImGui.EndCombo();
             }
 
-            ImGui.TextColored(Ui.Muted, "Police, couleur, contour, taille et décalage : onglet « Textes » des réglages (pour toutes les icônes).");
+            var customColor = selected.CustomTextColor;
+            if (ImGui.ColorEdit4("Couleur##customcolor", ref customColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { selected.CustomTextColor = customColor; plugin.Save(); }
+            var customFont = selected.CustomTextFont;
+            if (FontCombo("customtext", ref customFont)) { selected.CustomTextFont = customFont; plugin.Save(); }
+            if (selected.CustomTextFont == Fonts.Expressway) ExpresswayInfo();
+            var customOutline = selected.CustomTextOutline;
+            var customOutlineColor = selected.CustomTextOutlineColor;
+            var customOutlineWidth = selected.CustomTextOutlineWidth;
+            if (OutlineEdit("customtext", "Contour", ref customOutline, "Couleur du contour", ref customOutlineColor, ref customOutlineWidth))
+            { selected.CustomTextOutline = customOutline; selected.CustomTextOutlineColor = customOutlineColor; selected.CustomTextOutlineWidth = customOutlineWidth; plugin.Save(); }
+            var customSize = selected.CustomTextSize;
+            if (Ui.Slider("customsize" + selected.Key, "Taille du texte (%)", ref customSize, 40, 300)) { selected.CustomTextSize = customSize; plugin.Save(); }
+            var customX = selected.CustomTextX;
+            if (ImGui.SliderInt("Décalage horizontal##customx", ref customX, -40, 40)) { selected.CustomTextX = customX; plugin.Save(); }
+            var customY = selected.CustomTextY;
+            if (ImGui.SliderInt("Décalage vertical##customy", ref customY, -40, 40)) { selected.CustomTextY = customY; plugin.Save(); }
+            if (ImGui.SmallButton("Police et couleur par défaut##customdefault"))
+            {
+                selected.CustomTextFont = "Axis";
+                selected.CustomTextColor = Vector4.One;
+                plugin.Save();
+            }
         }
 
         ImGui.Spacing();

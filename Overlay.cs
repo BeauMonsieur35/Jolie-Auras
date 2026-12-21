@@ -743,7 +743,7 @@ public sealed class Overlay
             var custom = slot.Entry;
             textLayer.Add(() =>
             {
-                using var font = fonts.Push(Config.CustomTextFont.Length > 0 ? Config.CustomTextFont : "Axis", GameFontFamily.Axis, MathF.Max(8, 12f / 44f * size.X * Math.Clamp(Config.CustomTextSize, 40, 300) / 100f), Config.ExpresswayPath);
+                using var font = fonts.Push(custom.CustomTextFont.Length > 0 ? custom.CustomTextFont : "Axis", GameFontFamily.Axis, MathF.Max(8, 12f / 44f * size.X * Math.Clamp(custom.CustomTextSize, 40, 300) / 100f), Config.ExpresswayPath);
                 var measured = ImGui.CalcTextSize(custom.CustomText);
                 var margin = size.X * 0.04f;
                 var column = Math.Clamp(custom.CustomTextPlace, 0, 8) % 3;
@@ -752,7 +752,7 @@ public sealed class Overlay
                 var y = row == 0 ? margin : row == 1 ? (size.Y - measured.Y) / 2 : size.Y - measured.Y - margin;
                 var textDraw = ImGui.GetWindowDrawList();
                 textDraw.PushClipRect(at - size * 0.6f, at + size * 1.6f, false);
-                Outlined(at + new Vector2(x, y) + new Vector2(Config.CustomTextX, Config.CustomTextY) * (size.X / 44f), custom.CustomText, Config.CustomTextOutlineColor, Config.CustomTextOutline ? Config.CustomTextOutlineWidth * MathF.Max(1, MathF.Round(size.X / 44)) : 0, Config.CustomTextColor);
+                Outlined(at + new Vector2(x, y) + new Vector2(custom.CustomTextX, custom.CustomTextY) * (size.X / 44f), custom.CustomText, custom.CustomTextOutlineColor, custom.CustomTextOutline ? custom.CustomTextOutlineWidth * MathF.Max(1, MathF.Round(size.X / 44)) : 0, custom.CustomTextColor);
                 textDraw.PopClipRect();
             });
         }
