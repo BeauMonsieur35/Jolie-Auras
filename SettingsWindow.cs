@@ -1787,7 +1787,8 @@ public sealed partial class SettingsWindow
         }
     }
 
-    // Couleur et position du texte de recharge et des stacks, et couleurs selon le temps restant.
+    // Réglages des textes : chaque texte se règle de la même façon, dans le même ordre
+    // (couleur, police, contour, taille, décalage horizontal, décalage vertical, puis « par défaut »).
     private void DrawTexts()
     {
         var changed = false;
@@ -1797,6 +1798,18 @@ public sealed partial class SettingsWindow
         if (ImGui.Checkbox("Temps longs en minutes (sinon en secondes)", ref minutes)) { Config.LongInMinutes = minutes; changed = true; }
         var color = Config.CooldownColor;
         if (ImGui.ColorEdit4("Couleur##cd", ref color, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.CooldownColor = color; changed = true; }
+
+        var cdFont = Config.CooldownFont;
+        if (FontCombo("cd", ref cdFont)) { Config.CooldownFont = cdFont; changed = true; }
+
+        var cdOutline = Config.CooldownOutline;
+        var cdOutlineColor = Config.CooldownOutlineColor;
+        var cdOutlineWidth = Config.CooldownOutlineWidth;
+        if (OutlineEdit("cd", "Contour", ref cdOutline, "Couleur du contour", ref cdOutlineColor, ref cdOutlineWidth))
+        { Config.CooldownOutline = cdOutline; Config.CooldownOutlineColor = cdOutlineColor; Config.CooldownOutlineWidth = cdOutlineWidth; changed = true; }
+
+        var cdSize = Config.CooldownTextSize;
+        if (Ui.Slider("cdsize", "Taille du texte (%)", ref cdSize, 40, 300)) { Config.CooldownTextSize = cdSize; changed = true; }
 
         var x = Config.CooldownX;
         if (ImGui.SliderInt("Décalage horizontal##cd", ref x, -40, 40)) { Config.CooldownX = x; changed = true; }
@@ -1810,15 +1823,6 @@ public sealed partial class SettingsWindow
             Config.CooldownColor = Vector4.One;
             changed = true;
         }
-
-        var cdFont = Config.CooldownFont;
-        if (FontCombo("cd", ref cdFont)) { Config.CooldownFont = cdFont; changed = true; }
-
-        var cdOutline = Config.CooldownOutline;
-        var cdOutlineColor = Config.CooldownOutlineColor;
-        var cdOutlineWidth = Config.CooldownOutlineWidth;
-        if (OutlineEdit("cd", "Contour", ref cdOutline, "Couleur du contour", ref cdOutlineColor, ref cdOutlineWidth))
-        { Config.CooldownOutline = cdOutline; Config.CooldownOutlineColor = cdOutlineColor; Config.CooldownOutlineWidth = cdOutlineWidth; changed = true; }
 
         var byTime = Config.CooldownByTime;
         if (ImGui.Checkbox("Couleur selon le temps restant", ref byTime)) { Config.CooldownByTime = byTime; changed = true; }
@@ -1858,14 +1862,6 @@ public sealed partial class SettingsWindow
         var lackColor = Config.CostLackColor;
         if (ImGui.ColorEdit4("Couleur (mana manquante ou hors de portée)##co", ref lackColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.CostLackColor = lackColor; changed = true; }
 
-        if (ImGui.SmallButton("Police et couleurs par défaut##co"))
-        {
-            Config.CostFont = "Axis";
-            Config.CostColor = Config.DefaultCostColor;
-            Config.CostLackColor = Config.DefaultCostLack;
-            changed = true;
-        }
-
         var coFont = Config.CostFont;
         if (FontCombo("co", ref coFont)) { Config.CostFont = coFont; changed = true; }
 
@@ -1882,7 +1878,7 @@ public sealed partial class SettingsWindow
         }
 
         var costSize = Config.CostSize;
-        if (ImGui.SliderInt("Taille (%)##co", ref costSize, 50, 200)) { Config.CostSize = costSize; changed = true; }
+        if (Ui.Slider("costsize", "Taille du texte (%)", ref costSize, 50, 200)) { Config.CostSize = costSize; changed = true; }
 
         var cx = Config.CostX;
         if (ImGui.SliderInt("Décalage horizontal##co", ref cx, -40, 40)) { Config.CostX = cx; changed = true; }
@@ -1890,22 +1886,20 @@ public sealed partial class SettingsWindow
         var cy = Config.CostY;
         if (ImGui.SliderInt("Décalage vertical##co", ref cy, -40, 40)) { Config.CostY = cy; changed = true; }
 
+        if (ImGui.SmallButton("Police et couleurs par défaut##co"))
+        {
+            Config.CostFont = "Axis";
+            Config.CostColor = Config.DefaultCostColor;
+            Config.CostLackColor = Config.DefaultCostLack;
+            changed = true;
+        }
+
         Title("Texte des stacks");
         var stackColor = Config.StackColor;
         if (ImGui.ColorEdit4("Couleur##st", ref stackColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.StackColor = stackColor; changed = true; }
 
-        if (ImGui.SmallButton("Police et couleur par défaut##st"))
-        {
-            Config.StackFont = "MiedingerMid";
-            Config.StackColor = Vector4.One;
-            changed = true;
-        }
-
         var stFont = Config.StackFont;
         if (FontCombo("st", ref stFont)) { Config.StackFont = stFont; changed = true; }
-
-        if (Config.CooldownFont == Fonts.Expressway || Config.CostFont == Fonts.Expressway || Config.StackFont == Fonts.Expressway)
-            ExpresswayInfo();
 
         var stOutline = Config.StackOutline;
         var stOutlineColor = Config.StackOutlineColor;
@@ -1921,6 +1915,13 @@ public sealed partial class SettingsWindow
         var sy = Config.StackY;
         if (ImGui.SliderInt("Décalage vertical##st", ref sy, -40, 40)) { Config.StackY = sy; changed = true; }
 
+        if (ImGui.SmallButton("Police et couleur par défaut##st"))
+        {
+            Config.StackFont = "MiedingerMid";
+            Config.StackColor = Vector4.One;
+            changed = true;
+        }
+
         Title("Raccourcis clavier");
         var showKeys = Config.ShowKeybinds;
         if (ImGui.Checkbox("Afficher le raccourci clavier sur les icônes##kb", ref showKeys)) { Config.ShowKeybinds = showKeys; changed = true; }
@@ -1931,7 +1932,6 @@ public sealed partial class SettingsWindow
             if (ImGui.ColorEdit4("Couleur##kb", ref keyColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.KeybindColor = keyColor; changed = true; }
             var keyFont = Config.KeybindFont;
             if (FontCombo("kb", ref keyFont)) { Config.KeybindFont = keyFont; changed = true; }
-            if (Config.KeybindFont == Fonts.Expressway) ExpresswayInfo();
             var keyOutline = Config.KeybindOutline;
             var keyOutlineColor = Config.KeybindOutlineColor;
             var keyOutlineWidth = Config.KeybindOutlineWidth;
@@ -1943,7 +1943,40 @@ public sealed partial class SettingsWindow
             if (ImGui.SliderInt("Décalage horizontal##kb", ref kx, -40, 40)) { Config.KeybindX = kx; changed = true; }
             var ky = Config.KeybindY;
             if (ImGui.SliderInt("Décalage vertical##kb", ref ky, -40, 40)) { Config.KeybindY = ky; changed = true; }
+            if (ImGui.SmallButton("Police et couleur par défaut##kb"))
+            {
+                Config.KeybindFont = "Axis";
+                Config.KeybindColor = Vector4.One;
+                changed = true;
+            }
         }
+
+        Title("Texte libre des icônes");
+        ImGui.TextDisabled("Le texte et sa place se choisissent sur chaque icône (réglages de base). Son aspect se règle ici, pour toutes les icônes.");
+        var customColor = Config.CustomTextColor;
+        if (ImGui.ColorEdit4("Couleur##ct", ref customColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.CustomTextColor = customColor; changed = true; }
+        var customFont = Config.CustomTextFont;
+        if (FontCombo("ct", ref customFont)) { Config.CustomTextFont = customFont; changed = true; }
+        var ctOutline = Config.CustomTextOutline;
+        var ctOutlineColor = Config.CustomTextOutlineColor;
+        var ctOutlineWidth = Config.CustomTextOutlineWidth;
+        if (OutlineEdit("ct", "Contour", ref ctOutline, "Couleur du contour", ref ctOutlineColor, ref ctOutlineWidth))
+        { Config.CustomTextOutline = ctOutline; Config.CustomTextOutlineColor = ctOutlineColor; Config.CustomTextOutlineWidth = ctOutlineWidth; changed = true; }
+        var customSize = Config.CustomTextSize;
+        if (Ui.Slider("customtextsize", "Taille du texte (%)", ref customSize, 40, 300)) { Config.CustomTextSize = customSize; changed = true; }
+        var ctx = Config.CustomTextX;
+        if (ImGui.SliderInt("Décalage horizontal##ct", ref ctx, -40, 40)) { Config.CustomTextX = ctx; changed = true; }
+        var cty = Config.CustomTextY;
+        if (ImGui.SliderInt("Décalage vertical##ct", ref cty, -40, 40)) { Config.CustomTextY = cty; changed = true; }
+        if (ImGui.SmallButton("Police et couleur par défaut##ct"))
+        {
+            Config.CustomTextFont = "Axis";
+            Config.CustomTextColor = Vector4.One;
+            changed = true;
+        }
+
+        if (Config.CooldownFont == Fonts.Expressway || Config.CostFont == Fonts.Expressway || Config.StackFont == Fonts.Expressway || Config.KeybindFont == Fonts.Expressway || Config.CustomTextFont == Fonts.Expressway)
+            ExpresswayInfo();
 
         if (changed) plugin.Save();
     }
@@ -2464,15 +2497,7 @@ public sealed partial class SettingsWindow
                 ImGui.EndCombo();
             }
 
-            var customColor = selected.CustomTextColor;
-            if (ImGui.ColorEdit4("Couleur##customcolor", ref customColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { selected.CustomTextColor = customColor; plugin.Save(); }
-            var customSize = selected.CustomTextSize;
-            if (Ui.Slider("customsize" + selected.Key, "Taille (%)", ref customSize, 30, 400)) { selected.CustomTextSize = customSize; plugin.Save(); }
-            var customX = selected.CustomTextX;
-            if (Ui.Slider("customx" + selected.Key, "Décalage horizontal", ref customX, -40, 40)) { selected.CustomTextX = customX; plugin.Save(); }
-            var customY = selected.CustomTextY;
-            if (Ui.Slider("customy" + selected.Key, "Décalage vertical", ref customY, -40, 40)) { selected.CustomTextY = customY; plugin.Save(); }
-            ImGui.TextColored(Ui.Muted, "Police, contour et couleur de contour : ceux du raccourci clavier.");
+            ImGui.TextColored(Ui.Muted, "Police, couleur, contour, taille et décalage : onglet « Textes » des réglages (pour toutes les icônes).");
         }
 
         ImGui.Spacing();

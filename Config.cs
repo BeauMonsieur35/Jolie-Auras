@@ -67,13 +67,9 @@ public sealed class Entry
     // Autres effets suivis sur la même icône, par ordre de priorité (le premier présent l'emporte ; TrackBuff passe avant).
     public List<TrackedEffect> ExtraTracks { get; set; } = new();
     public Vector4 TrackColor { get; set; } = new(1f, 1f, 1f, 1f);
-    // Texte libre affiché sur l'icône : le texte, sa couleur, sa taille (en %), sa place (0 à 8 : haut gauche... bas droite) et son décalage.
+    // Texte libre affiché sur l'icône : le texte et sa place (0 à 8 : haut gauche... bas droite). L'aspect est dans la configuration générale.
     public string CustomText { get; set; } = "";
-    public Vector4 CustomTextColor { get; set; } = Vector4.One;
-    public int CustomTextSize { get; set; } = 100;
     public int CustomTextPlace { get; set; } = 7;
-    public int CustomTextX { get; set; }
-    public int CustomTextY { get; set; }
 }
 
 public sealed class TrackedEffect
@@ -136,7 +132,7 @@ public sealed class Group
                 DelvAnchor = g.DelvAnchor,
                 DelvSide = g.DelvSide,
                 DelvOffset = g.DelvOffset,
-                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, ComboDim = e.ComboDim, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor, CustomText = e.CustomText, CustomTextColor = e.CustomTextColor, CustomTextSize = e.CustomTextSize, CustomTextPlace = e.CustomTextPlace, CustomTextX = e.CustomTextX, CustomTextY = e.CustomTextY, TrackSweep = e.TrackSweep, ExtraTracks = e.ExtraTracks.Select(t => new TrackedEffect { Id = t.Id, OnTarget = t.OnTarget }).ToList(), TrackShowIcon = e.TrackShowIcon, GlowWhenMissing = e.GlowWhenMissing, GlowMissingColor = e.GlowMissingColor, CostMode = e.CostMode, Rules = e.Rules.Select(r => r.Clone()).ToList(), RulesVersion = e.RulesVersion }).ToList(),
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, ComboDim = e.ComboDim, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor, CustomText = e.CustomText, CustomTextPlace = e.CustomTextPlace, TrackSweep = e.TrackSweep, ExtraTracks = e.ExtraTracks.Select(t => new TrackedEffect { Id = t.Id, OnTarget = t.OnTarget }).ToList(), TrackShowIcon = e.TrackShowIcon, GlowWhenMissing = e.GlowWhenMissing, GlowMissingColor = e.GlowMissingColor, CostMode = e.CostMode, Rules = e.Rules.Select(r => r.Clone()).ToList(), RulesVersion = e.RulesVersion }).ToList(),
             };
             map[g.Key] = copy.Key;
             result.Add(copy);
@@ -349,6 +345,7 @@ public sealed class Config : IPluginConfiguration
 
     // Police de chaque texte (nom d'une police du jeu, ou « Expressway »), et fichier d'Expressway si elle n'est pas dans les polices de Windows.
     public string CooldownFont { get; set; } = "TrumpGothic";
+    public string CustomTextFont { get; set; } = "Axis";
     public string CostFont { get; set; } = "Axis";
     public string StackFont { get; set; } = "MiedingerMid";
     public string ExpresswayPath { get; set; } = "";
@@ -357,6 +354,16 @@ public sealed class Config : IPluginConfiguration
     public bool CooldownOutline { get; set; } = true;
     public Vector4 CooldownOutlineColor { get; set; } = new(0, 0, 0, 1);
     public int CooldownOutlineWidth { get; set; } = 1;
+    public bool CustomTextOutline { get; set; } = true;
+    public Vector4 CustomTextOutlineColor { get; set; } = new(0, 0, 0, 1);
+    public int CustomTextOutlineWidth { get; set; } = 1;
+    // Aspect du texte libre des icônes : couleur, taille (en %) et décalage.
+    public Vector4 CustomTextColor { get; set; } = Vector4.One;
+    public int CustomTextSize { get; set; } = 100;
+    public int CustomTextX { get; set; }
+    public int CustomTextY { get; set; }
+    // Taille du texte de recharge en % de la taille de base.
+    public int CooldownTextSize { get; set; } = 100;
     public bool CostOutline { get; set; } = true;
     public Vector4 CostOutlineColor { get; set; } = new(0.6f, 0.31f, 0.56f, 1);
     public Vector4 CostLackOutlineColor { get; set; } = new(0.45f, 0.04f, 0.04f, 1);

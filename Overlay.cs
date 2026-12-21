@@ -707,7 +707,7 @@ public sealed class Overlay
         var shownTime = slot.BuffLeft > 0 ? slot.BuffLeft : state.Remaining;
         if (shownTime > 0) textLayer.Add(() =>
         {
-            using var font = fonts.Push(Config.CooldownFont, GameFontFamily.TrumpGothic, group.IconSize * 0.68f * (slot.BuffLeft > 0 && !tracking ? Math.Clamp(slot.Entry.TrackSize, 30, 300) / 100f : CooldownSize(shownTime)), Config.ExpresswayPath);
+            using var font = fonts.Push(Config.CooldownFont, GameFontFamily.TrumpGothic, group.IconSize * 0.68f * Math.Clamp(Config.CooldownTextSize, 40, 300) / 100f * (slot.BuffLeft > 0 && !tracking ? Math.Clamp(slot.Entry.TrackSize, 30, 300) / 100f : CooldownSize(shownTime)), Config.ExpresswayPath);
             var seconds = (int)MathF.Ceiling(shownTime);
             var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
             // Les décalages sont proportionnels à la taille de l'icône (44 = taille de base).
@@ -743,7 +743,7 @@ public sealed class Overlay
             var custom = slot.Entry;
             textLayer.Add(() =>
             {
-                using var font = fonts.Push(Config.KeybindFont.Length > 0 ? Config.KeybindFont : "Axis", GameFontFamily.Axis, MathF.Max(8, 12f / 44f * size.X * Math.Clamp(custom.CustomTextSize, 30, 400) / 100f), Config.ExpresswayPath);
+                using var font = fonts.Push(Config.CustomTextFont.Length > 0 ? Config.CustomTextFont : "Axis", GameFontFamily.Axis, MathF.Max(8, 12f / 44f * size.X * Math.Clamp(Config.CustomTextSize, 40, 300) / 100f), Config.ExpresswayPath);
                 var measured = ImGui.CalcTextSize(custom.CustomText);
                 var margin = size.X * 0.04f;
                 var column = Math.Clamp(custom.CustomTextPlace, 0, 8) % 3;
@@ -752,7 +752,7 @@ public sealed class Overlay
                 var y = row == 0 ? margin : row == 1 ? (size.Y - measured.Y) / 2 : size.Y - measured.Y - margin;
                 var textDraw = ImGui.GetWindowDrawList();
                 textDraw.PushClipRect(at - size * 0.6f, at + size * 1.6f, false);
-                Outlined(at + new Vector2(x, y) + new Vector2(custom.CustomTextX, custom.CustomTextY) * (size.X / 44f), custom.CustomText, Config.KeybindOutlineColor, Config.KeybindOutline ? Config.KeybindOutlineWidth * MathF.Max(1, MathF.Round(size.X / 44)) : 0, custom.CustomTextColor);
+                Outlined(at + new Vector2(x, y) + new Vector2(Config.CustomTextX, Config.CustomTextY) * (size.X / 44f), custom.CustomText, Config.CustomTextOutlineColor, Config.CustomTextOutline ? Config.CustomTextOutlineWidth * MathF.Max(1, MathF.Round(size.X / 44)) : 0, Config.CustomTextColor);
                 textDraw.PopClipRect();
             });
         }
