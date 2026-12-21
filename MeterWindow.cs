@@ -297,7 +297,7 @@ public sealed class MeterWindow : IDisposable
             return;
         }
 
-        var total = mode switch { 1 => encounter.Hps, 2 => encounter.DamageTaken, _ => encounter.Dps };
+        var total = mode switch { 1 => encounter.Combatants.Where(c => JobColors.ContainsKey(c.Job)).Sum(EffectiveHps), 2 => encounter.DamageTaken, _ => encounter.Dps };
         // Titre (nom du combat) à gauche, temps et total à droite : chacun avec sa police, sa taille et sa couleur.
         var info = $"{encounter.Duration}   {Short(total)}";
         var lineY = ImGui.GetCursorPosY();
@@ -321,11 +321,14 @@ public sealed class MeterWindow : IDisposable
         ImGui.SetCursorPosY(MathF.Max(afterTitle, ImGui.GetCursorPosY()));
     }
 
+    // HPS effectif : le HPS d'IINACT moins la part de surplus (OverHealPct) qu'IINACT donne aussi.
+    private static float EffectiveHps(MeterCombatant c) => c.Hps * (1 - Math.Clamp(c.OverHealPct, 0, 100) / 100f);
+
     private void DrawRows(MeterEncounter? encounter)
     {
         if (encounter == null) return;
         var mode = Math.Clamp(Config.MeterMode, 0, 2);
-        float Value(MeterCombatant c) => mode switch { 1 => c.Hps, 2 => c.DamageTaken, _ => c.Dps };
+        float Value(MeterCombatant c) => mode switch { 1 => EffectiveHps(c), 2 => c.DamageTaken, _ => c.Dps };
         var rows = encounter.Combatants.Where(c => Value(c) > 0 && JobColors.ContainsKey(c.Job)).OrderByDescending(Value).ToList();
         if (rows.Count == 0) return;
 
@@ -374,7 +377,7 @@ public sealed class MeterWindow : IDisposable
             // Dégâts totaux, DPS et part en % (soins : total, HPS et part ; subis : total et part).
             var right = mode switch
             {
-                1 => $"{Short(c.Healed)}   {shieldShown}   {Short(c.Hps)}   {pct:0}%",
+                1 => $"{Short(EffectiveHps(c))}   {c.OverHealPct:0}% surplus   {pct:0}%",
                 2 => $"{Short(c.DamageTaken)}   {pct:0}%",
                 _ => $"{Short(c.Damage)}   {Short(c.Dps)}   {pct:0}%",
             };
@@ -405,7 +408,8 @@ public sealed class MeterWindow : IDisposable
                 ImGui.TextColored(color, $"{c.Name}  ({c.Job})");
                 ImGui.Text($"Dégâts : {Short(c.Damage)}  ({c.DamagePct:0}%)   DPS : {Short(c.Dps)}");
                 ImGui.Text($"Critiques : {c.CritPct:0.0}%   Coups directs : {c.DirectPct:0.0}%   Crit. directs : {c.CritDirectPct:0.0}%");
-                ImGui.Text($"Soins : {Short(c.Healed)}  ({c.HealedPct:0}%)   HPS : {Short(c.Hps)}   Surplus : {c.OverHealPct:0}%");
+                ImGui.Text($"Soins : {Short(c.Healed)}  ({c.HealedPct:0}%)   HPS effectif : {Short(EffectiveHps(c))}   HPS d'IINACT : {Short(c.Hps)}   Surplus : {c.OverHealPct:0}%");
+                ImGui.Text($"Boucliers : {shieldShown}  (estimation d'IINACT, à part : ne compte pas dans le classement)");
                 ImGui.Text($"Dégâts subis : {Short(c.DamageTaken)}   Morts : {c.Deaths}");
                 if (c.MaxHit.Length > 0) ImGui.Text($"Plus gros coup : {c.MaxHit}");
                 ImGui.TextColored(Ui.Muted, "Clic : détail par compétence");
@@ -446,7 +450,7 @@ public sealed class MeterWindow : IDisposable
                 ImGui.SameLine();
                 var summary = detailMode switch
                 {
-                    1 => $"{Short(combatant.Healed)} soins   {Short(combatant.Hps)} HPS",
+                    1 => $"{Short(EffectiveHps(combatant))} HPS effectif   {Short(combatant.Healed)} soins   boucliers {(combatant.DamageShield >= 0 ? Short(combatant.DamageShield) : "-")} (à part)",
                     2 => $"{Short(combatant.DamageTaken)} dégâts subis",
                     _ => $"{Short(combatant.Damage)} dégâts   {Short(combatant.Dps)} DPS",
                 };
@@ -535,11 +539,11 @@ public sealed class MeterWindow : IDisposable
                     }
 
 
-                    // Boucliers : la valeur d'IINACT, comme dans l'overlay d'ACT (il ne la détaille pas par compétence).
-                    if (detailMode == 1 && combatant is { DamageShield: >= 0 })
+                    // Estimations de bouclier : la valeur d'IINACT, à part des soins (il ne la détaille pas par compétence).
+                    if (detailMode == 1 && combatant != null)
                     {
                         ImGui.Dummy(new Vector2(0, 4 * scale));
-                        ImGui.TextColored(Ui.Muted, $"Boucliers (IINACT) : {Short(combatant.DamageShield)}");
+                        ImGui.TextColored(Ui.Muted, $"Estimations de bouclier : {(combatant.DamageShield >= 0 ? Short(combatant.DamageShield) : "-")}");
                     }
 
                     ImGui.PopStyleVar();

@@ -441,6 +441,7 @@ public sealed class MeterClient : IDisposable
     }
 
     private static volatile string playerName = "";
+    private static bool shieldLogged;
 
     private static MeterEncounter? Parse(JObject data)
     {
@@ -455,13 +456,21 @@ public sealed class MeterClient : IDisposable
             if (name == "YOU") name = me.Length > 0 ? me : name;
             var hits = Num(c["hits"]);
             float Pct(string count, string fallback) => hits > 0 ? Num(c[count]) / hits * 100 : Num(c[fallback]);
+            // Bouclier : le nom du champ varie selon la version (casse, « DamageShield »...) ; on prend le premier champ dont le nom contient « shield ».
+            var shieldToken = c.Properties().FirstOrDefault(p => p.Name.Contains("shield", StringComparison.OrdinalIgnoreCase))?.Value;
+            if (!shieldLogged)
+            {
+                shieldLogged = true;
+                Plugin.Log.Information("Champs envoyés par IINACT : " + string.Join(", ", c.Properties().Select(p => p.Name)));
+            }
+
             combatants.Add(new MeterCombatant(
                 name, (c["Job"]?.ToString() ?? "").ToUpperInvariant(),
                 Num(c["damage"]), Num(c["encdps"]), Num(c["damage%"]),
                 Pct("crithits", "crithit%"), Pct("DirectHitCount", "DirectHitPct"), Pct("CritDirectHitCount", "CritDirectHitPct"),
                 Num(c["healed"]), Num(c["enchps"]), Num(c["healed%"]), Num(c["OverHealPct"]),
                 Num(c["damagetaken"]), (int)Num(c["deaths"]), c["maxhit"]?.ToString() ?? "",
-                c["damageShield"] != null ? Num(c["damageShield"]) : -1));
+                shieldToken != null ? Num(shieldToken) : -1));
         }
 
         var duration = enc["duration"]?.ToString() ?? "00:00";
