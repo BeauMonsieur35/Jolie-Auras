@@ -398,7 +398,27 @@ public sealed class MeterWindow : IDisposable
                 }
 
                 if (Config.MeterShowBarText) Write(draw, new Vector2(nameX, textY), left);
-                if (Config.MeterShowBarText) Write(draw, new Vector2(at.X + width - 4 * scale - ImGui.CalcTextSize(right).X, textY), right);
+                if (Config.MeterShowBarText && mode == 1)
+                {
+                    // Soins : trois colonnes séparées par un trait dessiné, plus court que la ligne (jamais jusqu'aux bords).
+                    var columns = new[] { $"{pct:0}%", Short(EffectiveHps(c)), $"{c.OverHealPct:0}%" };
+                    var sepGap = 8 * scale;
+                    var sepWidth = MathF.Max(1, MathF.Round(scale));
+                    var total = columns.Sum(t => ImGui.CalcTextSize(t).X) + (columns.Length - 1) * (2 * sepGap + sepWidth);
+                    var x = at.X + width - 4 * scale - total;
+                    var middle = at.Y + height / 2;
+                    var half = height * 0.28f;
+                    for (var k = 0; k < columns.Length; k++)
+                    {
+                        Write(draw, new Vector2(x, textY), columns[k]);
+                        x += ImGui.CalcTextSize(columns[k]).X;
+                        if (k == columns.Length - 1) break;
+                        var lineX = MathF.Round(x + sepGap);
+                        draw.AddLine(new Vector2(lineX, middle - half), new Vector2(lineX, middle + half), ImGui.GetColorU32(Config.MeterTextColor with { W = 0.6f }), sepWidth);
+                        x += 2 * sepGap + sepWidth;
+                    }
+                }
+                else if (Config.MeterShowBarText) Write(draw, new Vector2(at.X + width - 4 * scale - ImGui.CalcTextSize(right).X, textY), right);
                 draw.PopClipRect();
             }
 
@@ -466,14 +486,12 @@ public sealed class MeterWindow : IDisposable
                 ImGui.TextDisabled(detailMode switch { 1 => "Aucun soin lu pour ce joueur (le détail est lu à partir du premier soin après le chargement de JolieAuras).", 2 => "Aucun dégât subi lu pour ce joueur.", _ => "Aucune compétence lue pour ce joueur (le détail est lu à partir du premier coup après le chargement de JolieAuras)." });
 
             // Une barre par compétence, longueur = sa part des dégâts du joueur, couleur du job, texture et contour du module.
-            var headers = detailMode switch { 1 => new[] { "Soins", "%", "HPS" }, 2 => new[] { "Subis", "%", "par s" }, _ => new[] { "Dégâts", "%", "DPS" } };
+            var headers = detailMode switch { 1 => new[] { "%", "HPS" }, 2 => new[] { "Subis", "%", "par s" }, _ => new[] { "Dégâts", "%", "DPS" } };
             var fullWidth = ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ScrollbarSize;
-            string[] CellsOf(SkillRow s) => new[]
-            {
-                Short(s.Damage),
-                total > 0 ? $"{s.Damage / total * 100:0.0}%" : "-",
-                Short(s.Damage / seconds),
-            };
+            // Soins : part en % puis HPS (mêmes colonnes que la liste des joueurs, sans le total) ; sinon total, part et débit.
+            string[] CellsOf(SkillRow s) => detailMode == 1
+                ? new[] { total > 0 ? $"{s.Damage / total * 100:0}%" : "-", Short(s.Damage / seconds) }
+                : new[] { Short(s.Damage), total > 0 ? $"{s.Damage / total * 100:0.0}%" : "-", Short(s.Damage / seconds) };
             var widths = new float[headers.Length];
             // Fin (droite) de la colonne de chiffres k : les colonnes prennent la largeur de leur contenu, le nom prend le reste.
             float ColumnEnd(int k)
@@ -494,6 +512,14 @@ public sealed class MeterWindow : IDisposable
                 headDraw.AddText(head + new Vector2(4 * scale, 0), ImGui.GetColorU32(Ui.Muted), "Compétence");
                 for (var k = 0; k < headers.Length; k++)
                     headDraw.AddText(head + new Vector2(ColumnEnd(k) - ImGui.CalcTextSize(headers[k]).X, 0), ImGui.GetColorU32(Ui.Muted), headers[k]);
+                // Soins : un trait entre les colonnes, plus court que la ligne.
+                if (detailMode == 1)
+                    for (var k = 0; k < headers.Length - 1; k++)
+                    {
+                        var sepX = MathF.Round(head.X + ColumnEnd(k) + 9 * scale);
+                        var sepMid = head.Y + ImGui.GetTextLineHeight() / 2;
+                        headDraw.AddLine(new Vector2(sepX, sepMid - ImGui.GetTextLineHeight() * 0.3f), new Vector2(sepX, sepMid + ImGui.GetTextLineHeight() * 0.3f), ImGui.GetColorU32(Ui.Muted with { W = 0.6f }), MathF.Max(1, MathF.Round(scale)));
+                    }
                 ImGui.Dummy(new Vector2(fullWidth, ImGui.GetTextLineHeight() + 2 * scale));
 
                 if (ImGui.BeginChild("##skillrows", Vector2.Zero, false))
@@ -521,6 +547,12 @@ public sealed class MeterWindow : IDisposable
                         Outlined(draw, new Vector2(nameX, textY), name, color, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
                         for (var k = 0; k < cells.Length; k++)
                             Outlined(draw, new Vector2(at.X + ColumnEnd(k) - ImGui.CalcTextSize(cells[k]).X, textY), cells[k], color, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
+                        if (detailMode == 1)
+                            for (var k = 0; k < cells.Length - 1; k++)
+                            {
+                                var sepX = MathF.Round(at.X + ColumnEnd(k) + 9 * scale);
+                                draw.AddLine(new Vector2(sepX, at.Y + height * 0.22f), new Vector2(sepX, at.Y + height * 0.78f), ImGui.GetColorU32(Config.MeterTextColor with { W = 0.6f }), MathF.Max(1, MathF.Round(scale)));
+                            }
                         draw.PopClipRect();
                         ImGui.Dummy(new Vector2(fullWidth, height));
                         if (gap > 0) ImGui.Dummy(new Vector2(fullWidth, gap - ImGui.GetStyle().ItemSpacing.Y));
