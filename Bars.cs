@@ -112,6 +112,7 @@ public sealed class TrackerBar
     public bool TarotCards { get; set; }
     public bool TarotArt { get; set; }
     public bool TarotFlip { get; set; } = true;
+    public bool TarotRight { get; set; }
 
     // Segmentation d'une barre continue : de simples traits, sans couper le remplissage.
     public bool Split { get; set; }
@@ -168,7 +169,7 @@ public sealed class TrackerBar
         ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
         Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, LucidPreview = b.LucidPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, DarkArtsColorOn = b.DarkArtsColorOn, DarkArtsColor = b.DarkArtsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
-        DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor, SegmentColorsOn = b.SegmentColorsOn, SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(), CardColors = new Dictionary<int, Vector4>(b.CardColors), TarotCards = b.TarotCards, TarotArt = b.TarotArt, TarotFlip = b.TarotFlip,
+        DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor, SegmentColorsOn = b.SegmentColorsOn, SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(), CardColors = new Dictionary<int, Vector4>(b.CardColors), TarotCards = b.TarotCards, TarotArt = b.TarotArt, TarotFlip = b.TarotFlip, TarotRight = b.TarotRight,
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor, PartialDim = b.PartialDim, PartialColor = b.PartialColor,
         MaxDuration = b.MaxDuration, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
         Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, UseValue = r.UseValue, Value = r.Value, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
@@ -273,257 +274,20 @@ public sealed class BarsOverlay : IDisposable
         return list;
     }
 
-    // Fausse carte de tarot dessinée : fond sombre, double cadre doré, symbole de la carte au centre, petits motifs aux coins.
-    private void DrawTarot(ImDrawListPtr draw, float cellX, float top, float cellW, float h, int type, bool lit, Vector4 tint, bool art = false)
+    // Carte illustrée, avec un cadre épais mais sobre : liseré sombre à l'extérieur, liseré doré à l'intérieur.
+    private void DrawTarot(ImDrawListPtr draw, float cellX, float top, float cellW, float h, int type)
     {
-        // Illustration complète de la carte, avec un cadre fin et sobre.
-        if (art)
-        {
-            var picture = CardTexture(type, true);
-            if (picture != null)
-            {
-                var pw = cellW; // l'illustration remplit exactement la largeur et la hauteur demandées
-                var ph = h;
-                var px = MathF.Round(cellX);
-                var py = MathF.Round(top);
-                var pa = new Vector2(px, py);
-                var pb = new Vector2(px + pw, py + ph);
-                var corner = MathF.Max(2, pw * 0.05f);
-                draw.AddImageRounded(picture.Handle, pa, pb, Vector2.Zero, Vector2.One, 0xFFFFFFFF, corner);
-                draw.AddRect(pa - new Vector2(0.5f), pb + new Vector2(0.5f), ImGui.GetColorU32(new Vector4(0.05f, 0.04f, 0.08f, 0.95f)), corner, ImDrawFlags.None, 2);
-                draw.AddRect(pa + new Vector2(0.5f), pb - new Vector2(0.5f), ImGui.GetColorU32(new Vector4(0.85f, 0.72f, 0.4f, 0.9f)), corner, ImDrawFlags.None, 1);
-                return;
-            }
-        }
-
-        var named = h >= 56;
-        var symH = named ? h * 0.68f : h;
-        var w = MathF.Min(cellW, h * 0.64f);
-        var x0 = MathF.Round(cellX + (cellW - w) / 2);
-        var a = new Vector2(x0, top);
-        var b = new Vector2(x0 + w, top + h);
-        var round = MathF.Max(2, w * 0.1f);
-        var line = MathF.Max(1, MathF.Round(w * 0.04f));
-        var gold = lit ? new Vector4(0.9f, 0.74f, 0.35f, 1f) : new Vector4(0.45f, 0.4f, 0.3f, 0.5f);
-        var dark = lit ? new Vector4(0.07f, 0.06f, 0.12f, 0.96f) : new Vector4(0.05f, 0.05f, 0.07f, 0.45f);
-        draw.AddRectFilled(a, b, ImGui.GetColorU32(dark), round);
-        if (lit) draw.AddRectFilled(a + new Vector2(line * 3), new Vector2(b.X - line * 3, a.Y + symH - line * 3), ImGui.GetColorU32(tint with { W = tint.W * 0.22f }), round * 0.5f);
-        draw.AddRect(a, b, ImGui.GetColorU32(gold), round, ImDrawFlags.None, line);
-        var pad = line * 2.5f;
-        draw.AddRect(a + new Vector2(pad), b - new Vector2(pad), ImGui.GetColorU32(gold with { W = gold.W * 0.7f }), round * 0.6f, ImDrawFlags.None, 1);
-        if (!lit) return;
-
-        var c = new Vector2((a.X + b.X) / 2, a.Y + symH / 2);
-        var r = MathF.Min(w * 0.3f, symH * 0.26f);
-        var col = ImGui.GetColorU32(tint with { W = 1f });
-        var thick = MathF.Max(1.5f, r * 0.22f);
-        // Petits losanges aux quatre coins.
-        var m = pad + line * 3;
-        foreach (var corner in new[] { new Vector2(a.X + m, a.Y + m), new Vector2(b.X - m, a.Y + m), new Vector2(a.X + m, a.Y + symH - m), new Vector2(b.X - m, a.Y + symH - m) })
-        {
-            var s = MathF.Max(1.5f, w * 0.045f);
-            draw.AddQuadFilled(corner + new Vector2(0, -s), corner + new Vector2(s, 0), corner + new Vector2(0, s), corner + new Vector2(-s, 0), ImGui.GetColorU32(gold));
-        }
-        // Dessin des symboles : coordonnées d'une carte de 100 de large, ramenées à la taille réelle.
-        var k = w / 100f;
-        Vector2 P(float x, float y) => c + new Vector2((x - 50) * k, (y - 67) * k);
-        var back = ImGui.GetColorU32(new Vector4(dark.X * 0.78f + tint.X * 0.22f, dark.Y * 0.78f + tint.Y * 0.22f, dark.Z * 0.78f + tint.Z * 0.22f, 1f));
-        void Fan(float[] pts, uint color)
-        {
-            // Éventail de triangles autour du premier point ; le dernier triangle referme la forme sur le deuxième point.
-            for (var i = 2; i + 1 < pts.Length; i += 2)
-            {
-                var next = i + 2 < pts.Length ? i + 2 : 2;
-                draw.AddTriangleFilled(P(pts[0], pts[1]), P(pts[i], pts[i + 1]), P(pts[next], pts[next + 1]), color);
-            }
-        }
-        float[] Burst(int n, float r1, float r2)
-        {
-            var list = new List<float> { 50, 64 };
-            for (var i = 0; i < n * 2; i++)
-            {
-                var ang = i * MathF.PI / n - MathF.PI / 2;
-                var rr = i % 2 == 1 ? r2 : r1;
-                list.Add(50 + MathF.Cos(ang) * rr);
-                list.Add(64 + MathF.Sin(ang) * rr);
-            }
-            list.Add(list[2]);
-            list.Add(list[3]);
-            return list.ToArray();
-        }
-        void Rect(float x0, float y0, float x1, float y1, uint color, float rounding = 0) => draw.AddRectFilled(P(x0, y0), P(x1, y1), color, rounding * k);
-        void Seg(float x0, float y0, float x1, float y1, uint color, float width) => draw.AddLine(P(x0, y0), P(x1, y1), color, MathF.Max(1, width * k));
-        // Symbole : l'image de la carte, teintée, à son rapport largeur/hauteur ; sinon l'ancien dessin.
-        var texture = CardTexture(type);
-        if (texture != null)
-        {
-            var factor = type == (int)CardType.Lord || type == (int)CardType.Lady ? 0.74f : type == (int)CardType.Arrow ? 0.78f : type == (int)CardType.Bole ? 0.76f : 0.88f;
-            var boxW = w * factor;
-            var boxH = symH * factor;
-            var ratio = MathF.Min(boxW / texture.Width, boxH / texture.Height);
-            var half = new Vector2(texture.Width * ratio, texture.Height * ratio) / 2;
-            draw.AddImage(texture.Handle, c - half, c + half, Vector2.Zero, Vector2.One, col);
-        }
-        else switch (type)
-        {
-            case (int)CardType.Balance: // épée
-                Fan(new float[] { 50, 60, 50, 28, 57, 38, 57, 82, 43, 82, 43, 38 }, col);
-                Seg(50, 38, 50, 80, back, 1.5f);
-                Rect(32, 82, 68, 89, col, 3);
-                Rect(46.5f, 89, 53.5f, 101, col);
-                draw.AddCircleFilled(P(50, 104), 4.5f * k, col, 14);
-                break;
-            case (int)CardType.Spire: // bouclier magique
-                Fan(new float[] { 50, 64, 50, 30, 75, 40, 75, 64, 73, 78, 65, 90, 50, 100, 35, 90, 27, 78, 25, 64, 25, 40 }, col);
-                Fan(new float[] { 50, 64, 50, 46, 54, 60, 68, 64, 54, 68, 50, 82, 46, 68, 32, 64, 46, 60 }, back);
-                break;
-            case (int)CardType.Spear: // arc large, flèche vers le haut, corde en V, petites étoiles
-            {
-                var light = ImGui.GetColorU32(new Vector4(tint.X * 0.4f + 0.6f, tint.Y * 0.4f + 0.6f, tint.Z * 0.4f + 0.6f, 1f));
-                var prevBow = P(22, 72);
-                var prevStripe = P(22, 70);
-                for (var i = 1; i <= 20; i++)
-                {
-                    var t = i / 20f;
-                    var bx = (1 - t) * (1 - t) * 22 + 2 * (1 - t) * t * 50 + t * t * 78;
-                    var by = (1 - t) * (1 - t) * 72 + 2 * (1 - t) * t * 36 + t * t * 72;
-                    var nextBow = P(bx, by);
-                    var nextStripe = P(bx, by - 1.5f);
-                    // Le milieu de l'arc est plus épais que les pointes.
-                    draw.AddLine(prevBow, nextBow, col, MathF.Max(1.5f, (3 + 5 * MathF.Sin(t * MathF.PI)) * k));
-                    draw.AddLine(prevStripe, nextStripe, light, MathF.Max(1f, 1.2f * k));
-                    prevBow = nextBow;
-                    prevStripe = nextStripe;
-                }
-                Seg(22, 72, 50, 100, col, 1.8f);
-                Seg(50, 100, 78, 72, col, 1.8f);
-                Seg(50, 36, 50, 100, col, 2.4f);
-                draw.AddTriangleFilled(P(50, 24), P(42, 38), P(58, 38), col);
-                Seg(50, 98, 44, 92, col, 2.2f);
-                Seg(50, 98, 56, 92, col, 2.2f);
-                Seg(50, 104, 44, 98, col, 2.2f);
-                Seg(50, 104, 56, 98, col, 2.2f);
-                void Sparkle(float sx, float sy, float s) => Fan(new float[] { sx, sy, sx, sy - s, sx + s * 0.28f, sy - s * 0.28f, sx + s, sy, sx + s * 0.28f, sy + s * 0.28f, sx, sy + s, sx - s * 0.28f, sy + s * 0.28f, sx - s, sy, sx - s * 0.28f, sy - s * 0.28f }, light);
-                Sparkle(30, 42, 5);
-                Sparkle(72, 40, 4);
-                Sparkle(27, 94, 4);
-                Sparkle(75, 96, 5);
-                Sparkle(63, 84, 3.5f);
-                break;
-            }
-            case (int)CardType.Bole: // rempart
-                Rect(24, 44, 37, 58, col);
-                Rect(43.5f, 44, 56.5f, 58, col);
-                Rect(63, 44, 76, 58, col);
-                Rect(24, 58, 76, 100, col);
-                Rect(42, 82, 58, 100, back);
-                draw.AddCircleFilled(P(50, 82), 8 * k, back, 14);
-                break;
-            case (int)CardType.Lady: // caducée ailé : boule, ailes, bâton, deux serpents entrelacés
-            {
-                Seg(50, 40, 50, 106, col, 3.5f);
-                draw.AddCircleFilled(P(50, 33), 5.5f * k, col, 16);
-                Rect(44, 42, 56, 46, col, 1);
-                // Ailes : quatre plumes de chaque côté, de plus en plus courtes vers le bas.
-                var tipsX = new[] { 12f, 10f, 15f, 22f };
-                var tipsY = new[] { 38f, 46f, 54f, 62f };
-                var baseY = new[] { 44f, 48f, 52f, 56f };
-                for (var i = 0; i < 4; i++)
-                {
-                    draw.AddTriangleFilled(P(46, baseY[i]), P(46, baseY[i] + 5), P(tipsX[i], tipsY[i]), col);
-                    draw.AddTriangleFilled(P(54, baseY[i]), P(54, baseY[i] + 5), P(100 - tipsX[i], tipsY[i]), col);
-                }
-                // Deux serpents qui s'enroulent en sens contraire autour du bâton.
-                for (var side = -1; side <= 1; side += 2)
-                {
-                    var prevS = P(50 + side * 12, 58);
-                    for (var i = 1; i <= 40; i++)
-                    {
-                        var t = i / 40f;
-                        var next = P(50 + side * 12 * MathF.Cos(t * 4 * MathF.PI), 58 + 46 * t);
-                        draw.AddLine(prevS, next, col, MathF.Max(1.5f, (4.2f - 2f * t) * k));
-                        prevS = next;
-                    }
-                    draw.AddCircleFilled(P(50 + side * 12, 58), 3 * k, col, 10);
-                }
-                break;
-            }
-            case (int)CardType.Arrow: // nuage et vent, en traits
-            {
-                var lw = 3.5f;
-                void Arc(float cx, float cy, float rr, float a0, float a1)
-                {
-                    var prevPoint = P(cx + rr * MathF.Cos(a0 * MathF.PI / 180), cy + rr * MathF.Sin(a0 * MathF.PI / 180));
-                    for (var i = 1; i <= 14; i++)
-                    {
-                        var ang = (a0 + (a1 - a0) * i / 14f) * MathF.PI / 180;
-                        var nextPoint = P(cx + rr * MathF.Cos(ang), cy + rr * MathF.Sin(ang));
-                        draw.AddLine(prevPoint, nextPoint, col, MathF.Max(1.5f, lw * k));
-                        prevPoint = nextPoint;
-                    }
-                }
-                // Nuage à trois bosses.
-                Seg(20, 64, 31, 64, col, lw);
-                Arc(38, 60, 8, 180, 300);
-                Arc(54, 48, 12, 200, 340);
-                Arc(68, 56, 8, 250, 370);
-                // Trois rafales qui finissent en volute.
-                Seg(20, 74, 58, 74, col, lw);
-                Arc(58, 69, 5, 90, -180);
-                Seg(34, 84, 72, 84, col, lw);
-                Arc(72, 77, 7, 90, -160);
-                Seg(24, 96, 52, 96, col, lw);
-                Arc(52, 102, 6, -90, 180);
-                // Petites poussières.
-                draw.AddCircle(P(80, 36), 4 * k, col, 12, MathF.Max(1.5f, 2.5f * k));
-                draw.AddCircle(P(80, 98), 4 * k, col, 12, MathF.Max(1.5f, 2.5f * k));
-                draw.AddCircleFilled(P(86, 52), 2.5f * k, col, 10);
-                draw.AddCircleFilled(P(26, 78), 2.5f * k, col, 10);
-                draw.AddCircleFilled(P(38, 108), 2.5f * k, col, 10);
-                break;
-            }
-            case (int)CardType.Lord: // explosion magique
-                Fan(Burst(10, 33, 16), col);
-                Fan(Burst(10, 18, 9), ImGui.GetColorU32(new Vector4(1f, 0.95f, 0.81f, 1f)));
-                break;
-            case (int)CardType.Ewer: // explosion curative
-                draw.AddCircleFilled(P(50, 64), 30 * k, ImGui.GetColorU32(tint with { W = 0.35f }), 28);
-                draw.AddCircleFilled(P(50, 64), 22 * k, col, 24);
-                Rect(45, 50, 55, 78, back, 2);
-                Rect(36, 59, 64, 69, back, 2);
-                for (var i = 0; i < 8; i++)
-                {
-                    var ang = i * MathF.PI / 4;
-                    draw.AddCircleFilled(P(50 + MathF.Cos(ang) * 34, 64 + MathF.Sin(ang) * 34), MathF.Max(1.5f, 3.2f * k), col, 10);
-                }
-                break;
-            default:
-                draw.AddCircleFilled(c, r * 0.7f, col, 20);
-                break;
-        }
-
-        // Trait doré puis nom de la carte (Expressway), même taille pour toutes les cartes, dessiné dans la couche de texte.
-        if (named)
-        {
-            var lineY = a.Y + symH;
-            draw.AddLine(new Vector2(a.X + pad * 2, lineY), new Vector2(b.X - pad * 2, lineY), ImGui.GetColorU32(gold with { W = 0.7f }), 1);
-            var name = CardName(type);
-            var fontSize = MathF.Max(9, w * 0.17f);
-            if (name.Length > 0 && fontSize >= 7)
-            {
-                var centerX = c.X;
-                var middleY = (lineY + b.Y - pad) / 2;
-                TextLayer.Add(() =>
-                {
-                    var layer = ImGui.GetWindowDrawList();
-                    using (fonts.Push(Fonts.Expressway, GameFontFamily.Axis, fontSize, Config.ExpresswayPath))
-                    {
-                        var size = ImGui.CalcTextSize(name);
-                        layer.AddText(new Vector2(centerX - size.X / 2, middleY - size.Y / 2), col, name);
-                    }
-                });
-            }
-        }
+        var a = new Vector2(MathF.Round(cellX), MathF.Round(top));
+        var b = new Vector2(MathF.Round(cellX + cellW), MathF.Round(top + h));
+        var corner = MathF.Max(2, cellW * 0.05f);
+        var picture = CardTexture(type);
+        if (picture != null) draw.AddImageRounded(picture.Handle, a, b, Vector2.Zero, Vector2.One, 0xFFFFFFFF, corner);
+        else draw.AddRectFilled(a, b, ImGui.GetColorU32(new Vector4(0.07f, 0.06f, 0.12f, 0.9f)), corner);
+        // Cadre plus épais : l'épaisseur suit la taille de la carte.
+        var dark = MathF.Max(2, MathF.Round(cellW * 0.045f));
+        var gold = MathF.Max(1.5f, MathF.Round(cellW * 0.03f));
+        draw.AddRect(a + new Vector2(dark / 2), b - new Vector2(dark / 2), ImGui.GetColorU32(new Vector4(0.05f, 0.04f, 0.08f, 0.95f)), corner, ImDrawFlags.None, dark);
+        draw.AddRect(a + new Vector2(dark + gold / 2), b - new Vector2(dark + gold / 2), ImGui.GetColorU32(new Vector4(0.85f, 0.72f, 0.4f, 0.95f)), corner, ImDrawFlags.None, gold);
     }
 
     private static readonly Dictionary<int, string> cardTextureNames = new()
@@ -538,32 +302,12 @@ public sealed class BarsOverlay : IDisposable
         [(int)CardType.Lady] = "reine",
         [-1] = "dos",
     };
-    private static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? CardTexture(int type, bool art = false)
+
+    private static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? CardTexture(int type)
     {
         if (!cardTextureNames.TryGetValue(type, out var file)) return null;
-        try
-        {
-            var wrap = Plugin.Textures.GetFromManifestResource(typeof(BarsOverlay).Assembly, $"JolieAuras.TexturesCartes.{(art ? "art_" : "")}{file}.png").GetWrapOrDefault();
-            return wrap;
-        }
+        try { return Plugin.Textures.GetFromManifestResource(typeof(BarsOverlay).Assembly, $"JolieAuras.TexturesCartes.art_{file}.png").GetWrapOrDefault(); }
         catch { return null; }
-    }
-
-    private static readonly Dictionary<int, string> cardNames = new();
-    private static string CardName(int type)
-    {
-        if (cardNames.TryGetValue(type, out var cached)) return cached;
-        var name = "";
-        try
-        {
-            var known = Gauges.AstCards.FirstOrDefault(c => c.Type == type);
-            if (type == (int)CardType.Lord) name = "Roi";
-            else if (type == (int)CardType.Lady) name = "Reine";
-            else if (known.Action != 0) name = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().GetRow(known.Action).Name.ToString();
-        }
-        catch { name = ""; }
-        cardNames[type] = name;
-        return name;
     }
 
     // Texture intégrée au plugin (images blanches/grises, teintées par la couleur de la barre).
@@ -981,8 +725,10 @@ public sealed class BarsOverlay : IDisposable
                     var cardH = end.Y - left.Y;
                     var cardW = 57 * scale; // taille de base 57 x 100, multipliée par l'échelle de la barre
                     var cardGap = MathF.Round(MathF.Max(gap, 3 * scale));
-                    var groupLeft = left.X; // alignées à gauche, comme un groupe d'icônes ; une carte jouée disparaît et les autres se regroupent
                     var shown = TarotAnim(bar, present);
+                    // Regroupées à gauche ou à droite de la zone de la barre : une carte jouée disparaît et les autres se regroupent de ce côté.
+                    var groupWidth = shown.Count * cardW + MathF.Max(0, shown.Count - 1) * cardGap;
+                    var groupLeft = bar.TarotRight ? end.X - groupWidth : left.X;
                     var nowTime = ImGui.GetTime();
                     for (var k = 0; k < shown.Count; k++)
                     {
@@ -997,7 +743,7 @@ public sealed class BarsOverlay : IDisposable
                         var knownCard = Gauges.AstCards.FirstOrDefault(c => c.Type == anim.Type);
                         var tint = bar.CardColors.TryGetValue(anim.Type, out var chosenTint) ? chosenTint : knownCard.Default;
                         var slotX = groupLeft + k * (cardW + cardGap);
-                        DrawTarot(draw, slotX + (cardW - drawW) / 2, left.Y, drawW, cardH, faceUp ? anim.Type : -1, true, tint, true);
+                        DrawTarot(draw, slotX + (cardW - drawW) / 2, left.Y, drawW, cardH, faceUp ? anim.Type : -1);
                     }
                 }
                 for (var i = 0; i < (tarotMode ? 0 : count); i++)

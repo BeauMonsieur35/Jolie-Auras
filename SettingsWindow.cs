@@ -981,6 +981,10 @@ public sealed partial class SettingsWindow
                 var flip = bar.TarotFlip;
                 if (ImGui.Checkbox("Animation de retournement##bar", ref flip)) { bar.TarotFlip = flip; changed = true; }
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("Une carte tirée se retourne face visible.\nUne carte jouée se retourne face cachée avant de disparaître.");
+                var right = bar.TarotRight;
+                if (ImGui.RadioButton("Regrouper à gauche##cards", !right)) { bar.TarotRight = false; changed = true; }
+                ImGui.SameLine();
+                if (ImGui.RadioButton("Regrouper à droite##cards", right)) { bar.TarotRight = true; changed = true; }
             }
         }
         var segmented = bar.Segmented;
