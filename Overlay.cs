@@ -337,7 +337,11 @@ public sealed class Overlay
         var count = slots[group.Key].Count;
         var size = BoxSize(group, Config.Locked ? count : Math.Max(count, 1));
         // Le groupe reste ancré au même endroit (centre, début ou fin selon l'alignement), que des icônes soient masquées ou non.
-        var pos = group.Position + (BoxSize(group, Math.Max(group.Entries.Count, 1)) - size) * Factor(group);
+        // Seul l'axe des icônes bouge : l'autre côté reste fixe.
+        var full = BoxSize(group, Math.Max(group.Entries.Count, 1));
+        var shift = (full - size) * Factor(group);
+        if (group.Vertical) shift.X = 0; else shift.Y = 0;
+        var pos = group.Position + shift;
 
         var parent = plugin.Groups.FirstOrDefault(g => g.Key == group.Parent);
 
@@ -358,12 +362,15 @@ public sealed class Overlay
             var p = Layout(parent, slots, seen);
             var gap = group.Spacing * ImGuiHelpers.GlobalScale;
             var center = p.Pos + p.Size / 2;
+            // Groupe aimanté : centré sur le parent comme s'il était complet, puis décalé selon l'alignement quand des icônes sont masquées.
+            var midX = group.Vertical ? center.X - size.X / 2 : center.X - full.X / 2 + shift.X;
+            var midY = group.Vertical ? center.Y - full.Y / 2 + shift.Y : center.Y - size.Y / 2;
             pos = group.Side switch
             {
-                Side.Above => new Vector2(center.X - size.X / 2, p.Pos.Y - size.Y - gap),
-                Side.Below => new Vector2(center.X - size.X / 2, p.Pos.Y + p.Size.Y + gap),
-                Side.Left => new Vector2(p.Pos.X - size.X - gap, center.Y - size.Y / 2),
-                _ => new Vector2(p.Pos.X + p.Size.X + gap, center.Y - size.Y / 2),
+                Side.Above => new Vector2(midX, p.Pos.Y - size.Y - gap),
+                Side.Below => new Vector2(midX, p.Pos.Y + p.Size.Y + gap),
+                Side.Left => new Vector2(p.Pos.X - size.X - gap, midY),
+                _ => new Vector2(p.Pos.X + p.Size.X + gap, midY),
             };
         }
 
