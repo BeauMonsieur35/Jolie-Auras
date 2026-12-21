@@ -737,6 +737,26 @@ public sealed class Overlay
             });
         }
 
+        // Texte libre de l'icône : celui que l'utilisatrice a écrit, à la place choisie.
+        if (slot.Entry.CustomText.Length > 0)
+        {
+            var custom = slot.Entry;
+            textLayer.Add(() =>
+            {
+                using var font = fonts.Push(Config.KeybindFont.Length > 0 ? Config.KeybindFont : "Axis", GameFontFamily.Axis, MathF.Max(8, 12f / 44f * size.X * Math.Clamp(custom.CustomTextSize, 30, 400) / 100f), Config.ExpresswayPath);
+                var measured = ImGui.CalcTextSize(custom.CustomText);
+                var margin = size.X * 0.04f;
+                var column = Math.Clamp(custom.CustomTextPlace, 0, 8) % 3;
+                var row = Math.Clamp(custom.CustomTextPlace, 0, 8) / 3;
+                var x = column == 0 ? margin : column == 1 ? (size.X - measured.X) / 2 : size.X - measured.X - margin;
+                var y = row == 0 ? margin : row == 1 ? (size.Y - measured.Y) / 2 : size.Y - measured.Y - margin;
+                var textDraw = ImGui.GetWindowDrawList();
+                textDraw.PushClipRect(at - size * 0.6f, at + size * 1.6f, false);
+                Outlined(at + new Vector2(x, y) + new Vector2(custom.CustomTextX, custom.CustomTextY) * (size.X / 44f), custom.CustomText, Config.KeybindOutlineColor, Config.KeybindOutline ? Config.KeybindOutlineWidth * MathF.Max(1, MathF.Round(size.X / 44)) : 0, custom.CustomTextColor);
+                textDraw.PopClipRect();
+            });
+        }
+
         // La croix rouge de portée est toujours au premier plan, par-dessus la surbrillance et les textes.
         if (state.OutOfRange && !costShown) DrawPart(at, size, 1, 1);
     }

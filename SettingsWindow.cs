@@ -2450,6 +2450,32 @@ public sealed partial class SettingsWindow
         }
 
         ImGui.Spacing();
+        Ui.Section("Texte sur l'icône");
+        var customText = selected.CustomText;
+        if (ImGui.InputTextWithHint("Texte##customtext", "Ce que tu veux afficher sur l'icône", ref customText, 40)) { selected.CustomText = customText; plugin.Save(); }
+        if (selected.CustomText.Length > 0)
+        {
+            var places = new[] { "En haut à gauche", "En haut au centre", "En haut à droite", "Au milieu à gauche", "Au centre", "Au milieu à droite", "En bas à gauche", "En bas au centre", "En bas à droite" };
+            ImGui.SetNextItemWidth(220);
+            if (ImGui.BeginCombo("Place##customplace", places[Math.Clamp(selected.CustomTextPlace, 0, 8)]))
+            {
+                for (var i = 0; i < places.Length; i++)
+                    if (ImGui.Selectable(places[i], selected.CustomTextPlace == i)) { selected.CustomTextPlace = i; plugin.Save(); }
+                ImGui.EndCombo();
+            }
+
+            var customColor = selected.CustomTextColor;
+            if (ImGui.ColorEdit4("Couleur##customcolor", ref customColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { selected.CustomTextColor = customColor; plugin.Save(); }
+            var customSize = selected.CustomTextSize;
+            if (Ui.Slider("customsize" + selected.Key, "Taille (%)", ref customSize, 30, 400)) { selected.CustomTextSize = customSize; plugin.Save(); }
+            var customX = selected.CustomTextX;
+            if (Ui.Slider("customx" + selected.Key, "Décalage horizontal", ref customX, -40, 40)) { selected.CustomTextX = customX; plugin.Save(); }
+            var customY = selected.CustomTextY;
+            if (Ui.Slider("customy" + selected.Key, "Décalage vertical", ref customY, -40, 40)) { selected.CustomTextY = customY; plugin.Save(); }
+            ImGui.TextColored(Ui.Muted, "Police, contour et couleur de contour : ceux du raccourci clavier.");
+        }
+
+        ImGui.Spacing();
         Ui.Section("Surbrillance");
         ImGui.TextColored(Ui.Muted, "Surbrillance du jeu (combos et procs). Pour une surbrillance personnalisée, utilise l'onglet « Conditions ».");
         if (selected.Kind == Kind.Cooldown)
