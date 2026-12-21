@@ -671,12 +671,16 @@ public sealed partial class SettingsWindow
 
         // --- Taille et place.
         Ui.Section("Taille et place");
-        var width = (int)bar.Width;
-        if (ImGui.SliderInt("Largeur##bar", ref width, 60, 600)) { bar.Width = width; changed = true; }
-        var height = (int)bar.Height;
-        if (ImGui.SliderInt("Hauteur##bar", ref height, 2, bar.TarotCards ? 300 : 80)) { bar.Height = height; changed = true; }
+        var cardsOnly = bar.TarotCards && bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.CellCards != null;
+        if (!cardsOnly)
+        {
+            var width = (int)bar.Width;
+            if (ImGui.SliderInt("Largeur##bar", ref width, 60, 600)) { bar.Width = width; changed = true; }
+            var height = (int)bar.Height;
+            if (ImGui.SliderInt("Hauteur##bar", ref height, 2, 80)) { bar.Height = height; changed = true; }
+        }
         var scale = bar.Scale;
-        if (ImGui.SliderInt("Échelle (%)##bar", ref scale, 50, 300)) { bar.Scale = scale; changed = true; }
+        if (ImGui.SliderInt("Échelle (%)##bar", ref scale, cardsOnly ? 20 : 50, cardsOnly ? 400 : 300)) { bar.Scale = scale; changed = true; }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Agrandit ou réduit la barre, l'icône, la bordure et les séparations. Le texte garde sa taille.");
 
         var followed = plugin.Groups.FirstOrDefault(g => g.Key == bar.FollowGroup);
@@ -971,7 +975,13 @@ public sealed partial class SettingsWindow
         {
             var tarot = bar.TarotCards;
             if (ImGui.Checkbox("Cartes de tarot (seules les cartes tirées, regroupées)##bar", ref tarot)) { bar.TarotCards = tarot; changed = true; }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Chaque carte tirée s'affiche avec son image.\nQuand tu la joues, elle disparaît et les autres se regroupent.\nAugmente la hauteur de la barre pour de belles cartes.");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Chaque carte tirée s'affiche avec son image.\nQuand tu la joues, elle disparaît et les autres se regroupent.\nL'échelle (%) règle la taille des cartes ; la largeur et la hauteur ne servent plus.");
+            if (bar.TarotCards)
+            {
+                var flip = bar.TarotFlip;
+                if (ImGui.Checkbox("Animation de retournement##bar", ref flip)) { bar.TarotFlip = flip; changed = true; }
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Une carte tirée se retourne face visible.\nUne carte jouée se retourne face cachée avant de disparaître.");
+            }
         }
         var segmented = bar.Segmented;
         if (!(cardBar && bar.TarotCards) && ImGui.Checkbox("Barre par segments (une case par part)##bar", ref segmented)) { bar.Segmented = segmented; changed = true; }
@@ -989,6 +999,8 @@ public sealed partial class SettingsWindow
             var cardGauge = bar.Source == BarSource.Gauge ? Gauges.Find(bar.GaugeId) : null;
             if (cardGauge?.CellCards != null)
             {
+                if (!bar.TarotCards)
+                {
                 ImGui.TextDisabled("Couleur de chaque carte (la case prend la couleur de la carte qu'elle contient)");
                 ImGui.SameLine();
                 if (ImGui.SmallButton("Couleurs d'origine##cardcolors")) { bar.CardColors.Clear(); changed = true; }
@@ -1002,6 +1014,7 @@ public sealed partial class SettingsWindow
                     ImGui.SameLine(220);
                     var cardColor = bar.CardColors.TryGetValue(card.Type, out var chosen) ? chosen : card.Default;
                     if (ImGui.ColorEdit4($"##card{card.Type}", ref cardColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.CardColors[card.Type] = cardColor; changed = true; }
+                }
                 }
             }
             else
