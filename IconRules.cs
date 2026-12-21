@@ -206,7 +206,7 @@ public static class IconRules
         ActType.HideCost => "Cacher le coût en mana",
         ActType.EffectIcon => "Icône de l'effet suivi",
         ActType.TextColor => "Couleur du temps",
-        ActType.EffectSweep => "Balayage de la durée de l effet suivi",
+        ActType.EffectSweep => "Simuler un temps de recharge",
         _ => type.ToString(),
     };
 }

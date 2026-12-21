@@ -49,6 +49,8 @@ public sealed class Entry
     public bool GlowTracked { get; set; }
     // Suivi d'un effet : l'icône de l'effet remplace celle de l'action tant qu'il est actif, et la surbrillance s'allume quand il est absent (action prête ; sur la cible : seulement avec une cible).
     public bool TrackShowIcon { get; set; }
+    // Pendant l effet suivi, l icône affiche un balayage de recharge qui suit sa durée (au lieu du GCD).
+    public bool TrackSweep { get; set; }
     public bool GlowWhenMissing { get; set; }
     // Coût en mana de cette icône : 0 = réglage général, 1 = toujours affiché, 2 = jamais.
     public int CostMode { get; set; }

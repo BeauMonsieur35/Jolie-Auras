@@ -2539,6 +2539,8 @@ public sealed partial class SettingsWindow
                 if (ImGui.Button("Retirer##track")) { selected.TrackBuff = 0; plugin.Save(); }
                 var trackColor = selected.TrackColor;
                 if (ImGui.ColorEdit4("Couleur du temps de l'effet##trackcolor", ref trackColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { selected.TrackColor = trackColor; plugin.Save(); }
+                var trackSweep = selected.TrackSweep;
+                if (ImGui.Checkbox("Simuler un temps de recharge##tracksweep", ref trackSweep)) { selected.TrackSweep = trackSweep; plugin.Save(); }
                 var trackSize = selected.TrackSize;
                 if (Ui.Slider("tracksize", "Taille du temps de l'effet (% du temps de recharge)", ref trackSize, 50, 200)) { selected.TrackSize = trackSize; plugin.Save(); }
                 var untilReplaced = selected.TrackAfterReplacement;

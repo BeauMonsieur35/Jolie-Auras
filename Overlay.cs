@@ -99,6 +99,7 @@ public sealed class Overlay
                 var state = plugin.Data.Read(entry, player, target);
                 var buffLeft = plugin.Data.TrackLeft(entry, player, target) ?? 0;
                 var look = plugin.Data.Evaluate(entry, state, buffLeft, player, target);
+                if (entry.TrackSweep) look.EffectSweep = true;
                 // Réglage de base de l'icône (toujours, si prêt, si en recharge, si utilisable), en jeu seulement ;
                 // une règle « afficher » ou « cacher » qui s'applique passe avant lui.
                 var baseVisible = entry.Visibility == Visibility.WhenUsable
