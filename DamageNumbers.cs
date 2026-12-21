@@ -211,11 +211,6 @@ public sealed class DamageNumbers : IDisposable
             }
 
             // En attente : il apparaîtra quand le jeu voudra afficher le sien (au moment où l'animation touche).
-            if (MergeHeal(hit.TargetId, (int)hit.Damage, hit.Crit))
-            {
-                if (Config.FlyHideGame) replaced.Add(((int)hit.Damage, DateTime.UtcNow));
-                return;
-            }
 
             numbers.Add(new Number
             {
@@ -326,19 +321,6 @@ public sealed class DamageNumbers : IDisposable
             if (numbers.Count > 60) numbers.RemoveAt(0);
             if (Config.FlyHideGame) replaced.Add(((int)amount, DateTime.UtcNow));
         }
-    }
-
-    // Plusieurs soins en même temps sur la même cible (vol de vie, soins en rafale) : un seul chiffre, la somme.
-    private bool MergeHeal(uint targetId, int value, bool crit)
-    {
-        var now = DateTime.UtcNow;
-        var same = numbers.FirstOrDefault(n => n.Heal && !n.Tick && !n.Shield && n.TargetId == targetId
-            && (n.Pending ? (now - n.Created).TotalSeconds < 0.5 : (now - n.Start).TotalSeconds < 0.4));
-        if (same == null) return false;
-        same.Value += value;
-        same.Crit |= crit;
-        same.Text = (Config.FlyHealPlus ? "+" : "") + Format((uint)same.Value, false, false);
-        return true;
     }
 
     // Soin lu dans le jeu : seulement les tiens (et ceux de ton familier si demandé), au-dessus de la cible soignée.
@@ -509,11 +491,6 @@ public sealed class DamageNumbers : IDisposable
             if (Config.FlyNames) name = status.Name.ExtractText();
         }
         if (value < Config.FlyMinHeal) { handled = Config.FlyHideGame; return; }
-        if (MergeHeal(target.EntityId, value, crit))
-        {
-            if (Config.FlyHideGame) handled = true;
-            return;
-        }
 
         numbers.Add(new Number
         {
