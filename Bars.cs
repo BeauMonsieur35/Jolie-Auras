@@ -473,7 +473,6 @@ public sealed class BarsOverlay : IDisposable
         }
     }
 
-    private static readonly Dictionary<int, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap> cardTextures = new();
     private static readonly Dictionary<int, string> cardTextureNames = new()
     {
         [(int)CardType.Balance] = "balance",
@@ -487,12 +486,10 @@ public sealed class BarsOverlay : IDisposable
     };
     private static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? CardTexture(int type)
     {
-        if (cardTextures.TryGetValue(type, out var cached)) return cached;
         if (!cardTextureNames.TryGetValue(type, out var file)) return null;
         try
         {
             var wrap = Plugin.Textures.GetFromManifestResource(typeof(BarsOverlay).Assembly, $"JolieAuras.TexturesCartes.{file}.png").GetWrapOrDefault();
-            if (wrap != null) cardTextures[type] = wrap;
             return wrap;
         }
         catch { return null; }
