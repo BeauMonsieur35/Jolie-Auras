@@ -671,16 +671,12 @@ public sealed partial class SettingsWindow
 
         // --- Taille et place.
         Ui.Section("Taille et place");
-        var cardsOnly = bar.TarotCards && bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.CellCards != null;
-        if (!cardsOnly)
-        {
-            var width = (int)bar.Width;
+        var width = (int)bar.Width;
             if (ImGui.SliderInt("Largeur##bar", ref width, 60, 600)) { bar.Width = width; changed = true; }
-            var height = (int)bar.Height;
+        var height = (int)bar.Height;
             if (ImGui.SliderInt("Hauteur##bar", ref height, 2, 80)) { bar.Height = height; changed = true; }
-        }
         var scale = bar.Scale;
-        if (ImGui.SliderInt("Échelle (%)##bar", ref scale, cardsOnly ? 20 : 50, cardsOnly ? 400 : 300)) { bar.Scale = scale; changed = true; }
+        if (ImGui.SliderInt("Échelle (%)##bar", ref scale, 50, 300)) { bar.Scale = scale; changed = true; }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Agrandit ou réduit la barre, l'icône, la bordure et les séparations. Le texte garde sa taille.");
 
         var followed = plugin.Groups.FirstOrDefault(g => g.Key == bar.FollowGroup);
@@ -970,26 +966,9 @@ public sealed partial class SettingsWindow
                 changed = true;
             }
         }
-        var cardBar = bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.CellCards != null;
-        if (cardBar)
-        {
-            var tarot = bar.TarotCards;
-            if (ImGui.Checkbox("Cartes de tarot (seules les cartes tirées, regroupées)##bar", ref tarot)) { bar.TarotCards = tarot; changed = true; }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Chaque carte tirée s'affiche avec son image.\nQuand tu la joues, elle disparaît et les autres se regroupent.\nL'échelle (%) règle la taille des cartes ; la largeur et la hauteur ne servent plus.");
-            if (bar.TarotCards)
-            {
-                var flip = bar.TarotFlip;
-                if (ImGui.Checkbox("Animation de retournement##bar", ref flip)) { bar.TarotFlip = flip; changed = true; }
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Une carte tirée se retourne face visible.\nUne carte jouée se retourne face cachée avant de disparaître.");
-                var right = bar.TarotRight;
-                if (ImGui.RadioButton("Regrouper à gauche##cards", !right)) { bar.TarotRight = false; changed = true; }
-                ImGui.SameLine();
-                if (ImGui.RadioButton("Regrouper à droite##cards", right)) { bar.TarotRight = true; changed = true; }
-            }
-        }
         var segmented = bar.Segmented;
-        if (!(cardBar && bar.TarotCards) && ImGui.Checkbox("Barre par segments (une case par part)##bar", ref segmented)) { bar.Segmented = segmented; changed = true; }
-        if (bar.Segmented || drkMana && bar.DrkSegments || (cardBar && bar.TarotCards))
+        if (ImGui.Checkbox("Barre par segments (une case par part)##bar", ref segmented)) { bar.Segmented = segmented; changed = true; }
+        if (bar.Segmented || drkMana && bar.DrkSegments)
         {
             var merged = bar.SegmentMerged;
             if (ImGui.RadioButton("Cases séparées##seg", !merged)) { bar.SegmentMerged = false; changed = true; }
@@ -999,30 +978,6 @@ public sealed partial class SettingsWindow
             if (!(drkMana && bar.DrkSegments) && ImGui.SliderInt("Nombre de cases##bar", ref count, 1, 30)) { bar.SegmentCount = count; changed = true; }
             var gap = bar.SegmentGap;
             if (!bar.SegmentMerged && ImGui.SliderFloat("Espace entre les cases##bar", ref gap, 0, 10, "%.1f")) { bar.SegmentGap = gap; changed = true; }
-            // Barre de cartes : une couleur par carte (8 cartes, Arcane mineur compris), chacune indépendante.
-            var cardGauge = bar.Source == BarSource.Gauge ? Gauges.Find(bar.GaugeId) : null;
-            if (cardGauge?.CellCards != null)
-            {
-                if (!bar.TarotCards)
-                {
-                ImGui.TextDisabled("Couleur de chaque carte (la case prend la couleur de la carte qu'elle contient)");
-                ImGui.SameLine();
-                if (ImGui.SmallButton("Couleurs d'origine##cardcolors")) { bar.CardColors.Clear(); changed = true; }
-                foreach (var card in Gauges.AstCards)
-                {
-                    var entryCard = new Entry { Kind = Kind.Cooldown, Id = card.Action };
-                    var cardTexture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(plugin.Data.IconOf(entryCard))).GetWrapOrEmpty();
-                    ImGui.Image(cardTexture.Handle, new Vector2(22));
-                    ImGui.SameLine();
-                    ImGui.TextUnformatted(plugin.Data.EntryName(entryCard));
-                    ImGui.SameLine(220);
-                    var cardColor = bar.CardColors.TryGetValue(card.Type, out var chosen) ? chosen : card.Default;
-                    if (ImGui.ColorEdit4($"##card{card.Type}", ref cardColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.CardColors[card.Type] = cardColor; changed = true; }
-                }
-                }
-            }
-            else
-            {
             // Une couleur par case : chaque case se règle seule.
             var own = bar.SegmentColorsOn;
             if (ImGui.Checkbox("Une couleur par case##seg", ref own)) { bar.SegmentColorsOn = own; changed = true; }
@@ -1035,25 +990,15 @@ public sealed partial class SettingsWindow
                 cells = Math.Clamp(cells, 1, 30);
                 while (bar.SegmentColors.Count < cells) bar.SegmentColors.Add(bar.Color);
                 while (bar.SegmentAltColors.Count < cells) bar.SegmentAltColors.Add(bar.AltColor);
-                var twoStates = false;
                 for (var i = 0; i < cells; i++)
                 {
                     var cellColor = bar.SegmentColors[i];
-                    var title = twoStates ? (i < 3 ? $"Atout {i + 1}" : "Arcane mineur") : $"Case {i + 1}";
+                    var title = $"Case {i + 1}";
                     ImGui.TextUnformatted(title);
                     ImGui.SameLine(130);
                     if (ImGui.ColorEdit4($"##segcolor{i}", ref cellColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.SegmentColors[i] = cellColor; changed = true; }
-                    if (twoStates)
-                    {
-                        CardNames(AstralCards);
-                        ImGui.SameLine(0, 24);
-                        var altCell = bar.SegmentAltColors[i];
-                        if (ImGui.ColorEdit4($"##segalt{i}", ref altCell, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.SegmentAltColors[i] = altCell; changed = true; }
-                        CardNames(UmbralCards);
-                    }
-                    if (!twoStates && i % 4 != 3 && i < cells - 1) ImGui.SameLine();
+                    if (i % 4 != 3 && i < cells - 1) ImGui.SameLine();
                 }
-            }
             }
         }
         else
@@ -2296,23 +2241,6 @@ public sealed partial class SettingsWindow
         if (ImGui.Button("Changer l'action de remplacement##alt")) OpenPicker(group, entry);
         ImGui.SameLine();
         if (ImGui.Button("Retirer le remplacement##alt")) { entry.Alternate = 0; plugin.Save(); }
-    }
-
-    // Cartes de l'Astromancien (actions du jeu : nom et icône viennent de ses données).
-    private static readonly uint[] AstralCards = { 4401, 4402, 4406 };
-    private static readonly uint[] UmbralCards = { 4404, 4405, 4403 };
-
-    private void CardNames(uint[] ids)
-    {
-        foreach (var id in ids)
-        {
-            var card = new Entry { Kind = Kind.Cooldown, Id = id };
-            ImGui.SameLine();
-            var icon = Plugin.Textures.GetFromGameIcon(new GameIconLookup(plugin.Data.IconOf(card))).GetWrapOrEmpty();
-            ImGui.Image(icon.Handle, new Vector2(20));
-            ImGui.SameLine(0, 4);
-            ImGui.TextUnformatted(plugin.Data.EntryName(card));
-        }
     }
 
     private bool pickerExtra; // l effet choisi s ajoute aux effets suivis au lieu de remplacer le premier

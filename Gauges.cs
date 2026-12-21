@@ -10,7 +10,7 @@ public enum GaugeUnit { Count, Gauge, Seconds }
 
 // Une ressource propre à un job : son identifiant (enregistré), son nom, le job, son maximum et sa lecture.
 // Alt : la jauge a un deuxième état (ex. Glace ombrale au lieu de Feu astral), dessiné avec la deuxième couleur de la barre.
-public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit, float Max, Func<IJobGauges, float> Read, Func<IJobGauges, bool>? Alt = null, string AltLabel = "", Func<IJobGauges, bool[]>? Cells = null, Func<IJobGauges, int[]>? CellCards = null);
+public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit, float Max, Func<IJobGauges, float> Read, Func<IJobGauges, bool>? Alt = null, string AltLabel = "");
 
 public static class Gauges
 {
@@ -31,8 +31,6 @@ public static class Gauges
     public static float MaxFor(GaugeDef def, int level) => def.Id switch
     {
         "gnb.ammo" => level >= 88 ? 3 : 2,
-        // Astromancien : 3 cartes, plus la carte de l'Arcane mineur (niveau 70).
-        "ast.arcana" => level >= 70 ? 4 : 3,
         _ => def.Max,
     };
 
@@ -51,25 +49,6 @@ public static class Gauges
         Count("sch.aetherflow", SCH, "Flux d'éther", 3, g => g.Get<SCHGauge>().Aetherflow),
         Gauge("sch.fairy", SCH, "Jauge de la fée", g => g.Get<SCHGauge>().FairyGauge),
         Timer("sch.seraph", SCH, "Durée de Séraphin", 22, g => Sec(g.Get<SCHGauge>().SeraphTimer)),
-        // Une case par carte (allumée quand la carte est tirée), la 4e pour l'Arcane mineur ; l'autre couleur marque le tirage ombral.
-        new("ast.arcana", AST, "Cartes (3, ou 4 avec Arcane mineur)", GaugeUnit.Count, 4,
-            g =>
-            {
-                var gauge = g.Get<ASTGauge>();
-                return (gauge.Card1 != CardType.None ? 1 : 0) + (gauge.Card2 != CardType.None ? 1 : 0) + (gauge.Card3 != CardType.None ? 1 : 0) + (gauge.DrawnCrownCard != CardType.None ? 1 : 0);
-            },
-            g => g.Get<ASTGauge>().ActiveDraw == DrawType.Umbral, "Tirage ombral",
-            g =>
-            {
-                var gauge = g.Get<ASTGauge>();
-                return new[] { gauge.Card1 != CardType.None, gauge.Card2 != CardType.None, gauge.Card3 != CardType.None, gauge.DrawnCrownCard != CardType.None };
-            },
-            // Type de la carte de chaque case (0 = aucune), pour la couleur propre à chaque carte.
-            g =>
-            {
-                var gauge = g.Get<ASTGauge>();
-                return new[] { (int)gauge.Card1, (int)gauge.Card2, (int)gauge.Card3, (int)gauge.DrawnCrownCard };
-            }),
         // Étoile terrestre : elle se charge 10 s (la barre se remplit), puis devient stellaire 10 s (autre couleur, la barre se vide).
         new("ast.star", AST, "Étoile terrestre (charge puis durée)", GaugeUnit.Seconds, 10,
             g => StarValue(out var _), g => { StarValue(out var giant); return giant; }, "Étoile chargée"),
@@ -163,18 +142,5 @@ public static class Gauges
     public static GaugeDef? Find(string id) => All.FirstOrDefault(g => g.Id == id);
 
     // Les jauges d'un job : seules celles-là sont proposées à ses barres.
-    // Les 8 cartes de l'Astromancien : type du jeu, action (nom et icône), couleur par défaut (astral orange, ombral bleu).
-    public static readonly (int Type, uint Action, Vector4 Default)[] AstCards =
-    {
-        ((int)CardType.Balance, 4401, new Vector4(1f, 0.45f, 0.15f, 1f)),
-        ((int)CardType.Arrow, 4402, new Vector4(0.45f, 0.75f, 1f, 1f)),
-        ((int)CardType.Spire, 4406, new Vector4(1f, 0.82f, 0.2f, 1f)),
-        ((int)CardType.Lord, 7444, new Vector4(0.9f, 0.25f, 0.25f, 1f)),
-        ((int)CardType.Bole, 4404, new Vector4(0.4f, 0.85f, 0.35f, 1f)),
-        ((int)CardType.Ewer, 4405, new Vector4(0.3f, 0.75f, 1f, 1f)),
-        ((int)CardType.Spear, 4403, new Vector4(0.4f, 0.45f, 1f, 1f)),
-        ((int)CardType.Lady, 7445, new Vector4(0.95f, 0.6f, 0.8f, 1f)),
-    };
-
     public static IEnumerable<GaugeDef> For(uint job) => All.Where(g => g.Job == job);
 }

@@ -1,6 +1,5 @@
 using System.Numerics;
 using Dalamud.Game.ClientState.JobGauge.Types;
-using Dalamud.Game.ClientState.JobGauge.Enums;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -107,12 +106,6 @@ public sealed class TrackerBar
     public bool SegmentColorsOn { get; set; }
     public List<Vector4> SegmentColors { get; set; } = new();
     public List<Vector4> SegmentAltColors { get; set; } = new();
-    // Barre de cartes : couleur de chaque carte (type de carte du jeu).
-    public Dictionary<int, Vector4> CardColors { get; set; } = new();
-    public bool TarotCards { get; set; }
-    public bool TarotArt { get; set; }
-    public bool TarotFlip { get; set; } = true;
-    public bool TarotRight { get; set; }
 
     // Segmentation d'une barre continue : de simples traits, sans couper le remplissage.
     public bool Split { get; set; }
@@ -169,7 +162,7 @@ public sealed class TrackerBar
         ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
         Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, LucidPreview = b.LucidPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, DarkArtsColorOn = b.DarkArtsColorOn, DarkArtsColor = b.DarkArtsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
-        DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor, SegmentColorsOn = b.SegmentColorsOn, SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(), CardColors = new Dictionary<int, Vector4>(b.CardColors), TarotCards = b.TarotCards, TarotArt = b.TarotArt, TarotFlip = b.TarotFlip, TarotRight = b.TarotRight,
+        DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor, SegmentColorsOn = b.SegmentColorsOn, SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(),
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor, PartialDim = b.PartialDim, PartialColor = b.PartialColor,
         MaxDuration = b.MaxDuration, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
         Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, UseValue = r.UseValue, Value = r.Value, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
@@ -243,73 +236,6 @@ public sealed class BarsOverlay : IDisposable
         catch { return Array.Empty<string>(); }
     }
 
-    // Animation de retournement des cartes : une carte qui arrive se retourne face visible, une carte jouée se retourne face cachée avant de disparaître.
-    private const double FlipSeconds = 0.35;
-    private sealed class CardAnim
-    {
-        public int Type;
-        public double EnterStart;
-        public double LeaveStart = -1;
-    }
-    private readonly Dictionary<TrackerBar, List<CardAnim>> cardAnims = new();
-
-    private List<CardAnim> TarotAnim(TrackerBar bar, List<int> present)
-    {
-        var now = ImGui.GetTime();
-        var fresh = !cardAnims.TryGetValue(bar, out var list);
-        if (fresh || list == null) { list = new List<CardAnim>(); cardAnims[bar] = list; fresh = true; }
-        if (!bar.TarotFlip)
-        {
-            list.Clear();
-            foreach (var type in present) list.Add(new CardAnim { Type = type, EnterStart = -100 });
-            return list;
-        }
-
-        foreach (var a in list)
-            if (a.LeaveStart < 0 && !present.Contains(a.Type)) a.LeaveStart = now;
-        foreach (var type in present)
-            if (!list.Any(a => a.Type == type && a.LeaveStart < 0))
-                list.Add(new CardAnim { Type = type, EnterStart = fresh ? -100 : now });
-        list.RemoveAll(a => a.LeaveStart >= 0 && now - a.LeaveStart > FlipSeconds + 0.2);
-        return list;
-    }
-
-    // Carte illustrée, avec un cadre épais mais sobre : liseré sombre à l'extérieur, liseré doré à l'intérieur.
-    private void DrawTarot(ImDrawListPtr draw, float cellX, float top, float cellW, float h, int type)
-    {
-        var a = new Vector2(MathF.Round(cellX), MathF.Round(top));
-        var b = new Vector2(MathF.Round(cellX + cellW), MathF.Round(top + h));
-        var corner = MathF.Max(2, cellW * 0.05f);
-        var picture = CardTexture(type);
-        if (picture != null) draw.AddImageRounded(picture.Handle, a, b, Vector2.Zero, Vector2.One, 0xFFFFFFFF, corner);
-        else draw.AddRectFilled(a, b, ImGui.GetColorU32(new Vector4(0.07f, 0.06f, 0.12f, 0.9f)), corner);
-        // Cadre plus épais : l'épaisseur suit la taille de la carte.
-        var dark = MathF.Max(2, MathF.Round(cellW * 0.045f));
-        var gold = MathF.Max(1.5f, MathF.Round(cellW * 0.03f));
-        draw.AddRect(a + new Vector2(dark / 2), b - new Vector2(dark / 2), ImGui.GetColorU32(new Vector4(0.05f, 0.04f, 0.08f, 0.95f)), corner, ImDrawFlags.None, dark);
-        draw.AddRect(a + new Vector2(dark + gold / 2), b - new Vector2(dark + gold / 2), ImGui.GetColorU32(new Vector4(0.85f, 0.72f, 0.4f, 0.95f)), corner, ImDrawFlags.None, gold);
-    }
-
-    private static readonly Dictionary<int, string> cardTextureNames = new()
-    {
-        [(int)CardType.Balance] = "balance",
-        [(int)CardType.Arrow] = "fleche",
-        [(int)CardType.Spire] = "tour",
-        [(int)CardType.Lord] = "roi",
-        [(int)CardType.Bole] = "tronc",
-        [(int)CardType.Ewer] = "aiguiere",
-        [(int)CardType.Spear] = "epieu",
-        [(int)CardType.Lady] = "reine",
-        [-1] = "dos",
-    };
-
-    private static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? CardTexture(int type)
-    {
-        if (!cardTextureNames.TryGetValue(type, out var file)) return null;
-        try { return Plugin.Textures.GetFromManifestResource(typeof(BarsOverlay).Assembly, $"JolieAuras.TexturesCartes.art_{file}.png").GetWrapOrDefault(); }
-        catch { return null; }
-    }
-
     // Texture intégrée au plugin (images blanches/grises, teintées par la couleur de la barre).
     public static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? BarTexture(string name)
     {
@@ -344,10 +270,8 @@ public sealed class BarsOverlay : IDisposable
     private (Vector2 Origin, Vector2 Size, float Scale, float Height, bool Following) Place(TrackerBar bar, Func<Guid, (Vector2 Pos, Vector2 Size)?> groupBox, HashSet<Guid> seen)
     {
         var scale = ImGuiHelpers.GlobalScale * Math.Max(10, bar.Scale) / 100f;
-        // Barre de cartes : taille fixe de base (cartes de 57 x 100) multipliée par l'échelle ; largeur et hauteur ne servent plus.
-        var cardsBar = bar.TarotCards && bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.CellCards != null;
-        var height = (cardsBar ? 100 : bar.Height) * scale;
-        var size = new Vector2((cardsBar ? 4 * 57 + 3 * 3 : bar.Width) * scale + (bar.ShowIcon ? height : 0), height);
+        var height = bar.Height * scale;
+        var size = new Vector2(bar.Width * scale + (bar.ShowIcon ? height : 0), height);
         var origin = ImGui.GetMainViewport().Pos + bar.Position;
         var following = false;
 
@@ -388,8 +312,6 @@ public sealed class BarsOverlay : IDisposable
         string time = string.Empty;
         var idle = false;
         float gaugeMax = 0;
-        bool[]? cells = null;
-        int[]? cellCards = null;
         float overFraction = 0;
         var progSegment = -1;
         float progPart = 0;
@@ -485,8 +407,6 @@ public sealed class BarsOverlay : IDisposable
 
                 try { altState = def.Alt?.Invoke(Plugin.JobGauges) ?? false; } catch { altState = false; }
                 gaugeMax = Gauges.MaxFor(def, player.Level);
-                try { cells = def.Cells?.Invoke(Plugin.JobGauges); } catch { cells = null; }
-                try { cellCards = def.CellCards?.Invoke(Plugin.JobGauges); } catch { cellCards = null; }
                 // Sage, Bile de vipère (Addersgall) : une charge toutes les 20 s, le compteur monte de 0 à 20 000 ms.
                 if (def.Id == "sge.addersgall" && bar.PolyProgress && value < gaugeMax)
                 {
@@ -701,7 +621,7 @@ public sealed class BarsOverlay : IDisposable
                 gainFraction = Math.Clamp(gainFraction * maxValue / 9000f, 0, 1 - fraction);
             }
 
-            if (bar.Segmented || drk || (bar.TarotCards && cellCards != null))
+            if (bar.Segmented || drk)
             {
                 // Une case par part, toutes de même largeur sur la largeur réelle ; la dernière case pleine peut être partielle.
                 var dynamic = bar.Source == BarSource.Gauge && gaugeMax > 0 && Gauges.Find(bar.GaugeId)?.Unit == GaugeUnit.Count;
@@ -715,52 +635,15 @@ public sealed class BarsOverlay : IDisposable
                 var full = ImGui.GetColorU32(fillColor);
                 var empty = ImGui.GetColorU32(backColor);
                 var cellTexture = bar.Texture.Length > 0 ? BarTexture(bar.Texture) : null;
-                // Barre de cartes : seules les cartes tirées s'affichent, collées au centre ; une carte jouée disparaît et les autres se regroupent.
-                var tarotMode = bar.TarotCards && cellCards != null;
-                if (tarotMode)
-                {
-                    var present = new List<int>();
-                    for (var i = 0; i < count && i < cellCards!.Length; i++)
-                        if (cellCards[i] != 0 && (cells == null || (i < cells.Length && cells[i]))) present.Add(cellCards[i]);
-                    var cardH = end.Y - left.Y;
-                    var cardW = 57 * scale; // taille de base 57 x 100, multipliée par l'échelle de la barre
-                    var cardGap = MathF.Round(MathF.Max(gap, 3 * scale));
-                    var shown = TarotAnim(bar, present);
-                    // Regroupées à gauche ou à droite de la zone de la barre : une carte jouée disparaît et les autres se regroupent de ce côté.
-                    var groupWidth = shown.Count * cardW + MathF.Max(0, shown.Count - 1) * cardGap;
-                    var groupLeft = bar.TarotRight ? end.X - groupWidth : left.X;
-                    var nowTime = ImGui.GetTime();
-                    for (var k = 0; k < shown.Count; k++)
-                    {
-                        var anim = shown[k];
-                        // Retournement : la carte se réduit à zéro en largeur, change de face au milieu, puis reprend sa largeur.
-                        var leaving = anim.LeaveStart >= 0;
-                        var progress = (float)Math.Clamp((nowTime - (leaving ? anim.LeaveStart : anim.EnterStart)) / FlipSeconds, 0, 1);
-                        var faceUp = leaving ? progress < 0.5f : progress >= 0.5f;
-                        var squeeze = MathF.Abs(MathF.Cos(progress * MathF.PI));
-                        var drawW = MathF.Max(0, cardW * squeeze);
-                        if (drawW < 1.5f) continue;
-                        var knownCard = Gauges.AstCards.FirstOrDefault(c => c.Type == anim.Type);
-                        var tint = bar.CardColors.TryGetValue(anim.Type, out var chosenTint) ? chosenTint : knownCard.Default;
-                        var slotX = groupLeft + k * (cardW + cardGap);
-                        DrawTarot(draw, slotX + (cardW - drawW) / 2, left.Y, drawW, cardH, faceUp ? anim.Type : -1);
-                    }
-                }
-                for (var i = 0; i < (tarotMode ? 0 : count); i++)
+                for (var i = 0; i < count; i++)
                 {
                     var x = segLeft + i * (cell + gap);
                     draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell, end.Y), empty);
-                    // Jauge par cases (cartes) : chaque case est allumée ou éteinte selon sa propre carte.
-                    var part = cells != null ? (i < cells.Length && cells[i] ? 1f : 0f) : Math.Clamp(fraction * count - i, 0, 1);
+                    var part = Math.Clamp(fraction * count - i, 0, 1);
                     if (part > 0)
                     {
                         var cellColor = bar.PartialDim && part < 0.999f && !darkArts ? ImGui.GetColorU32(bar.PartialColor) : full;
-                        if (cellCards != null && i < cellCards.Length && cellCards[i] != 0)
-                        {
-                            var known = Gauges.AstCards.FirstOrDefault(c => c.Type == cellCards[i]);
-                            cellColor = ImGui.GetColorU32(bar.CardColors.TryGetValue(cellCards[i], out var chosenCard) ? chosenCard : known.Default);
-                        }
-                        else if (bar.SegmentColorsOn)
+                        if (bar.SegmentColorsOn)
                         {
                             cellColor = ImGui.GetColorU32(i < bar.SegmentColors.Count ? bar.SegmentColors[i] : bar.Color);
                         }
@@ -874,7 +757,7 @@ public sealed class BarsOverlay : IDisposable
             }
 
             // Par segments : chaque case a sa propre bordure ; sinon une bordure autour de la barre.
-            if (bar.Border && bar.BorderWidth > 0 && (!(bar.Segmented || drk || (bar.TarotCards && cellCards != null)) || bar.SegmentMerged))
+            if (bar.Border && bar.BorderWidth > 0 && (!(bar.Segmented || drk) || bar.SegmentMerged))
             {
                 // Bordure à l'intérieur de la barre, sur des pixels entiers : elle ne déborde plus sur la barre voisine.
                 var edge = MathF.Max(1, MathF.Round(bar.BorderWidth * scale));

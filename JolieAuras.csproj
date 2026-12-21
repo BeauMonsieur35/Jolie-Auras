@@ -7,7 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="TexturesBarres\*.png" />
-    <EmbeddedResource Include="TexturesCartes\*.png" />
     <EmbeddedResource Include="images\icon.png" />
   </ItemGroup>
 </Project>
