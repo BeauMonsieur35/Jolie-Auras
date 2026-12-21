@@ -511,7 +511,8 @@ public sealed class GameData
 
     // Cible ennemie : un monstre hostile (ni joueur, ni allié, ni familier).
     private static bool IsEnemy(IBattleChara target) =>
-        target.StatusFlags.HasFlag(Dalamud.Game.ClientState.Objects.Enums.StatusFlags.Hostile);
+        target.StatusFlags.HasFlag(Dalamud.Game.ClientState.Objects.Enums.StatusFlags.Hostile)
+        || (target is Dalamud.Game.ClientState.Objects.Types.IBattleNpc npc && npc.BattleNpcKind == Dalamud.Game.ClientState.Objects.Enums.BattleNpcSubKind.Combatant);
 
     // Le jeu a remplacé l'action par une autre qui n'est pas une simple amélioration de niveau (Sans pitié -> Rupture sonique).
     public unsafe bool Replaced(Entry entry)

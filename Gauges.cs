@@ -48,7 +48,6 @@ public static class Gauges
         // Soigneurs
         Count("whm.lily", WHM, "Lys", 3, g => g.Get<WHMGauge>().Lily),
         Count("whm.bloodlily", WHM, "Lys de sang", 3, g => g.Get<WHMGauge>().BloodLily),
-        Timer("whm.lilytimer", WHM, "Progression du lys", 20, g => Sec(g.Get<WHMGauge>().LilyTimer)),
         Count("sch.aetherflow", SCH, "Flux d'éther", 3, g => g.Get<SCHGauge>().Aetherflow),
         Gauge("sch.fairy", SCH, "Jauge de la fée", g => g.Get<SCHGauge>().FairyGauge),
         Timer("sch.seraph", SCH, "Durée de Séraphin", 22, g => Sec(g.Get<SCHGauge>().SeraphTimer)),

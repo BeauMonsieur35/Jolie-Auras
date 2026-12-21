@@ -427,6 +427,20 @@ public sealed class BarsOverlay : IDisposable
                     }
                     catch { progSegment = -1; }
                 }
+                // Moine blanc, Lys : un lys toutes les 20 s, le compteur monte de 0 à 20 000 ms.
+                if (def.Id == "whm.lily" && bar.PolyProgress && value < gaugeMax)
+                {
+                    try
+                    {
+                        var timer = Plugin.JobGauges.Get<WHMGauge>().LilyTimer;
+                        if (timer > 0)
+                        {
+                            progSegment = (int)value;
+                            progPart = Math.Clamp(timer / 20000f, 0, 1);
+                        }
+                    }
+                    catch { progSegment = -1; }
+                }
                 // Polyglottes : progression vers la prochaine charge (30 s), sur la première case vide.
                 if (def.Id == "blm.polyglot" && bar.PolyProgress && value < gaugeMax)
                 {

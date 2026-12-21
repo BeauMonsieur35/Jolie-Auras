@@ -740,7 +740,7 @@ public sealed partial class SettingsWindow
             if (ImGui.ColorEdit4($"Couleur {twoState.AltLabel}##bar", ref altColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.AltColor = altColor; changed = true; }
         }
         // Mage noir (Polyglottes) et Sage (Addersgall) : la prochaine charge se remplit petit à petit (plus transparente).
-        if (bar.Source == BarSource.Gauge && bar.GaugeId is "blm.polyglot" or "sge.addersgall")
+        if (bar.Source == BarSource.Gauge && bar.GaugeId is "blm.polyglot" or "sge.addersgall" or "whm.lily")
         {
             var progress = bar.PolyProgress;
             if (ImGui.Checkbox("Montrer la progression vers la prochaine charge##bar", ref progress)) { bar.PolyProgress = progress; changed = true; }
