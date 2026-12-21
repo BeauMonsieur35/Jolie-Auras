@@ -166,14 +166,14 @@ public static class Gauges
     // Les 8 cartes de l'Astromancien : type du jeu, action (nom et icône), couleur par défaut (astral orange, ombral bleu).
     public static readonly (int Type, uint Action, Vector4 Default)[] AstCards =
     {
-        ((int)CardType.Balance, 4401, new Vector4(1f, 0.55f, 0.1f, 1f)),
-        ((int)CardType.Arrow, 4402, new Vector4(1f, 0.7f, 0.2f, 1f)),
-        ((int)CardType.Spire, 4406, new Vector4(1f, 0.85f, 0.3f, 1f)),
-        ((int)CardType.Lord, 7444, new Vector4(1f, 0.4f, 0.2f, 1f)),
-        ((int)CardType.Bole, 4404, new Vector4(0.35f, 0.6f, 1f, 1f)),
-        ((int)CardType.Ewer, 4405, new Vector4(0.45f, 0.75f, 1f, 1f)),
-        ((int)CardType.Spear, 4403, new Vector4(0.55f, 0.5f, 1f, 1f)),
-        ((int)CardType.Lady, 7445, new Vector4(0.3f, 0.45f, 0.9f, 1f)),
+        ((int)CardType.Balance, 4401, new Vector4(1f, 0.45f, 0.15f, 1f)),
+        ((int)CardType.Arrow, 4402, new Vector4(0.45f, 0.75f, 1f, 1f)),
+        ((int)CardType.Spire, 4406, new Vector4(1f, 0.82f, 0.2f, 1f)),
+        ((int)CardType.Lord, 7444, new Vector4(0.9f, 0.25f, 0.25f, 1f)),
+        ((int)CardType.Bole, 4404, new Vector4(0.4f, 0.85f, 0.35f, 1f)),
+        ((int)CardType.Ewer, 4405, new Vector4(0.3f, 0.75f, 1f, 1f)),
+        ((int)CardType.Spear, 4403, new Vector4(0.4f, 0.45f, 1f, 1f)),
+        ((int)CardType.Lady, 7445, new Vector4(0.95f, 0.6f, 0.8f, 1f)),
     };
 
     public static IEnumerable<GaugeDef> For(uint job) => All.Where(g => g.Job == job);

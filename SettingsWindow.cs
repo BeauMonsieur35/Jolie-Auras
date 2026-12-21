@@ -966,9 +966,16 @@ public sealed partial class SettingsWindow
                 changed = true;
             }
         }
+        var cardBar = bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.CellCards != null;
+        if (cardBar)
+        {
+            var tarot = bar.TarotCards;
+            if (ImGui.Checkbox("Cartes de tarot (seules les cartes tirées, regroupées)##bar", ref tarot)) { bar.TarotCards = tarot; changed = true; }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Chaque carte tirée s'affiche avec son image.\nQuand tu la joues, elle disparaît et les autres se regroupent.\nAugmente la hauteur de la barre pour de belles cartes.");
+        }
         var segmented = bar.Segmented;
-        if (ImGui.Checkbox("Barre par segments (une case par part)##bar", ref segmented)) { bar.Segmented = segmented; changed = true; }
-        if (bar.Segmented || drkMana && bar.DrkSegments)
+        if (!(cardBar && bar.TarotCards) && ImGui.Checkbox("Barre par segments (une case par part)##bar", ref segmented)) { bar.Segmented = segmented; changed = true; }
+        if (bar.Segmented || drkMana && bar.DrkSegments || (cardBar && bar.TarotCards))
         {
             var merged = bar.SegmentMerged;
             if (ImGui.RadioButton("Cases séparées##seg", !merged)) { bar.SegmentMerged = false; changed = true; }
