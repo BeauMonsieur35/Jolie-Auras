@@ -708,6 +708,7 @@ public sealed class DamageNumbers : IDisposable
             var anchor = Plugin.Targets.Target ?? Plugin.Objects.LocalPlayer;
             if (anchor != null && Plugin.GameGui.WorldToScreen(anchor.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at))
             {
+                at += new Vector2(Config.FlyOffsetX * scale, Config.FlyOffsetY * scale);
                 var t = (float)(DateTime.UtcNow.TimeOfDay.TotalSeconds % 2.0) / 2f;
                 DrawNumber(draw, at + new Vector2(-90 * scale, 0), Format(12_345, false, false), 0, false, false, t, size, critSize);
                 DrawNumber(draw, at, Format(48_210, true, false), 0, true, false, (t + 0.33f) % 1, size, critSize, Config.FlyNames ? "Compétence" : "");
@@ -724,7 +725,7 @@ public sealed class DamageNumbers : IDisposable
             if (n.Position == Vector3.Zero) continue;
             if (!Plugin.GameGui.WorldToScreen(n.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at)) continue;
             var progress = (float)((DateTime.UtcNow - n.Start).TotalSeconds / duration);
-            DrawNumber(draw, at + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, n.Heal || n.Shield ? healSize : size, n.Heal || n.Shield ? healCritSize : critSize, n.Name, n.Heal, n.Shield, n.ShieldText);
+            DrawNumber(draw, at + new Vector2(Config.FlyOffsetX * scale, Config.FlyOffsetY * scale) + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, n.Heal || n.Shield ? healSize : size, n.Heal || n.Shield ? healCritSize : critSize, n.Name, n.Heal, n.Shield, n.ShieldText);
         }
     }
 

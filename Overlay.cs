@@ -565,13 +565,25 @@ public sealed class Overlay
 
     private readonly Dictionary<Guid, (double Start, double Last)> seen = new();
 
+    // Durée totale vue de chaque effet suivi (pour le balayage) : la plus longue vue.
+    private readonly Dictionary<Entry, float> effectTotals = new();
+
     private void DrawIcon(Group group, Slot slot, Vector2 at, Vector2 size)
     {
         var draw = ImGui.GetWindowDrawList();
         var state = slot.State;
         // Effet suivi actif et option cochée : l'icône de l'effet remplace celle de l'action, avec son décompte.
         var look = slot.Look ?? Look.None;
-        var tracking = look.EffectIcon && slot.Entry.TrackBuff != 0 && slot.BuffLeft > 0;
+        var tracking = (look.EffectIcon || look.EffectSweep) && slot.Entry.TrackBuff != 0 && slot.BuffLeft > 0;
+        var effectProgress = -1f;
+        if (tracking && look.EffectSweep)
+        {
+            effectTotals.TryGetValue(slot.Entry, out var seen);
+            var known = plugin.Data.DescribedDuration(slot.Entry, slot.BuffLeft);
+            var total = MathF.Max(known > 0 ? known : seen, slot.BuffLeft);
+            effectTotals[slot.Entry] = MathF.Max(seen, total);
+            effectProgress = Math.Clamp(1 - slot.BuffLeft / total, 0, 1);
+        }
         var iconId = slot.Entry.CustomIcon != 0 ? slot.Entry.CustomIcon : state.IconId;
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
         var cooling = !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
@@ -643,6 +655,8 @@ public sealed class Overlay
 
         if (Config.Sweep && !tracking && slot.Entry.Kind == Kind.Cooldown && state.Remaining > 0 && state.Duration > 0)
             DrawSweep(at, size, Math.Clamp(1 - state.Remaining / state.Duration, 0, 1));
+
+        if (effectProgress >= 0) DrawSweep(at, size, effectProgress);
 
         // Recharge globale : seulement sur une action prête, jamais par-dessus sa propre recharge.
         if (gcdActive)

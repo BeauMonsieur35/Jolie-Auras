@@ -236,6 +236,8 @@ public sealed class Config : IPluginConfiguration
     public bool FlyNames { get; set; }
     public int FlyDelay { get; set; } = 3;
     public int FlyRandom { get; set; } = 35;
+    public int FlyOffsetX { get; set; }
+    public int FlyOffsetY { get; set; }
     public Vector4 FlyNameColor { get; set; } = new(0.85f, 0.85f, 0.85f, 1f);
     public bool FlyShowNormal { get; set; } = true;
     public bool FlyShowCrit { get; set; } = true;

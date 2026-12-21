@@ -267,6 +267,25 @@ public sealed class GameData
         return (text, recast);
     }
 
+    // Durées citées dans la description de l action (« Durée : 30s »), pour connaître la durée normale d un effet.
+    private readonly Dictionary<(Kind, uint), float[]> describedDurations = new();
+    private static readonly System.Text.RegularExpressions.Regex DurationText = new(@"(?:Durée|Duration|Dauer|継続時間)\s*[:：]\s*(\d+(?:[.,]\d+)?)\s*(?:s|sec|秒)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    public float DescribedDuration(Entry entry, float left)
+    {
+        if (!describedDurations.TryGetValue((entry.Kind, entry.Id), out var list))
+        {
+            var text = Describe(entry.Kind, entry.Id).Description;
+            list = DurationText.Matches(text).Select(m => float.Parse(m.Groups[1].Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            describedDurations[(entry.Kind, entry.Id)] = list;
+        }
+
+        var best = 0f;
+        foreach (var value in list)
+            if (value + 0.5f >= left && (best == 0 || value < best)) best = value;
+        return best;
+    }
+
     // Retrouve un identifiant à partir du nom anglais, quelle que soit la langue du jeu.
     public uint? FindByEnglishName(Kind kind, string name)
     {
@@ -440,6 +459,7 @@ public sealed class GameData
                     case ActType.ShowCost: look.Cost = 1; break;
                     case ActType.HideCost: look.Cost = 2; break;
                     case ActType.EffectIcon: look.EffectIcon = true; break;
+                    case ActType.EffectSweep: look.EffectSweep = true; break;
                     case ActType.TextColor: look.TextColor = act.Color; break;
                 }
             }

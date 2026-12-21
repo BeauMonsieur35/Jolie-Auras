@@ -31,6 +31,7 @@ public enum ActType
     HideCost,   // coût en mana caché
     EffectIcon, // l'icône de l'effet suivi remplace celle de l'action tant qu'il est actif
     TextColor,  // couleur du temps affiché
+    EffectSweep, // balayage de recharge qui suit la durée de l effet suivi
 }
 
 public sealed class IconCond
@@ -86,6 +87,7 @@ public sealed class Look
     // 0 = réglage général, 1 = affiché, 2 = caché.
     public int Cost;
     public bool EffectIcon;
+    public bool EffectSweep;
     public Vector4? TextColor;
 }
 
@@ -204,6 +206,7 @@ public static class IconRules
         ActType.HideCost => "Cacher le coût en mana",
         ActType.EffectIcon => "Icône de l'effet suivi",
         ActType.TextColor => "Couleur du temps",
+        ActType.EffectSweep => "Balayage de la durée de l effet suivi",
         _ => type.ToString(),
     };
 }

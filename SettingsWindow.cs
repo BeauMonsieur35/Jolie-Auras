@@ -1405,6 +1405,10 @@ public sealed partial class SettingsWindow
         if (Ui.Slider("flyspread", "Écart entre deux chiffres simultanés", ref spread, 0, 150)) { Config.FlyLaneGap = spread; changed = true; }
         var randomZone = Config.FlyRandom;
         if (Ui.Slider("flyrandom", "Zone d'apparition aléatoire (0 = toujours au même endroit)", ref randomZone, 0, 120)) { Config.FlyRandom = randomZone; changed = true; }
+        var offsetX = Config.FlyOffsetX;
+        if (Ui.Slider("flyoffx", "Décalage horizontal (− gauche, + droite)", ref offsetX, -300, 300)) { Config.FlyOffsetX = offsetX; changed = true; }
+        var offsetY = Config.FlyOffsetY;
+        if (Ui.Slider("flyoffy", "Décalage vertical (− haut, + bas)", ref offsetY, -300, 300)) { Config.FlyOffsetY = offsetY; changed = true; }
         var height = Config.FlyHeight;
         if (Ui.Slider("flyheight", "Hauteur au-dessus de l'ennemi", ref height, 0, 80)) { Config.FlyHeight = height; changed = true; }
 
