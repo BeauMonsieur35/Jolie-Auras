@@ -377,7 +377,7 @@ public sealed class MeterWindow : IDisposable
             // Dégâts totaux, DPS et part en % (soins : total, HPS et part ; subis : total et part).
             var right = mode switch
             {
-                1 => $"{Short(EffectiveHps(c))}   {c.OverHealPct:0}% surplus   {pct:0}%",
+                1 => $"{Short(EffectiveHps(c))}   {c.OverHealPct:0}%   {pct:0}%",
                 2 => $"{Short(c.DamageTaken)}   {pct:0}%",
                 _ => $"{Short(c.Damage)}   {Short(c.Dps)}   {pct:0}%",
             };
