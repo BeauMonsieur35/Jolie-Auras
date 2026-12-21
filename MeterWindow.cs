@@ -338,6 +338,7 @@ public sealed class MeterWindow : IDisposable
         var gap = Math.Clamp(Config.MeterRowGap, 0, 10) * scale;
         var top = Value(rows[0]);
         var takenTotal = rows.Sum(c => c.DamageTaken);
+        var healTotal = rows.Sum(EffectiveHps);
         var me = Plugin.Objects.LocalPlayer?.Name.TextValue;
 
         // Molette sur la fenêtre : fait défiler les joueurs qui ne tiennent pas (une ligne par cran).
@@ -372,12 +373,12 @@ public sealed class MeterWindow : IDisposable
             }
 
             var shieldShown = c.DamageShield >= 0 ? Short(c.DamageShield) : "-"; // donné par IINACT
-            var pct = mode switch { 1 => c.HealedPct, 2 => takenTotal > 0 ? c.DamageTaken / takenTotal * 100 : 0, _ => c.DamagePct };
+            var pct = mode switch { 1 => healTotal > 0 ? EffectiveHps(c) / healTotal * 100 : 0, 2 => takenTotal > 0 ? c.DamageTaken / takenTotal * 100 : 0, _ => c.DamagePct };
             var left = Config.MeterShowRank ? $"{i + 1}. {c.Name}" : c.Name;
             // Dégâts totaux, DPS et part en % (soins : total, HPS et part ; subis : total et part).
             var right = mode switch
             {
-                1 => $"{Short(EffectiveHps(c))}   {c.OverHealPct:0}%   {pct:0}%",
+                1 => $"{pct:0}%   |   {Short(EffectiveHps(c))}   |   {c.OverHealPct:0}%",
                 2 => $"{Short(c.DamageTaken)}   {pct:0}%",
                 _ => $"{Short(c.Damage)}   {Short(c.Dps)}   {pct:0}%",
             };
