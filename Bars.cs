@@ -243,7 +243,7 @@ public sealed class BarsOverlay : IDisposable
     // Fausse carte de tarot dessinée : fond sombre, double cadre doré, symbole de la carte au centre, petits motifs aux coins.
     private void DrawTarot(ImDrawListPtr draw, float cellX, float top, float cellW, float h, int type, bool lit, Vector4 tint)
     {
-        var named = h >= 70;
+        var named = h >= 56;
         var symH = named ? h * 0.68f : h;
         var w = MathF.Min(cellW, h * 0.64f);
         var x0 = MathF.Round(cellX + (cellW - w) / 2);
@@ -455,7 +455,7 @@ public sealed class BarsOverlay : IDisposable
             var lineY = a.Y + symH;
             draw.AddLine(new Vector2(a.X + pad * 2, lineY), new Vector2(b.X - pad * 2, lineY), ImGui.GetColorU32(gold with { W = 0.7f }), 1);
             var name = CardName(type);
-            var fontSize = w * 0.12f;
+            var fontSize = MathF.Max(9, w * 0.17f);
             if (name.Length > 0 && fontSize >= 7)
             {
                 var centerX = c.X;
@@ -923,7 +923,7 @@ public sealed class BarsOverlay : IDisposable
                     for (var i = 0; i < count && i < cellCards!.Length; i++)
                         if (cellCards[i] != 0 && (cells == null || (i < cells.Length && cells[i]))) present.Add(cellCards[i]);
                     var cardH = end.Y - left.Y;
-                    var cardW = MathF.Min(cell, cardH * 0.64f);
+                    var cardW = cardH * 0.64f; // la taille ne dépend que de la hauteur de la barre
                     var cardGap = MathF.Round(MathF.Max(gap, 3 * scale));
                     var groupW = present.Count * cardW + MathF.Max(0, present.Count - 1) * cardGap;
                     var groupLeft = left.X + MathF.Floor((inner - groupW) / 2);
