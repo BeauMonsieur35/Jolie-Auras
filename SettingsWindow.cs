@@ -2308,6 +2308,9 @@ public sealed partial class SettingsWindow
             ImGui.Indent();
             ImGui.TextColored(Ui.Muted, "Si");
             IconCond? dropCond = null;
+            var livePlayer = Plugin.Objects.LocalPlayer;
+            var liveTarget = Plugin.Targets.Target as Dalamud.Game.ClientState.Objects.Types.IBattleChara;
+            State? liveState = livePlayer != null ? plugin.Data.Read(entry, livePlayer, liveTarget) : null;
             foreach (var cond in rule.If)
             {
                 ImGui.PushID(rule.If.IndexOf(cond));
@@ -2343,6 +2346,13 @@ public sealed partial class SettingsWindow
                         ? plugin.Data.EntryName(new Entry { Kind = Kind.Buff, Id = cond.EffectId }) + (cond.OnTarget ? " (cible)" : " (moi)")
                         : "choisir l'effet";
                     if (ImGui.Button($"{what}##effet")) { OpenPicker(group, entry, true, false); pickerCond = cond; }
+                }
+
+                if (liveState != null && livePlayer != null)
+                {
+                    ImGui.SameLine();
+                    var ok = plugin.Data.Holds(cond, entry, liveState.Value, plugin.Data.TrackLeft(entry, livePlayer, liveTarget) ?? 0, livePlayer, liveTarget);
+                    ImGui.TextColored(ok ? new Vector4(0.3f, 0.9f, 0.4f, 1f) : new Vector4(0.9f, 0.3f, 0.3f, 1f), ok ? "vrai" : "faux");
                 }
 
                 ImGui.SameLine();

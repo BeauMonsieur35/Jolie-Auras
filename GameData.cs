@@ -440,7 +440,7 @@ public sealed class GameData
     // Une règle plus bas dans la liste l'emporte sur celles du dessus (pour le même effet).
     public Look Evaluate(Entry entry, State state, float buffLeft, IBattleChara player, IBattleChara? target)
     {
-        if (entry.Rules.Count == 0) return Look.None;
+        if (entry.Rules.Count == 0 && !entry.TrackSweep) return Look.None;
         var look = new Look();
         foreach (var rule in entry.Rules)
         {
@@ -468,7 +468,7 @@ public sealed class GameData
         return look;
     }
 
-    private bool Holds(IconCond c, Entry entry, State state, float buffLeft, IBattleChara player, IBattleChara? target)
+    public bool Holds(IconCond c, Entry entry, State state, float buffLeft, IBattleChara player, IBattleChara? target)
     {
         bool result;
         switch (c.Type)
