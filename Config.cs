@@ -64,7 +64,15 @@ public sealed class Entry
     public int TrackSize { get; set; } = 100;
     public uint TrackBuff { get; set; }
     public bool TrackBuffOnTarget { get; set; }
+    // Autres effets suivis sur la même icône, par ordre de priorité (le premier présent l'emporte ; TrackBuff passe avant).
+    public List<TrackedEffect> ExtraTracks { get; set; } = new();
     public Vector4 TrackColor { get; set; } = new(1f, 1f, 1f, 1f);
+}
+
+public sealed class TrackedEffect
+{
+    public uint Id { get; set; }
+    public bool OnTarget { get; set; }
 }
 
 public sealed class Group
@@ -121,7 +129,7 @@ public sealed class Group
                 DelvAnchor = g.DelvAnchor,
                 DelvSide = g.DelvSide,
                 DelvOffset = g.DelvOffset,
-                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, ComboDim = e.ComboDim, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor, TrackSweep = e.TrackSweep, TrackShowIcon = e.TrackShowIcon, GlowWhenMissing = e.GlowWhenMissing, GlowMissingColor = e.GlowMissingColor, CostMode = e.CostMode, Rules = e.Rules.Select(r => r.Clone()).ToList(), RulesVersion = e.RulesVersion }).ToList(),
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, ComboDim = e.ComboDim, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor, TrackSweep = e.TrackSweep, ExtraTracks = e.ExtraTracks.Select(t => new TrackedEffect { Id = t.Id, OnTarget = t.OnTarget }).ToList(), TrackShowIcon = e.TrackShowIcon, GlowWhenMissing = e.GlowWhenMissing, GlowMissingColor = e.GlowMissingColor, CostMode = e.CostMode, Rules = e.Rules.Select(r => r.Clone()).ToList(), RulesVersion = e.RulesVersion }).ToList(),
             };
             map[g.Key] = copy.Key;
             result.Add(copy);

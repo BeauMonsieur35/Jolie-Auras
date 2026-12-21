@@ -527,10 +527,16 @@ public sealed class GameData
     }
 
     // Temps restant de l effet suivi sur l icône ; avec l option, seulement une fois l action de remplacement lancée.
-    public float? TrackLeft(Entry entry, IBattleChara player, IBattleChara? target)
+    public float? TrackLeft(Entry entry, IBattleChara player, IBattleChara? target) => TrackMatch(entry, player, target)?.Left;
+
+    // L effet suivi présent, par ordre de priorité : l effet principal, puis les autres.
+    public (uint Id, bool OnTarget, float Left)? TrackMatch(Entry entry, IBattleChara player, IBattleChara? target)
     {
         if (entry.TrackAfterReplacement && Replaced(entry)) return null;
-        return BuffLeft(entry.TrackBuff, entry.TrackBuffOnTarget, player, target);
+        if (BuffLeft(entry.TrackBuff, entry.TrackBuffOnTarget, player, target) is { } first) return (entry.TrackBuff, entry.TrackBuffOnTarget, first);
+        foreach (var extra in entry.ExtraTracks)
+            if (BuffLeft(extra.Id, extra.OnTarget, player, target) is { } left) return (extra.Id, extra.OnTarget, left);
+        return null;
     }
 
     // Temps restant d'un effet sur moi ou sur la cible (tes propres effets seulement) ; null s'il est absent.
@@ -751,20 +757,23 @@ public sealed class GameData
     // Icône de l'effet réellement présent (sa variante selon le niveau ou la synchro), sinon celle de l'effet choisi.
     public uint TrackIcon(Entry entry, IBattleChara player, IBattleChara? target)
     {
-        var holder = entry.TrackBuffOnTarget ? target : player;
-        if (holder != null && entry.TrackBuff != 0)
+        var match = TrackMatch(entry, player, target);
+        var trackId = match?.Id ?? entry.TrackBuff;
+        var onTarget = match?.OnTarget ?? entry.TrackBuffOnTarget;
+        var holder = onTarget ? target : player;
+        if (holder != null && trackId != 0)
         {
-            var ids = sameName.TryGetValue(entry.TrackBuff, out var group) ? group : new HashSet<uint> { entry.TrackBuff };
+            var ids = sameName.TryGetValue(trackId, out var group) ? group : new HashSet<uint> { trackId };
             var sheet = data.GetExcelSheet<StatusRow>();
             foreach (var status in holder.StatusList)
             {
                 if (!ids.Contains(status.StatusId)) continue;
-                if (entry.TrackBuffOnTarget && status.SourceId != player.EntityId) continue;
+                if (onTarget && status.SourceId != player.EntityId) continue;
                 if (sheet.TryGetRow(status.StatusId, out var row) && row.Icon != 0) return (uint)row.Icon;
             }
         }
 
-        return IconOf(new Entry { Kind = Kind.Buff, Id = entry.TrackBuff });
+        return IconOf(new Entry { Kind = Kind.Buff, Id = trackId });
     }
 
     public uint IconOf(Entry entry)

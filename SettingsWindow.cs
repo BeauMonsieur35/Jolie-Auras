@@ -2289,6 +2289,7 @@ public sealed partial class SettingsWindow
         }
     }
 
+    private bool pickerExtra; // l effet choisi s ajoute aux effets suivis au lieu de remplacer le premier
     private IconCond? pickerCond; // condition « effet présent » dont on choisit l'effet
 
     // Conditions de l'icône : des règles « si… alors… ». Une règle plus bas l'emporte sur celles du dessus.
@@ -2511,15 +2512,44 @@ public sealed partial class SettingsWindow
             ImGui.TextColored(Ui.Muted, "Tant que l'effet est actif, son temps remplace la recharge. Son icône et sa surbrillance se règlent dans « Conditions ».");
             if (selected.TrackBuff == 0)
             {
-                if (ImGui.Button("Choisir l'effet à suivre##track")) OpenPicker(group, selected, true, true);
+                if (ImGui.Button("Choisir l'effet à suivre##track")) { OpenPicker(group, selected, true, true); pickerExtra = false; }
             }
             else
             {
-                var trackWhere = selected.TrackBuffOnTarget ? "sur la cible" : "sur moi";
-                ImGui.TextUnformatted($"Suivi ({trackWhere}) : " + plugin.Data.EntryName(new Entry { Kind = Kind.Buff, Id = selected.TrackBuff }));
-                if (ImGui.Button("Changer##track")) OpenPicker(group, selected, true, true);
-                ImGui.SameLine();
-                if (ImGui.Button("Retirer##track")) { selected.TrackBuff = 0; plugin.Save(); }
+                // Effets suivis par ordre de priorité : le premier présent donne son temps (et son icône) à l'icône.
+                var tracks = new List<(uint Id, bool OnTarget)> { (selected.TrackBuff, selected.TrackBuffOnTarget) };
+                tracks.AddRange(selected.ExtraTracks.Select(t => (t.Id, t.OnTarget)));
+                var moveFrom = -1;
+                var moveTo = -1;
+                var removeAt = -1;
+                for (var t = 0; t < tracks.Count; t++)
+                {
+                    ImGui.PushID(2000 + t);
+                    ImGui.TextUnformatted($"{t + 1}. " + plugin.Data.EntryName(new Entry { Kind = Kind.Buff, Id = tracks[t].Id }) + (tracks[t].OnTarget ? " (cible)" : " (moi)"));
+                    ImGui.SameLine();
+                    if (t > 0 && ImGui.ArrowButton("##trackup", ImGuiDir.Up)) { moveFrom = t; moveTo = t - 1; }
+                    else if (t == 0) ImGui.Dummy(new Vector2(ImGui.GetFrameHeight()));
+                    ImGui.SameLine();
+                    if (t < tracks.Count - 1 && ImGui.ArrowButton("##trackdown", ImGuiDir.Down)) { moveFrom = t; moveTo = t + 1; }
+                    else if (t == tracks.Count - 1) ImGui.Dummy(new Vector2(ImGui.GetFrameHeight()));
+                    ImGui.SameLine();
+                    if (ImGui.Button("x##trackdrop")) removeAt = t;
+                    ImGui.PopID();
+                }
+
+                var tracksChanged = false;
+                if (moveFrom >= 0) { var item = tracks[moveFrom]; tracks.RemoveAt(moveFrom); tracks.Insert(moveTo, item); tracksChanged = true; }
+                if (removeAt >= 0) { tracks.RemoveAt(removeAt); tracksChanged = true; }
+                if (tracksChanged)
+                {
+                    selected.TrackBuff = tracks.Count > 0 ? tracks[0].Id : 0;
+                    selected.TrackBuffOnTarget = tracks.Count > 0 && tracks[0].OnTarget;
+                    selected.ExtraTracks = tracks.Skip(1).Select(t => new TrackedEffect { Id = t.Id, OnTarget = t.OnTarget }).ToList();
+                    plugin.Save();
+                }
+
+                if (ImGui.Button("+ Ajouter un effet##trackadd")) { OpenPicker(group, selected, true, true); pickerExtra = true; }
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Plusieurs effets sur la même icône : le premier de la liste qui est présent donne son temps à l'icône. Les flèches règlent la priorité.");
                 var trackColor = selected.TrackColor;
                 if (ImGui.ColorEdit4("Couleur du temps de l'effet##trackcolor", ref trackColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { selected.TrackColor = trackColor; plugin.Save(); }
                 var trackSize = selected.TrackSize;
@@ -2697,7 +2727,13 @@ public sealed partial class SettingsWindow
                 }
                 else if (glowFor != null)
                 {
-                    if (pickerTrack)
+                    if (pickerTrack && pickerExtra)
+                    {
+                        if (glowFor.TrackBuff == 0) { glowFor.TrackBuff = result.Id; glowFor.TrackBuffOnTarget = kind == Kind.Debuff; }
+                        else if (!glowFor.ExtraTracks.Any(t => t.Id == result.Id && t.OnTarget == (kind == Kind.Debuff))) glowFor.ExtraTracks.Add(new TrackedEffect { Id = result.Id, OnTarget = kind == Kind.Debuff });
+                        pickerExtra = false;
+                    }
+                    else if (pickerTrack)
                     {
                         glowFor.TrackBuff = result.Id;
                         glowFor.TrackBuffOnTarget = kind == Kind.Debuff;

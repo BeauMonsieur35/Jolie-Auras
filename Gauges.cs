@@ -70,6 +70,9 @@ public static class Gauges
                 var gauge = g.Get<ASTGauge>();
                 return new[] { (int)gauge.Card1, (int)gauge.Card2, (int)gauge.Card3, (int)gauge.DrawnCrownCard };
             }),
+        // Étoile terrestre : elle se charge 10 s (la barre se remplit), puis devient stellaire 10 s (autre couleur, la barre se vide).
+        new("ast.star", AST, "Étoile terrestre (charge puis durée)", GaugeUnit.Seconds, 10,
+            g => StarValue(out var _), g => { StarValue(out var giant); return giant; }, "Étoile chargée"),
         Count("sge.addersgall", SGE, "Addersgall", 3, g => g.Get<SGEGauge>().Addersgall),
         Count("sge.addersting", SGE, "Dards (Addersting)", 3, g => g.Get<SGEGauge>().Addersting),
 
@@ -121,6 +124,41 @@ public static class Gauges
         Gauge("pct.palette", PCT, "Palette", g => g.Get<PCTGauge>().PalleteGauge),
         Count("pct.paint", PCT, "Peinture blanche", 5, g => g.Get<PCTGauge>().Paint),
     };
+
+    private static HashSet<uint>? earthlyIds, giantIds;
+
+    // Statuts de l'étoile : « Earthly Dominance » (charge, 10 s) puis « Giant Dominance » (chargée, 10 s), trouvés par leur nom anglais.
+    private static void LoadStarIds()
+    {
+        earthlyIds = new HashSet<uint> { 1224 };
+        giantIds = new HashSet<uint> { 1248 };
+        try
+        {
+            foreach (var row in Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>(Dalamud.Game.ClientLanguage.English))
+            {
+                var name = row.Name.ExtractText();
+                if (name == "Earthly Dominance") earthlyIds.Add(row.RowId);
+                else if (name == "Giant Dominance") giantIds.Add(row.RowId);
+            }
+        }
+        catch { }
+    }
+
+    // 0 à 10 : monte pendant la charge, redescend ensuite (giant = l'étoile est chargée).
+    private static float StarValue(out bool giant)
+    {
+        giant = false;
+        if (earthlyIds == null) LoadStarIds();
+        var me = Plugin.Objects.LocalPlayer;
+        if (me == null) return 0;
+        foreach (var status in me.StatusList)
+        {
+            if (giantIds!.Contains(status.StatusId)) { giant = true; return Math.Clamp(Math.Abs(status.RemainingTime), 0, 10); }
+            if (earthlyIds!.Contains(status.StatusId)) return Math.Clamp(10 - Math.Abs(status.RemainingTime), 0, 10);
+        }
+
+        return 0;
+    }
 
     public static GaugeDef? Find(string id) => All.FirstOrDefault(g => g.Id == id);
 
