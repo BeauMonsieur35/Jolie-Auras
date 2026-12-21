@@ -373,6 +373,14 @@ public sealed partial class SettingsWindow
 
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(selected.CustomIcon != 0 ? selected.CustomIcon : plugin.Data.IconOf(selected))).GetWrapOrEmpty();
         ImGui.Image(texture.Handle, new Vector2(ImGui.GetFrameHeight() * 1.6f));
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            ImGui.SetTooltip(selected.CustomIcon != 0 ? "Clique pour changer l'icône.\nClic droit : remettre l'icône normale." : "Clique pour changer l'icône.");
+        }
+
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Left)) { OpenGroupIconPicker(group); customIconEntry = selected.Key; }
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Right) && selected.CustomIcon != 0) { selected.CustomIcon = 0; plugin.Save(); }
         ImGui.SameLine();
         ImGui.BeginGroup();
         ImGui.TextUnformatted(plugin.Data.EntryName(selected));
@@ -2417,22 +2425,7 @@ public sealed partial class SettingsWindow
         }
 
         ImGui.Separator();
-        if (ImGui.Button("+ Ajouter une règle##addrule")) ImGui.OpenPopup("modeles");
-        if (ImGui.BeginPopup("modeles"))
-        {
-            IconRule Make(IconCond[] conds, params IconAct[] acts) => new() { If = conds.ToList(), Then = acts.ToList() };
-            IconCond C(CondType type, bool not = false, int seconds = 5) => new() { Type = type, Not = not, Seconds = seconds };
-            IconAct A(ActType type, float alpha = 0.45f) => new() { Type = type, Alpha = alpha };
-            if (ImGui.MenuItem("Règle vide")) { entry.Rules.Add(new IconRule()); plugin.Save(); }
-            ImGui.Separator();
-            if (ImGui.MenuItem("Surbrillance quand l'action est utilisable")) { entry.Rules.Add(Make(new[] { C(CondType.Ready) }, A(ActType.Glow))); plugin.Save(); }
-            if (ImGui.MenuItem("Icône grise pendant la recharge")) { entry.Rules.Add(Make(new[] { C(CondType.Cooldown) }, A(ActType.Gray))); plugin.Save(); }
-            if (ImGui.MenuItem("Icône transparente quand elle n'est pas prête")) { entry.Rules.Add(Make(new[] { C(CondType.Active, true) }, A(ActType.Fade))); plugin.Save(); }
-            if (ImGui.MenuItem("Cacher l'icône quand elle n'est pas prête")) { entry.Rules.Add(Make(new[] { C(CondType.Active, true), C(CondType.Unavailable, true) }, A(ActType.Hide))); plugin.Save(); }
-            if (ImGui.MenuItem("Clignoter sous 5 secondes")) { entry.Rules.Add(Make(new[] { C(CondType.TimeBelow, seconds: 5) }, A(ActType.Blink))); plugin.Save(); }
-            if (ImGui.MenuItem("Pulser quand l'action est utilisable")) { entry.Rules.Add(Make(new[] { C(CondType.Ready) }, A(ActType.Pulse))); plugin.Save(); }
-            ImGui.EndPopup();
-        }
+        if (ImGui.Button("+ Ajouter une règle##addrule")) { entry.Rules.Add(new IconRule()); plugin.Save(); }
     }
 
     // Réglages d'une icône (affichage, combo, remplacement, surbrillance, ordre, retrait) : sous la mini-barre et dans le menu du clic droit.
@@ -2472,6 +2465,10 @@ public sealed partial class SettingsWindow
             }
         }
 
+        var trackSweep = selected.TrackSweep;
+        if (ImGui.Checkbox("Simuler un temps de recharge##tracksweep", ref trackSweep)) { selected.TrackSweep = trackSweep; plugin.Save(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Tant que l'effet suivi est actif (onglet « Durée d'un effet »), l'icône se comporte comme une recharge : balayage sur la durée de l'effet, sans balayage du GCD.");
+
         var fade = selected.Fade;
         if (ImGui.Checkbox("Icône transparente quand indisponible##sel", ref fade)) { selected.Fade = fade; plugin.Save(); }
         if (selected.Fade)
@@ -2509,30 +2506,6 @@ public sealed partial class SettingsWindow
         var hlSpeed = selected.HighlightSpeed;
         if (Ui.Slider("hlspeed" + selected.Key, "Vitesse des pointillés", ref hlSpeed, 2, 40)) { selected.HighlightSpeed = hlSpeed; plugin.Save(); }
         ImGui.Spacing();
-        Ui.Section("Apparence");
-        if (selected.CustomIcon == 0)
-        {
-            if (ImGui.Button("Icône personnalisée : choisir##icone"))
-            {
-                OpenGroupIconPicker(group);
-                customIconEntry = selected.Key;
-            }
-        }
-        else
-        {
-            var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(selected.CustomIcon)).GetWrapOrEmpty();
-            ImGui.Image(texture.Handle, new Vector2(ImGui.GetFrameHeight()));
-            ImGui.SameLine();
-            if (ImGui.Button("Changer##icone")) { OpenGroupIconPicker(group); customIconEntry = selected.Key; }
-            ImGui.SameLine();
-            if (ImGui.Button("Remettre l'icône normale##icone")) { selected.CustomIcon = 0; plugin.Save(); }
-        }
-
-        var typed = (int)selected.CustomIcon;
-        ImGui.SetNextItemWidth(140);
-        if (ImGui.InputInt("Numéro d'icône du jeu##icone", ref typed, 0, 0)) { selected.CustomIcon = (uint)Math.Clamp(typed, 0, 999999); plugin.Save(); }
-
-        ImGui.Spacing();
         Ui.Section("Durée d'un effet sur l'icône");
         {
             ImGui.TextColored(Ui.Muted, "Tant que l'effet est actif, son temps remplace la recharge. Son icône et sa surbrillance se règlent dans « Conditions ».");
@@ -2549,8 +2522,6 @@ public sealed partial class SettingsWindow
                 if (ImGui.Button("Retirer##track")) { selected.TrackBuff = 0; plugin.Save(); }
                 var trackColor = selected.TrackColor;
                 if (ImGui.ColorEdit4("Couleur du temps de l'effet##trackcolor", ref trackColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { selected.TrackColor = trackColor; plugin.Save(); }
-                var trackSweep = selected.TrackSweep;
-                if (ImGui.Checkbox("Simuler un temps de recharge##tracksweep", ref trackSweep)) { selected.TrackSweep = trackSweep; plugin.Save(); }
                 var trackSize = selected.TrackSize;
                 if (Ui.Slider("tracksize", "Taille du temps de l'effet (% du temps de recharge)", ref trackSize, 50, 200)) { selected.TrackSize = trackSize; plugin.Save(); }
                 var untilReplaced = selected.TrackAfterReplacement;

@@ -588,7 +588,7 @@ public sealed class Overlay
         var iconId = slot.Entry.CustomIcon != 0 ? slot.Entry.CustomIcon : state.IconId;
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
         var cooling = !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
-        if ((look.Gray || (!tracking && (state.Unavailable || (Config.GrayOnCooldown && cooling)))) && gray.Get(iconId) is { } grey) texture = grey;
+        if ((look.Gray || (effectProgress >= 0 && Config.GrayOnCooldown) || (!tracking && (state.Unavailable || (Config.GrayOnCooldown && cooling)))) && gray.Get(iconId) is { } grey) texture = grey;
         // La surbrillance du jeu (combo, proc) ne s'affiche pas pendant la recharge : l'action n'est pas utilisable.
         var highlighted = (slot.Entry.HighlightProcs && state.Highlighted && !cooling) || slot.Glow != null;
         // Avec le balayage, c'est lui qui assombrit l'icône en recharge.
