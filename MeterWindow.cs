@@ -398,10 +398,15 @@ public sealed class MeterWindow : IDisposable
                 }
 
                 if (Config.MeterShowBarText) Write(draw, new Vector2(nameX, textY), left);
-                if (Config.MeterShowBarText && mode == 1)
+                if (Config.MeterShowBarText)
                 {
-                    // Soins : trois colonnes séparées par un trait dessiné, plus court que la ligne (jamais jusqu'aux bords).
-                    var columns = new[] { $"{pct:0}%", Short(EffectiveHps(c)), $"{c.OverHealPct:0}%" };
+                    // Colonnes séparées par un trait dessiné, plus court que la ligne (jamais jusqu'aux bords).
+                    var columns = mode switch
+                    {
+                        1 => new[] { $"{pct:0}%", Short(EffectiveHps(c)), $"{c.OverHealPct:0}%" },
+                        2 => new[] { Short(c.DamageTaken), $"{pct:0}%" },
+                        _ => new[] { Short(c.Damage), Short(c.Dps), $"{pct:0}%" },
+                    };
                     var sepGap = 8 * scale;
                     var sepWidth = MathF.Max(1, MathF.Round(scale));
                     var total = columns.Sum(t => ImGui.CalcTextSize(t).X) + (columns.Length - 1) * (2 * sepGap + sepWidth);
@@ -414,11 +419,10 @@ public sealed class MeterWindow : IDisposable
                         x += ImGui.CalcTextSize(columns[k]).X;
                         if (k == columns.Length - 1) break;
                         var lineX = MathF.Round(x + sepGap);
-                        draw.AddLine(new Vector2(lineX, middle - half), new Vector2(lineX, middle + half), ImGui.GetColorU32(Config.MeterTextColor with { W = 0.6f }), sepWidth);
+                        draw.AddLine(new Vector2(lineX, middle - half), new Vector2(lineX, middle + half), ImGui.GetColorU32(new Vector4(0, 0, 0, 0.9f)), sepWidth);
                         x += 2 * sepGap + sepWidth;
                     }
                 }
-                else if (Config.MeterShowBarText) Write(draw, new Vector2(at.X + width - 4 * scale - ImGui.CalcTextSize(right).X, textY), right);
                 draw.PopClipRect();
             }
 
@@ -513,12 +517,11 @@ public sealed class MeterWindow : IDisposable
                 for (var k = 0; k < headers.Length; k++)
                     headDraw.AddText(head + new Vector2(ColumnEnd(k) - ImGui.CalcTextSize(headers[k]).X, 0), ImGui.GetColorU32(Ui.Muted), headers[k]);
                 // Soins : un trait entre les colonnes, plus court que la ligne.
-                if (detailMode == 1)
-                    for (var k = 0; k < headers.Length - 1; k++)
+                for (var k = 0; k < headers.Length - 1; k++)
                     {
                         var sepX = MathF.Round(head.X + ColumnEnd(k) + 9 * scale);
                         var sepMid = head.Y + ImGui.GetTextLineHeight() / 2;
-                        headDraw.AddLine(new Vector2(sepX, sepMid - ImGui.GetTextLineHeight() * 0.3f), new Vector2(sepX, sepMid + ImGui.GetTextLineHeight() * 0.3f), ImGui.GetColorU32(Ui.Muted with { W = 0.6f }), MathF.Max(1, MathF.Round(scale)));
+                        headDraw.AddLine(new Vector2(sepX, sepMid - ImGui.GetTextLineHeight() * 0.3f), new Vector2(sepX, sepMid + ImGui.GetTextLineHeight() * 0.3f), ImGui.GetColorU32(new Vector4(0, 0, 0, 0.9f)), MathF.Max(1, MathF.Round(scale)));
                     }
                 ImGui.Dummy(new Vector2(fullWidth, ImGui.GetTextLineHeight() + 2 * scale));
 
@@ -547,11 +550,10 @@ public sealed class MeterWindow : IDisposable
                         Outlined(draw, new Vector2(nameX, textY), name, color, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
                         for (var k = 0; k < cells.Length; k++)
                             Outlined(draw, new Vector2(at.X + ColumnEnd(k) - ImGui.CalcTextSize(cells[k]).X, textY), cells[k], color, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
-                        if (detailMode == 1)
-                            for (var k = 0; k < cells.Length - 1; k++)
+                        for (var k = 0; k < cells.Length - 1; k++)
                             {
                                 var sepX = MathF.Round(at.X + ColumnEnd(k) + 9 * scale);
-                                draw.AddLine(new Vector2(sepX, at.Y + height * 0.22f), new Vector2(sepX, at.Y + height * 0.78f), ImGui.GetColorU32(Config.MeterTextColor with { W = 0.6f }), MathF.Max(1, MathF.Round(scale)));
+                                draw.AddLine(new Vector2(sepX, at.Y + height * 0.22f), new Vector2(sepX, at.Y + height * 0.78f), ImGui.GetColorU32(new Vector4(0, 0, 0, 0.9f)), MathF.Max(1, MathF.Round(scale)));
                             }
                         draw.PopClipRect();
                         ImGui.Dummy(new Vector2(fullWidth, height));
