@@ -640,6 +640,21 @@ public sealed class Overlay
 
     private void DrawIcon(Group group, Slot slot, Vector2 at, Vector2 size)
     {
+        // Stylish Draw : la carte est plus haute que sa place, la zone de dessin est élargie pour que le cadre ne soit pas coupé.
+        if (!slot.Entry.StylishDraw)
+        {
+            DrawIconInner(group, slot, at, size);
+            return;
+        }
+
+        var clipDraw = ImGui.GetWindowDrawList();
+        clipDraw.PushClipRect(at - size * 0.3f, at + size * 1.3f, false);
+        try { DrawIconInner(group, slot, at, size); }
+        finally { clipDraw.PopClipRect(); }
+    }
+
+    private void DrawIconInner(Group group, Slot slot, Vector2 at, Vector2 size)
+    {
         var draw = ImGui.GetWindowDrawList();
         var state = slot.State;
         // Effet suivi actif et option cochée : l'icône de l'effet remplace celle de l'action, avec son décompte.
