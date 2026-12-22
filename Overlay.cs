@@ -111,6 +111,8 @@ public sealed class Overlay
                         _ => true,
                     };
                 var visible = !Config.Locked || (look.Show ?? baseVisible);
+                // Stylish Draw : la carte reste affichée le temps de se retourner avant de disparaître.
+                if (entry.StylishDraw && Config.Locked) visible = CardHold(entry, visible);
                 if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible, look.Glow, buffLeft, look, look.EffectIcon && buffLeft > 0 ? plugin.Data.TrackIcon(entry, player, target) : 0));
             }
 
@@ -573,6 +575,62 @@ public sealed class Overlay
 
     private readonly Dictionary<Guid, (double Start, double Last)> seen = new();
 
+    // Stylish Draw : retournement d'une carte à son arrivée (dos puis face) et à son départ (face puis dos).
+    private const double FlipSeconds = 0.35;
+    private sealed class CardFlip
+    {
+        public double Enter = -100;
+        public double Leave = -1;
+        public bool Shown;
+    }
+    private readonly Dictionary<Entry, CardFlip> cardFlips = new();
+
+    private bool CardHold(Entry entry, bool visible)
+    {
+        var now = ImGui.GetTime();
+        if (!cardFlips.TryGetValue(entry, out var flip))
+        {
+            // Première vue : pas de retournement (la carte était déjà là).
+            cardFlips[entry] = new CardFlip { Shown = visible };
+            return visible;
+        }
+
+        if (visible)
+        {
+            if (!flip.Shown || flip.Leave >= 0) { flip.Enter = now; flip.Leave = -1; flip.Shown = true; }
+            return true;
+        }
+
+        if (flip.Shown && flip.Leave < 0) flip.Leave = now;
+        if (flip.Leave >= 0 && now - flip.Leave < FlipSeconds) return true;
+        flip.Shown = false;
+        flip.Leave = -1;
+        return false;
+    }
+
+    // Cadre de carte, sobre : liseré sombre à l'extérieur, liseré doré à l'intérieur ; l'épaisseur suit la taille de l'icône.
+    private static void DrawCardFrame(ImDrawListPtr draw, Vector2 at, Vector2 size, float fullWidth, float alpha)
+    {
+        var end = at + size;
+        var corner = MathF.Min(MathF.Max(2, fullWidth * 0.07f), size.X / 2);
+        var dark = MathF.Max(2, MathF.Round(fullWidth * 0.045f));
+        var gold = MathF.Max(1.5f, MathF.Round(fullWidth * 0.03f));
+        draw.AddRect(at + new Vector2(dark / 2), end - new Vector2(dark / 2), ImGui.GetColorU32(new Vector4(0.05f, 0.04f, 0.08f, 0.95f * alpha)), corner, ImDrawFlags.None, dark);
+        draw.AddRect(at + new Vector2(dark + gold / 2), end - new Vector2(dark + gold / 2), ImGui.GetColorU32(new Vector4(0.85f, 0.72f, 0.4f, 0.95f * alpha)), corner, ImDrawFlags.None, gold);
+    }
+
+    private void DrawCardBack(ImDrawListPtr draw, Vector2 at, Vector2 size, float fullWidth, float alpha)
+    {
+        var corner = MathF.Min(MathF.Max(2, fullWidth * 0.07f), size.X / 2);
+        Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? back = null;
+        try { back = Plugin.Textures.GetFromManifestResource(typeof(Overlay).Assembly, "JolieAuras.TexturesCartes.art_dos.png").GetWrapOrDefault(); }
+        catch { }
+        // Le dos est en hauteur : on garde le centre, en carré.
+        if (back != null) draw.AddImageRounded(back.Handle, at, at + size, new Vector2(0, 0.211f), new Vector2(1, 0.789f), ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)), corner);
+        else draw.AddRectFilled(at, at + size, ImGui.GetColorU32(new Vector4(0.07f, 0.06f, 0.12f, 0.9f * alpha)), corner);
+        DrawCardFrame(draw, at, size, fullWidth, alpha);
+    }
+
     // Durée totale vue de chaque effet suivi (pour le balayage) : la plus longue vue.
     private readonly Dictionary<Entry, float> effectTotals = new();
 
@@ -629,6 +687,35 @@ public sealed class Overlay
             }
         }
 
+        // Stylish Draw : la carte se retourne (sa largeur se réduit à zéro, change de face, puis reprend sa largeur).
+        var stylish = slot.Entry.StylishDraw;
+        var fullWidth = size.X;
+        var corner = 0f;
+        if (stylish)
+        {
+            var squeeze = 1f;
+            var faceUp = true;
+            if (Config.Locked && cardFlips.TryGetValue(slot.Entry, out var flip))
+            {
+                var leaving = flip.Leave >= 0;
+                var progress = (float)Math.Clamp((ImGui.GetTime() - (leaving ? flip.Leave : flip.Enter)) / FlipSeconds, 0, 1);
+                faceUp = leaving ? progress < 0.5f : progress >= 0.5f;
+                squeeze = MathF.Abs(MathF.Cos(progress * MathF.PI));
+            }
+
+            var narrowed = size.X * squeeze;
+            at.X += (size.X - narrowed) / 2;
+            size.X = narrowed;
+            if (narrowed < 1.5f) return;
+            if (!faceUp)
+            {
+                DrawCardBack(draw, at, size, fullWidth, alpha);
+                return;
+            }
+
+            corner = MathF.Min(MathF.Max(2, fullWidth * 0.07f), size.X / 2);
+        }
+
         // Clignotement quand il reste peu de temps (effet, ou recharge qui se termine).
         if (look.Blink)
             alpha *= 0.35f + 0.65f * (0.5f + 0.5f * MathF.Sin((float)ImGui.GetTime() * look.BlinkSpeed * MathF.PI));
@@ -652,13 +739,15 @@ public sealed class Overlay
             // Même découpe carrée pour tous ; les icônes d'effet sont recadrées sur leur centre.
             var uv0 = cooldown ? new Vector2(0.04f, 0.04f) : new Vector2(0.12f, 0.21f);
             var uv1 = cooldown ? new Vector2(0.96f, 0.96f) : new Vector2(0.88f, 0.79f);
-            draw.AddImage(texture.Handle, at, at + size, uv0, uv1, color);
+            if (stylish) draw.AddImageRounded(texture.Handle, at, at + size, uv0, uv1, color, corner);
+            else draw.AddImage(texture.Handle, at, at + size, uv0, uv1, color);
         }
         else
         {
             // Design de base : les icônes d'effet sont plus hautes que larges (3:4).
             var margin = cooldown ? Vector2.Zero : new Vector2(size.X / 8, 0);
-            draw.AddImage(texture.Handle, at + margin, at + size - margin, Vector2.Zero, Vector2.One, color);
+            if (stylish) draw.AddImageRounded(texture.Handle, at + margin, at + size - margin, Vector2.Zero, Vector2.One, color, corner);
+            else draw.AddImage(texture.Handle, at + margin, at + size - margin, Vector2.Zero, Vector2.One, color);
         }
 
         if (Config.Sweep && !tracking && slot.Entry.Kind == Kind.Cooldown && state.Remaining > 0 && state.Duration > 0)
@@ -692,7 +781,9 @@ public sealed class Overlay
             }
         }
 
-        if (Config.Mask) DrawPart(at, size, 0, 0);
+        // Stylish Draw : le cadre de carte remplace celui du jeu.
+        if (stylish) DrawCardFrame(draw, at, size, fullWidth, alpha);
+        else if (Config.Mask) DrawPart(at, size, 0, 0);
         // Pour une action qui coûte de la mana, la portée se lit sur le coût (en rouge), pas par une croix.
         var costShown = (look.Cost != 0 ? look.Cost == 1 : slot.Entry.CostMode == 0 ? Config.ShowCost : slot.Entry.CostMode == 1) && !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
                         && state.MpCost != 0;

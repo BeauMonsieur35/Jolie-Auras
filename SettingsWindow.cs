@@ -2458,6 +2458,13 @@ public sealed partial class SettingsWindow
             if (menu) ReplacementButtons(group, selected);
         }
 
+        if (selected.Kind == Kind.Cooldown && !selected.IsItem && plugin.Data.IsCard(selected.Id))
+        {
+            var stylish = selected.StylishDraw;
+            if (ImGui.Checkbox("Stylish Draw##sel", ref stylish)) { selected.StylishDraw = stylish; plugin.Save(); }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Carte de l'Astromancien : l'icône du jeu dans un cadre de carte. Elle se retourne en apparaissant, et se retourne sur son dos avant de disparaître quand tu la joues.\nPour que l'icône n'apparaisse qu'une fois la carte tirée, mets la visibilité sur « Si utilisable ».");
+        }
+
         ImGui.Spacing();
         Ui.Section("Texte sur l'icône");
         var customText = selected.CustomText;

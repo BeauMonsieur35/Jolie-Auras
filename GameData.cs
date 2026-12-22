@@ -720,6 +720,11 @@ public sealed class GameData
         ("Jolt", "Jolt II"), ("Jolt II", "Jolt III"), ("Verthunder", "Verthunder III"), ("Veraero", "Veraero III"),
     };
 
+    // Les 8 cartes de l'Astromancien (Balance, Flèche, Tour, Tronc, Aiguière, Épieu, Roi, Reine), reconnues par leur nom anglais.
+    public bool IsCard(uint id) =>
+        data.GetExcelSheet<ActionRow>(ClientLanguage.English).TryGetRow(id, out var row)
+        && row.Name.ExtractText() is "The Balance" or "The Arrow" or "The Spire" or "The Bole" or "The Ewer" or "The Spear" or "Lord of Crowns" or "Lady of Crowns";
+
     private bool IsDraw(uint id) =>
         data.GetExcelSheet<ActionRow>(ClientLanguage.English).TryGetRow(id, out var row)
         && row.Name.ExtractText() is "Astral Draw" or "Umbral Draw";
