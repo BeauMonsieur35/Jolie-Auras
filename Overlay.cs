@@ -629,9 +629,12 @@ public sealed class Overlay
         Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? back = null;
         try { back = Plugin.Textures.GetFromManifestResource(typeof(Overlay).Assembly, "JolieAuras.TexturesCartes.art_dos.png").GetWrapOrDefault(); }
         catch { }
-        // Le dos est en hauteur : on garde le centre, en carré.
-        if (back != null) draw.AddImageRounded(back.Handle, at, at + size, new Vector2(0, 0.211f), new Vector2(1, 0.789f), ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)), corner);
-        else draw.AddRectFilled(at, at + size, ImGui.GetColorU32(new Vector4(0.07f, 0.06f, 0.12f, 0.9f * alpha)), corner);
+        // Le dos est en hauteur (57 x 100) : on garde le centre, avec les proportions de la carte (sans étirement).
+        var keep = Math.Clamp(0.57f * size.Y / MathF.Max(1, fullWidth), 0.3f, 1f);
+        // Comme la face : l'image est à l'intérieur du cadre, et le cadre est dessiné par-dessus.
+        var inset = CardInset(fullWidth);
+        if (back != null) draw.AddImageRounded(back.Handle, at + inset, at + size - inset, new Vector2(0, (1 - keep) / 2), new Vector2(1, (1 + keep) / 2), ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)), MathF.Max(0, corner - 2));
+        else draw.AddRectFilled(at + inset, at + size - inset, ImGui.GetColorU32(new Vector4(0.07f, 0.06f, 0.12f, 0.9f * alpha)), corner);
         DrawCardFrame(draw, at, size, fullWidth, alpha);
     }
 
