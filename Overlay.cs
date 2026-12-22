@@ -764,14 +764,14 @@ public sealed class Overlay
             // Même découpe carrée pour tous ; les icônes d'effet sont recadrées sur leur centre.
             var uv0 = cooldown ? new Vector2(0.04f, 0.04f) : new Vector2(0.12f, 0.21f);
             var uv1 = cooldown ? new Vector2(0.96f, 0.96f) : new Vector2(0.88f, 0.79f);
-            if (stylish) draw.AddImageRounded(texture.Handle, at + CardInset(fullWidth), at + size - CardInset(fullWidth), uv0 + new Vector2(0.04f), uv1 - new Vector2(0.04f), color, MathF.Max(0, corner - 2));
+            if (stylish) draw.AddImageRounded(texture.Handle, at + CardInset(fullWidth), at + size - CardInset(fullWidth), uv0 + new Vector2(0.04f, 0f), uv1 - new Vector2(0.04f, 0.08f), color, MathF.Max(0, corner - 2));
             else draw.AddImage(texture.Handle, at, at + size, uv0, uv1, color);
         }
         else
         {
             // Design de base : les icônes d'effet sont plus hautes que larges (3:4).
             var margin = cooldown ? Vector2.Zero : new Vector2(size.X / 8, 0);
-            if (stylish) draw.AddImageRounded(texture.Handle, at + margin + CardInset(fullWidth), at + size - margin - CardInset(fullWidth), new Vector2(0.04f), new Vector2(0.96f), color, MathF.Max(0, corner - 2));
+            if (stylish) draw.AddImageRounded(texture.Handle, at + margin + CardInset(fullWidth), at + size - margin - CardInset(fullWidth), new Vector2(0.04f, 0f), new Vector2(0.96f, 0.92f), color, MathF.Max(0, corner - 2));
             else draw.AddImage(texture.Handle, at + margin, at + size - margin, Vector2.Zero, Vector2.One, color);
         }
 
