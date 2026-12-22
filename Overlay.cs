@@ -608,6 +608,10 @@ public sealed class Overlay
         return false;
     }
 
+    // Épaisseur du cadre de carte : l'image de l'icône se place à l'intérieur.
+    private static Vector2 CardInset(float fullWidth) =>
+        new(MathF.Max(2, MathF.Round(fullWidth * 0.045f)) + MathF.Max(1.5f, MathF.Round(fullWidth * 0.03f)));
+
     // Cadre de carte, sobre : liseré sombre à l'extérieur, liseré doré à l'intérieur ; l'épaisseur suit la taille de l'icône.
     private static void DrawCardFrame(ImDrawListPtr draw, Vector2 at, Vector2 size, float fullWidth, float alpha)
     {
@@ -706,7 +710,7 @@ public sealed class Overlay
             var narrowed = size.X * squeeze;
             at.X += (size.X - narrowed) / 2;
             size.X = narrowed;
-            if (narrowed < 1.5f) return;
+            if (narrowed < CardInset(fullWidth).X * 2 + 1) return;
             if (!faceUp)
             {
                 DrawCardBack(draw, at, size, fullWidth, alpha);
@@ -739,14 +743,14 @@ public sealed class Overlay
             // Même découpe carrée pour tous ; les icônes d'effet sont recadrées sur leur centre.
             var uv0 = cooldown ? new Vector2(0.04f, 0.04f) : new Vector2(0.12f, 0.21f);
             var uv1 = cooldown ? new Vector2(0.96f, 0.96f) : new Vector2(0.88f, 0.79f);
-            if (stylish) draw.AddImageRounded(texture.Handle, at, at + size, uv0, uv1, color, corner);
+            if (stylish) draw.AddImageRounded(texture.Handle, at + CardInset(fullWidth), at + size - CardInset(fullWidth), uv0 + new Vector2(0.04f), uv1 - new Vector2(0.04f), color, MathF.Max(0, corner - 2));
             else draw.AddImage(texture.Handle, at, at + size, uv0, uv1, color);
         }
         else
         {
             // Design de base : les icônes d'effet sont plus hautes que larges (3:4).
             var margin = cooldown ? Vector2.Zero : new Vector2(size.X / 8, 0);
-            if (stylish) draw.AddImageRounded(texture.Handle, at + margin, at + size - margin, Vector2.Zero, Vector2.One, color, corner);
+            if (stylish) draw.AddImageRounded(texture.Handle, at + margin + CardInset(fullWidth), at + size - margin - CardInset(fullWidth), new Vector2(0.04f), new Vector2(0.96f), color, MathF.Max(0, corner - 2));
             else draw.AddImage(texture.Handle, at + margin, at + size - margin, Vector2.Zero, Vector2.One, color);
         }
 
