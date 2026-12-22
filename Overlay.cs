@@ -710,6 +710,9 @@ public sealed class Overlay
             var narrowed = size.X * squeeze;
             at.X += (size.X - narrowed) / 2;
             size.X = narrowed;
+            // Carte plus haute que large : +20 % en hauteur, centré sur la place de l'icône.
+            at.Y -= size.Y * 0.1f;
+            size.Y *= 1.2f;
             if (narrowed < CardInset(fullWidth).X * 2 + 1) return;
             if (!faceUp)
             {
