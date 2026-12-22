@@ -623,14 +623,21 @@ public sealed class Overlay
         draw.AddRect(at + new Vector2(dark + gold / 2), end - new Vector2(dark + gold / 2), ImGui.GetColorU32(new Vector4(0.85f, 0.72f, 0.4f, 0.95f * alpha)), corner, ImDrawFlags.None, gold);
     }
 
+    // Descente de l'image dans le cadre (un peu plus bas, le bas passe sous le cadre).
+    private static Vector2 CardDrop(Vector2 size, float fullWidth) => new(0, MathF.Min(size.Y * 0.06f, CardInset(fullWidth).Y * 0.8f));
+
     private void DrawCardBack(ImDrawListPtr draw, Vector2 at, Vector2 size, float fullWidth, float alpha)
     {
+        // Le dos est un peu plus fin que la face.
+        var thinner = size.X * 0.88f;
+        at.X += (size.X - thinner) / 2;
+        size.X = thinner;
         var corner = MathF.Min(MathF.Max(2, fullWidth * 0.07f), size.X / 2);
         Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? back = null;
         try { back = Plugin.Textures.GetFromManifestResource(typeof(Overlay).Assembly, "JolieAuras.TexturesCartes.art_dos.png").GetWrapOrDefault(); }
         catch { }
         // Le dos est en hauteur (57 x 100) : on garde le centre, avec les proportions de la carte (sans étirement).
-        var keep = Math.Clamp(0.57f * size.Y / MathF.Max(1, fullWidth), 0.3f, 1f);
+        var keep = Math.Clamp(0.57f * size.Y / MathF.Max(1, fullWidth * 0.88f), 0.3f, 1f);
         // Comme la face : l'image est à l'intérieur du cadre, et le cadre est dessiné par-dessus.
         var inset = CardInset(fullWidth);
         if (back != null) draw.AddImageRounded(back.Handle, at + inset, at + size - inset, new Vector2(0, (1 - keep) / 2), new Vector2(1, (1 + keep) / 2), ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)), MathF.Max(0, corner - 2));
@@ -764,14 +771,14 @@ public sealed class Overlay
             // Même découpe carrée pour tous ; les icônes d'effet sont recadrées sur leur centre.
             var uv0 = cooldown ? new Vector2(0.04f, 0.04f) : new Vector2(0.12f, 0.21f);
             var uv1 = cooldown ? new Vector2(0.96f, 0.96f) : new Vector2(0.88f, 0.79f);
-            if (stylish) draw.AddImageRounded(texture.Handle, at + CardInset(fullWidth), at + size - CardInset(fullWidth), uv0 + new Vector2(0.04f, 0f), uv1 - new Vector2(0.04f, 0.08f), color, MathF.Max(0, corner - 2));
+            if (stylish) draw.AddImageRounded(texture.Handle, at + CardInset(fullWidth) + CardDrop(size, fullWidth), at + size - CardInset(fullWidth) + CardDrop(size, fullWidth), uv0 + new Vector2(0.04f, 0f), uv1 - new Vector2(0.04f, 0.08f), color, MathF.Max(0, corner - 2));
             else draw.AddImage(texture.Handle, at, at + size, uv0, uv1, color);
         }
         else
         {
             // Design de base : les icônes d'effet sont plus hautes que larges (3:4).
             var margin = cooldown ? Vector2.Zero : new Vector2(size.X / 8, 0);
-            if (stylish) draw.AddImageRounded(texture.Handle, at + margin + CardInset(fullWidth), at + size - margin - CardInset(fullWidth), new Vector2(0.04f, 0f), new Vector2(0.96f, 0.92f), color, MathF.Max(0, corner - 2));
+            if (stylish) draw.AddImageRounded(texture.Handle, at + margin + CardInset(fullWidth) + CardDrop(size, fullWidth), at + size - margin - CardInset(fullWidth) + CardDrop(size, fullWidth), new Vector2(0.04f, 0f), new Vector2(0.96f, 0.92f), color, MathF.Max(0, corner - 2));
             else draw.AddImage(texture.Handle, at + margin, at + size - margin, Vector2.Zero, Vector2.One, color);
         }
 
