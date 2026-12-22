@@ -723,7 +723,9 @@ public sealed class GameData
     // Les 8 cartes de l'Astromancien (Balance, Flèche, Tour, Tronc, Aiguière, Épieu, Roi, Reine), reconnues par leur nom anglais.
     public bool IsCard(uint id) =>
         data.GetExcelSheet<ActionRow>(ClientLanguage.English).TryGetRow(id, out var row)
-        && row.Name.ExtractText() is "The Balance" or "The Arrow" or "The Spire" or "The Bole" or "The Ewer" or "The Spear" or "Lord of Crowns" or "Lady of Crowns";
+        && row.Name.ExtractText() is "The Balance" or "The Arrow" or "The Spire" or "The Bole" or "The Ewer" or "The Spear" or "Lord of Crowns" or "Lady of Crowns"
+            // Plus les sorts Atout I, II, III et Arcane mineur (pas Tirage).
+            or "Play I" or "Play II" or "Play III" or "Minor Arcana";
 
     private bool IsDraw(uint id) =>
         data.GetExcelSheet<ActionRow>(ClientLanguage.English).TryGetRow(id, out var row)
