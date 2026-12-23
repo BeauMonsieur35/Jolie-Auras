@@ -48,9 +48,13 @@ public sealed partial class MeterWindow
         journalFight = fight;
     }
 
-    // Couleur d'une compétence de dégâts selon son élément (option), sinon celle du job.
+    // Soins : une couleur par type. Vert : soin direct ; bleu ciel : HoT ; orange clair : bouclier.
+    private static readonly Vector4 HealColor = new(0.25f, 0.75f, 0.35f, 1), HotColor = new(0.40f, 0.78f, 1f, 1), ShieldColor = new(1f, 0.70f, 0.38f, 1);
+
+    // Couleur d'une compétence : par type pour les soins, par élément pour les dégâts (option), sinon celle du job.
     private Vector4 SkillColor(LogSkill s, int mode, Vector4 job)
     {
+        if (mode == 1) return s.Shield ? ShieldColor : s.Tick ? HotColor : HealColor;
         if (mode != 0 || !Config.MeterElementColors || s.Tick || s.Id == 0) return job;
         // « Holy » : même élément que les neutres dans les données du jeu, repérés par leur nom anglais.
         if (!Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>(Dalamud.Game.ClientLanguage.English).TryGetRow(s.Id, out var action)) return job;

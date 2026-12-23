@@ -245,7 +245,6 @@ public sealed partial class MeterWindow : IDisposable
                 plugin.Save();
             }
 
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Afficher le journal de combat");
         }
 
         ImGui.End();
@@ -304,13 +303,11 @@ public sealed partial class MeterWindow : IDisposable
             ImGui.SameLine(instanceX);
             var onInstance = shown == -2;
             if (onInstance ? Ui.GoldButton("Total##metertotal") : ImGui.Button("Total##metertotal")) shown = onInstance ? -1 : -2;
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(onInstance ? "Revenir au combat en cours" : "Résumé de la dernière instance : tous ses combats additionnés");
         }
 
         ImGui.SameLine(historyX);
         // Texte à gauche et petite flèche vers le bas : c'est un menu.
         if (ImGui.Button("##meterhistory", new Vector2(historyWidth, square))) ImGui.OpenPopup("##meterhistorypopup");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Choisir le combat affiché : en cours ou précédents");
         var historyMin = ImGui.GetItemRectMin();
         var historyMax = ImGui.GetItemRectMax();
         var drawList = ImGui.GetWindowDrawList();
@@ -320,7 +317,6 @@ public sealed partial class MeterWindow : IDisposable
         drawList.AddTriangleFilled(tip + new Vector2(-arrow / 2, -arrow * 0.6f), tip + new Vector2(arrow / 2, -arrow * 0.6f), tip, textColor);
         ImGui.SameLine();
         if (IconButton(Dalamud.Interface.FontAwesomeIcon.Book, "##meterjournal", square, journalOpen)) ToggleJournal();
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Journal détaillé (J) : compétences, lancers, critiques… d'après les lignes d'ACT");
         ImGui.SameLine();
         // Rien ne permet de revenir en arrière : un deuxième clic confirme.
         var asked = DateTime.UtcNow < eraseUntil;
@@ -330,7 +326,6 @@ public sealed partial class MeterWindow : IDisposable
             else eraseUntil = DateTime.UtcNow.AddSeconds(4);
         }
 
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(asked ? "Clique encore pour tout effacer" : "Tout effacer : le journal de combat et le journal détaillé (J)");
         ImGui.SameLine();
         if (ImGui.Button("-##meterhide", new Vector2(square)))
         {
@@ -338,7 +333,6 @@ public sealed partial class MeterWindow : IDisposable
             plugin.Save();
         }
 
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Cacher le journal de combat (le bouton + la réaffiche)");
 
         if (ImGui.BeginPopup("##meterhistorypopup"))
         {
