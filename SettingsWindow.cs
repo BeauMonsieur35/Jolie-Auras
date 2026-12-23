@@ -69,7 +69,7 @@ public sealed partial class SettingsWindow
     private IFontHandle? settingsFont;
     private IFontHandle? pickerFont;
 
-    private static IFontHandle MakeFont(float size) =>
+    internal static IFontHandle MakeFont(float size) =>
         Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(size * ImGuiHelpers.GlobalScale)));
 
     public void Dispose()
@@ -1605,6 +1605,11 @@ public sealed partial class SettingsWindow
             if (Slim("Décalage Y##buttony", ref buttonY, -300, 100)) { Config.MapButtonY = buttonY; changed = true; }
             SubEnd();
         }
+
+        Ui.Section("Panneau des jobs");
+        var jobPanel = Config.JobPanel;
+        if (ImGui.Checkbox("Afficher le panneau des jobs (ou /ja jobs)", ref jobPanel)) { Config.JobPanel = jobPanel; changed = true; }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Un clic sur un job : change de job et met l'équipement recommandé par le jeu.\nIl faut une tenue enregistrée dans le jeu pour ce job ; elle n'est pas modifiée.");
 
         Ui.Section("Infobulle");
         var tooltips = Config.Tooltips;

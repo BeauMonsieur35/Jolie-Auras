@@ -301,6 +301,8 @@ public sealed class Config : IPluginConfiguration
     public bool MeterPreview { get; set; }
     // Cachée par le bouton « - » : réaffichée par un clic droit sur le bouton rond ou /ja degats.
     public bool MeterHidden { get; set; }
+    // Panneau des jobs affiché (case des réglages, croix de la fenêtre ou /ja jobs).
+    public bool JobPanel { get; set; }
     public bool MeterElementColors { get; set; } = true;
     public bool MeterShowRank { get; set; } = true;
     public bool MeterJobIcons { get; set; } = true;

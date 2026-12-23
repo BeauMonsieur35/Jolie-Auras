@@ -128,7 +128,7 @@ public sealed partial class MeterWindow
             {
                 using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
                 {
-                    var players = (past != null ? past.Players : book.Players.ToList()).Where(p => ActBook.PlayerTotal(p, journalMode, journalTotals) > 0).OrderByDescending(JTotal).ToList();
+                    var players = (past != null ? past.Players : book.Players.ToList()).Where(p => ActBook.PlayerTotal(p, journalMode, journalTotals) > 0 || (journalMode == 1 && p.Avoided.Count > 0)).OrderByDescending(JTotal).ToList();
                     if (players.Count == 0) ImGui.TextDisabled("Rien à afficher dans ce mode pour l'instant.");
                     else
                     {
@@ -224,6 +224,16 @@ public sealed partial class MeterWindow
         }
 
         var cellRows = skills.Select(CellsOf).ToList();
+
+        // Dégâts évités par ses réductions : à part, car ACT ne les compte pas dans les soins.
+        var avoided = mode == 1 ? player.Avoided.Values.OrderByDescending(s => s.Amount).ToList() : new List<LogSkill>();
+        var avoidedTotal = avoided.Sum(s => s.Amount);
+        string[] AvoidedCells(double amount, int hits) => new[]
+        {
+            Short((float)amount), "-", "-", avoidedTotal > 0 ? Pct(amount / avoidedTotal * 100) : "-", "-", "-",
+            hits.ToString(CultureInfo.InvariantCulture), Short((float)(amount / Math.Max(1, hits))), "-", Short((float)(amount / seconds)),
+        };
+        var avoidedRows = avoided.Select(s => AvoidedCells(s.Amount, s.Hits)).ToList();
         var totalCells = mode switch
         {
             1 => new[] { Short((float)total), Short((float)skills.Sum(s => s.Effective)), Overheal(skills.Sum(s => s.Effective), total), "100%", skills.Sum(s => s.Casts).ToString(CultureInfo.InvariantCulture), "", skills.Sum(s => s.Hits).ToString(CultureInfo.InvariantCulture), "", "", Short((float)(total / seconds)) },
@@ -236,7 +246,7 @@ public sealed partial class MeterWindow
         for (var k = 0; k < headers.Length; k++)
         {
             var wide = Math.Max(ImGui.CalcTextSize(headers[k]).X, ImGui.CalcTextSize(totalCells[k]).X);
-            if (cellRows.Count > 0) wide = Math.Max(wide, cellRows.Max(c => ImGui.CalcTextSize(c[k]).X));
+            foreach (var c in cellRows.Concat(avoidedRows)) wide = Math.Max(wide, ImGui.CalcTextSize(c[k]).X);
             widths[k] = wide + 18 * scale;
         }
 
@@ -298,6 +308,20 @@ public sealed partial class MeterWindow
             }
 
             if (skills.Count > 0) Row(0, "Total", totalCells, 0, color, false);
+            if (avoided.Count > 0)
+            {
+                ImGui.Dummy(new Vector2(fullWidth, 6 * scale));
+                ImGui.TextColored(Ui.Gold, "Dégâts réduits (estimation, en plus des soins)");
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Dégâts que le groupe n'a pas subis grâce aux réductions de ce joueur, calculés comme sur FFLogs.\nACT ne donne pas ce chiffre : il n'est donc pas ajouté au total des soins.\nTouches : nombre de coups réduits.");
+                for (var i = 0; i < avoided.Count; i++)
+                {
+                    uint icon = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(avoided[i].Id, out var status) ? status.Icon : 0;
+                    Row(icon, avoided[i].Name, avoidedRows[i], avoidedTotal > 0 ? (float)(avoided[i].Amount / avoidedTotal) : 0, color * new Vector4(0.7f, 0.7f, 0.7f, 1), true);
+                }
+
+                Row(0, "Total réduit", AvoidedCells(avoidedTotal, avoided.Sum(s => s.Hits)), 0, color, false);
+            }
+
             ImGui.PopStyleVar();
         }
 

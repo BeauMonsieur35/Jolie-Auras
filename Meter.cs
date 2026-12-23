@@ -536,6 +536,8 @@ public sealed class MeterClient : IDisposable
 
             if (category != 23) return;
             if (p3 == 0) return;
+            // Au-delà de 6, ce ne sont plus des PV : gain ou perte de PM (Rêve lucide…). Ce n'est ni un dégât ni un soin.
+            if (p2 > 6) return;
             Tick?.Invoke(entityId, p4, p2 == 4, p3, p1);
         }
         catch (Exception e)

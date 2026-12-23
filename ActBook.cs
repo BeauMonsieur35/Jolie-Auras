@@ -35,6 +35,9 @@ public sealed class LogPlayer
     // Boucliers posés, par sort : Amount est la taille mesurée, qui sert à partager le total d'ACT.
     public readonly Dictionary<string, LogSkill> Shields = new();
 
+    // Dégâts évités aux joueurs par ses réductions (estimation). ACT ne les compte pas : jamais ajoutés aux soins.
+    public readonly Dictionary<string, LogSkill> Avoided = new();
+
     public Dictionary<string, LogSkill> Book(int mode) => mode switch { 1 => Heal, 2 => Taken, _ => Damage };
     public double Total(int mode) => Book(mode).Values.Sum(s => s.Amount);
 }
@@ -178,6 +181,13 @@ public sealed class ActBook
                     t.Min = Math.Min(t.Min, s.Min);
                 }
             }
+
+            foreach (var s in p.Avoided.Values)
+            {
+                if (!sum.Avoided.TryGetValue(s.Name, out var t)) sum.Avoided[s.Name] = t = new LogSkill { Id = s.Id, Name = s.Name, Tick = true };
+                t.Amount += s.Amount;
+                t.Hits += s.Hits;
+            }
         }
 
         var oldest = fights[^1];
@@ -316,6 +326,24 @@ public sealed class ActBook
         });
     }
 
+    private readonly MitigationBook mitigation = new(id =>
+        Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>(Dalamud.Game.ClientLanguage.English).TryGetRow(id, out var row) ? (row.Name.ExtractText(), row.Description.ExtractText()) : ("", ""));
+
+    // Dégâts évités sur un coup reçu, au nom de chaque joueur dont une réduction était active.
+    private void AddAvoided(List<MitigationBook.Share> shares)
+    {
+        foreach (var share in shares)
+        {
+            if (Owner(share.SourceId, share.SourceName, out _) is not { } player) continue;
+            var name = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(share.Status, out var row) ? row.Name.ExtractText() : "";
+            if (name.Length == 0) continue;
+            var book = Get(player).Avoided;
+            if (!book.TryGetValue(name, out var s)) book[name] = s = new LogSkill { Id = share.Status, Name = name, Tick = true };
+            s.Amount += share.Amount;
+            if (share.Hit) s.Hits++;
+        }
+    }
+
     private readonly ShieldBook shieldBook = new(IsShield);
     private static readonly Dictionary<uint, bool> shieldKinds = new();
 
@@ -378,7 +406,19 @@ public sealed class ActBook
         var now = DateTime.UtcNow;
         try { if (shieldBook.Read(line, now) is { } cast) AddShield(cast); }
         catch { /* ligne inattendue : ignorée */ }
-        if (line[0] is "37" or "38") return;
+        try
+        {
+            if (line[0] is "37" or "38")
+            {
+                var absorbed = mitigation.Absorbed(line, now);
+                if (inCombat || (now - combatEnd).TotalSeconds < 4) AddAvoided(absorbed);
+                return;
+            }
+
+            mitigation.Read(line, now);
+        }
+        catch { /* ligne inattendue : ignorée */ }
+
         if (line[0] == "03") Apply(line, now);
         // Effets posés et retirés : suivis en permanence, même hors combat.
         else if (line[0] is "26" or "30") overTime.StatusLine(line, now);
@@ -516,6 +556,7 @@ public sealed class ActBook
             else if (player == null && targetId.StartsWith("10", StringComparison.Ordinal))
             {
                 Add(Get(targetName).Taken, abilityId, ability, damage, false, false, false, sequence);
+                AddAvoided(mitigation.Split(sourceId, targetId, damageFlags, damage, time));
             }
         }
 

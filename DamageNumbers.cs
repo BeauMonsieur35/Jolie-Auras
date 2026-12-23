@@ -338,6 +338,8 @@ public sealed class DamageNumbers : IDisposable
                    || (Config.FlyPets && Plugin.Objects.SearchByEntityId(sourceId) is Dalamud.Game.ClientState.Objects.Types.IBattleNpc npc && npc.OwnerId == me.EntityId);
         if (!mine) return;
         if (heal ? !Config.FlyHots : !Config.FlyTicks) return;
+        // Un de tes effets sur toi-même qui n'est pas un soin : un gain de PM (Rêve lucide), pas un dégât.
+        if (!heal && targetId == me.EntityId) return;
         if (heal && (!Config.FlyHeals || (!Config.FlyHealsOnOthers && targetId != me.EntityId))) return;
         var name = "";
         if (Config.FlyNames && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(statusId, out var status))

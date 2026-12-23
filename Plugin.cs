@@ -38,6 +38,7 @@ public sealed class Plugin : IDalamudPlugin
     public SettingsWindow Settings { get; }
     private readonly Overlay overlay;
     private readonly Hotbars hotbars = new();
+    private readonly JobPanel jobPanel;
 
     // Profil du personnage connecté, et identifiant de ce personnage (0 = personne).
     public Profile Profile { get; private set; } = null!;
@@ -67,11 +68,12 @@ public sealed class Plugin : IDalamudPlugin
         Data = new GameData(DataManager);
         Settings = new SettingsWindow(this);
         overlay = new Overlay(this);
+        jobPanel = new JobPanel(this);
         // Le personnage ne se lit que pendant le dessin (thread principal) ; en attendant, profil par défaut.
         Profile = Config.Profiles.FirstOrDefault(p => p.Key == Config.DefaultProfile) ?? Config.Profiles[0];
 
-        Commands.AddHandler(Command, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages. « /jolieauras degats » : affiche ou cache le journal de combat." });
-        Commands.AddHandler(ShortCommand, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages (raccourci). « /ja degats » : affiche ou cache le journal de combat." });
+        Commands.AddHandler(Command, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages. « /jolieauras degats » : affiche ou cache le journal de combat. « /jolieauras jobs » : le panneau des jobs." });
+        Commands.AddHandler(ShortCommand, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages (raccourci). « /ja degats » : affiche ou cache le journal de combat. « /ja jobs » : le panneau des jobs." });
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenConfigUi += Open;
         PluginInterface.UiBuilder.OpenMainUi += Open;
@@ -209,6 +211,12 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
+        if (word is "jobs" or "job")
+        {
+            jobPanel.Toggle();
+            return;
+        }
+
         Open();
     }
 
@@ -218,6 +226,7 @@ public sealed class Plugin : IDalamudPlugin
         hotbars.Update(Config);
         overlay.Draw();
         Settings.Draw();
+        jobPanel.Draw();
     }
 
     public void Dispose()
@@ -229,6 +238,7 @@ public sealed class Plugin : IDalamudPlugin
         Commands.RemoveHandler(ShortCommand);
         overlay.Dispose();
         Settings.Dispose();
+        jobPanel.Dispose();
         hotbars.Dispose();
         Save();
     }
