@@ -291,7 +291,7 @@ public sealed partial class MeterWindow : IDisposable
         var historyText = shown < 0 ? "En cours" : $"Combat {shown + 1}";
         var square = ImGui.GetFrameHeight();
         var arrow = MathF.Round(ImGui.GetFontSize() * 0.42f);
-        var arrowSpace = arrow + ImGui.GetStyle().FramePadding.X;
+        var arrowSpace = arrow + ImGui.GetStyle().FramePadding.X * 1.4f;
         var historyWidth = ImGui.CalcTextSize(historyText).X + arrowSpace + ImGui.GetStyle().FramePadding.X * 2;
         var historyX = ImGui.GetWindowContentRegionMax().X - historyWidth - (ImGui.GetStyle().ItemSpacing.X + square) * 3;
         // Bouton « Total », juste à gauche de l'historique : le résumé de la dernière instance (seulement s'il reste de la place après les onglets).
@@ -306,11 +306,20 @@ public sealed partial class MeterWindow : IDisposable
         }
 
         ImGui.SameLine(historyX);
-        // Texte à gauche et petite flèche vers le bas : c'est un menu.
-        if (ImGui.Button("##meterhistory", new Vector2(historyWidth, square))) ImGui.OpenPopup("##meterhistorypopup");
+        // Le texte ramène au combat en cours ; seule la flèche ouvre la liste des combats.
+        var historyClicked = ImGui.Button("##meterhistory", new Vector2(historyWidth, square));
         var historyMin = ImGui.GetItemRectMin();
         var historyMax = ImGui.GetItemRectMax();
+        var arrowLeft = MathF.Round(historyMax.X - arrow - ImGui.GetStyle().FramePadding.X * 1.6f);
+        if (historyClicked)
+        {
+            if (ImGui.GetIO().MousePos.X >= arrowLeft) ImGui.OpenPopup("##meterhistorypopup");
+            else shown = -1;
+        }
+
         var drawList = ImGui.GetWindowDrawList();
+        // Trait fin entre les deux zones du bouton.
+        drawList.AddLine(new Vector2(arrowLeft, historyMin.Y + square * 0.2f), new Vector2(arrowLeft, historyMax.Y - square * 0.2f), ImGui.GetColorU32(ImGuiCol.Border));
         var textColor = ImGui.GetColorU32(ImGuiCol.Text);
         drawList.AddText(historyMin + ImGui.GetStyle().FramePadding, textColor, historyText);
         var tip = new Vector2(historyMax.X - ImGui.GetStyle().FramePadding.X - arrow / 2, MathF.Round((historyMin.Y + historyMax.Y) / 2 + arrow * 0.3f));
