@@ -27,7 +27,6 @@ public sealed unsafe class JobPanel : IDisposable
     private DateTime since;
     private uint[] wanted = Array.Empty<uint>();
     private int changes;
-    private string status = string.Empty;
 
     public JobPanel(Plugin plugin) => this.plugin = plugin;
 
@@ -201,22 +200,24 @@ public sealed unsafe class JobPanel : IDisposable
         since = DateTime.UtcNow;
     }
 
+    // Rien ne s'affiche dans le panneau : les messages vont seulement dans le journal de Dalamud.
+    private static void Note(string message) => Plugin.Log.Information($"Panneau des jobs : {message}");
+
     private void Stop(string message)
     {
-        status = message;
         step = Step.None;
-        Plugin.Log.Information($"Panneau des jobs : {message}");
+        Note(message);
     }
 
     private void Click(Job job, uint current)
     {
         if (step != Step.None) return;
-        if (Blocked() is { } reason) { status = reason; return; }
+        if (Blocked() is { } reason) { Note(reason); return; }
 
         target = job;
         if (current == job.Id)
         {
-            status = $"{job.Name} : recherche du meilleur équipement…";
+            Note($"{job.Name} : recherche du meilleur équipement…");
             Go(Step.Settle);
             return;
         }
@@ -225,8 +226,8 @@ public sealed unsafe class JobPanel : IDisposable
         if (set < 0)
         {
             // Aucune tenue enregistrée : on équipe l'arme et le cristal du job.
-            if (!Armed(job)) { status = $"{job.Name} : aucune arme trouvée dans l'arsenal ou le sac"; return; }
-            status = $"Passage en {job.Name}…";
+            if (!Armed(job)) { Note($"{job.Name} : aucune arme trouvée dans l'arsenal ou le sac"); return; }
+            Note($"Passage en {job.Name}…");
             tries = 0;
             nextTry = DateTime.MinValue;
             Go(Step.Arms);
@@ -235,7 +236,7 @@ public sealed unsafe class JobPanel : IDisposable
 
         var result = RaptureGearsetModule.Instance()->EquipGearset(set, 0);
         Plugin.Log.Information($"Panneau des jobs : tenue {set + 1} demandée pour {job.Name}, réponse {result}");
-        status = $"Passage en {job.Name}…";
+        Note($"Passage en {job.Name}…");
         Go(Step.Job);
     }
 
@@ -264,7 +265,7 @@ public sealed unsafe class JobPanel : IDisposable
 
             case Step.Settle:
                 if (elapsed < 0.8) break;
-                status = $"{target.Name} : recherche du meilleur équipement…";
+                Note($"{target.Name} : recherche du meilleur équipement…");
                 module->SetupForClassJob((byte)current);
                 Go(Step.Search);
                 break;
@@ -387,17 +388,7 @@ public sealed unsafe class JobPanel : IDisposable
             ImGui.Dummy(new Vector2(width, cell.Y));
         }
 
-        ImGui.Separator();
-        // Largeur fixe : un message long passe à la ligne au lieu d'élargir la fenêtre.
-        var message = hovered != null && step == Step.None && status.Length == 0 ? hovered.Name : status.Length > 0 ? status : "Clic : job + meilleur équipement";
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
-        ImGui.TextColored(step != Step.None ? Ui.Gold : Ui.Muted, message);
-        ImGui.PopTextWrapPos();
-
-        if (hovered != null)
-            ImGui.SetTooltip(current == hovered.Id ? $"{hovered.Name} (job actuel)\nClic : remettre le meilleur équipement"
-                : Gearset(hovered) >= 0 || Armed(hovered) ? $"{hovered.Name}\nClic : changer de job et mettre le meilleur équipement"
-                : $"{hovered.Name}\nAucune arme pour ce job dans l'arsenal ou le sac");
+        if (hovered != null) ImGui.SetTooltip(hovered.Name);
     }
 
     public void Dispose() => font?.Dispose();

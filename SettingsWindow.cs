@@ -1608,19 +1608,20 @@ public sealed partial class SettingsWindow
             if (Slim("Décalage Y##buttony", ref buttonY, -300, 100)) { Config.MapButtonY = buttonY; changed = true; }
             if (Config.ShowJobButton)
             {
-                var jobX = Config.JobButtonX;
-                if (Slim("Bouton des jobs : décalage X##jobbuttonx", ref jobX, -300, 300)) { Config.JobButtonX = jobX; changed = true; }
-                var jobY = Config.JobButtonY;
-                if (Slim("Bouton des jobs : décalage Y##jobbuttony", ref jobY, -300, 300)) { Config.JobButtonY = jobY; changed = true; }
+                // Le bouton des jobs reste accroché à celui de JolieAuras : seul son côté se choisit.
+                var sides = new[] { "À gauche", "À droite", "En haut", "En bas" };
+                var side = Math.Clamp(Config.JobButtonSide, 0, 3);
+                ImGui.SetNextItemWidth(220);
+                if (ImGui.BeginCombo("Place du bouton des jobs##jobbuttonside", sides[side]))
+                {
+                    for (var i = 0; i < sides.Length; i++)
+                        if (ImGui.Selectable(sides[i], side == i)) { Config.JobButtonSide = i; changed = true; }
+                    ImGui.EndCombo();
+                }
             }
 
             SubEnd();
         }
-
-        Ui.Section("Panneau des jobs");
-        var jobPanel = Config.JobPanel;
-        if (ImGui.Checkbox("Afficher le panneau des jobs (ou /ja jobs)", ref jobPanel)) { Config.JobPanel = jobPanel; changed = true; }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Un clic sur un job : change de job et met l'équipement recommandé par le jeu.\nSans tenue enregistrée dans le jeu, l'arme et le cristal du job sont pris dans l'arsenal ou le sac.\nTes tenues enregistrées ne sont jamais modifiées.");
 
         Ui.Section("Infobulle");
         var tooltips = Config.Tooltips;

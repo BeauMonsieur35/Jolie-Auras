@@ -903,7 +903,7 @@ public sealed class Overlay
     }
 
 
-    // Boutons carrés fixés au cadre de la mini-carte, dans le style de ses boutons (+, -, boussole) : réglages, et panneau des jobs à sa gauche.
+    // Boutons carrés fixés au cadre de la mini-carte, dans le style de ses boutons (+, -, boussole) : réglages, et panneau des jobs accroché à côté.
     private unsafe void DrawButton(List<(Vector2 Min, Vector2 Max)> covers)
     {
         if (!Config.ShowButton && !Config.ShowJobButton) return;
@@ -935,7 +935,14 @@ public sealed class Overlay
         // Panneau des jobs : l'icône du job actuel. Placé par rapport au bouton des réglages, il le suit donc.
         if (!Config.ShowJobButton || Plugin.Objects.LocalPlayer is not { } player) return;
         var jobIcon = Plugin.Textures.GetFromGameIcon(new GameIconLookup(62100 + player.ClassJob.RowId)).GetWrapOrEmpty();
-        var beside = rectMin + new Vector2(Config.JobButtonX, Config.JobButtonY) * scale - new Vector2(size.X + 2 * scale, 0);
+        var step = size.X + 2 * scale;
+        var beside = rectMin + Config.JobButtonSide switch
+        {
+            1 => new Vector2(step, 0),
+            2 => new Vector2(0, -step),
+            3 => new Vector2(0, step),
+            _ => new Vector2(-step, 0),
+        };
         if (MapSquare("##jolieaurasjobbutton", beside, size, scale, covers, "JolieAuras : clic pour ouvrir ou fermer le panneau des jobs",
                 (draw, min, max, tint) => draw.AddImage(jobIcon.Handle, min, max, Vector2.Zero, Vector2.One, tint)).Left)
             plugin.ToggleJobPanel();

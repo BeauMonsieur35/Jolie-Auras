@@ -233,10 +233,9 @@ public sealed class Config : IPluginConfiguration
     public int MapButtonSize { get; set; } = 28;
     public int MapButtonX { get; set; }
     public int MapButtonY { get; set; }
-    // Bouton du panneau des jobs : même taille, à gauche du bouton des réglages (décalage par rapport à cette place).
+    // Bouton du panneau des jobs : même taille, accroché au bouton des réglages (0 gauche, 1 droite, 2 haut, 3 bas).
     public bool ShowJobButton { get; set; } = true;
-    public int JobButtonX { get; set; }
-    public int JobButtonY { get; set; }
+    public int JobButtonSide { get; set; }
     // Rond autour du curseur : couleur selon la position par rapport à la cible (mêlée) et balayage du GCD.
     // Journal de combat (données d'IINACT) : place, taille, apparence et mode (0 DPS, 1 soins, 2 dégâts subis).
     public bool MeterEnabled { get; set; } = true;
@@ -308,7 +307,7 @@ public sealed class Config : IPluginConfiguration
     public bool MeterPreview { get; set; }
     // Cachée par le bouton « - » : réaffichée par un clic droit sur le bouton rond ou /ja degats.
     public bool MeterHidden { get; set; }
-    // Panneau des jobs affiché (case des réglages, croix de la fenêtre ou /ja jobs).
+    // Panneau des jobs affiché (bouton de la mini-carte, croix de la fenêtre ou /ja jobs).
     public bool JobPanel { get; set; }
     public bool MeterElementColors { get; set; } = true;
     public bool MeterShowRank { get; set; } = true;
