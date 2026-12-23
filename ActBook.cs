@@ -29,14 +29,18 @@ public sealed class LogPlayer
 {
     public string Name = "";
     public uint Job;
-    public readonly Dictionary<string, LogSkill> Damage = new();
-    public readonly Dictionary<string, LogSkill> Heal = new();
-    public readonly Dictionary<string, LogSkill> Taken = new();
+    // Champs modifiables : nécessaire pour relire les combats enregistrés sur le disque.
+    public Dictionary<string, LogSkill> Damage = new();
+    public Dictionary<string, LogSkill> Heal = new();
+    public Dictionary<string, LogSkill> Taken = new();
     // Boucliers posés, par sort : Amount est la taille mesurée, qui sert à partager le total d'ACT.
-    public readonly Dictionary<string, LogSkill> Shields = new();
+    public Dictionary<string, LogSkill> Shields = new();
 
     // Dégâts évités aux joueurs par ses réductions (estimation). ACT ne les compte pas : jamais ajoutés aux soins.
-    public readonly Dictionary<string, LogSkill> Avoided = new();
+    public Dictionary<string, LogSkill> Avoided = new();
+
+    // DoT, débuffs et buffs posés, avec leur temps d'activité.
+    public Dictionary<string, LogEffect> Effects = new();
 
     public Dictionary<string, LogSkill> Book(int mode) => mode switch { 1 => Heal, 2 => Taken, _ => Damage };
     public double Total(int mode) => Book(mode).Values.Sum(s => s.Amount);
@@ -48,7 +52,7 @@ public sealed class LogTotals
 {
     // Shield : dégâts absorbés par ses boucliers, estimés par ACT et déjà compris dans Healed.
     public float Damage, Healed, Taken, Shield;
-    public readonly double[] Rest = new double[3];
+    public double[] Rest = new double[3];
     public float Of(int mode) => mode switch { 1 => Healed, 2 => Taken, _ => Damage };
 }
 
@@ -60,12 +64,20 @@ public sealed class LogFight
     public List<LogPlayer> Players = new();
     public Dictionary<string, LogTotals> Totals = new();
     public int Visit; // numéro du passage en instance (0 : hors instance)
+    public List<LogDeath> Deaths = new();
 }
 
 // Journal détaillé d'un combat : tout est additionné à partir des lignes d'ACT (compétences, ticks), sans rien recalculer d'autre.
 // Utilisé sur le fil principal uniquement.
-public sealed class ActBook
+public sealed class ActBook : IDisposable
 {
+    private readonly FightStore store = new();
+    private readonly DeathBook deathBook = new();
+    private readonly EffectBook effectBook = new(id => Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(id, out var row) ? row.StatusCategory : 0);
+    private List<LogDeath> deaths = new();
+    public IReadOnlyList<LogDeath> Deaths => deaths;
+    private bool saved = true; // le combat affiché est sur le disque (ou il n'y a rien à garder)
+
     private readonly Dictionary<string, LogPlayer> players = new();
     private readonly Dictionary<string, string> names = new();
     private readonly Dictionary<string, string> owners = new();
@@ -125,8 +137,13 @@ public sealed class ActBook
     public void SetCombat(bool combat, bool actActive)
     {
         WatchZone();
+        TakeLoaded();
+        // Les chiffres d'ACT bougent encore quelques secondes après la fin : on enregistre ensuite.
+        if (!combat && !inCombat && !saved && (DateTime.UtcNow - combatEnd).TotalSeconds > 16) SaveCurrent();
         if (combat == inCombat) return;
+        if (!combat) FlushEffects();
         inCombat = combat;
+        if (combat) saved = false;
         if (!combat) combatEnd = DateTime.UtcNow;
         else if (!(actActive && first != null && totals.Count > 0 && currentVisit == visit)) Restart();
     }
@@ -165,21 +182,44 @@ public sealed class ActBook
         if (first != null && players.Count > 0) fights.Insert(0, Snapshot());
         var last = fights.Count > 0 ? fights.Max(f => f.Visit) : 0;
         if (last == 0) return instance = null;
-        return instance = Merge(fights.Where(f => f.Visit == last).ToList(), true);
+        return instance = Merge(fights.Where(f => f.Visit == last).ToList());
     }
 
-    private LogFight? everything;
-    private DateTime everythingUntil;
-
-    // Tous les combats gardés, additionnés. Null s'il n'y en a aucun.
-    public LogFight? AllFights()
+    // Combats gardés sur le disque : lus au démarrage, ajoutés à la suite. Leurs instances gardent des numéros plus petits que les nouvelles.
+    private void TakeLoaded()
     {
-        if (DateTime.UtcNow < everythingUntil) return everything;
-        everythingUntil = DateTime.UtcNow.AddSeconds(0.5);
-        var fights = new List<LogFight>(History);
-        if (first != null && players.Count > 0) fights.Insert(0, Snapshot());
-        return everything = fights.Count == 0 ? null : Merge(fights, false);
+        if (store.TakeLoaded() is not { Count: > 0 } loaded) return;
+        var shift = loaded.Max(f => f.Visit);
+        foreach (var f in History) if (f.Visit > 0) f.Visit += shift;
+        if (visit > 0) { visit += shift; Place = (visit, Place.Name); }
+        if (currentVisit > 0) currentVisit += shift;
+        visits += shift;
+        History.AddRange(loaded);
+        instanceUntil = DateTime.MinValue;
     }
+
+    private void SaveCurrent()
+    {
+        saved = true;
+        if (first != null && players.Count > 0) store.Save(Snapshot());
+    }
+
+    // Déchargement du plugin ou fermeture du jeu : le dernier combat est gardé aussi.
+    public void Dispose()
+    {
+        if (inCombat) FlushEffects();
+        if (!saved) SaveCurrent();
+        store.Dispose();
+    }
+
+    // Compte le temps d'activité des effets jusqu'à maintenant (en combat seulement).
+    public void FlushEffects()
+    {
+        if (inCombat && first is { } start) effectBook.Flush(DateTime.UtcNow, start, EffectsOf);
+    }
+
+    private Dictionary<string, LogEffect>? EffectsOf(string sourceId, string sourceName) =>
+        Owner(sourceId, sourceName, out _) is { } name && players.TryGetValue(name, out var p) ? p.Effects : null;
 
     // Rang du combat en cours à cette heure : -1 pour le dernier, sinon sa place dans l'historique.
     public int FightAt(DateTime time)
@@ -189,7 +229,7 @@ public sealed class ActBook
         return index >= 0 ? index : -1;
     }
 
-    private static LogFight Merge(List<LogFight> fights, bool zone)
+    private static LogFight Merge(List<LogFight> fights)
     {
         var merged = new Dictionary<string, LogPlayer>();
         foreach (var fight in fights)
@@ -221,23 +261,33 @@ public sealed class ActBook
                 t.Amount += s.Amount;
                 t.Hits += s.Hits;
             }
+
+            foreach (var (key, e) in p.Effects)
+            {
+                if (!sum.Effects.TryGetValue(key, out var t)) sum.Effects[key] = t = new LogEffect { Id = e.Id, Name = e.Name, Enemy = e.Enemy };
+                t.Applied += e.Applied;
+                t.Active += Math.Min(e.Active, fight.Seconds);
+            }
         }
 
         var oldest = fights[^1];
         var count = $"{fights.Count} combat{(fights.Count > 1 ? "s" : "")}";
         return new LogFight
         {
-            Title = zone ? $"{oldest.Title} ({count})" : count, Start = oldest.Start,
+            Title = $"{oldest.Title} ({count})", Start = oldest.Start,
             Seconds = fights.Sum(f => f.Seconds), Players = merged.Values.ToList(), Visit = oldest.Visit,
+            Deaths = fights.SelectMany(f => f.Deaths).OrderBy(d => d.Clock).ToList(),
         };
     }
 
-    private LogFight Snapshot() => new() { Title = currentTitle, Start = currentStart, Seconds = Seconds, Players = players.Values.ToList(), Totals = totals, Visit = currentVisit };
+    private LogFight Snapshot() => new() { Title = currentTitle, Start = currentStart, Seconds = Seconds, Players = players.Values.ToList(), Totals = totals, Visit = currentVisit, Deaths = deaths };
 
     private void Restart()
     {
         Archive();
         players.Clear();
+        deaths = new();
+        saved = false;
         totals = new();
         actSeconds = 0;
         actDamage = 0;
@@ -247,31 +297,39 @@ public sealed class ActBook
         currentVisit = visit;
         var from = DateTime.UtcNow.AddSeconds(-3);
         foreach (var (time, line) in recent.Where(r => r.Time >= from).ToList()) Apply(line, time);
+        effectBook.Restart(DateTime.UtcNow);
+        effectBook.CountRecent(from, EffectsOf);
     }
 
+    // Efface le combat affiché, sur le disque aussi.
     public void Clear()
     {
+        store.Delete(currentStart);
+        saved = true;
+        deaths = new();
         players.Clear();
         totals = new();
         actSeconds = 0;
         actDamage = 0;
         first = null;
-        instanceUntil = everythingUntil = DateTime.MinValue;
+        instanceUntil = DateTime.MinValue;
     }
 
     // Efface un combat de l'historique ; il ne compte plus non plus dans « Dernière instance ».
     public void Delete(LogFight fight)
     {
         History.Remove(fight);
-        instanceUntil = everythingUntil = DateTime.MinValue;
+        store.Delete(fight.Start);
+        instanceUntil = DateTime.MinValue;
     }
 
     // Efface tout, sauf un combat en cours.
     public void DeleteAll()
     {
+        foreach (var fight in History) store.Delete(fight.Start);
         History.Clear();
         if (!inCombat) Clear();
-        instanceUntil = everythingUntil = DateTime.MinValue;
+        instanceUntil = DateTime.MinValue;
     }
 
     public bool InCombat => inCombat;
@@ -295,6 +353,7 @@ public sealed class ActBook
         if (encounter.Damage < actDamage * 0.5f)
         {
             if (!inCombat) return;
+            FlushEffects();
             Restart();
         }
 
@@ -410,7 +469,8 @@ public sealed class ActBook
         s.Hits++;
     }
 
-    // Combats précédents, du plus récent au plus ancien : les 20 derniers, et tous ceux de la dernière instance (100 au maximum).
+    // Combats précédents, du plus récent au plus ancien : les 100 derniers, gardés aussi sur le disque.
+    private const int Kept = 100;
     public List<LogFight> History { get; } = new();
     public string CurrentTitle => currentTitle;
     public DateTime CurrentStart => currentStart;
@@ -435,10 +495,10 @@ public sealed class ActBook
     private void Archive()
     {
         if (first == null || players.Count == 0) return;
-        History.Insert(0, new LogFight { Title = currentTitle, Start = currentStart, Seconds = actSeconds > 0 ? actSeconds : Math.Max(1, (last - first.Value).TotalSeconds), Players = players.Values.ToList(), Totals = totals, Visit = currentVisit });
-        var latest = History.Max(f => f.Visit);
-        for (var i = History.Count - 1; i >= 20; i--)
-            if (i >= 100 || latest == 0 || History[i].Visit != latest) History.RemoveAt(i);
+        var fight = new LogFight { Title = currentTitle, Start = currentStart, Seconds = actSeconds > 0 ? actSeconds : Math.Max(1, (last - first.Value).TotalSeconds), Players = players.Values.ToList(), Totals = totals, Visit = currentVisit, Deaths = deaths };
+        History.Insert(0, fight);
+        store.Save(fight);
+        while (History.Count > Kept) Delete(History[^1]);
     }
 
     // Une ligne d'ACT. Les 3 dernières secondes sont gardées pour le début d'un combat ; le reste ne compte que pendant le combat
@@ -461,6 +521,22 @@ public sealed class ActBook
         }
         catch { /* ligne inattendue : ignorée */ }
 
+        try
+        {
+            var counted = inCombat || (now - combatEnd).TotalSeconds < 4;
+            if (deathBook.Read(line, now) is { } death && counted && first is { } began)
+            {
+                death.At = (now - began).TotalSeconds;
+                death.Clock = DateTime.Now;
+                death.Fight = currentTitle;
+                deaths.Add(death);
+            }
+
+            effectBook.Read(line, now, inCombat ? first : null, EffectsOf);
+        }
+        catch { /* ligne inattendue : ignorée */ }
+
+        if (line[0] == "25") return;
         if (line[0] == "03") Apply(line, now);
         // Effets posés et retirés : suivis en permanence, même hors combat.
         else if (line[0] is "26" or "30") overTime.StatusLine(line, now);

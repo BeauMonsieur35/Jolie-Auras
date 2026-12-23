@@ -133,7 +133,10 @@ public sealed class MeterClient : IDisposable
         actLines.MyId = Plugin.Objects.LocalPlayer?.EntityId ?? 0;
         while (actLines.TryDequeue(out var line)) ActTick?.Invoke(line.Target, line.Source, line.Heal, line.Amount, line.Status);
         // Journal détaillé : les lignes d'ACT sont additionnées pendant le combat.
-        Book.SetCombat(Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat], Current?.Active == true);
+        // À terre pendant que le groupe se bat encore : c'est toujours le même combat.
+        var fighting = Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]
+                       || (Book.InCombat && Current?.Active == true && Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.Unconscious]);
+        Book.SetCombat(fighting, Current?.Active == true);
         while (actLines.TryDequeueLine(out var raw)) Book.Process(raw);
         if (Current is { } shownEncounter) Book.SetTotals(shownEncounter);
         if (DateTime.UtcNow < nextTry) return;
@@ -290,6 +293,8 @@ public sealed class MeterClient : IDisposable
     public static event Action<MeterHit>? Hit;
     // Toute action lancée (lanceur, identifiant) : sert au suivi des boucliers.
     public static event Action<uint, uint>? ActionUsed;
+    // Tout le groupe est à terre : le combat recommence.
+    public static event Action? Wiped;
 
     // Ticks de dégâts (DoT) et de soins (HoT) sur la durée : le jeu les envoie dans un paquet de contrôle d'acteur (catégorie 23).
     public static event Action<uint, uint, bool, uint, uint>? Tick; // cible, source, soin ?, montant, statut
@@ -324,6 +329,7 @@ public sealed class MeterClient : IDisposable
         {
             // 23 : tick d'un effet sur la durée. p1 = statut, p2 = 3 dégâts / 4 soins, p3 = montant, p4 = source.
 
+            if (category == 0x4000000F) Wiped?.Invoke();
             if (category != 23) return;
             if (p3 == 0) return;
             // Au-delà de 6, ce ne sont plus des PV : gain ou perte de PM (Rêve lucide…). Ce n'est ni un dégât ni un soin.
@@ -447,6 +453,7 @@ public sealed class MeterClient : IDisposable
         effectHook?.Dispose();
         controlHook?.Dispose();
         actLines.Dispose();
+        Book.Dispose();
         provider.UnregisterFunc();
         if (!Connected) return;
         try { Plugin.PluginInterface.GetIpcSubscriber<string, bool>("IINACT.Unsubscribe").InvokeFunc(Receiver); }

@@ -11,12 +11,12 @@ namespace JolieAuras;
 // (total, part, lancers, moyennes, critiques, coups directs, débit). Tout vient des lignes du journal d'ACT.
 public sealed partial class MeterWindow
 {
-    private static readonly string[] Modes = { "Dégâts", "Soins", "Dégâts subis" };
+    private static readonly string[] Modes = { "Dégâts", "Soins", "Dégâts subis", "Morts", "DoT et buffs" };
     private bool journalOpen;
     private int journalMode;
     private string? journalPlayer;
     private bool journalClearAsked; // premier clic sur « Tout effacer » : le deuxième confirme
-    private int journalFight = -1; // -3 : tous les combats, -2 : dernière instance, -1 : dernier combat (en cours ou terminé), sinon rang dans l'historique
+    private int journalFight = -1; // -2 : dernière instance, -1 : dernier combat (en cours ou terminé), sinon rang dans l'historique
     private IReadOnlyDictionary<string, LogTotals>? journalTotals; // totaux d'ACT du combat affiché
     // Ce qui sert à classer : les soins par effectif (comme FFLogs), le reste par total.
     private static double Rank(LogSkill s, int mode) => mode == 1 ? s.Effective : s.Amount;
@@ -28,7 +28,8 @@ public sealed partial class MeterWindow
         if (journalOpen)
         {
             journalMode = Math.Clamp(Config.MeterMode, 0, 1);
-            journalFight = shown == -2 ? -2 : -1; // sur « Total » : la même instance
+            // Sur « Total » : la même instance. Rien depuis le lancement du jeu : le plus récent des combats gardés.
+            journalFight = shown == -2 ? -2 : !client.Book.HasData && client.Book.History.Count > 0 ? 0 : -1;
         }
     }
 
@@ -62,9 +63,7 @@ public sealed partial class MeterWindow
         return ElementColors.TryGetValue(action.Aspect, out var color) ? color : job;
     }
 
-    private static string AllLabel(LogFight f) => $"Tous les combats ({f.Title})  {(int)f.Seconds / 60:00}:{(int)f.Seconds % 60:00}";
-
-    private static string FightLabel(DateTime start, string title, double seconds) => $"{start:HH:mm}  {title}  {(int)seconds / 60:00}:{(int)seconds % 60:00}";
+    private static string FightLabel(DateTime start, string title, double seconds) => $"{(start.Date == DateTime.Today ? "" : start.ToString("dd/MM  ", CultureInfo.InvariantCulture))}{start:HH:mm}  {title}  {(int)seconds / 60:00}:{(int)seconds % 60:00}";
 
     private static string InstanceLabel(LogFight f) => $"Dernière instance : {f.Title}  {(int)f.Seconds / 60:00}:{(int)f.Seconds % 60:00}";
 
@@ -108,14 +107,13 @@ public sealed partial class MeterWindow
 
             ImGui.SameLine();
             var instance = book.LastInstance();
-            var all = book.AllFights();
-            var past = journalFight == -3 ? all : journalFight == -2 ? instance : journalFight >= 0 && journalFight < book.History.Count ? book.History[journalFight] : null;
+            var past = journalFight == -2 ? instance : journalFight >= 0 && journalFight < book.History.Count ? book.History[journalFight] : null;
             if (past == null) journalFight = -1;
             var seconds = past?.Seconds ?? book.Seconds;
             journalTotals = past != null ? past.Totals : book.Totals;
             var duration = seconds > 0 ? $"{(int)seconds / 60:00}:{(int)seconds % 60:00}" : "";
-            var fightLabel = past != null && journalFight == -3 ? AllLabel(past) : past != null && journalFight == -2 ? InstanceLabel(past) : past != null ? FightLabel(past.Start, past.Title, past.Seconds) : book.HasData ? "Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, seconds) : "Aucun combat";
-            ImGui.SetNextItemWidth(420 * scale);
+            var fightLabel = past != null && journalFight == -2 ? InstanceLabel(past) : past != null ? FightLabel(past.Start, past.Title, past.Seconds) : book.HasData ? "Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, seconds) : "Aucun combat";
+            ImGui.SetNextItemWidth(Math.Clamp(ImGui.GetContentRegionAvail().X, 160 * scale, 420 * scale));
             if (ImGui.BeginCombo("##journalfight", fightLabel))
             {
                 // Croix à droite de chaque combat : vrai quand on clique dessus. La liste reste ouverte.
@@ -123,7 +121,6 @@ public sealed partial class MeterWindow
                 var rowWidth = Math.Max(360 * scale, ImGui.CalcTextSize(fightLabel).X);
                 if (book.HasData) rowWidth = Math.Max(rowWidth, ImGui.CalcTextSize("Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, book.Seconds)).X);
                 if (instance != null) rowWidth = Math.Max(rowWidth, ImGui.CalcTextSize(InstanceLabel(instance)).X);
-                if (all != null) rowWidth = Math.Max(rowWidth, ImGui.CalcTextSize(AllLabel(all)).X);
                 foreach (var h in book.History) rowWidth = Math.Max(rowWidth, ImGui.CalcTextSize(FightLabel(h.Start, h.Title, h.Seconds)).X);
                 if (ImGui.IsWindowAppearing()) journalClearAsked = false;
                 bool Cross(string id, string tip = "Effacer ce combat")
@@ -138,7 +135,6 @@ public sealed partial class MeterWindow
                 // Pas de croix sur un combat en cours : il se remplirait de nouveau aussitôt.
                 if (book.HasData && !book.InCombat && Cross("delete-1")) book.Clear();
                 if (instance != null && ImGui.Selectable(InstanceLabel(instance) + "##fight-2", journalFight == -2)) journalFight = -2;
-                if (all != null && ImGui.Selectable(AllLabel(all) + "##fight-3", journalFight == -3)) journalFight = -3;
                 if (book.History.Count > 0 || (book.HasData && !book.InCombat))
                 {
                     // Rien ne permet de revenir en arrière : il faut cliquer deux fois.
@@ -185,8 +181,11 @@ public sealed partial class MeterWindow
             {
                 using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
                 {
-                    var players = (past != null ? past.Players : book.Players.ToList()).Where(p => ActBook.PlayerTotal(p, journalMode, journalTotals) > 0 || (journalMode == 1 && p.Avoided.Count > 0)).OrderByDescending(JTotal).ToList();
-                    if (players.Count == 0) ImGui.TextDisabled("Rien à afficher dans ce mode pour l'instant.");
+                    var everyone = past != null ? past.Players : book.Players.ToList();
+                    if (journalMode == EffectMode && past == null) book.FlushEffects();
+                    var players = everyone.Where(p => journalMode == EffectMode ? p.Effects.Values.Any(e => e.Active > 0.5) : ActBook.PlayerTotal(p, journalMode, journalTotals) > 0 || (journalMode == 1 && p.Avoided.Count > 0)).OrderByDescending(JTotal).ToList();
+                    if (journalMode == DeathMode) DrawDeaths(past != null ? past.Deaths : book.Deaths, everyone, journalFight == -2, scale);
+                    else if (players.Count == 0) ImGui.TextDisabled("Rien à afficher dans ce mode pour l'instant.");
                     else
                     {
                         var mine = Plugin.Objects.LocalPlayer?.Name.TextValue;
@@ -194,7 +193,9 @@ public sealed partial class MeterWindow
                             journalPlayer = players.FirstOrDefault(p => p.Name == mine)?.Name ?? players[0].Name;
                         DrawJournalPlayers(players, seconds, scale);
                         ImGui.SameLine();
-                        DrawJournalSkills(players.First(p => p.Name == journalPlayer), seconds, scale);
+                        var chosen = players.First(p => p.Name == journalPlayer);
+                        if (journalMode == EffectMode) DrawEffects(chosen, seconds, scale);
+                        else DrawJournalSkills(chosen, seconds, scale);
                     }
                 }
             }
@@ -212,7 +213,8 @@ public sealed partial class MeterWindow
     {
         // Assez large pour le plus long nom et ses chiffres ; par paliers, pour ne pas bouger à chaque coup.
         seconds = Math.Max(1, seconds);
-        string Numbers(double total) => $"{Short((float)total)}  {Short((float)(total / seconds))}/s";
+        var names = journalMode == EffectMode; // effets : les noms seuls, sans chiffres
+        string Numbers(double total) => names ? "" : $"{Short((float)total)}  {Short((float)(total / seconds))}/s";
         var needed = players.Max(p => ImGui.CalcTextSize(p.Name).X + ImGui.CalcTextSize(Numbers(JTotal(p))).X) + 24 * scale + ImGui.GetStyle().WindowPadding.X * 2 + ImGui.GetStyle().ScrollbarSize;
         var step = 20 * scale;
         var panel = Math.Clamp(MathF.Ceiling(needed / step) * step, 230 * scale, Math.Max(230 * scale, ImGui.GetContentRegionAvail().X * 0.45f));
@@ -226,7 +228,7 @@ public sealed partial class MeterWindow
         {
             var total = JTotal(p);
             var at = ImGui.GetCursorScreenPos();
-            DrawBar(draw, at, width, height, (float)(total / best), JobColorOf(p), Config.MeterBarOpacity / 100f);
+            DrawBar(draw, at, width, height, names ? 1 : (float)(total / best), JobColorOf(p), Config.MeterBarOpacity / 100f);
             var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
             var right = Numbers(total);
             // Fenêtre trop étroite : le nom est coupé, il ne passe jamais sous les chiffres.

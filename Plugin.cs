@@ -29,6 +29,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IChatGui Chat { get; private set; } = null!;
     [PluginService] internal static IGameInteropProvider GameInterop { get; private set; } = null!;
     [PluginService] internal static IFlyTextGui FlyText { get; private set; } = null!;
+    [PluginService] internal static IDutyState Duty { get; private set; } = null!;
     [PluginService] internal static IClientState ClientState { get; private set; } = null!;
 
     [PluginService] internal static ISeStringEvaluator Evaluator { get; private set; } = null!;
@@ -198,6 +199,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public void ToggleJobPanel() => jobPanel.Toggle();
 
+    public CooldownBook Cooldowns => overlay.Cooldowns;
     public string MeterStatus => overlay.MeterStatus;
 
     private void Open() => Settings.IsOpen = true;

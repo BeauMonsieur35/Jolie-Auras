@@ -128,6 +128,12 @@ public sealed partial class SettingsWindow
                     ImGui.EndTabItem();
                 }
 
+                if (Ui.Tab("Cooldown tracker"))
+                {
+                    DrawCooldownTracker();
+                    ImGui.EndTabItem();
+                }
+
                 if (Ui.Tab("Journal de combat"))
                 {
                     DrawMeterOptions();

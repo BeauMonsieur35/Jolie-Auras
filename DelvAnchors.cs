@@ -69,10 +69,46 @@ public static class DelvAnchors
         var hud = Load("Misc/HUD Options.json");
         if (hud?.Value<bool?>("UseGlobalHudShift") == true) position += Vector(hud["HudOffset"]);
 
+        return (position - size * Fraction(json.Value<int?>("Anchor") ?? 0), size);
+    }
+
+    // Cadres des membres du groupe, dans l'ordre de DelvUI, ou nul s'ils sont introuvables ou désactivés.
+    // Même calcul que DelvUI : lignes et colonnes remplies selon ses réglages, l'ensemble calé sur son point d'ancrage.
+    public static List<(Vector2 Pos, Vector2 Size)>? PartyFrames(int count, Vector2 screen)
+    {
+        var general = Load("Party Frames/General.json");
+        var bar = Load("Party Frames/Health Bar.json");
+        if (count < 1 || general?.Value<bool?>("Enabled") != true || general["Position"] == null || bar?["Size"] == null) return null;
+
+        var size = Vector(bar["Size"]);
+        var padding = Vector(bar["Padding"]);
+        var rows = Math.Max(1, general.Value<int?>("Rows") ?? 4);
+        var columns = Math.Max(1, general.Value<int?>("Columns") ?? 2);
+        var acrossFirst = general.Value<bool?>("FillRowsFirst") ?? true;
+        Vector2 Total(int c, int r) => new(c * size.X + (c - 1) * padding.X, r * size.Y + (r - 1) * padding.Y);
+
+        var usedColumns = acrossFirst ? Math.Min(count, columns) : (count + rows - 1) / rows;
+        var usedRows = acrossFirst ? (count + columns - 1) / columns : Math.Min(count, rows);
+        var origin = screen / 2 + Vector(general["Position"]);
+        var hud = Load("Misc/HUD Options.json");
+        if (hud?.Value<bool?>("UseGlobalHudShift") == true) origin += Vector(hud["HudOffset"]);
+        origin += (Total(columns, rows) - Total(usedColumns, usedRows)) * Fraction(general.Value<int?>("BarsAnchor") ?? 4);
+
+        var result = new List<(Vector2 Pos, Vector2 Size)>();
+        for (var i = 0; i < count; i++)
+        {
+            var (column, row) = acrossFirst ? (i % columns, i / columns) : (i / rows, i % rows);
+            result.Add((origin + new Vector2(column * (size.X + padding.X - 1), row * (size.Y + padding.Y - 1)), size));
+        }
+
+        return result;
+    }
+
+    private static Vector2 Fraction(int anchor)
+    {
         // Point d'ancrage de DelvUI : 0 centre, 1 gauche, 2 droite, 3 haut, 4 haut-gauche, 5 haut-droite, 6 bas, 7 bas-gauche, 8 bas-droite.
-        var anchor = json.Value<int?>("Anchor") ?? 0;
         var x = anchor switch { 1 or 4 or 7 => 0f, 2 or 5 or 8 => 1f, _ => 0.5f };
         var y = anchor switch { 3 or 4 or 5 => 0f, 6 or 7 or 8 => 1f, _ => 0.5f };
-        return (position - size * new Vector2(x, y), size);
+        return new Vector2(x, y);
     }
 }

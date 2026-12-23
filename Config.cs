@@ -343,6 +343,9 @@ public sealed class Config : IPluginConfiguration
     public bool MeterTimeOutline { get; set; }
     public int MeterTimeOutlineWidth { get; set; } = 1;
     public Vector4 MeterTimeOutlineColor { get; set; } = new(0, 0, 0, 1);
+    // Cooldown tracker (expérimental) : recharges des membres du groupe.
+    public CdConfig Cooldowns { get; set; } = new();
+
     public bool CursorRing { get; set; } = true;
     public int CursorRingSize { get; set; } = 36;
     public bool CursorRingGcd { get; set; } = true;

@@ -13,7 +13,7 @@ using ActionManager = FFXIVClientStructs.FFXIV.Client.Game.ActionManager;
 
 namespace JolieAuras;
 
-public sealed class Overlay
+public sealed partial class Overlay
 {
 
     private readonly Plugin plugin;
@@ -41,6 +41,7 @@ public sealed class Overlay
         bars = new BarsOverlay(plugin) { TextLayer = textLayer };
         meter = new MeterWindow(plugin);
         damageNumbers = new DamageNumbers(plugin);
+        cooldownBook = new CooldownBook(plugin);
     }
 
     public void Dispose()
@@ -50,6 +51,7 @@ public sealed class Overlay
         bars.Dispose();
         meter.Dispose();
         damageNumbers.Dispose();
+        cooldownBook.Dispose();
     }
 
     private Config Config => plugin.Config;
@@ -146,6 +148,7 @@ public sealed class Overlay
         }
 
         DrawTextLayer();
+        DrawCooldowns(covers, immersed);
         damageNumbers.Draw();
         meter.Draw(covers);
         DrawRoleReminder(player, covers);

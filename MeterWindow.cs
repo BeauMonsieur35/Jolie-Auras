@@ -432,7 +432,6 @@ public sealed partial class MeterWindow : IDisposable
                 draw.AddRect(at + new Vector2(edge / 2 - 0.5f), at + new Vector2(width, height) - new Vector2(edge / 2 - 0.5f), ImGui.GetColorU32(Config.MeterBorderColor), 0, ImDrawFlags.None, edge);
             }
 
-            var shieldShown = c.DamageShield >= 0 ? Short(c.DamageShield) : "-"; // donné par IINACT
             var left = Config.MeterShowRank ? $"{i + 1}. {c.Name}" : c.Name;
             using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
             {
@@ -478,16 +477,7 @@ public sealed partial class MeterWindow : IDisposable
             if (ImGui.InvisibleButton($"##meterrow{i}", new Vector2(width, height)) && encounter != Preview) OpenJournal(c.Name, mode, encounter);
             if (ImGui.IsItemHovered())
             {
-                ImGui.BeginTooltip();
-                ImGui.TextColored(color, $"{c.Name}  ({c.Job})");
-                ImGui.Text($"Dégâts : {Short(c.Damage)}  ({c.DamagePct:0}%)   DPS : {Short(c.Dps)}");
-                ImGui.Text($"Critiques : {c.CritPct:0.0}%   Coups directs : {c.DirectPct:0.0}%   Crit. directs : {c.CritDirectPct:0.0}%");
-                ImGui.Text($"Soins : {Short(c.Healed)}  ({c.HealedPct:0}%)   HPS effectif : {Short(EffectiveHps(c))}   HPS d'IINACT : {Short(c.Hps)}   Surplus : {c.OverHealPct:0}%");
-                ImGui.Text($"Boucliers : {shieldShown}  (estimation d'IINACT, à part : ne compte pas dans le classement)");
-                ImGui.Text($"Dégâts subis : {Short(c.DamageTaken)}   Morts : {c.Deaths}");
-                if (c.MaxHit.Length > 0) ImGui.Text($"Plus gros coup : {c.MaxHit}");
-                ImGui.TextColored(Ui.Muted, "Clic : ouvrir sa page dans le journal détaillé (J)");
-                ImGui.EndTooltip();
+                PlayerTooltip(c, color);
             }
 
             ImGui.SetCursorScreenPos(at + new Vector2(0, height + gap));
