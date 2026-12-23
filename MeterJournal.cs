@@ -217,7 +217,7 @@ public sealed partial class MeterWindow
             var rate = Short((float)(s.Amount / seconds));
             return mode switch
             {
-                1 => new[] { Short((float)s.Amount), Short((float)s.Effective), s.Hits == 0 ? "-" : Overheal(s.Effective, s.Amount), share, casts, perCast, touches, average, crit, rate },
+                1 => new[] { Short((float)s.Amount), Short((float)s.Effective), s.Hits == 0 || s.Shield ? "-" : Overheal(s.Effective, s.Amount), share, casts, perCast, touches, average, crit, rate },
                 2 => new[] { Short((float)s.Amount), share, touches, average, rate },
                 _ => new[] { Short((float)s.Amount), share, casts, perCast, touches, average, crit, direct, rate },
             };
@@ -290,7 +290,7 @@ public sealed partial class MeterWindow
                 uint icon = 0;
                 if (s.Id != 0)
                 {
-                    if (s.Tick) { if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(s.Id, out var status)) icon = status.Icon; }
+                    if (s.Tick && !s.FromAction) { if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(s.Id, out var status)) icon = status.Icon; }
                     else if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.Id, out var action)) icon = action.Icon;
                 }
 

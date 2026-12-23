@@ -30,7 +30,7 @@ public sealed class ActLines : IDisposable
 
     public bool TryDequeue(out ActTick tick) => queue.TryDequeue(out tick);
 
-    // Lignes utiles au journal détaillé : 03 (combattant), 21 et 22 (compétences), 24 (ticks), 26 et 30 (effets posés et retirés).
+    // Lignes utiles au journal détaillé : 03 (combattant), 21 et 22 (compétences), 24 (ticks), 26 et 30 (effets posés et retirés), 37 et 38 (boucliers).
     public bool TryDequeueLine(out string[] line) => lines.TryDequeue(out line!);
 
     private async Task Loop(CancellationToken token)
@@ -84,7 +84,7 @@ public sealed class ActLines : IDisposable
             var data = JObject.Parse(message);
             if (data["type"]?.ToString() != "LogLine" || data["line"] is not JArray array || array.Count < 4) return;
             var type = array[0].ToString();
-            if (type is not ("03" or "21" or "22" or "24" or "26" or "30")) return;
+            if (type is not ("03" or "21" or "22" or "24" or "26" or "30" or "37" or "38")) return;
 
             // Le journal détaillé lit toutes ces lignes (sur le fil principal).
             lines.Enqueue(array.Select(t => t.ToString()).ToArray());

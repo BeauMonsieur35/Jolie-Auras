@@ -452,7 +452,13 @@ public sealed class DamageNumbers : IDisposable
         if (actionIconCache.TryGetValue(name, out var known)) return known;
         var icon = 0u;
         foreach (var row in Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>())
-            if (row.IsPlayerAction && row.Icon != 0 && row.Name.ExtractText() == name) { icon = row.Icon; break; }
+        {
+            if (row.Icon == 0 || (!row.IsPlayerAction && (row.IsPvP || row.ClassJobCategory.RowId <= 1)) || row.Name.ExtractText() != name) continue;
+            icon = row.Icon;
+            if (row.IsPlayerAction) break;
+            // Action d'un job qui en remplace une autre (carte tirée, sort de fée…) : gardée si aucune action de joueur ne porte ce nom.
+        }
+
         actionIconCache[name] = icon;
         return icon;
     }
@@ -579,6 +585,20 @@ public sealed class DamageNumbers : IDisposable
                     return;
                 }
             }
+
+        // Vol de PV (Aspiration d'énergie…) : le jeu l'écrit sous un type à part. Ce soin sur toi est déjà dessiné par nous.
+        if (kind is FlyTextKind.HpDrain && Config.FlyHeals && Config.FlyHideGame)
+        {
+            var drained = val1;
+            lock (sync)
+            {
+                var index = replaced.FindIndex(r => r.Value == drained);
+                if (index >= 0) replaced.RemoveAt(index);
+            }
+
+            handled = true;
+            return;
+        }
 
         // Gain de PM (Rêve lucide…) : selon le cas le jeu l'annonce comme un autre type de texte, on le reconnaît à l'unité.
         if (Config.FlyHideGameResource && System.Text.RegularExpressions.Regex.IsMatch(text1.TextValue + " " + text2.TextValue, @"\b(PM|MP)\b"))

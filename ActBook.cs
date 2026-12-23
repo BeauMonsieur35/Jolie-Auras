@@ -21,6 +21,8 @@ public sealed class LogSkill
     public bool Shared;
     public double Weight;
     public uint LastSequence;
+    public bool Shield; // bouclier
+    public bool FromAction; // Id est celui d'une action, même pour un effet
 }
 
 public sealed class LogPlayer
@@ -30,6 +32,8 @@ public sealed class LogPlayer
     public readonly Dictionary<string, LogSkill> Damage = new();
     public readonly Dictionary<string, LogSkill> Heal = new();
     public readonly Dictionary<string, LogSkill> Taken = new();
+    // Boucliers posés, par sort : Amount est la taille mesurée, qui sert à partager le total d'ACT.
+    public readonly Dictionary<string, LogSkill> Shields = new();
 
     public Dictionary<string, LogSkill> Book(int mode) => mode switch { 1 => Heal, 2 => Taken, _ => Damage };
     public double Total(int mode) => Book(mode).Values.Sum(s => s.Amount);
@@ -163,7 +167,7 @@ public sealed class ActBook
                 // Chaque combat est déjà calé sur les totaux d'ACT : il ne reste qu'à additionner.
                 foreach (var s in Calibrated(p, mode, fight.Totals))
                 {
-                    if (!book.TryGetValue(s.Name, out var t)) book[s.Name] = t = new LogSkill { Id = s.Id, Name = s.Name, Tick = s.Tick };
+                    if (!book.TryGetValue(s.Name, out var t)) book[s.Name] = t = new LogSkill { Id = s.Id, Name = s.Name, Tick = s.Tick, Shield = s.Shield, FromAction = s.FromAction };
                     t.Amount += s.Amount;
                     t.Effective += s.Effective;
                     t.Casts += s.Casts;
@@ -273,7 +277,7 @@ public sealed class ActBook
     {
         var list = player.Book(mode).Values.ToList();
         if (totals == null || !totals.TryGetValue(player.Name, out var t) || t.Of(mode) <= 0) return list;
-        if (mode == 1 && t.Shield > 0) list.Add(new LogSkill { Name = "Boucliers", Amount = t.Shield, Effective = t.Shield, Tick = true });
+        if (mode == 1 && t.Shield > 0) list.AddRange(ShieldRows(player, t.Shield));
         var rest = t.Rest[mode];
         if (rest <= 0) return list;
         var ticks = list.Where(Shared).Sum(s => s.Amount);
@@ -296,6 +300,44 @@ public sealed class ActBook
             var factor = s.Amount > 0 ? amount / s.Amount : 0;
             return new LogSkill { Id = s.Id, Name = s.Name, Amount = amount, Effective = s.Effective * factor, Hits = s.Hits, Max = s.Max * factor, Min = s.Min * factor, Tick = true, Shared = true };
         }).ToList();
+    }
+
+    // Total de boucliers d'ACT partagé entre les sorts qui en ont posé, selon leur taille mesurée (à défaut, leur nombre).
+    private static IEnumerable<LogSkill> ShieldRows(LogPlayer player, double total)
+    {
+        var shields = player.Shields.Values.ToList();
+        if (shields.Count == 0) return new[] { new LogSkill { Name = "Boucliers", Amount = total, Effective = total, Tick = true, Shield = true } };
+        var bySize = shields.All(s => s.Amount > 0);
+        var sum = shields.Sum(s => bySize ? s.Amount : s.Hits);
+        return shields.Select(s =>
+        {
+            var amount = total * (bySize ? s.Amount : s.Hits) / sum;
+            return new LogSkill { Id = s.Id, Name = s.Name, Amount = amount, Effective = amount, Hits = s.Hits, Tick = true, Shield = true, FromAction = s.FromAction };
+        });
+    }
+
+    private readonly ShieldBook shieldBook = new(IsShield);
+    private static readonly Dictionary<uint, bool> shieldKinds = new();
+
+    // Effet de bouclier : sa description anglaise parle d'annuler ou d'empêcher les dégâts.
+    private static bool IsShield(uint status)
+    {
+        if (shieldKinds.TryGetValue(status, out var known)) return known;
+        var text = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>(Dalamud.Game.ClientLanguage.English).TryGetRow(status, out var row) ? row.Description.ExtractText() : "";
+        return shieldKinds[status] = text.Contains("nullifying damage", StringComparison.OrdinalIgnoreCase) || text.Contains("preventing damage", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void AddShield(ShieldBook.Cast cast)
+    {
+        if (!inCombat || Owner(cast.SourceId, cast.SourceName, out _) is not { } player) return;
+        var name = cast.ActionName;
+        if (cast.Action == 0) name = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(cast.Status, out var row) ? row.Name.ExtractText() : "";
+        if (name.Length == 0) return;
+        name += " (bouclier)";
+        var book = Get(player).Shields;
+        if (!book.TryGetValue(name, out var s)) book[name] = s = new LogSkill { Id = cast.Action != 0 ? cast.Action : cast.Status, Name = name, FromAction = cast.Action != 0 };
+        s.Amount += cast.Amount;
+        s.Hits++;
     }
 
     // Combats précédents, du plus récent au plus ancien : les 20 derniers, et tous ceux de la dernière instance (100 au maximum).
@@ -334,6 +376,9 @@ public sealed class ActBook
     public void Process(string[] line)
     {
         var now = DateTime.UtcNow;
+        try { if (shieldBook.Read(line, now) is { } cast) AddShield(cast); }
+        catch { /* ligne inattendue : ignorée */ }
+        if (line[0] is "37" or "38") return;
         if (line[0] == "03") Apply(line, now);
         // Effets posés et retirés : suivis en permanence, même hors combat.
         else if (line[0] is "26" or "30") overTime.StatusLine(line, now);
