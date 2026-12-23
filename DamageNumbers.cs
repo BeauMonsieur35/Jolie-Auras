@@ -113,9 +113,6 @@ public sealed class DamageNumbers : IDisposable
         if (!hide) screenHook!.Original(target, source, logKind, option, actionKind, actionId, value1, value2, value3);
     }
 
-    private int unknownHeals;
-    private int unknownTicks;
-
     // Tick d'un de tes HoT sur un allié. Vrai = le texte du jeu est remplacé par le nôtre. Toi-même : voir HotFromGame.
     private bool AllyHot(uint targetId, uint sourceId, FlyTextKind kind, int value, byte actionKind, uint actionId)
     {
@@ -125,32 +122,6 @@ public sealed class DamageNumbers : IDisposable
         if (Plugin.Objects.SearchByEntityId(targetId) is not Dalamud.Game.ClientState.Objects.Types.IBattleChara target) return false;
         var regen = target.StatusList.FirstOrDefault(s => s.StatusId != 0 && s.SourceId == me.EntityId && IsRegen(s.StatusId));
         if (regen != null) Plugin.Log.Information($"[JolieAuras] soin sur allié : cible={targetId:X} source={sourceId:X} valeur={value} actionKind={actionKind} actionId={actionId} effet={regen.StatusId}");
-        else if (unknownHeals < 300)
-        {
-            // Diagnostic : soin sur un allié non reconnu comme le tien (par ex. Asile). Statuts de l'allié : id:source (moi = toi), R = reconnu comme soin dans la durée.
-            unknownHeals++;
-            var statuses = string.Join(",", target.StatusList.Where(s => s.StatusId != 0).Select(s => $"{s.StatusId}:{(s.SourceId == me.EntityId ? "moi" : s.SourceId.ToString("X"))}{(IsRegen(s.StatusId) ? "R" : "")}"));
-            Plugin.Log.Information($"[JolieAuras] soin allié non reconnu : cible={targetId:X} source={sourceId:X} valeur={value} actionKind={actionKind} actionId={actionId} statuts=[{statuses}]");
-        }
-        // Tick sans effet de toi sur l'allié (par ex. Asile, posé au sol) : seule la ligne d'ACT dit s'il vient de toi.
-        // Le texte du jeu est caché ; s'il est déjà dessiné par nous, tant mieux, sinon il attend la ligne d'ACT (voir ReleaseHeld).
-        if (regen == null && Config.FlyHideGame && Config.FlyHeals && Config.FlyHots && Config.FlyHealsOnOthers && sourceId == targetId)
-        {
-            lock (sync)
-            {
-                replaced.RemoveAll(r => (DateTime.UtcNow - r.Time).TotalSeconds > 3);
-                var index = replaced.FindIndex(r => r.Value == value);
-                if (index >= 0)
-                {
-                    replaced.RemoveAt(index);
-                    return true;
-                }
-
-                held.Add(new HeldHeal { Target = targetId, Value = value, Crit = kind == FlyTextKind.HealingCrit, Time = DateTime.UtcNow });
-                return true;
-            }
-        }
-
         // Le jeu donne parfois pour un tick une source vide ou la cible elle-même : on se fie à ton effet présent sur l'allié.
         if (sourceId != me.EntityId && sourceId != 0 && sourceId != targetId && sourceId != 0xE0000000) return false;
         if (regen == null || !Config.FlyHeals || !Config.FlyHots || !Config.FlyHealsOnOthers) return false;
@@ -160,8 +131,6 @@ public sealed class DamageNumbers : IDisposable
             // Un soin direct de même valeur est déjà dessiné par nous : ce n'est pas un tick.
             if (numbers.Any(n => n.Heal && !n.Tick && !n.Shield && n.TargetId == targetId && n.Value == value && (DateTime.UtcNow - n.Created).TotalSeconds < 3)) return false;
             if (value < Config.FlyMinHeal) return Config.FlyHideGame;
-            // Déjà dessiné d'après la ligne d'ACT : pas de second chiffre.
-            if (SeenElsewhere(targetId, (uint)value, false)) return Config.FlyHideGame;
 
             var icon = 0u;
             var name = "";
@@ -319,10 +288,14 @@ public sealed class DamageNumbers : IDisposable
     // Tick d'un effet sur la durée (DoT ou HoT) que tu as posé : dessiné au-dessus de la cible, comme un coup (dégâts) ou un soin.
     private void OnGameTick(uint targetId, uint sourceId, bool heal, uint amount, uint statusId) => OnTick(targetId, sourceId, heal, amount, statusId, false);
 
-    // Tick lu dans les lignes d'ACT : la source (toi) a déjà été vérifiée par ACT.
-    private void OnActTick(uint targetId, uint sourceId, bool heal, uint amount, uint statusId) => OnTick(targetId, sourceId, heal, amount, statusId, true);
+    // Tick de dégâts sur la durée (DoT) lu dans les lignes d'ACT : la source (toi) a déjà été vérifiée par ACT.
+    // Les soins sur la durée ne passent pas par là : ils gardent leur affichage d'origine.
+    private void OnActTick(uint targetId, uint sourceId, bool heal, uint amount, uint statusId)
+    {
+        if (!heal) OnTick(targetId, sourceId, false, amount, statusId, true);
+    }
 
-    // Ticks déjà dessinés (jeu ou ACT) : un même tick lu par les deux n'est dessiné qu'une fois.
+    // Ticks de dégâts déjà dessinés (jeu ou ACT) : un même tick lu par les deux n'est dessiné qu'une fois.
     private sealed class SeenTick
     {
         public uint Target;
@@ -334,7 +307,7 @@ public sealed class DamageNumbers : IDisposable
 
     private readonly List<SeenTick> seenTicks = new();
 
-    // Vrai si l'autre source (jeu ou ACT) a déjà dessiné ce tick ; sinon il est noté comme dessiné. À appeler sous « sync ».
+    // Vrai si l'autre source a déjà dessiné ce tick ; sinon il est noté comme dessiné. À appeler sous « sync ».
     private bool SeenElsewhere(uint targetId, uint amount, bool fromAct)
     {
         var now = DateTime.UtcNow;
@@ -350,37 +323,6 @@ public sealed class DamageNumbers : IDisposable
         return false;
     }
 
-    // Soins sur la durée d'un allié dont le texte du jeu est caché en attendant la ligne d'ACT qui dit s'il vient de toi (par ex. Asile).
-    private sealed class HeldHeal
-    {
-        public uint Target;
-        public int Value;
-        public bool Crit;
-        public DateTime Time;
-    }
-
-    private readonly List<HeldHeal> held = new();
-
-    // Aucune ligne d'ACT n'est venue confirmer ce tick : on le dessine quand même, sans icône, à la place du texte du jeu caché.
-    private void ReleaseHeld(HeldHeal wait)
-    {
-        if (Plugin.Objects.SearchByEntityId(wait.Target) is not Dalamud.Game.ClientState.Objects.Types.IBattleChara target) return;
-        var number = new Number
-        {
-            TargetId = wait.Target,
-            Position = target.Position,
-            Text = (Config.FlyHealPlus ? "+" : "") + Format((uint)wait.Value, false, false),
-            Crit = wait.Crit,
-            Heal = true,
-            Tick = true,
-            Value = wait.Value,
-            Created = DateTime.UtcNow,
-        };
-        numbers.Add(number);
-        Show(number);
-        if (numbers.Count > 60) numbers.RemoveAt(0);
-    }
-
     private void OnTick(uint targetId, uint sourceId, bool heal, uint amount, uint statusId, bool fromAct)
     {
         if (!Config.FlyEnabled) return;
@@ -388,19 +330,7 @@ public sealed class DamageNumbers : IDisposable
         if (me == null) return;
         var mine = fromAct || sourceId == me.EntityId
                    || (Config.FlyPets && Plugin.Objects.SearchByEntityId(sourceId) is Dalamud.Game.ClientState.Objects.Types.IBattleNpc npc && npc.OwnerId == me.EntityId);
-        if (!mine)
-        {
-            // Diagnostic : tick de soin que le plugin ne considère pas comme le tien.
-            if (heal && unknownTicks < 200)
-            {
-                unknownTicks++;
-                var owner = Plugin.Objects.SearchByEntityId(sourceId) is Dalamud.Game.ClientState.Objects.Types.IBattleNpc source ? source.OwnerId.ToString("X") : "-";
-                Plugin.Log.Information($"[JolieAuras] tick de soin non reconnu : cible={targetId:X} source={sourceId:X} propriétaire={owner} valeur={amount} effet={statusId} moi={me.EntityId:X}");
-            }
-
-            return;
-        }
-
+        if (!mine) return;
         if (heal ? !Config.FlyHots : !Config.FlyTicks) return;
         if (heal && (!Config.FlyHeals || (!Config.FlyHealsOnOthers && targetId != me.EntityId))) return;
         var name = "";
@@ -409,16 +339,9 @@ public sealed class DamageNumbers : IDisposable
         var target = Plugin.Objects.SearchByEntityId(targetId);
         lock (sync)
         {
-            // Le même tick vu par l'autre source (jeu ou ACT) : déjà dessiné, on ne le redessine pas.
-            if (SeenElsewhere(targetId, amount, fromAct)) return;
-            // Un texte du jeu mis en attente pour ce tick (voir AllyHot) : c'est le nôtre qui le remplace.
-            if (fromAct && heal)
-            {
-                var wait = held.FirstOrDefault(h => h.Target == targetId && h.Value == (int)amount);
-                if (wait != null) held.Remove(wait);
-            }
-
-            if (amount <(heal ? Config.FlyMinHeal : Config.FlyMinDamage))
+            // Dégâts seulement : le même tick vu par le jeu et par ACT n'est dessiné qu'une fois.
+            if (!heal && SeenElsewhere(targetId, amount, fromAct)) return;
+            if (amount < (heal ? Config.FlyMinHeal : Config.FlyMinDamage))
             {
                 if (Config.FlyHideGame) replaced.Add(((int)amount, DateTime.UtcNow));
                 return;
@@ -609,8 +532,6 @@ public sealed class DamageNumbers : IDisposable
             if (Config.FlyNames) name = status.Name.ExtractText();
         }
         if (value < Config.FlyMinHeal) { handled = Config.FlyHideGame; return; }
-        // Déjà dessiné d'après la ligne d'ACT : pas de second chiffre.
-        if (SeenElsewhere(target.EntityId, (uint)value, false)) { handled = Config.FlyHideGame; return; }
 
         numbers.Add(new Number
         {
@@ -780,13 +701,6 @@ public sealed class DamageNumbers : IDisposable
             }
 
             // Le jeu n'a rien affiché (texte caché, hors écran…) : le chiffre apparaît quand même après un court délai.
-            // Texte du jeu mis en attente et jamais confirmé par une ligne d'ACT (soin d'un autre) : dessiné quand même.
-            foreach (var wait in held.Where(h => (DateTime.UtcNow - h.Time).TotalSeconds >= 0.8).ToList())
-            {
-                held.Remove(wait);
-                ReleaseHeld(wait);
-            }
-
             var delay = Math.Clamp(Config.FlyDelay, 0, 20) / 10.0;
             foreach (var n in numbers.Where(n => n.Pending && (DateTime.UtcNow - n.Created).TotalSeconds >= delay).ToList()) Show(n);
             numbers.RemoveAll(n => !n.Pending && (DateTime.UtcNow - n.Start).TotalSeconds > life);
