@@ -31,6 +31,15 @@ public sealed class LogPlayer
     public double Total(int mode) => Book(mode).Values.Sum(s => s.Amount);
 }
 
+// Un combat terminé, gardé pour être relu dans le journal.
+public sealed class LogFight
+{
+    public string Title = "";
+    public DateTime Start;
+    public double Seconds;
+    public List<LogPlayer> Players = new();
+}
+
 // Journal détaillé d'un combat : tout est additionné à partir des lignes d'ACT (compétences, ticks), sans rien recalculer d'autre.
 // Utilisé sur le fil principal uniquement.
 public sealed class ActBook
@@ -75,8 +84,11 @@ public sealed class ActBook
         inCombat = combat;
         if (combat)
         {
+            Archive();
             players.Clear();
             first = null;
+            currentStart = DateTime.Now;
+            currentTitle = ZoneName();
             var from = DateTime.UtcNow.AddSeconds(-3);
             foreach (var (time, line) in recent.Where(r => r.Time >= from).ToList()) Apply(line, time);
         }
@@ -87,6 +99,35 @@ public sealed class ActBook
     {
         players.Clear();
         first = null;
+    }
+
+    // Combats précédents, du plus récent au plus ancien (20 au maximum).
+    public List<LogFight> History { get; } = new();
+    public string CurrentTitle => currentTitle;
+    public DateTime CurrentStart => currentStart;
+    private string currentTitle = "";
+    private DateTime currentStart = DateTime.Now;
+
+    private static string ZoneName()
+    {
+        try
+        {
+            if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().TryGetRow(Plugin.ClientState.TerritoryType, out var row))
+            {
+                var name = row.PlaceName.ValueNullable?.Name.ExtractText() ?? "";
+                if (name.Length > 0) return name;
+            }
+        }
+        catch { /* zone inconnue */ }
+        return "Combat";
+    }
+
+    // Le combat qui vient de finir est rangé dans l'historique avant que le suivant ne commence.
+    private void Archive()
+    {
+        if (first == null || players.Count == 0) return;
+        History.Insert(0, new LogFight { Title = currentTitle, Start = currentStart, Seconds = Math.Max(1, (last - first.Value).TotalSeconds), Players = players.Values.ToList() });
+        if (History.Count > 20) History.RemoveRange(20, History.Count - 20);
     }
 
     // Une ligne d'ACT. Les 3 dernières secondes sont gardées pour le début d'un combat ; le reste ne compte que pendant le combat

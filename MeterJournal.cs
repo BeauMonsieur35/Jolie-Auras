@@ -14,12 +14,19 @@ public sealed partial class MeterWindow
     private bool journalOpen;
     private int journalMode;
     private string? journalPlayer;
+    private int journalFight = -1; // -1 : dernier combat (en cours ou terminé), sinon rang dans l'historique
 
     public void ToggleJournal()
     {
         journalOpen = !journalOpen;
-        if (journalOpen) journalMode = Math.Clamp(Config.MeterMode, 0, 2);
+        if (journalOpen)
+        {
+            journalMode = Math.Clamp(Config.MeterMode, 0, 2);
+            journalFight = -1;
+        }
     }
+
+    private static string FightLabel(DateTime start, string title, double seconds) => $"{start:HH:mm}  {title}  {(int)seconds / 60:00}:{(int)seconds % 60:00}";
 
     private static string Pct(double value) => value.ToString("0.0", CultureInfo.InvariantCulture) + "%";
 
@@ -58,12 +65,30 @@ public sealed partial class MeterWindow
             }
 
             ImGui.SameLine();
-            var seconds = book.Seconds;
+            var past = journalFight >= 0 && journalFight < book.History.Count ? book.History[journalFight] : null;
+            if (past == null) journalFight = -1;
+            var seconds = past?.Seconds ?? book.Seconds;
             var duration = seconds > 0 ? $"{(int)seconds / 60:00}:{(int)seconds % 60:00}" : "";
+            var fightLabel = past != null ? FightLabel(past.Start, past.Title, past.Seconds) : book.HasData ? "Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, seconds) : "Aucun combat";
+            ImGui.SetNextItemWidth(330 * scale);
+            if (ImGui.BeginCombo("##journalfight", fightLabel))
+            {
+                if (ImGui.Selectable((book.HasData ? "Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, book.Seconds) : "Aucun combat") + "##fight-1", journalFight == -1)) journalFight = -1;
+                for (var f = 0; f < book.History.Count; f++)
+                {
+                    var h = book.History[f];
+                    if (ImGui.Selectable(FightLabel(h.Start, h.Title, h.Seconds) + "##fight" + f, journalFight == f)) journalFight = f;
+                }
+
+                ImGui.EndCombo();
+            }
+
+            ImGui.SameLine();
             ImGui.TextColored(Ui.Muted, client.ActConnected ? $"Lignes d'ACT reçues   {duration}" : client.ActStatus);
             ImGui.Separator();
 
-            if (!book.HasData)
+            var hasData = past != null || book.HasData;
+            if (!hasData)
             {
                 ImGui.TextDisabled(client.ActConnected
                     ? "En attente d'un combat. Le détail se remplit à partir du premier coup."
@@ -73,14 +98,14 @@ public sealed partial class MeterWindow
             {
                 using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
                 {
-                    var players = book.Players.Where(p => p.Total(journalMode) > 0).OrderByDescending(p => p.Total(journalMode)).ToList();
+                    var players = (past != null ? past.Players : book.Players.ToList()).Where(p => p.Total(journalMode) > 0).OrderByDescending(p => p.Total(journalMode)).ToList();
                     if (players.Count == 0) ImGui.TextDisabled("Rien à afficher dans ce mode pour l'instant.");
                     else
                     {
                         var mine = Plugin.Objects.LocalPlayer?.Name.TextValue;
                         if (journalPlayer == null || players.All(p => p.Name != journalPlayer))
                             journalPlayer = players.FirstOrDefault(p => p.Name == mine)?.Name ?? players[0].Name;
-                        DrawJournalPlayers(players, scale);
+                        DrawJournalPlayers(players, seconds, scale);
                         ImGui.SameLine();
                         DrawJournalSkills(players.First(p => p.Name == journalPlayer), seconds, scale);
                     }
@@ -96,14 +121,14 @@ public sealed partial class MeterWindow
     }
 
     // Liste des joueurs : une barre par joueur, longueur = part du meilleur.
-    private void DrawJournalPlayers(List<LogPlayer> players, float scale)
+    private void DrawJournalPlayers(List<LogPlayer> players, double seconds, float scale)
     {
         if (!ImGui.BeginChild("##journalplayers", new Vector2(230 * scale, 0), true)) { ImGui.EndChild(); return; }
         var draw = ImGui.GetWindowDrawList();
         var width = ImGui.GetContentRegionAvail().X;
         var height = MathF.Max(Math.Max(Config.MeterRowHeight, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
         var best = Math.Max(1, players.Max(p => p.Total(journalMode)));
-        var seconds = Math.Max(1, client.Book.Seconds);
+        seconds = Math.Max(1, seconds);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 2 * scale));
         foreach (var p in players)
         {

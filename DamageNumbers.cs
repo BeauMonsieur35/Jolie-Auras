@@ -53,8 +53,7 @@ public sealed class DamageNumbers : IDisposable
         this.plugin = plugin;
         MeterClient.Hit += OnHit;
         MeterClient.ActionUsed += OnActionUsed;
-        MeterClient.Tick += OnGameTick;
-        MeterClient.ActTick += OnActTick;
+        MeterClient.Tick += OnTick;
         MeterClient.Miss += OnMiss;
         Plugin.FlyText.FlyTextCreated += OnGameFlyText;
         try
@@ -164,8 +163,7 @@ public sealed class DamageNumbers : IDisposable
     {
         MeterClient.Hit -= OnHit;
         MeterClient.ActionUsed -= OnActionUsed;
-        MeterClient.Tick -= OnGameTick;
-        MeterClient.ActTick -= OnActTick;
+        MeterClient.Tick -= OnTick;
         MeterClient.Miss -= OnMiss;
         screenHook?.Dispose();
         Plugin.FlyText.FlyTextCreated -= OnGameFlyText;
@@ -286,49 +284,12 @@ public sealed class DamageNumbers : IDisposable
     }
 
     // Tick d'un effet sur la durée (DoT ou HoT) que tu as posé : dessiné au-dessus de la cible, comme un coup (dégâts) ou un soin.
-    private void OnGameTick(uint targetId, uint sourceId, bool heal, uint amount, uint statusId) => OnTick(targetId, sourceId, heal, amount, statusId, false);
-
-    // Tick de dégâts sur la durée (DoT) lu dans les lignes d'ACT : la source (toi) a déjà été vérifiée par ACT.
-    // Les soins sur la durée ne passent pas par là : ils gardent leur affichage d'origine.
-    private void OnActTick(uint targetId, uint sourceId, bool heal, uint amount, uint statusId)
-    {
-        if (!heal) OnTick(targetId, sourceId, false, amount, statusId, true);
-    }
-
-    // Ticks de dégâts déjà dessinés (jeu ou ACT) : un même tick lu par les deux n'est dessiné qu'une fois.
-    private sealed class SeenTick
-    {
-        public uint Target;
-        public uint Amount;
-        public DateTime Time;
-        public bool FromAct;
-        public bool Matched;
-    }
-
-    private readonly List<SeenTick> seenTicks = new();
-
-    // Vrai si l'autre source a déjà dessiné ce tick ; sinon il est noté comme dessiné. À appeler sous « sync ».
-    private bool SeenElsewhere(uint targetId, uint amount, bool fromAct)
-    {
-        var now = DateTime.UtcNow;
-        seenTicks.RemoveAll(t => (now - t.Time).TotalSeconds > 3);
-        var twin = seenTicks.FirstOrDefault(t => t.FromAct != fromAct && !t.Matched && t.Target == targetId && t.Amount == amount);
-        if (twin != null)
-        {
-            twin.Matched = true;
-            return true;
-        }
-
-        seenTicks.Add(new SeenTick { Target = targetId, Amount = amount, Time = now, FromAct = fromAct });
-        return false;
-    }
-
-    private void OnTick(uint targetId, uint sourceId, bool heal, uint amount, uint statusId, bool fromAct)
+    private void OnTick(uint targetId, uint sourceId, bool heal, uint amount, uint statusId)
     {
         if (!Config.FlyEnabled) return;
         var me = Plugin.Objects.LocalPlayer;
         if (me == null) return;
-        var mine = fromAct || sourceId == me.EntityId
+        var mine = sourceId == me.EntityId
                    || (Config.FlyPets && Plugin.Objects.SearchByEntityId(sourceId) is Dalamud.Game.ClientState.Objects.Types.IBattleNpc npc && npc.OwnerId == me.EntityId);
         if (!mine) return;
         if (heal ? !Config.FlyHots : !Config.FlyTicks) return;
@@ -339,8 +300,6 @@ public sealed class DamageNumbers : IDisposable
         var target = Plugin.Objects.SearchByEntityId(targetId);
         lock (sync)
         {
-            // Dégâts seulement : le même tick vu par le jeu et par ACT n'est dessiné qu'une fois.
-            if (!heal && SeenElsewhere(targetId, amount, fromAct)) return;
             if (amount < (heal ? Config.FlyMinHeal : Config.FlyMinDamage))
             {
                 if (Config.FlyHideGame) replaced.Add(((int)amount, DateTime.UtcNow));
