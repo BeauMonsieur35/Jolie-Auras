@@ -14,9 +14,11 @@ public sealed partial class MeterWindow
     private bool journalOpen;
     private int journalMode;
     private string? journalPlayer;
-    private int journalFight = -1; // -1 : dernier combat (en cours ou terminé), sinon rang dans l'historique
+    private int journalFight = -1; // -2 : dernière instance, -1 : dernier combat (en cours ou terminé), sinon rang dans l'historique
     private IReadOnlyDictionary<string, LogTotals>? journalTotals; // totaux d'ACT du combat affiché
-    private double JTotal(LogPlayer p) => ActBook.PlayerTotal(p, journalMode, journalTotals);
+    // Ce qui sert à classer : les soins par effectif (comme FFLogs), le reste par total.
+    private static double Rank(LogSkill s, int mode) => mode == 1 ? s.Effective : s.Amount;
+    private double JTotal(LogPlayer p) => ActBook.Calibrated(p, journalMode, journalTotals).Sum(s => Rank(s, journalMode));
 
     public void ToggleJournal()
     {
@@ -29,6 +31,10 @@ public sealed partial class MeterWindow
     }
 
     private static string FightLabel(DateTime start, string title, double seconds) => $"{start:HH:mm}  {title}  {(int)seconds / 60:00}:{(int)seconds % 60:00}";
+
+    private static string InstanceLabel(LogFight f) => $"Dernière instance : {f.Title}  {(int)f.Seconds / 60:00}:{(int)f.Seconds % 60:00}";
+
+    private static string Overheal(double effective, double total) => total > 0 ? Pct(Math.Clamp(1 - effective / total, 0, 1) * 100) : "-";
 
     private static string Pct(double value) => value.ToString("0.0", CultureInfo.InvariantCulture) + "%";
 
@@ -67,16 +73,19 @@ public sealed partial class MeterWindow
             }
 
             ImGui.SameLine();
-            var past = journalFight >= 0 && journalFight < book.History.Count ? book.History[journalFight] : null;
+            var instance = book.LastInstance();
+            var past = journalFight == -2 ? instance : journalFight >= 0 && journalFight < book.History.Count ? book.History[journalFight] : null;
             if (past == null) journalFight = -1;
             var seconds = past?.Seconds ?? book.Seconds;
             journalTotals = past != null ? past.Totals : book.Totals;
             var duration = seconds > 0 ? $"{(int)seconds / 60:00}:{(int)seconds % 60:00}" : "";
-            var fightLabel = past != null ? FightLabel(past.Start, past.Title, past.Seconds) : book.HasData ? "Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, seconds) : "Aucun combat";
-            ImGui.SetNextItemWidth(330 * scale);
+            var fightLabel = past != null && journalFight == -2 ? InstanceLabel(past) : past != null ? FightLabel(past.Start, past.Title, past.Seconds) : book.HasData ? "Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, seconds) : "Aucun combat";
+            ImGui.SetNextItemWidth(420 * scale);
             if (ImGui.BeginCombo("##journalfight", fightLabel))
             {
                 if (ImGui.Selectable((book.HasData ? "Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, book.Seconds) : "Aucun combat") + "##fight-1", journalFight == -1)) journalFight = -1;
+                if (instance != null && ImGui.Selectable(InstanceLabel(instance) + "##fight-2", journalFight == -2)) journalFight = -2;
+                ImGui.Separator();
                 for (var f = 0; f < book.History.Count; f++)
                 {
                     var h = book.History[f];
@@ -101,7 +110,7 @@ public sealed partial class MeterWindow
             {
                 using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
                 {
-                    var players = (past != null ? past.Players : book.Players.ToList()).Where(p => JTotal(p) > 0).OrderByDescending(JTotal).ToList();
+                    var players = (past != null ? past.Players : book.Players.ToList()).Where(p => ActBook.PlayerTotal(p, journalMode, journalTotals) > 0).OrderByDescending(JTotal).ToList();
                     if (players.Count == 0) ImGui.TextDisabled("Rien à afficher dans ce mode pour l'instant.");
                     else
                     {
@@ -159,42 +168,47 @@ public sealed partial class MeterWindow
         if (!ImGui.BeginChild("##journalskills", Vector2.Zero, false)) { ImGui.EndChild(); return; }
         var mode = journalMode;
         seconds = Math.Max(1, seconds);
-        var skills = ActBook.Calibrated(player, mode, journalTotals).OrderByDescending(s => s.Amount).ToList();
+        var skills = ActBook.Calibrated(player, mode, journalTotals).OrderByDescending(s => Rank(s, mode)).ThenByDescending(s => s.Amount).ToList();
         var total = skills.Sum(s => s.Amount);
+        var ranked = skills.Sum(s => Rank(s, mode));
         var rateName = mode == 1 ? "HPS" : mode == 2 ? "par s" : "DPS";
         ImGui.TextColored(JobColorOf(player), player.Name.ToUpperInvariant());
         ImGui.SameLine();
-        ImGui.TextColored(Ui.Muted, $"{Short((float)total)}   {Short((float)(total / seconds))} {rateName}");
+        ImGui.TextColored(Ui.Muted, mode == 1
+            ? $"{Short((float)ranked)} effectif   {Short((float)(ranked / seconds))} HPS effectif   ({Short((float)total)} brut)"
+            : $"{Short((float)total)}   {Short((float)(total / seconds))} {rateName}");
 
         var headers = mode switch
         {
-            1 => new[] { "Total", "%", "Lancers", "Moy./lancer", "Touches", "Moy./touche", "Crit %", rateName },
+            1 => new[] { "Total", "Effectif", "Overheal %", "%", "Lancers", "Moy./lancer", "Touches", "Moy./touche", "Crit %", rateName },
             2 => new[] { "Total", "%", "Touches", "Moy./touche", rateName },
             _ => new[] { "Total", "%", "Lancers", "Moy./lancer", "Touches", "Moy./touche", "Crit %", "Direct %", rateName },
         };
 
         string[] CellsOf(LogSkill s)
         {
-            var share = total > 0 ? Pct(s.Amount / total * 100) : "-";
+            var share = ranked > 0 ? Pct(Rank(s, mode) / ranked * 100) : "-";
             var hits = Math.Max(1, s.Hits);
+            // Total donné par ACT sans le nombre de touches (boucliers).
+            var touches = s.Hits == 0 ? "-" : s.Hits.ToString(CultureInfo.InvariantCulture);
             var crit = s.Tick ? "-" : Pct(s.Crits * 100.0 / hits);
             var direct = s.Tick ? "-" : Pct(s.Directs * 100.0 / hits);
             var casts = s.Tick || s.Casts == 0 ? "-" : s.Casts.ToString(CultureInfo.InvariantCulture);
             var perCast = s.Tick || s.Casts == 0 ? "-" : Short((float)(s.Amount / s.Casts));
-            var average = Short((float)(s.Amount / hits));
+            var average = s.Hits == 0 ? "-" : Short((float)(s.Amount / hits));
             var rate = Short((float)(s.Amount / seconds));
             return mode switch
             {
-                1 => new[] { Short((float)s.Amount), share, casts, perCast, s.Hits.ToString(CultureInfo.InvariantCulture), average, crit, rate },
-                2 => new[] { Short((float)s.Amount), share, s.Hits.ToString(CultureInfo.InvariantCulture), average, rate },
-                _ => new[] { Short((float)s.Amount), share, casts, perCast, s.Hits.ToString(CultureInfo.InvariantCulture), average, crit, direct, rate },
+                1 => new[] { Short((float)s.Amount), Short((float)s.Effective), s.Hits == 0 ? "-" : Overheal(s.Effective, s.Amount), share, casts, perCast, touches, average, crit, rate },
+                2 => new[] { Short((float)s.Amount), share, touches, average, rate },
+                _ => new[] { Short((float)s.Amount), share, casts, perCast, touches, average, crit, direct, rate },
             };
         }
 
         var cellRows = skills.Select(CellsOf).ToList();
         var totalCells = mode switch
         {
-            1 => new[] { Short((float)total), "100%", skills.Sum(s => s.Casts).ToString(CultureInfo.InvariantCulture), "", skills.Sum(s => s.Hits).ToString(CultureInfo.InvariantCulture), "", "", Short((float)(total / seconds)) },
+            1 => new[] { Short((float)total), Short((float)skills.Sum(s => s.Effective)), Overheal(skills.Sum(s => s.Effective), total), "100%", skills.Sum(s => s.Casts).ToString(CultureInfo.InvariantCulture), "", skills.Sum(s => s.Hits).ToString(CultureInfo.InvariantCulture), "", "", Short((float)(total / seconds)) },
             2 => new[] { Short((float)total), "100%", skills.Sum(s => s.Hits).ToString(CultureInfo.InvariantCulture), "", Short((float)(total / seconds)) },
             _ => new[] { Short((float)total), "100%", skills.Sum(s => s.Casts).ToString(CultureInfo.InvariantCulture), "", skills.Sum(s => s.Hits).ToString(CultureInfo.InvariantCulture), "", "", "", Short((float)(total / seconds)) },
         };
@@ -262,7 +276,7 @@ public sealed partial class MeterWindow
                     else if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.Id, out var action)) icon = action.Icon;
                 }
 
-                Row(icon, s.Name, cellRows[i], total > 0 ? (float)(s.Amount / total) : 0, color, true);
+                Row(icon, s.Name, cellRows[i], ranked > 0 ? (float)(Rank(s, mode) / ranked) : 0, color, true);
             }
 
             if (skills.Count > 0) Row(0, "Total", totalCells, 0, color, false);

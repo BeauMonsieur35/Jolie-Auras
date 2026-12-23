@@ -8,6 +8,7 @@ public sealed class LogSkill
     public uint Id;
     public string Name = "";
     public double Amount;
+    public double Effective; // soins : PV vraiment rendus (le reste est de l'overheal)
     public int Casts;
     public int Hits;
     public int Crits;
@@ -16,6 +17,9 @@ public sealed class LogSkill
     public double Min = double.MaxValue;
     // Effet sur la durée (DoT ou HoT) : les touches sont des ticks, sans critique ni coup direct connus.
     public bool Tick;
+    // Part d'un tick global (voir OverTime), ajustée au total d'ACT ; Weight est la puissance cumulée de ses ticks (0 si inconnue).
+    public bool Shared;
+    public double Weight;
     public uint LastSequence;
 }
 
@@ -35,7 +39,8 @@ public sealed class LogPlayer
 // Chiffres d'ACT (via IINACT) pour un joueur, et ce qu'il en reste une fois retirés les coups lus un par un.
 public sealed class LogTotals
 {
-    public float Damage, Healed, Taken;
+    // Shield : dégâts absorbés par ses boucliers, estimés par ACT et déjà compris dans Healed.
+    public float Damage, Healed, Taken, Shield;
     public readonly double[] Rest = new double[3];
     public float Of(int mode) => mode switch { 1 => Healed, 2 => Taken, _ => Damage };
 }
@@ -47,6 +52,7 @@ public sealed class LogFight
     public double Seconds;
     public List<LogPlayer> Players = new();
     public Dictionary<string, LogTotals> Totals = new();
+    public int Visit; // numéro du passage en instance (0 : hors instance)
 }
 
 // Journal détaillé d'un combat : tout est additionné à partir des lignes d'ACT (compétences, ticks), sans rien recalculer d'autre.
@@ -60,6 +66,27 @@ public sealed class ActBook
     private readonly Dictionary<string, string?> ownerCache = new();
     private readonly Dictionary<string, DateTime> noOwnerUntil = new();
     private readonly List<(DateTime Time, string[] Line)> recent = new();
+
+    // Effets actifs sur chaque cible, pour savoir de quels sorts vient un tick.
+    private readonly OverTime overTime = new(KindOf);
+    private static readonly Dictionary<uint, (bool Dot, bool Hot)> kinds = new();
+    private uint territory;
+
+    // Un effet est un DoT ou un HoT si sa description anglaise le dit.
+    private static (bool Dot, bool Hot) KindOf(uint status)
+    {
+        if (kinds.TryGetValue(status, out var known)) return known;
+        var kind = (Dot: false, Hot: false);
+        if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>(Dalamud.Game.ClientLanguage.English).TryGetRow(status, out var row))
+        {
+            var text = row.Description.ExtractText();
+            bool Says(string part) => text.Contains(part, StringComparison.OrdinalIgnoreCase);
+            kind = (row.StatusCategory == 2 && (Says("damage over time") || Says("Bleeding HP over time")),
+                    row.StatusCategory == 1 && (Says("regenerating HP over time") || Says("restoring HP over time")) && !Says("nearby party members"));
+        }
+
+        return kinds[status] = kind;
+    }
 
     private DateTime? first;
     private DateTime last;
@@ -90,11 +117,74 @@ public sealed class ActBook
     // Si ACT considère que c'est toujours le même combat (actActive), on continue au lieu de repartir de zéro.
     public void SetCombat(bool combat, bool actActive)
     {
+        WatchZone();
         if (combat == inCombat) return;
         inCombat = combat;
         if (!combat) combatEnd = DateTime.UtcNow;
-        else if (!(actActive && first != null && totals.Count > 0)) Restart();
+        else if (!(actActive && first != null && totals.Count > 0 && currentVisit == visit)) Restart();
     }
+
+    // À chaque changement de zone : une instance (donjon, défi, raid...) reçoit un nouveau numéro, pour regrouper ses combats.
+    private int visit, visits, currentVisit;
+
+    private void WatchZone()
+    {
+        uint zone = Plugin.ClientState.TerritoryType;
+        if (zone == 0 || zone == territory) return;
+        territory = zone;
+        overTime.ForgetValues();
+        var duty = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().TryGetRow(zone, out var row) && row.ContentFinderCondition.RowId != 0;
+        visit = duty ? ++visits : 0;
+    }
+
+    private LogFight? instance;
+    private DateTime instanceUntil;
+
+    // Tous les combats de la dernière instance, additionnés. Null si aucun combat en instance n'est connu.
+    public LogFight? LastInstance()
+    {
+        if (DateTime.UtcNow < instanceUntil) return instance;
+        instanceUntil = DateTime.UtcNow.AddSeconds(0.5);
+        var fights = new List<LogFight>(History);
+        if (first != null && players.Count > 0) fights.Insert(0, Snapshot());
+        var last = fights.Count > 0 ? fights.Max(f => f.Visit) : 0;
+        if (last == 0) return instance = null;
+        fights = fights.Where(f => f.Visit == last).ToList();
+
+        var merged = new Dictionary<string, LogPlayer>();
+        foreach (var fight in fights)
+        foreach (var p in fight.Players)
+        {
+            if (!merged.TryGetValue(p.Name, out var sum)) merged[p.Name] = sum = new LogPlayer { Name = p.Name };
+            if (p.Job != 0) sum.Job = p.Job;
+            for (var mode = 0; mode < 3; mode++)
+            {
+                var book = sum.Book(mode);
+                // Chaque combat est déjà calé sur les totaux d'ACT : il ne reste qu'à additionner.
+                foreach (var s in Calibrated(p, mode, fight.Totals))
+                {
+                    if (!book.TryGetValue(s.Name, out var t)) book[s.Name] = t = new LogSkill { Id = s.Id, Name = s.Name, Tick = s.Tick };
+                    t.Amount += s.Amount;
+                    t.Effective += s.Effective;
+                    t.Casts += s.Casts;
+                    t.Hits += s.Hits;
+                    t.Crits += s.Crits;
+                    t.Directs += s.Directs;
+                    t.Max = Math.Max(t.Max, s.Max);
+                    t.Min = Math.Min(t.Min, s.Min);
+                }
+            }
+        }
+
+        var oldest = fights[^1];
+        return instance = new LogFight
+        {
+            Title = $"{oldest.Title} ({fights.Count} combat{(fights.Count > 1 ? "s" : "")})", Start = oldest.Start,
+            Seconds = fights.Sum(f => f.Seconds), Players = merged.Values.ToList(), Visit = last,
+        };
+    }
+
+    private LogFight Snapshot() => new() { Title = currentTitle, Start = currentStart, Seconds = Seconds, Players = players.Values.ToList(), Totals = totals, Visit = currentVisit };
 
     private void Restart()
     {
@@ -106,6 +196,7 @@ public sealed class ActBook
         first = null;
         currentStart = DateTime.Now;
         currentTitle = ZoneName();
+        currentVisit = visit;
         var from = DateTime.UtcNow.AddSeconds(-3);
         foreach (var (time, line) in recent.Where(r => r.Time >= from).ToList()) Apply(line, time);
     }
@@ -143,10 +234,11 @@ public sealed class ActBook
         var fresh = new Dictionary<string, LogTotals>();
         foreach (var c in encounter.Combatants)
         {
-            var t = new LogTotals { Damage = c.Damage, Healed = c.Healed, Taken = c.DamageTaken };
+            var t = new LogTotals { Damage = c.Damage, Healed = c.Healed, Taken = c.DamageTaken, Shield = Math.Max(0, c.DamageShield) };
             if (players.TryGetValue(c.Name, out var p))
                 for (var mode = 0; mode < 3; mode++)
                     t.Rest[mode] = t.Of(mode) - p.Book(mode).Values.Where(s => !Shared(s)).Sum(s => s.Amount);
+            t.Rest[1] -= t.Shield;
             fresh[c.Name] = t;
             // Durée exacte d'ACT : total / DPS.
             if (c.Dps > 0 && c.Damage > 0) actSeconds = c.Damage / c.Dps;
@@ -157,7 +249,7 @@ public sealed class ActBook
 
     // Tick sans numéro d'effet : le jeu n'envoie qu'un montant global, qu'ACT répartit avec son propre calcul.
     // Les ticks numérotés (Asile) sont exacts et ne sont jamais ajustés.
-    private static bool Shared(LogSkill s) => s.Tick && s.Id == 0;
+    private static bool Shared(LogSkill s) => s.Shared;
 
     // Total d'un joueur : la somme des compétences affichées.
     public static double PlayerTotal(LogPlayer player, int mode, IReadOnlyDictionary<string, LogTotals>? totals) =>
@@ -168,6 +260,7 @@ public sealed class ActBook
     {
         var list = player.Book(mode).Values.ToList();
         if (totals == null || !totals.TryGetValue(player.Name, out var t) || t.Of(mode) <= 0) return list;
+        if (mode == 1 && t.Shield > 0) list.Add(new LogSkill { Name = "Boucliers", Amount = t.Shield, Effective = t.Shield, Tick = true });
         var rest = t.Rest[mode];
         if (rest <= 0) return list;
         var ticks = list.Where(Shared).Sum(s => s.Amount);
@@ -175,15 +268,24 @@ public sealed class ActBook
         {
             // Aucun tick à son nom dans les lignes, mais ACT lui en attribue (plus de 0,5 % du total).
             if (rest > t.Of(mode) * 0.005)
-                list.Add(new LogSkill { Name = mode == 1 ? "Soins sur la durée (HoT)" : "Dégâts sur la durée (DoT)", Amount = rest, Tick = true });
+                list.Add(new LogSkill { Name = mode == 1 ? "Soins sur la durée (HoT)" : "Dégâts sur la durée (DoT)", Amount = rest, Effective = rest, Tick = true });
             return list;
         }
 
-        var factor = rest / ticks;
-        return list.Select(s => Shared(s) ? new LogSkill { Name = s.Name, Amount = s.Amount * factor, Hits = s.Hits, Max = s.Max * factor, Min = s.Min * factor, Tick = true } : s).ToList();
+        // Comme ACT : partage selon la puissance des sorts et leur nombre de ticks. Si une puissance manque, selon les montants lus.
+        var shared = list.Where(Shared).ToList();
+        var byWeight = shared.All(s => s.Weight > 0);
+        var sum = byWeight ? shared.Sum(s => s.Weight) : ticks;
+        return list.Select(s =>
+        {
+            if (!Shared(s)) return s;
+            var amount = rest * (byWeight ? s.Weight : s.Amount) / sum;
+            var factor = s.Amount > 0 ? amount / s.Amount : 0;
+            return new LogSkill { Id = s.Id, Name = s.Name, Amount = amount, Effective = s.Effective * factor, Hits = s.Hits, Max = s.Max * factor, Min = s.Min * factor, Tick = true, Shared = true };
+        }).ToList();
     }
 
-    // Combats précédents, du plus récent au plus ancien (20 au maximum).
+    // Combats précédents, du plus récent au plus ancien : les 20 derniers, et tous ceux de la dernière instance (100 au maximum).
     public List<LogFight> History { get; } = new();
     public string CurrentTitle => currentTitle;
     public DateTime CurrentStart => currentStart;
@@ -208,8 +310,10 @@ public sealed class ActBook
     private void Archive()
     {
         if (first == null || players.Count == 0) return;
-        History.Insert(0, new LogFight { Title = currentTitle, Start = currentStart, Seconds = actSeconds > 0 ? actSeconds : Math.Max(1, (last - first.Value).TotalSeconds), Players = players.Values.ToList(), Totals = totals });
-        if (History.Count > 20) History.RemoveRange(20, History.Count - 20);
+        History.Insert(0, new LogFight { Title = currentTitle, Start = currentStart, Seconds = actSeconds > 0 ? actSeconds : Math.Max(1, (last - first.Value).TotalSeconds), Players = players.Values.ToList(), Totals = totals, Visit = currentVisit });
+        var latest = History.Max(f => f.Visit);
+        for (var i = History.Count - 1; i >= 20; i--)
+            if (i >= 100 || latest == 0 || History[i].Visit != latest) History.RemoveAt(i);
     }
 
     // Une ligne d'ACT. Les 3 dernières secondes sont gardées pour le début d'un combat ; le reste ne compte que pendant le combat
@@ -218,6 +322,8 @@ public sealed class ActBook
     {
         var now = DateTime.UtcNow;
         if (line[0] == "03") Apply(line, now);
+        // Effets posés et retirés : suivis en permanence, même hors combat.
+        else if (line[0] is "26" or "30") overTime.StatusLine(line, now);
         else
         {
             recent.Add((now, line));
@@ -262,10 +368,12 @@ public sealed class ActBook
         return owner;
     }
 
-    private static void Add(Dictionary<string, LogSkill> book, uint id, string name, double amount, bool crit, bool direct, bool tick, uint sequence)
+    private static void Add(Dictionary<string, LogSkill> book, uint id, string name, double amount, bool crit, bool direct, bool tick, uint sequence, bool shared = false, double weight = 0, double effective = 0)
     {
-        if (!book.TryGetValue(name, out var s)) book[name] = s = new LogSkill { Id = id, Name = name, Tick = tick };
+        if (!book.TryGetValue(name, out var s)) book[name] = s = new LogSkill { Id = id, Name = name, Tick = tick, Shared = shared };
+        s.Weight += weight;
         s.Amount += amount;
+        s.Effective += effective;
         s.Hits++;
         if (crit) s.Crits++;
         if (direct) s.Directs++;
@@ -353,12 +461,20 @@ public sealed class ActBook
             }
         }
 
-        if (heal >= 0 && player != null && targetId.StartsWith("10", StringComparison.Ordinal))
+        // Un soin noté sur un ennemi (attaque qui soigne) revient au lanceur : ce sont ses PV qui comptent.
+        var onSelf = targetId.StartsWith("4", StringComparison.Ordinal);
+        if (heal >= 0 && player != null && (onSelf || targetId.StartsWith("10", StringComparison.Ordinal)))
         {
-            Add(Get(player).Heal, abilityId, name, heal, (healFlags & 0x2000) != 0, false, false, sequence);
+            var effective = onSelf ? Effective(heal, line[34], line[35]) : Effective(heal, line[24], line[25]);
+            Add(Get(player).Heal, abilityId, name, heal, (healFlags & 0x200000) != 0, false, false, sequence, effective: effective);
             Touch(time);
         }
     }
+
+    // Comme ACT : le soin utile est limité aux PV qui manquaient au moment du soin.
+    private static double Effective(double heal, string current, string max) =>
+        double.TryParse(current, NumberStyles.Float, CultureInfo.InvariantCulture, out var hp) && double.TryParse(max, NumberStyles.Float, CultureInfo.InvariantCulture, out var full) && full > 0
+            ? Math.Min(heal, Math.Max(0, full - hp)) : heal;
 
     private void TickLine(string[] line, DateTime time)
     {
@@ -369,8 +485,24 @@ public sealed class ActBook
         var effect = Hex(line[5]);
         var amount = Hex(line[6]);
         if (amount == 0) return;
+        var useful = kind == "HoT" ? Effective(amount, line[7], line[8]) / amount : 0;
+        if (effect != 0)
+        {
+            overTime.MarkExact(effect);
+            Tick(kind, targetId, targetName, line[17], line[18], effect, amount, false, 0, useful, time);
+            return;
+        }
+
+        var shares = overTime.Split(targetId, kind == "HoT", amount, time);
+        if (shares.Count == 0) Tick(kind, targetId, targetName, line[17], line[18], 0, amount, true, 0, useful, time);
+        foreach (var s in shares) Tick(kind, targetId, targetName, s.SourceId, s.SourceName, s.Status, s.Amount, true, s.Weight, useful, time);
+    }
+
+    // Un tick (ou sa part) au nom de l'effet et du joueur qui l'a posé. useful : part du soin vraiment utile (0 à 1).
+    private void Tick(string kind, string targetId, string targetName, string sourceId, string sourceName, uint effect, double amount, bool shared, double weight, double useful, DateTime time)
+    {
         var status = effect != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(effect, out var row) ? row.Name.ExtractText() : "";
-        var player = Owner(line[17], line[18], out var pet);
+        var player = Owner(sourceId, sourceName, out var pet);
         var baseName = status.Length > 0 ? status : kind == "HoT" ? "Soin sur la durée" : "Dégâts sur la durée";
         var name = baseName + (pet != null ? $" ({pet})" : "") + (kind == "HoT" ? " (HoT)" : " (DoT)");
 
@@ -378,17 +510,17 @@ public sealed class ActBook
         {
             if (player != null && targetId.StartsWith("4", StringComparison.Ordinal))
             {
-                Add(Get(player).Damage, effect, name, amount, false, false, true, 0);
+                Add(Get(player).Damage, effect, name, amount, false, false, true, 0, shared, weight);
                 Touch(time);
             }
             else if (player == null && targetId.StartsWith("10", StringComparison.Ordinal))
             {
-                Add(Get(targetName).Taken, effect, baseName + " (DoT)", amount, false, false, true, 0);
+                Add(Get(targetName).Taken, effect, baseName + " (DoT)", amount, false, false, true, 0, shared, weight);
             }
         }
         else if (player != null)
         {
-            Add(Get(player).Heal, effect, name, amount, false, false, true, 0);
+            Add(Get(player).Heal, effect, name, amount, false, false, true, 0, shared, weight, amount * useful);
             Touch(time);
         }
     }
