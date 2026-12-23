@@ -122,6 +122,7 @@ public sealed partial class SettingsWindow
         }
 
         Check("Durée restante", c.ShowDuration, v => c.ShowDuration = v);
+        if (c.ShowDuration) changed |= CooldownText("dur", c.Effect(Config));
 
         Ui.Section("Pendant la recharge");
         Check("Balayage de recharge", c.Sweep, v => c.Sweep = v);
@@ -130,8 +131,8 @@ public sealed partial class SettingsWindow
         Check("Temps de recharge", c.ShowTime, v => c.ShowTime = v);
 
         Ui.Section("Charges");
-        changed |= CooldownText("ch", c.Charges);
-        if (c.Charges.Font == Fonts.Expressway) ExpresswayInfo();
+        changed |= CooldownText("ch", c.ChargeText());
+        if (c.Charges.Font == Fonts.Expressway || c.EffectText?.Font == Fonts.Expressway) ExpresswayInfo();
 
         if (changed) plugin.Save();
     }
@@ -147,8 +148,8 @@ public sealed partial class SettingsWindow
         var font = text.Font;
         ImGui.SetNextItemWidth(260);
         if (FontCombo(id, ref font)) { text.Font = font; changed = true; }
-        var size = text.Size;
-        if (Slim("Taille du texte (%)", ref size, 40, 300)) { text.Size = size; changed = true; }
+        var size = text.Points;
+        if (Slim("Taille du texte", ref size, 8, 80)) { text.Points = Math.Clamp(size, 8, 80); changed = true; }
         var x = text.X;
         if (Slim("Décalage horizontal", ref x, -40, 40)) { text.X = x; changed = true; }
         var y = text.Y;

@@ -14,11 +14,14 @@ using FFXIVClientStructs.FFXIV.Client.UI.Info;
 
 namespace JolieAuras;
 
-// Texte des charges du Cooldown tracker (les temps reprennent le « Texte de recharge » des icônes).
+// Textes du Cooldown tracker : charges et durée de l'effet (le temps de recharge reprend le « Texte de recharge » des icônes).
 public sealed class CdText
 {
     public string Font { get; set; } = "TrumpGothic";
+    // Ancien réglage en pourcentage de l'icône : ne sert plus qu'à calculer la taille fixe de départ.
     public int Size { get; set; } = 100;
+    // Taille fixe du texte (0 : pas encore calculée).
+    public int Points { get; set; }
     public Vector4 Color { get; set; } = Vector4.One;
     public bool Outline { get; set; } = true;
     public Vector4 OutlineColor { get; set; } = new(0, 0, 0, 1);
@@ -82,7 +85,24 @@ public sealed class CdConfig
     // Sorts utilitaires et ajoutés à la main.
     public Vector4 GlowColor { get; set; } = Vector4.One;
     public bool ShowDuration { get; set; } = true;
+    // Nul au départ : copié du « Texte de recharge » des icônes, puis réglable à part.
+    public CdText? EffectText { get; set; }
     public bool ShowTime { get; set; } = true;
+
+    public CdText Effect(Config from) => Sized(EffectText ??= new CdText
+    {
+        Font = from.CooldownFont, Size = from.CooldownTextSize, Color = from.CooldownColor, X = from.CooldownX, Y = from.CooldownY,
+        Outline = from.CooldownOutline, OutlineColor = from.CooldownOutlineColor, OutlineWidth = from.CooldownOutlineWidth,
+    }, Anchored && ActiveOnBar ? ActiveSize * 0.68f : IconSize * 0.68f);
+
+    public CdText ChargeText() => Sized(Charges, IconSize * 0.42f);
+
+    private static CdText Sized(CdText text, float whole)
+    {
+        if (text.Points == 0) text.Points = Math.Clamp((int)MathF.Round(whole * text.Size / 100f), 8, 80);
+        return text;
+    }
+
     public CdText Charges { get; set; } = new() { Font = "MiedingerMid", OutlineColor = new Vector4(0.7f, 0.33f, 0.05f, 1) };
 
     // Choix de chaque job (vide : liste de départ).
@@ -520,24 +540,27 @@ public sealed partial class Overlay
             DrawPart(at, size, 2 + step % 3, step / 3, kind switch { CdKind.Defense => config.GlowDefense, CdKind.Offense => config.GlowOffense, _ => config.GlowColor }, null, gray.WhiteFrame());
         }
 
-        if (active && config.ShowDuration) Write(read.Active);
-        else if (!active && config.ShowTime && read.Left > 0) Write(read.Left);
+        if (active && config.ShowDuration) Write(read.Active, config.Effect(Config));
+        else if (!active && config.ShowTime && read.Left > 0) Write(read.Left, null);
 
         if (read.Max > 1)
         {
-            using var font = fonts.Push(config.Charges.Font, GameFontFamily.MiedingerMid, unit * 0.42f * Math.Clamp(config.Charges.Size, 40, 300) / 100f, Config.ExpresswayPath);
+            using var font = fonts.Push(config.Charges.Font, GameFontFamily.MiedingerMid, Math.Clamp(config.ChargeText().Points, 8, 80), Config.ExpresswayPath);
             var text = read.Charges.ToString();
             var corner = at + size + new Vector2(size.X * 0.04f, size.Y * 0.09f) + new Vector2(config.Charges.X, config.Charges.Y) * (size.X / 44f);
             Outlined(corner - ImGui.CalcTextSize(text), text, config.Charges.OutlineColor, config.Charges.Outline ? config.Charges.OutlineWidth : 0, config.Charges.Color);
         }
 
-        // Même texte de recharge que les icônes (police, taille, couleurs, paliers, décalages).
-        void Write(float time)
+        // Sans style : le texte de recharge des icônes. Les paliers de temps restant s'appliquent dans les deux cas.
+        void Write(float time, CdText? style)
         {
-            using var font = fonts.Push(Config.CooldownFont, GameFontFamily.TrumpGothic, unit * 0.68f * Math.Clamp(Config.CooldownTextSize, 40, 300) / 100f * CooldownSize(time), Config.ExpresswayPath);
+            using var font = fonts.Push(style?.Font ?? Config.CooldownFont, GameFontFamily.TrumpGothic, (style != null ? Math.Clamp(style.Points, 8, 80) : unit * 0.68f * Math.Clamp(Config.CooldownTextSize, 40, 300) / 100f) * CooldownSize(time), Config.ExpresswayPath);
             var seconds = (int)MathF.Ceiling(time);
             var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
-            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + new Vector2(Config.CooldownX, Config.CooldownY) * (size.X / 44f), text, Config.CooldownOutlineColor, Config.CooldownOutline ? Config.CooldownOutlineWidth : 0, CooldownColor(time));
+            var tiered = Config.CooldownByTime && Config.Tiers?.Any(t => time <= t.Seconds) == true;
+            var color = style == null || tiered ? CooldownColor(time) : style.Color;
+            var outline = style?.Outline ?? Config.CooldownOutline ? style?.OutlineWidth ?? Config.CooldownOutlineWidth : 0;
+            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + new Vector2(style?.X ?? Config.CooldownX, style?.Y ?? Config.CooldownY) * (size.X / 44f), text, style?.OutlineColor ?? Config.CooldownOutlineColor, outline, color);
         }
     }
 
