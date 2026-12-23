@@ -21,6 +21,9 @@ public sealed record MeterEncounter(
 {
     // Heure de fin (combats de l'historique) : sert à retrouver le même combat dans le journal détaillé.
     public DateTime EndedAt { get; init; }
+    // Passage en instance où il a eu lieu (0 : hors instance) : le bouton « Total » additionne ceux du dernier passage.
+    public int Visit { get; init; }
+    public string Place { get; init; } = "";
 }
 
 // Connexion à IINACT par IPC Dalamud : IINACT nous pousse les données de combat (« CombatData »).
@@ -72,8 +75,9 @@ public sealed class MeterClient : IDisposable
         }
     }
 
-    // Le journal d'un seul combat « Total » : tous les combats enregistrés additionnés (dégâts, soins, subis),
-    // plus le combat en cours. DPS et HPS sur la durée cumulée des combats ; pourcentages recalculés ; taux de critique pondérés par les dégâts.
+    // Bouton « Total » : tous les combats de la dernière instance additionnés (dégâts, soins, subis), celui en cours compris.
+    // Null si aucun combat en instance n'est connu.
+    // DPS et HPS sur la durée cumulée des combats ; pourcentages recalculés ; taux de critique pondérés par les dégâts.
     public MeterEncounter? TotalEncounter()
     {
         lock (sync)
@@ -81,7 +85,9 @@ public sealed class MeterClient : IDisposable
             var parts = history.ToList();
             if (current is { Active: true } live)
                 parts.Add(live);
-            if (parts.Count == 0) return null;
+            var visit = parts.Count > 0 ? parts.Max(p => p.Visit) : 0;
+            if (visit == 0) return null;
+            parts.RemoveAll(p => p.Visit != visit);
 
             var seconds = parts.Sum(p => p.Seconds);
             var rows = parts.SelectMany(p => p.Combatants.Select(c => (Part: p, Row: c))).GroupBy(x => x.Row.Name).Select(g =>
@@ -110,7 +116,7 @@ public sealed class MeterClient : IDisposable
 
             var span = TimeSpan.FromSeconds(seconds);
             return new MeterEncounter(
-                "Total", span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"mm\:ss"), seconds,
+                $"{parts[0].Place} ({parts.Count} combat{(parts.Count > 1 ? "s" : "")})", span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"mm\:ss"), seconds,
                 seconds > 0 ? totalDamage / seconds : 0, totalDamage, seconds > 0 ? totalHealed / seconds : 0, totalHealed,
                 rows.Sum(r => r.DamageTaken), rows.Sum(r => r.Deaths), false, rows);
         }
@@ -182,6 +188,10 @@ public sealed class MeterClient : IDisposable
                     if (!encounter.Active || lastHit <= at) return true;
                     clearedAt = null;
                 }
+                // Nouveau combat : il appartient à l'instance où il commence, même si sa fin arrive après la sortie.
+                if (current == null || (encounter.Active && (!current.Active || encounter.Seconds < current.Seconds - 3)))
+                    (startVisit, startPlace) = Book.Place;
+                encounter = encounter with { Visit = startVisit, Place = startPlace };
                 current = encounter;
                 // Combat fini : il part dans l'historique.
                 if (!encounter.Active)
@@ -204,6 +214,8 @@ public sealed class MeterClient : IDisposable
 
     // Combat fini, en attente du suivant (jusqu'au premier coup).
     private volatile bool ended;
+    private int startVisit;
+    private string startPlace = "";
 
     private void Archive(MeterEncounter encounter)
     {
@@ -211,9 +223,12 @@ public sealed class MeterClient : IDisposable
         var snapshot = encounter with { Active = false, EndedAt = DateTime.Now };
         // Même combat déjà rangé (renvoyé ou renommé par IINACT) : mis à jour au lieu d'en ajouter un.
         if (history.Count > 0 && Math.Abs(history[0].Seconds - encounter.Seconds) < 3 && (history[0].Title == encounter.Title || ended))
-            history[0] = snapshot with { EndedAt = history[0].EndedAt };
+            history[0] = snapshot with { EndedAt = history[0].EndedAt, Visit = history[0].Visit, Place = history[0].Place };
         else history.Insert(0, snapshot);
-        if (history.Count > 20) history.RemoveAt(history.Count - 1);
+        // 20 combats gardés, plus tous ceux de la dernière instance (100 au plus) pour que « Total » soit complet.
+        var latest = history.Max(h => h.Visit);
+        for (var i = history.Count - 1; i >= 20; i--)
+            if (i >= 100 || latest == 0 || history[i].Visit != latest) history.RemoveAt(i);
     }
 
     private static float Num(JToken? token)

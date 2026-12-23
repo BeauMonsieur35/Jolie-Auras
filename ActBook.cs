@@ -133,6 +133,14 @@ public sealed class ActBook
 
     // À chaque changement de zone : une instance (donjon, défi, raid...) reçoit un nouveau numéro, pour regrouper ses combats.
     private int visit, visits, currentVisit;
+    private volatile Tuple<int, string> place = new(0, "");
+
+    // Passage en instance actuel et son nom (lu aussi depuis le fil d'IINACT).
+    public (int Visit, string Name) Place
+    {
+        get { var p = place; return (p.Item1, p.Item2); }
+        private set => place = new Tuple<int, string>(value.Visit, value.Name);
+    }
 
     private void WatchZone()
     {
@@ -142,6 +150,7 @@ public sealed class ActBook
         overTime.ForgetValues();
         var duty = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().TryGetRow(zone, out var row) && row.ContentFinderCondition.RowId != 0;
         visit = duty ? ++visits : 0;
+        Place = (visit, ZoneName());
     }
 
     private LogFight? instance;

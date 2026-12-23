@@ -15,7 +15,7 @@ public sealed partial class MeterWindow : IDisposable
     private readonly Plugin plugin;
     private readonly MeterClient client = new();
     private readonly Fonts gameFonts = new();
-    // -1 = combat en cours ; sinon indice dans l'historique.
+    // -1 = combat en cours, -2 = total de la dernière instance ; sinon indice dans l'historique.
     private int shown = -1;
 
     public MeterWindow(Plugin plugin) => this.plugin = plugin;
@@ -73,6 +73,7 @@ public sealed partial class MeterWindow : IDisposable
         var history = client.History;
         if (shown >= history.Count) shown = -1;
         var encounter = shown == -2 ? client.TotalEncounter() : shown < 0 ? client.Current : history[shown];
+        if (shown == -2 && encounter == null && Config.MeterHideEmpty) { shown = -1; encounter = client.Current; } // sinon la fenêtre se cacherait
         // Aperçu tant que les réglages sont ouverts (déverrouillé).
         if (Config.MeterPreview && !Config.Locked) encounter = Preview;
 
@@ -147,6 +148,45 @@ public sealed partial class MeterWindow : IDisposable
         askUntil = DateTime.UtcNow.AddSeconds(ClearAskSeconds);
     }
 
+    // Efface tout : le journal de combat et le journal détaillé (J). Un combat en cours, lui, continue.
+    private void EraseAll()
+    {
+        client.ClearAll();
+        client.Book.DeleteAll();
+        shown = -1;
+        journalFight = -1;
+        eraseUntil = DateTime.MinValue;
+    }
+
+    private DateTime eraseUntil; // corbeille : le premier clic demande confirmation jusqu'à cette heure
+
+    private IFontHandle? iconFont;
+    private int iconFontSize;
+
+    // Bouton carré avec une icône (Font Awesome, fournie par Dalamud), centrée et à la taille du texte de la fenêtre.
+    private bool IconButton(Dalamud.Interface.FontAwesomeIcon icon, string id, float square, bool gold = false, Vector4? color = null)
+    {
+        var pressed = gold ? Ui.GoldButton(id, new Vector2(square)) : ImGui.Button(id, new Vector2(square));
+        var min = ImGui.GetItemRectMin();
+        var px = Math.Max(8, (int)MathF.Round(ImGui.GetFontSize() * 0.78f));
+        if (iconFont == null || iconFontSize != px)
+        {
+            iconFont?.Dispose();
+            iconFontSize = px;
+            iconFont = Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddFontAwesomeIconFont(new SafeFontConfig { SizePx = px })));
+        }
+
+        if (!iconFont.Available) return pressed;
+        using (iconFont.Push())
+        {
+            var text = ((char)icon).ToString();
+            var at = min + (new Vector2(square) - ImGui.CalcTextSize(text)) / 2;
+            ImGui.GetWindowDrawList().AddText(new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), ImGui.GetColorU32(color ?? (gold ? Ui.Gold : ImGui.GetStyle().Colors[(int)ImGuiCol.Text])), text);
+        }
+
+        return pressed;
+    }
+
     private void DrawClearAsk()
     {
         if (!askClear) return;
@@ -170,10 +210,7 @@ public sealed partial class MeterWindow : IDisposable
             ImGui.Spacing();
             if (ImGui.Button("Effacer##clearask", new Vector2(120 * scale, 0)))
             {
-                client.ClearAll();
-                client.Book.DeleteAll();
-                shown = -1;
-                journalFight = -1;
+                EraseAll();
                 askClear = false;
             }
 
@@ -251,12 +288,14 @@ public sealed partial class MeterWindow : IDisposable
             }
         }
 
-        // Historique, bouton « effacer » puis bouton « cacher », à droite.
-        var historyText = shown < 0 ? "En cours" : $"Combat {shown + 1}"; // sur « Total », ce bouton ramène directement à « En cours »
+        // À droite : Total, menu des combats, journal détaillé (livre), tout effacer (corbeille), cacher.
+        var historyText = shown < 0 ? "En cours" : $"Combat {shown + 1}";
         var square = ImGui.GetFrameHeight();
-        var historyWidth = ImGui.CalcTextSize(historyText).X + ImGui.GetStyle().FramePadding.X * 2;
+        var arrow = MathF.Round(ImGui.GetFontSize() * 0.42f);
+        var arrowSpace = arrow + ImGui.GetStyle().FramePadding.X;
+        var historyWidth = ImGui.CalcTextSize(historyText).X + arrowSpace + ImGui.GetStyle().FramePadding.X * 2;
         var historyX = ImGui.GetWindowContentRegionMax().X - historyWidth - (ImGui.GetStyle().ItemSpacing.X + square) * 3;
-        // Bouton « Total », juste à gauche de l'historique : le journal passe sur le cumul de tous les combats enregistrés (seulement s'il reste de la place après les onglets).
+        // Bouton « Total », juste à gauche de l'historique : le résumé de la dernière instance (seulement s'il reste de la place après les onglets).
         var instanceWidth = ImGui.CalcTextSize("Total").X + ImGui.GetStyle().FramePadding.X * 2;
         var instanceX = historyX - instanceWidth - ImGui.GetStyle().ItemSpacing.X;
         var modesEnd = ImGui.GetItemRectMax().X - (ImGui.GetWindowPos().X + ImGui.GetStyle().WindowPadding.X);
@@ -265,28 +304,33 @@ public sealed partial class MeterWindow : IDisposable
             ImGui.SameLine(instanceX);
             var onInstance = shown == -2;
             if (onInstance ? Ui.GoldButton("Total##metertotal") : ImGui.Button("Total##metertotal")) shown = onInstance ? -1 : -2;
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(onInstance ? "Revenir au combat en cours" : "Dégâts et soins de tous les combats enregistrés");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(onInstance ? "Revenir au combat en cours" : "Résumé de la dernière instance : tous ses combats additionnés");
         }
 
         ImGui.SameLine(historyX);
-        if (ImGui.Button(historyText + "##meterhistory"))
+        // Texte à gauche et petite flèche vers le bas : c'est un menu.
+        if (ImGui.Button("##meterhistory", new Vector2(historyWidth, square))) ImGui.OpenPopup("##meterhistorypopup");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Choisir le combat affiché : en cours ou précédents");
+        var historyMin = ImGui.GetItemRectMin();
+        var historyMax = ImGui.GetItemRectMax();
+        var drawList = ImGui.GetWindowDrawList();
+        var textColor = ImGui.GetColorU32(ImGuiCol.Text);
+        drawList.AddText(historyMin + ImGui.GetStyle().FramePadding, textColor, historyText);
+        var tip = new Vector2(historyMax.X - ImGui.GetStyle().FramePadding.X - arrow / 2, MathF.Round((historyMin.Y + historyMax.Y) / 2 + arrow * 0.3f));
+        drawList.AddTriangleFilled(tip + new Vector2(-arrow / 2, -arrow * 0.6f), tip + new Vector2(arrow / 2, -arrow * 0.6f), tip, textColor);
+        ImGui.SameLine();
+        if (IconButton(Dalamud.Interface.FontAwesomeIcon.Book, "##meterjournal", square, journalOpen)) ToggleJournal();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Journal détaillé (J) : compétences, lancers, critiques… d'après les lignes d'ACT");
+        ImGui.SameLine();
+        // Rien ne permet de revenir en arrière : un deuxième clic confirme.
+        var asked = DateTime.UtcNow < eraseUntil;
+        if (IconButton(Dalamud.Interface.FontAwesomeIcon.Trash, "##meterclear", square, false, asked ? new Vector4(1f, 0.35f, 0.3f, 1f) : null))
         {
-            if (shown == -2) shown = -1; // depuis « Total » : retour direct, sans choisir un combat
-            else ImGui.OpenPopup("##meterhistorypopup");
+            if (asked) EraseAll();
+            else eraseUntil = DateTime.UtcNow.AddSeconds(4);
         }
 
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(shown == -2 ? "Revenir au combat en cours" : "Combats précédents");
-        ImGui.SameLine();
-        if (journalOpen ? Ui.GoldButton("J##meterjournal", new Vector2(square)) : ImGui.Button("J##meterjournal", new Vector2(square))) ToggleJournal();
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Journal détaillé : compétences, lancers, critiques… d'après les lignes d'ACT");
-        ImGui.SameLine();
-        if (ImGui.Button("x##meterclear", new Vector2(square)))
-        {
-            client.Clear();
-            shown = -1;
-        }
-
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Effacer l'affichage actuel (le prochain combat s'affichera normalement)");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(asked ? "Clique encore pour tout effacer" : "Tout effacer : le journal de combat et le journal détaillé (J)");
         ImGui.SameLine();
         if (ImGui.Button("-##meterhide", new Vector2(square)))
         {
@@ -298,7 +342,7 @@ public sealed partial class MeterWindow : IDisposable
 
         if (ImGui.BeginPopup("##meterhistorypopup"))
         {
-            if (ImGui.Selectable("Combat en cours", shown < 0)) shown = -1;
+            if (ImGui.Selectable("Combat en cours", shown == -1)) shown = -1;
             for (var i = 0; i < history.Count; i++)
                 if (ImGui.Selectable($"{history[i].Title}  {history[i].Duration}  ({Short(history[i].Dps)} DPS)##h{i}", shown == i)) shown = i;
             ImGui.EndPopup();
@@ -307,7 +351,7 @@ public sealed partial class MeterWindow : IDisposable
         // Ligne du combat : titre doré, durée et total à droite (vert tant que le combat dure).
         if (encounter == null)
         {
-            ImGui.TextDisabled(client.Connected ? "En attente d'un combat" : client.Status);
+            ImGui.TextDisabled(shown == -2 ? "Aucun combat en instance enregistré" : client.Connected ? "En attente d'un combat" : client.Status);
             return;
         }
 
@@ -537,6 +581,7 @@ public sealed partial class MeterWindow : IDisposable
     {
         client.Dispose();
         gameFonts.Dispose();
+        iconFont?.Dispose();
         foreach (var handle in fontHandles.Values) handle.Dispose();
     }
 }

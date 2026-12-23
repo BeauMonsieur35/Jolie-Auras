@@ -28,14 +28,14 @@ public sealed partial class MeterWindow
         if (journalOpen)
         {
             journalMode = Math.Clamp(Config.MeterMode, 0, 1);
-            journalFight = -1;
+            journalFight = shown == -2 ? -2 : -1; // sur « Total » : la même instance
         }
     }
 
     // Clic sur une barre de la fenêtre principale : la page de ce joueur, dans le même mode (dégâts ou soins) et pour le même combat. Un deuxième clic referme.
     private void OpenJournal(string player, int mode, MeterEncounter encounter)
     {
-        var fight = shown == -2 ? -3 : shown < 0 ? -1 : client.Book.FightAt(encounter.EndedAt);
+        var fight = shown == -2 ? -2 : shown < 0 ? -1 : client.Book.FightAt(encounter.EndedAt);
         if (journalOpen && journalPlayer == player && journalMode == mode && journalFight == fight)
         {
             journalOpen = false;
