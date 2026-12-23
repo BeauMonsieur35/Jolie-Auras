@@ -204,8 +204,21 @@ public sealed class ActBook
     public void Clear()
     {
         players.Clear();
+        totals = new();
+        actSeconds = 0;
+        actDamage = 0;
         first = null;
+        instanceUntil = DateTime.MinValue;
     }
+
+    // Efface un combat de l'historique ; il ne compte plus non plus dans « Dernière instance ».
+    public void Delete(LogFight fight)
+    {
+        History.Remove(fight);
+        instanceUntil = DateTime.MinValue;
+    }
+
+    public bool InCombat => inCombat;
 
     // Totaux d'ACT (via IINACT) par joueur : le journal y cale ses effets sur la durée, pour afficher les mêmes chiffres qu'ACT.
     private Dictionary<string, LogTotals> totals = new();

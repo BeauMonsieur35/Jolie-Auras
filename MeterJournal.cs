@@ -83,13 +83,31 @@ public sealed partial class MeterWindow
             ImGui.SetNextItemWidth(420 * scale);
             if (ImGui.BeginCombo("##journalfight", fightLabel))
             {
-                if (ImGui.Selectable((book.HasData ? "Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, book.Seconds) : "Aucun combat") + "##fight-1", journalFight == -1)) journalFight = -1;
+                // Croix à droite de chaque combat : vrai quand on clique dessus. La liste reste ouverte.
+                var crossWidth = ImGui.CalcTextSize("x").X + 12 * scale;
+                var rowWidth = Math.Max(ImGui.GetContentRegionAvail().X, 400 * scale) - crossWidth - ImGui.GetStyle().ItemSpacing.X;
+                bool Cross(string id)
+                {
+                    ImGui.SameLine();
+                    var clicked = ImGui.SmallButton("x##" + id);
+                    if (ImGui.IsItemHovered()) ImGui.SetTooltip("Effacer ce combat");
+                    return clicked;
+                }
+
+                if (ImGui.Selectable((book.HasData ? "Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, book.Seconds) : "Aucun combat") + "##fight-1", journalFight == -1, ImGuiSelectableFlags.None, new Vector2(rowWidth, 0))) journalFight = -1;
+                // Pas de croix sur un combat en cours : il se remplirait de nouveau aussitôt.
+                if (book.HasData && !book.InCombat && Cross("delete-1")) book.Clear();
                 if (instance != null && ImGui.Selectable(InstanceLabel(instance) + "##fight-2", journalFight == -2)) journalFight = -2;
                 ImGui.Separator();
                 for (var f = 0; f < book.History.Count; f++)
                 {
                     var h = book.History[f];
-                    if (ImGui.Selectable(FightLabel(h.Start, h.Title, h.Seconds) + "##fight" + f, journalFight == f)) journalFight = f;
+                    if (ImGui.Selectable(FightLabel(h.Start, h.Title, h.Seconds) + "##fight" + f, journalFight == f, ImGuiSelectableFlags.None, new Vector2(rowWidth, 0))) journalFight = f;
+                    if (!Cross("delete" + f)) continue;
+                    book.Delete(h);
+                    if (journalFight == f) journalFight = -1;
+                    else if (journalFight > f) journalFight--;
+                    break; // la liste a changé : la suite se dessine à la prochaine image
                 }
 
                 ImGui.EndCombo();

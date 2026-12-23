@@ -32,7 +32,42 @@ public sealed class DamageNumbers : IDisposable
         public bool Shield;
         public string ShieldText = ""; // pourcentage de bouclier posé par ce soin, affiché à la suite
         public DateTime Created;
+        // Tick de HoT : joueur qui le reçoit, et attente de la réponse d'ACT quand Asile est actif (voir OnZoneTick).
+        public uint TickTarget;
+        public DateTime HoldUntil;
     }
+
+    // Asile : ses ticks arrivent à part, mais le jeu ne dit pas qu'ils viennent de lui. ACT le dit (montant et cible exacts) :
+    // le chiffre est retenu un court instant, puis retiré s'il vient d'Asile. Rien n'est jamais ajouté à partir d'ACT.
+    private const double HoldSeconds = 0.4;
+    private readonly HashSet<uint> zoneStatuses = new() { 739, 1911 };
+    private readonly List<(uint Target, int Value, DateTime Time)> zoneTicks = new();
+
+    private void OnZoneTick(uint targetId, uint sourceId, bool heal, uint amount, uint statusId)
+    {
+        if (!heal || statusId == 0) return;
+        lock (sync)
+        {
+            zoneStatuses.Add(statusId);
+            var now = DateTime.UtcNow;
+            var index = numbers.FindIndex(n => n.TickTarget == targetId && n.Value == (int)amount && (now - n.Created).TotalSeconds < 2);
+            if (index >= 0) { numbers.RemoveAt(index); return; }
+            zoneTicks.RemoveAll(t => (now - t.Time).TotalSeconds > 1.5);
+            zoneTicks.Add((targetId, (int)amount, now));
+        }
+    }
+
+    // ACT a déjà annoncé ce tick comme venant d'une zone (à appeler sous le verrou).
+    private bool IsZoneTick(uint targetId, int value)
+    {
+        var index = zoneTicks.FindIndex(t => t.Target == targetId && t.Value == value && (DateTime.UtcNow - t.Time).TotalSeconds <= 1.5);
+        if (index < 0) return false;
+        zoneTicks.RemoveAt(index);
+        return true;
+    }
+
+    // Ta zone de soin est active : l'effet n'est visible que sur toi, jamais sur les alliés.
+    private bool ZoneActive() => Plugin.Objects.LocalPlayer is { } me && me.StatusList.Any(s => s.StatusId != 0 && s.SourceId == me.EntityId && zoneStatuses.Contains(s.StatusId));
 
     private readonly Plugin plugin;
     private readonly Random random = new();
@@ -54,6 +89,7 @@ public sealed class DamageNumbers : IDisposable
         MeterClient.Hit += OnHit;
         MeterClient.ActionUsed += OnActionUsed;
         MeterClient.Tick += OnTick;
+        MeterClient.ActTick += OnZoneTick;
         MeterClient.Miss += OnMiss;
         Plugin.FlyText.FlyTextCreated += OnGameFlyText;
         try
@@ -130,6 +166,7 @@ public sealed class DamageNumbers : IDisposable
         {
             // Un soin direct de même valeur est déjà dessiné par nous : ce n'est pas un tick.
             if (numbers.Any(n => n.Heal && !n.Tick && !n.Shield && n.TargetId == targetId && n.Value == value && (DateTime.UtcNow - n.Created).TotalSeconds < 3)) return false;
+            if (IsZoneTick(targetId, value)) return Config.FlyHideGame;
             if (value < Config.FlyMinHeal) return Config.FlyHideGame;
 
             var icon = 0u;
@@ -152,9 +189,15 @@ public sealed class DamageNumbers : IDisposable
                 Tick = true,
                 Value = value,
                 Created = DateTime.UtcNow,
+                TickTarget = targetId,
             };
             numbers.Add(number);
-            Show(number);
+            if (ZoneActive())
+            {
+                number.Pending = true;
+                number.HoldUntil = DateTime.UtcNow.AddSeconds(HoldSeconds);
+            }
+            else Show(number);
             if (numbers.Count > 60) numbers.RemoveAt(0);
             return Config.FlyHideGame;
         }
@@ -165,6 +208,7 @@ public sealed class DamageNumbers : IDisposable
         MeterClient.Hit -= OnHit;
         MeterClient.ActionUsed -= OnActionUsed;
         MeterClient.Tick -= OnTick;
+        MeterClient.ActTick -= OnZoneTick;
         MeterClient.Miss -= OnMiss;
         screenHook?.Dispose();
         Plugin.FlyText.FlyTextCreated -= OnGameFlyText;
@@ -491,6 +535,8 @@ public sealed class DamageNumbers : IDisposable
             if (Config.FlyIcons) icon = ActionIcon(status.Name.ExtractText()) is var own && own != 0 ? own : gameIcon != 0 ? gameIcon : status.Icon;
             if (Config.FlyNames) name = status.Name.ExtractText();
         }
+        // Ce texte est toujours affiché sur toi : c'est donc toi qu'ACT donne comme cible.
+        if (IsZoneTick(me.EntityId, value)) { handled = Config.FlyHideGame; return; }
         if (value < Config.FlyMinHeal) { handled = Config.FlyHideGame; return; }
 
         numbers.Add(new Number
@@ -506,6 +552,8 @@ public sealed class DamageNumbers : IDisposable
             Pending = true,
             Created = DateTime.UtcNow,
             Start = DateTime.UtcNow,
+            TickTarget = me.EntityId,
+            HoldUntil = ZoneActive() ? DateTime.UtcNow.AddSeconds(HoldSeconds) : default,
         });
         if (numbers.Count > 60) numbers.RemoveAt(0);
         if (Config.FlyHideGame) handled = true;
@@ -662,7 +710,7 @@ public sealed class DamageNumbers : IDisposable
 
             // Le jeu n'a rien affiché (texte caché, hors écran…) : le chiffre apparaît quand même après un court délai.
             var delay = Math.Clamp(Config.FlyDelay, 0, 20) / 10.0;
-            foreach (var n in numbers.Where(n => n.Pending && (DateTime.UtcNow - n.Created).TotalSeconds >= delay).ToList()) Show(n);
+            foreach (var n in numbers.Where(n => n.Pending && n.HoldUntil <= DateTime.UtcNow && (DateTime.UtcNow - n.Created).TotalSeconds >= delay).ToList()) Show(n);
             numbers.RemoveAll(n => !n.Pending && (DateTime.UtcNow - n.Start).TotalSeconds > life);
             shown = numbers.Where(n => !n.Pending).ToList();
         }
