@@ -14,7 +14,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Info;
 
 namespace JolieAuras;
 
-// Réglages d'un texte du Cooldown tracker : les mêmes que ceux des icônes.
+// Texte des charges du Cooldown tracker (les temps reprennent le « Texte de recharge » des icônes).
 public sealed class CdText
 {
     public string Font { get; set; } = "TrumpGothic";
@@ -51,6 +51,15 @@ public sealed class CdConfig
     public int NameSize { get; set; } = 18;
     public int RowGap { get; set; } = 6;
 
+    // Accroché à DelvUI : un sort actif monte au milieu de la barre de vie, et revient dans sa rangée pour la recharge.
+    public bool ActiveOnBar { get; set; } = true;
+    public int ActiveSize { get; set; } = 30;
+    public int ActiveX { get; set; }
+    public int ActiveY { get; set; }
+
+    // Les icônes restantes glissent pour prendre la place de celles qui disparaissent (sinon chacune garde sa place).
+    public bool Collapse { get; set; } = true;
+
     public int IconSize { get; set; } = 30;
     public int Spacing { get; set; } = 3;
     public int PerLine { get; set; } = 10;
@@ -65,16 +74,15 @@ public sealed class CdConfig
     public int Visibility { get; set; }
 
     public bool Sweep { get; set; } = true;
-    public bool Gray { get; set; }
+    public bool GrayCooling { get; set; } = true;
     public int CoolingAlpha { get; set; } = 100;
     public bool Glow { get; set; } = true;
+    public Vector4 GlowDefense { get; set; } = new(0.2f, 0.55f, 1f, 1);
+    public Vector4 GlowOffense { get; set; } = new(1f, 0.2f, 0.15f, 1);
+    // Sorts utilitaires et ajoutés à la main.
     public Vector4 GlowColor { get; set; } = Vector4.One;
     public bool ShowDuration { get; set; } = true;
     public bool ShowTime { get; set; } = true;
-    public bool Minutes { get; set; }
-    public bool ByTime { get; set; }
-    public CdText Time { get; set; } = new();
-    public CdText Duration { get; set; } = new() { Color = new Vector4(1f, 0.82f, 0.25f, 1) };
     public CdText Charges { get; set; } = new() { Font = "MiedingerMid", OutlineColor = new Vector4(0.7f, 0.33f, 0.05f, 1) };
 
     // Choix de chaque job (vide : liste de départ).
@@ -325,6 +333,44 @@ public sealed partial class Overlay
     public CooldownBook Cooldowns => cooldownBook;
     private Vector2? cdDrag;
     private Vector2 cdBlock; // taille du bloc libre, pour l'aimant de la grille
+    // Place actuelle de chaque icône (par rapport à son cadre), pour la faire glisser vers la nouvelle.
+    private readonly Dictionary<(uint Member, uint Spell), (Vector2 At, double Seen)> cdPlaces = new();
+
+    private Vector2 Slide(uint member, uint spell, Vector2 target)
+    {
+        var now = ImGui.GetTime();
+        // Icône qui vient d'apparaître : directement à sa place.
+        var at = cdPlaces.TryGetValue((member, spell), out var last) && now - last.Seen < 0.3
+            ? Vector2.Lerp(last.At, target, 1 - MathF.Exp(-12 * ImGui.GetIO().DeltaTime))
+            : target;
+        if (Vector2.Distance(at, target) < 0.5f) at = target;
+        cdPlaces[(member, spell)] = (at, now);
+        return at;
+    }
+
+    // Les icônes recouvrent les barres de vie de DelvUI : leur fenêtre se place juste devant les siennes, donc toujours derrière les fenêtres ouvertes.
+    private static unsafe void AboveDelvUi()
+    {
+        var window = ImGuiP.GetCurrentWindow();
+        ref var windows = ref ImGui.GetCurrentContext().Windows;
+        var last = -1;
+        for (var i = 0; i < windows.Size; i++)
+        {
+            var other = windows[i];
+            if (other.WasActive && System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpanFromNullTerminated(other.Name).IndexOf("DelvUI_"u8) >= 0) last = i;
+        }
+
+        if (last < 0 || ImGuiP.FindWindowDisplayIndex(window) > last) return;
+        for (var i = last + 1; i < windows.Size; i++)
+        {
+            var next = windows[i];
+            if (next.RootWindow.Handle != next.Handle) continue;
+            ImGuiP.BringWindowToDisplayBehind(window, next);
+            return;
+        }
+
+        ImGuiP.BringWindowToDisplayFront(window);
+    }
 
     private void DrawCooldowns(List<(Vector2 Min, Vector2 Max)> covers, bool immersed)
     {
@@ -352,6 +398,7 @@ public sealed partial class Overlay
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         if (ImGui.Begin("##joliecooldowns", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
+            if (frames != null) AboveDelvUi();
             var icon = config.IconSize * scale;
             var step = (config.IconSize + config.Spacing) * scale;
             var perLine = Math.Max(1, config.PerLine);
@@ -361,16 +408,24 @@ public sealed partial class Overlay
                 using (fonts.Push("Axis", GameFontFamily.Axis, config.NameSize, Config.ExpresswayPath))
                     names = members.Max(m => ImGui.CalcTextSize(m.Name).X) + 8 * scale;
 
+            var onBar = frames != null && config.ActiveOnBar;
+            var fraction = config.Align switch { Align.Center => 0.5f, Align.End => 1f, _ => 0f };
+            // Bloc libre : les rangées s'alignent sur la plus longue possible.
+            var most = members.Where(m => m.Job != 0).Select(m => cooldownBook.Shown(m.Job, m.Level).Count).DefaultIfEmpty(0).Max();
+            var full = Math.Min(perLine, most) * step - config.Spacing * scale;
             var top = free.Y;
             var widest = 0f;
             for (var i = 0; i < members.Count; i++)
             {
                 var member = members[i];
                 if (member.Job == 0 || (member.Self && !config.ShowSelf && !preview)) continue;
-                var list = cooldownBook.Shown(member.Job, member.Level)
+                var all = cooldownBook.Shown(member.Job, member.Level)
                     .Select((info, k) => (Info: info, Read: preview ? cooldownBook.PreviewRead(member, info, k) : cooldownBook.Read(member, info)))
-                    .Where(c => config.Visibility switch { 1 => c.Read.Ready, 2 => c.Read.Active > 0 || c.Read.Left > 0, _ => true })
                     .ToList();
+                // Un sort actif quitte sa rangée pour la barre de vie.
+                bool InRow((CdInfo Info, CooldownBook.Reading Read) c) => !(onBar && c.Read.Active > 0)
+                    && config.Visibility switch { 1 => c.Read.Ready, 2 => c.Read.Active > 0 || c.Read.Left > 0, _ => true };
+                var list = config.Collapse ? all.Where(InRow).ToList() : all;
                 var lines = (list.Count + perLine - 1) / perLine;
                 var height = Math.Max(lines, 1) * step - config.Spacing * scale;
 
@@ -385,17 +440,18 @@ public sealed partial class Overlay
 
                 for (var k = 0; k < list.Count; k++)
                 {
+                    if (!InRow(list[k])) continue;
                     var line = k / perLine;
                     var column = k % perLine;
                     var inLine = Math.Min(perLine, list.Count - line * perLine);
+                    var width = inLine * step - config.Spacing * scale;
                     Vector2 at;
-                    if (frames == null) at = new Vector2(free.X + names + column * step, top + line * step);
+                    if (frames == null) at = new Vector2(free.X + names, top) + Slide(member.Id, list[k].Info.Id, new Vector2((full - width) * fraction + column * step, line * step));
                     else
                     {
                         var (pos, size) = frames[i];
                         pos += viewport.Pos;
-                        var width = inLine * step - config.Spacing * scale;
-                        var aligned = pos.X + (size.X - width) * config.Align switch { Align.Center => 0.5f, Align.End => 1f, _ => 0f };
+                        var aligned = pos.X + (size.X - width) * fraction;
                         at = config.Side switch
                         {
                             Side.Above => new Vector2(aligned + column * step, pos.Y - icon - line * step),
@@ -403,19 +459,37 @@ public sealed partial class Overlay
                             Side.Right => new Vector2(pos.X + size.X + column * step, pos.Y + (size.Y - height) / 2 + line * step),
                             _ => new Vector2(aligned + column * step, pos.Y + size.Y + line * step),
                         } + new Vector2(config.OffsetX, config.OffsetY) * scale;
+                        at = pos + Slide(member.Id, list[k].Info.Id, at - pos);
                     }
 
-                    at = new Vector2(MathF.Round(at.X), MathF.Round(at.Y));
                     widest = MathF.Max(widest, at.X + icon - free.X);
-                    var end = at + new Vector2(icon);
-                    if (covers.Any(c => at.X < c.Max.X && end.X > c.Min.X && at.Y < c.Max.Y && end.Y > c.Min.Y)) continue;
-                    DrawCooldownIcon(config, list[k].Read, at, new Vector2(icon));
+                    Put(list[k], at, config.IconSize);
+                }
+
+                if (onBar)
+                {
+                    var active = all.Where(c => c.Read.Active > 0).ToList();
+                    var (pos, size) = frames![i];
+                    var side = config.ActiveSize * scale;
+                    var each = side + config.Spacing * scale;
+                    var start = (size - new Vector2(active.Count * each - config.Spacing * scale, side)) / 2 + new Vector2(config.ActiveX, config.ActiveY) * scale;
+                    // Clé à part (bit haut) : la place sur la barre ne se mélange pas avec celle dans la rangée.
+                    for (var k = 0; k < active.Count; k++)
+                        Put(active[k], viewport.Pos + pos + Slide(member.Id, active[k].Info.Id | 0x80000000, start + new Vector2(k * each, 0)), config.ActiveSize);
                 }
 
                 top += height + config.RowGap * scale;
             }
 
             cdBlock = new Vector2(widest, top - free.Y);
+
+            void Put((CdInfo Info, CooldownBook.Reading Read) spell, Vector2 at, int unit)
+            {
+                at = new Vector2(MathF.Round(at.X), MathF.Round(at.Y));
+                var end = at + new Vector2(unit * scale);
+                if (covers.Any(c => at.X < c.Max.X && end.X > c.Min.X && at.Y < c.Max.Y && end.Y > c.Min.Y)) return;
+                DrawCooldownIcon(config, spell.Info.Kind, spell.Read, at, unit, scale);
+            }
         }
 
         ImGui.End();
@@ -423,15 +497,16 @@ public sealed partial class Overlay
         if (frames == null && !Config.Locked) DrawCooldownHandle(config, scale);
     }
 
-    private void DrawCooldownIcon(CdConfig config, CooldownBook.Reading read, Vector2 at, Vector2 size)
+    private void DrawCooldownIcon(CdConfig config, CdKind kind, CooldownBook.Reading read, Vector2 at, int unit, float scale)
     {
+        var size = new Vector2(unit * scale);
         if (!Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(read.Action, out var row)) return;
         var draw = ImGui.GetWindowDrawList();
         var active = read.Active > 0;
         var cooling = !read.Ready && !active;
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(row.Icon)).GetWrapOrEmpty();
-        if (cooling && config.Gray && gray.Get(row.Icon) is { } grey) texture = grey;
-        var shade = cooling && !config.Sweep && !config.Gray ? 0.35f : 1f;
+        if (cooling && config.GrayCooling && gray.Get(row.Icon) is { } grey) texture = grey;
+        var shade = cooling && !config.Sweep && !config.GrayCooling ? 0.35f : 1f;
         var color = ImGui.GetColorU32(new Vector4(shade, shade, shade, cooling ? config.CoolingAlpha / 100f : 1f));
         if (Config.Mask) draw.AddImage(texture.Handle, at, at + size, new Vector2(0.04f), new Vector2(0.96f), color);
         else draw.AddImage(texture.Handle, at, at + size, Vector2.Zero, Vector2.One, color);
@@ -442,30 +517,27 @@ public sealed partial class Overlay
         if (active && config.Glow)
         {
             var step = (int)(ImGui.GetTime() * Config.HighlightSpeed) % 8;
-            DrawPart(at, size, 2 + step % 3, step / 3, config.GlowColor);
+            DrawPart(at, size, 2 + step % 3, step / 3, kind switch { CdKind.Defense => config.GlowDefense, CdKind.Offense => config.GlowOffense, _ => config.GlowColor }, null, gray.WhiteFrame());
         }
 
-        if (active && config.ShowDuration) Write(config.Duration, read.Active, false);
-        else if (!active && config.ShowTime && read.Left > 0) Write(config.Time, read.Left, config.ByTime);
+        if (active && config.ShowDuration) Write(read.Active);
+        else if (!active && config.ShowTime && read.Left > 0) Write(read.Left);
 
         if (read.Max > 1)
         {
-            using var font = fonts.Push(config.Charges.Font, GameFontFamily.MiedingerMid, config.IconSize * 0.42f * Math.Clamp(config.Charges.Size, 40, 300) / 100f, Config.ExpresswayPath);
+            using var font = fonts.Push(config.Charges.Font, GameFontFamily.MiedingerMid, unit * 0.42f * Math.Clamp(config.Charges.Size, 40, 300) / 100f, Config.ExpresswayPath);
             var text = read.Charges.ToString();
             var corner = at + size + new Vector2(size.X * 0.04f, size.Y * 0.09f) + new Vector2(config.Charges.X, config.Charges.Y) * (size.X / 44f);
             Outlined(corner - ImGui.CalcTextSize(text), text, config.Charges.OutlineColor, config.Charges.Outline ? config.Charges.OutlineWidth : 0, config.Charges.Color);
         }
 
-        void Write(CdText style, float time, bool byTime)
+        // Même texte de recharge que les icônes (police, taille, couleurs, paliers, décalages).
+        void Write(float time)
         {
-            Tier? tier = null;
-            if (byTime && Config.Tiers != null)
-                foreach (var t in Config.Tiers)
-                    if (time <= t.Seconds && (tier == null || t.Seconds < tier.Seconds)) tier = t;
-            using var font = fonts.Push(style.Font, GameFontFamily.TrumpGothic, config.IconSize * 0.68f * Math.Clamp(style.Size, 40, 300) / 100f * (tier == null ? 1 : Math.Clamp(tier.SizePercent, 50, 300) / 100f), Config.ExpresswayPath);
+            using var font = fonts.Push(Config.CooldownFont, GameFontFamily.TrumpGothic, unit * 0.68f * Math.Clamp(Config.CooldownTextSize, 40, 300) / 100f * CooldownSize(time), Config.ExpresswayPath);
             var seconds = (int)MathF.Ceiling(time);
-            var text = config.Minutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
-            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + new Vector2(style.X, style.Y) * (size.X / 44f), text, style.OutlineColor, style.Outline ? style.OutlineWidth : 0, tier?.Color ?? style.Color);
+            var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
+            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + new Vector2(Config.CooldownX, Config.CooldownY) * (size.X / 44f), text, Config.CooldownOutlineColor, Config.CooldownOutline ? Config.CooldownOutlineWidth : 0, CooldownColor(time));
         }
     }
 

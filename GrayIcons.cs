@@ -39,9 +39,35 @@ public sealed class GrayIcons : IDisposable
         return result;
     }
 
+    // Cadres du jeu blanchis : l'original est orange, une couleur posée dessus serait faussée (du bleu donnerait du vert sombre).
+    private IDalamudTextureWrap? whiteFrame;
+    private bool whiteTried;
+
+    public IDalamudTextureWrap? WhiteFrame()
+    {
+        if (whiteTried) return whiteFrame;
+        whiteTried = true;
+        try
+        {
+            var file = Plugin.DataManager.GetFile<Lumina.Data.Files.TexFile>("ui/uld/icona_frame_hr1.tex");
+            if (file == null) return null;
+            var pixels = (byte[])file.ImageData.Clone();
+            for (var i = 0; i + 3 < pixels.Length; i += 4)
+                pixels[i] = pixels[i + 1] = pixels[i + 2] = Math.Max(pixels[i], Math.Max(pixels[i + 1], pixels[i + 2]));
+            whiteFrame = Plugin.Textures.CreateFromRaw(RawImageSpecification.Bgra32(file.Header.Width, file.Header.Height), pixels);
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Warning(e, "Cadre blanchi impossible");
+        }
+
+        return whiteFrame;
+    }
+
     public void Dispose()
     {
         foreach (var texture in cache.Values) texture?.Dispose();
         cache.Clear();
+        whiteFrame?.Dispose();
     }
 }

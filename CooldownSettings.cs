@@ -15,7 +15,7 @@ public sealed partial class SettingsWindow
     private static readonly Side[] CdSideValues = { Side.Below, Side.Above, Side.Left, Side.Right };
     private static readonly string[] CdAligns = { "À gauche", "Au centre", "À droite" };
     private static readonly Align[] CdAlignValues = { Align.Start, Align.Center, Align.End };
-    private static readonly string[] CdVisibility = { "Toujours", "Seulement si prêt", "Seulement si actif ou en recharge" };
+    private static readonly string[] CdVisibility = { "Toujours", "Seulement si prêt", "Masquer les sorts disponibles non lancés" };
 
     private void DrawCooldownTracker()
     {
@@ -44,6 +44,14 @@ public sealed partial class SettingsWindow
             changed = true;
         }
 
+        void Tint(string label, Vector4 value, Action<Vector4> set)
+        {
+            ImGui.SameLine();
+            if (!ImGui.ColorEdit4(label + "##cdtglow", ref value, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) return;
+            set(value);
+            changed = true;
+        }
+
         Check("Activer le Cooldown tracker (expérimental)", c.Enabled, v => c.Enabled = v);
         if (!c.Enabled) { if (changed) plugin.Save(); return; }
         Check("Aperçu", c.Preview, v => c.Preview = v);
@@ -60,7 +68,6 @@ public sealed partial class SettingsWindow
         if (found)
         {
             Pick("Côté", CdSides, Math.Max(0, Array.IndexOf(CdSideValues, c.Side)), v => c.Side = CdSideValues[v]);
-            if (c.Side is Side.Below or Side.Above) Pick("Alignement", CdAligns, Math.Max(0, Array.IndexOf(CdAlignValues, c.Align)), v => c.Align = CdAlignValues[v]);
             Number("Décalage horizontal", c.OffsetX, -300, 300, v => c.OffsetX = v);
             Number("Décalage vertical", c.OffsetY, -300, 300, v => c.OffsetY = v);
         }
@@ -75,6 +82,9 @@ public sealed partial class SettingsWindow
         Number("Taille des icônes", c.IconSize, 14, 80, v => c.IconSize = v);
         Number("Espacement", c.Spacing, 0, 20, v => c.Spacing = v);
         Number("Icônes par ligne", c.PerLine, 1, 20, v => c.PerLine = v);
+        // Sur les côtés d'un cadre, les icônes se rangent toujours contre lui.
+        if (!found || c.Side is Side.Below or Side.Above) Pick("Défilement", CdAligns, Math.Max(0, Array.IndexOf(CdAlignValues, c.Align)), v => c.Align = CdAlignValues[v]);
+        Check("Resserrer quand une icône disparaît", c.Collapse, v => c.Collapse = v);
 
         Ui.Section("Sorts affichés");
         DrawCooldownJob(c, ref changed);
@@ -90,32 +100,38 @@ public sealed partial class SettingsWindow
         Pick("Afficher l'icône", CdVisibility, Math.Clamp(c.Visibility, 0, 2), v => c.Visibility = v);
 
         Ui.Section("Pendant l'effet");
+        if (found)
+        {
+            Check("Icône au milieu de la barre de vie", c.ActiveOnBar, v => c.ActiveOnBar = v);
+            if (c.ActiveOnBar)
+            {
+                SubBegin();
+                Number("Taille de l'icône active", c.ActiveSize, 14, 80, v => c.ActiveSize = v);
+                Number("Décalage horizontal##act", c.ActiveX, -300, 300, v => c.ActiveX = v);
+                Number("Décalage vertical##act", c.ActiveY, -100, 100, v => c.ActiveY = v);
+                SubEnd();
+            }
+        }
+
         Check("Surbrillance", c.Glow, v => c.Glow = v);
         if (c.Glow)
         {
-            ImGui.SameLine();
-            var glow = c.GlowColor;
-            if (ImGui.ColorEdit4("Couleur##cdtglow", ref glow, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { c.GlowColor = glow; changed = true; }
+            Tint("Défensif", c.GlowDefense, v => c.GlowDefense = v);
+            Tint("Offensif", c.GlowOffense, v => c.GlowOffense = v);
+            Tint("Autres", c.GlowColor, v => c.GlowColor = v);
         }
 
         Check("Durée restante", c.ShowDuration, v => c.ShowDuration = v);
-        if (c.ShowDuration) changed |= CooldownText("dur", c.Duration);
 
         Ui.Section("Pendant la recharge");
         Check("Balayage de recharge", c.Sweep, v => c.Sweep = v);
-        Check("Icône en gris", c.Gray, v => c.Gray = v);
+        Check("Icône en gris", c.GrayCooling, v => c.GrayCooling = v);
         Number("Opacité (%)", c.CoolingAlpha, 10, 100, v => c.CoolingAlpha = v);
         Check("Temps de recharge", c.ShowTime, v => c.ShowTime = v);
-        if (c.ShowTime)
-        {
-            Check("Temps longs en minutes (sinon en secondes)", c.Minutes, v => c.Minutes = v);
-            Check("Couleur selon le temps restant (paliers des icônes)", c.ByTime, v => c.ByTime = v);
-            changed |= CooldownText("cd", c.Time);
-        }
 
         Ui.Section("Charges");
         changed |= CooldownText("ch", c.Charges);
-        if (c.Time.Font == Fonts.Expressway || c.Duration.Font == Fonts.Expressway || c.Charges.Font == Fonts.Expressway) ExpresswayInfo();
+        if (c.Charges.Font == Fonts.Expressway) ExpresswayInfo();
 
         if (changed) plugin.Save();
     }

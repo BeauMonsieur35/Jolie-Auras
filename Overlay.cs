@@ -1326,10 +1326,10 @@ public sealed partial class Overlay
 
     // Un morceau de la texture de cadre du jeu, telle que les mods d'interface la remplacent.
     // Elle mesure 852 x 288, en cases de 96 px dont l'icône occupe les 80 px du centre.
-    private static void DrawPart(Vector2 at, Vector2 size, int column, int row, Vector4? tint = null, ImDrawListPtr? list = null)
+    private static void DrawPart(Vector2 at, Vector2 size, int column, int row, Vector4? tint = null, ImDrawListPtr? list = null, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? frame = null)
     {
         var draw = list ?? ImGui.GetWindowDrawList();
-        var texture = Plugin.Textures.GetFromGame("ui/uld/icona_frame_hr1.tex").GetWrapOrEmpty();
+        var texture = frame ?? Plugin.Textures.GetFromGame("ui/uld/icona_frame_hr1.tex").GetWrapOrEmpty();
         var sheet = new Vector2(852, 288);
         var uv0 = new Vector2(column * 96, row * 96) / sheet;
         var uv1 = uv0 + new Vector2(96) / sheet;
