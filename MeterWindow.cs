@@ -8,7 +8,8 @@ using Dalamud.Interface.Textures;
 
 namespace JolieAuras;
 
-// Journal de combat : une ligne par joueur, barre de la couleur du job, données d'IINACT.
+// Journal de combat : classement des dégâts ou des soins (une ligne par joueur, barre de la couleur du job), avec les totaux d'ACT envoyés par IINACT.
+// Dégâts subis et compétences sont dans le journal détaillé (MeterJournal.cs).
 public sealed partial class MeterWindow : IDisposable
 {
     private readonly Plugin plugin;
@@ -21,8 +22,6 @@ public sealed partial class MeterWindow : IDisposable
 
     private Config Config => plugin.Config;
     public string Status => client.Status;
-
-    private static readonly string[] Modes = { "Dégâts", "Soins", "Tank" };
 
     // Couleurs des jobs (celles des sites de classement), classes de base comprises.
     // Couleur selon l'élément de la compétence (colonne Aspect du jeu) : feu, glace, vent, terre, foudre, eau.
@@ -127,11 +126,12 @@ public sealed partial class MeterWindow : IDisposable
         ImGui.PopStyleVar(3);
         ImGui.PopStyleColor(2);
         Ui.PopStyle();
-
-        if (detailPlayer != null && encounter != null) DrawDetail(encounter);
     }
 
-    // Entrée dans une nouvelle zone : dans un donjon (ou autre contenu), on propose d'effacer le journal.
+    // Entrée dans une nouvelle zone : dans un donjon (ou autre contenu), on propose d'effacer le journal,
+    // pendant 15 secondes après l'écran de chargement. Sans réponse, tout est gardé.
+    private const double ClearAskSeconds = 15;
+    private DateTime askUntil;
     private uint lastZone;
     private bool askClear;
 
@@ -143,12 +143,22 @@ public sealed partial class MeterWindow : IDisposable
         lastZone = zone;
         if (first) return;
         var duty = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().TryGetRow(zone, out var row) && row.ContentFinderCondition.RowId != 0;
-        if (duty && (client.History.Count > 0 || client.Current != null)) askClear = true;
+        askClear = duty && (client.History.Count > 0 || client.Current != null || client.Book.History.Count > 0 || client.Book.HasData);
+        askUntil = DateTime.UtcNow.AddSeconds(ClearAskSeconds);
     }
 
     private void DrawClearAsk()
     {
         if (!askClear) return;
+        // Pendant le chargement, le temps ne compte pas encore.
+        if (Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.BetweenAreas] || Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.BetweenAreas51])
+        {
+            askUntil = DateTime.UtcNow.AddSeconds(ClearAskSeconds);
+            return;
+        }
+
+        var left = (askUntil - DateTime.UtcNow).TotalSeconds;
+        if (left <= 0) { askClear = false; return; }
         var scale = ImGuiHelpers.GlobalScale;
         Ui.PushStyle();
         ImGuiHelpers.ForceNextWindowMainViewport();
@@ -156,18 +166,19 @@ public sealed partial class MeterWindow : IDisposable
         ImGui.SetNextWindowPos(viewport.Pos + viewport.Size * new Vector2(0.5f, 0.3f), ImGuiCond.Always, new Vector2(0.5f, 0.5f));
         if (ImGui.Begin("##jolieaurasclearask", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoTitleBar))
         {
-            ImGui.TextUnformatted("Nouvelle instance : effacer le journal de combat ?");
+            ImGui.TextUnformatted("Nouvelle instance : effacer le journal de combat et le journal détaillé (J) ?");
             ImGui.Spacing();
             if (ImGui.Button("Effacer##clearask", new Vector2(120 * scale, 0)))
             {
                 client.ClearAll();
+                client.Book.DeleteAll();
                 shown = -1;
-                detailPlayer = null;
+                journalFight = -1;
                 askClear = false;
             }
 
             ImGui.SameLine();
-            if (ImGui.Button("Garder##clearask", new Vector2(120 * scale, 0))) askClear = false;
+            if (ImGui.Button($"Garder ({Math.Ceiling(left):0})###keepask", new Vector2(120 * scale, 0))) askClear = false;
         }
 
         ImGui.End();
@@ -227,10 +238,9 @@ public sealed partial class MeterWindow : IDisposable
 
     private void DrawHeader(MeterEncounter? encounter, List<MeterEncounter> history)
     {
-        var mode = Math.Clamp(Config.MeterMode, 0, 2);
-
-        // Trois boutons comme les onglets des réglages : celui choisi a le liseré doré.
-        for (var i = 0; i < Modes.Length; i++)
+        // Deux boutons comme les onglets des réglages : celui choisi a le liseré doré.
+        var mode = Math.Clamp(Config.MeterMode, 0, 1);
+        for (var i = 0; i < 2; i++)
         {
             if (i > 0) ImGui.SameLine();
             var pressed = i == mode ? Ui.GoldButton(Modes[i] + "##metermode" + i) : ImGui.Button(Modes[i] + "##metermode" + i);
@@ -240,21 +250,22 @@ public sealed partial class MeterWindow : IDisposable
                 plugin.Save();
             }
         }
+
         // Historique, bouton « effacer » puis bouton « cacher », à droite.
         var historyText = shown < 0 ? "En cours" : $"Combat {shown + 1}"; // sur « Total », ce bouton ramène directement à « En cours »
         var square = ImGui.GetFrameHeight();
         var historyWidth = ImGui.CalcTextSize(historyText).X + ImGui.GetStyle().FramePadding.X * 2;
         var historyX = ImGui.GetWindowContentRegionMax().X - historyWidth - (ImGui.GetStyle().ItemSpacing.X + square) * 3;
         // Bouton « Total », juste à gauche de l'historique : le journal passe sur le cumul de tous les combats enregistrés (seulement s'il reste de la place après les onglets).
-        var modesEnd = ImGui.GetItemRectMax().X - (ImGui.GetWindowPos().X + ImGui.GetStyle().WindowPadding.X);
         var instanceWidth = ImGui.CalcTextSize("Total").X + ImGui.GetStyle().FramePadding.X * 2;
         var instanceX = historyX - instanceWidth - ImGui.GetStyle().ItemSpacing.X;
+        var modesEnd = ImGui.GetItemRectMax().X - (ImGui.GetWindowPos().X + ImGui.GetStyle().WindowPadding.X);
         if (instanceX > modesEnd + ImGui.GetStyle().ItemSpacing.X)
         {
             ImGui.SameLine(instanceX);
             var onInstance = shown == -2;
             if (onInstance ? Ui.GoldButton("Total##metertotal") : ImGui.Button("Total##metertotal")) shown = onInstance ? -1 : -2;
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(onInstance ? "Revenir au combat en cours" : "Dégâts, soins et dégâts subis de tous les combats enregistrés");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(onInstance ? "Revenir au combat en cours" : "Dégâts et soins de tous les combats enregistrés");
         }
 
         ImGui.SameLine(historyX);
@@ -273,7 +284,6 @@ public sealed partial class MeterWindow : IDisposable
         {
             client.Clear();
             shown = -1;
-            detailPlayer = null;
         }
 
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Effacer l'affichage actuel (le prochain combat s'affichera normalement)");
@@ -301,7 +311,7 @@ public sealed partial class MeterWindow : IDisposable
             return;
         }
 
-        var total = mode switch { 1 => encounter.Combatants.Where(c => JobColors.ContainsKey(c.Job)).Sum(EffectiveHps), 2 => encounter.DamageTaken, _ => encounter.Dps };
+        var total = mode == 1 ? encounter.Combatants.Where(c => JobColors.ContainsKey(c.Job)).Sum(EffectiveHps) : encounter.Dps;
         // Titre (nom du combat) à gauche, temps et total à droite : chacun avec sa police, sa taille et sa couleur.
         var info = $"{encounter.Duration}   {Short(total)}";
         var lineY = ImGui.GetCursorPosY();
@@ -331,8 +341,8 @@ public sealed partial class MeterWindow : IDisposable
     private void DrawRows(MeterEncounter? encounter)
     {
         if (encounter == null) return;
-        var mode = Math.Clamp(Config.MeterMode, 0, 2);
-        float Value(MeterCombatant c) => mode switch { 1 => EffectiveHps(c), 2 => c.DamageTaken, _ => c.Dps };
+        var mode = Math.Clamp(Config.MeterMode, 0, 1);
+        float Value(MeterCombatant c) => mode == 1 ? EffectiveHps(c) : c.Dps;
         var rows = encounter.Combatants.Where(c => Value(c) > 0 && JobColors.ContainsKey(c.Job)).OrderByDescending(Value).ToList();
         if (rows.Count == 0) return;
 
@@ -341,7 +351,6 @@ public sealed partial class MeterWindow : IDisposable
         var height = Math.Clamp(Config.MeterRowHeight, 12, 60) * scale;
         var gap = Math.Clamp(Config.MeterRowGap, 0, 10) * scale;
         var top = Value(rows[0]);
-        var takenTotal = rows.Sum(c => c.DamageTaken);
         var healTotal = rows.Sum(EffectiveHps);
         var me = Plugin.Objects.LocalPlayer?.Name.TextValue;
 
@@ -377,15 +386,7 @@ public sealed partial class MeterWindow : IDisposable
             }
 
             var shieldShown = c.DamageShield >= 0 ? Short(c.DamageShield) : "-"; // donné par IINACT
-            var pct = mode switch { 1 => healTotal > 0 ? EffectiveHps(c) / healTotal * 100 : 0, 2 => takenTotal > 0 ? c.DamageTaken / takenTotal * 100 : 0, _ => c.DamagePct };
             var left = Config.MeterShowRank ? $"{i + 1}. {c.Name}" : c.Name;
-            // Dégâts totaux, DPS et part en % (soins : total, HPS et part ; subis : total et part).
-            var right = mode switch
-            {
-                1 => $"{pct:0}%   |   {Short(EffectiveHps(c))}   |   {c.OverHealPct:0}%",
-                2 => $"{Short(c.DamageTaken)}   {pct:0}%",
-                _ => $"{Short(c.Damage)}   {Short(c.Dps)}   {pct:0}%",
-            };
             using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
             {
                 var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
@@ -404,13 +405,10 @@ public sealed partial class MeterWindow : IDisposable
                 if (Config.MeterShowBarText) Write(draw, new Vector2(nameX, textY), left);
                 if (Config.MeterShowBarText)
                 {
-                    // Colonnes séparées par un trait dessiné, plus court que la ligne (jamais jusqu'aux bords).
-                    var columns = mode switch
-                    {
-                        1 => new[] { $"{pct:0}%", Short(EffectiveHps(c)), $"{c.OverHealPct:0}%" },
-                        2 => new[] { Short(c.DamageTaken), $"{pct:0}%" },
-                        _ => new[] { Short(c.Damage), Short(c.Dps), $"{pct:0}%" },
-                    };
+                    // Dégâts, DPS et part en % (soins : part, HPS effectif et surplus) : colonnes séparées par un trait dessiné, plus court que la ligne (jamais jusqu'aux bords).
+                    var columns = mode == 1
+                        ? new[] { $"{(healTotal > 0 ? EffectiveHps(c) / healTotal * 100 : 0):0}%", Short(EffectiveHps(c)), $"{c.OverHealPct:0}%" }
+                        : new[] { Short(c.Damage), Short(c.Dps), $"{c.DamagePct:0}%" };
                     var sepGap = 8 * scale;
                     var sepWidth = MathF.Max(1, MathF.Round(scale));
                     var total = columns.Sum(t => ImGui.CalcTextSize(t).X) + (columns.Length - 1) * (2 * sepGap + sepWidth);
@@ -430,7 +428,7 @@ public sealed partial class MeterWindow : IDisposable
                 draw.PopClipRect();
             }
 
-            if (ImGui.InvisibleButton($"##meterrow{i}", new Vector2(width, height))) detailPlayer = detailPlayer == c.Name ? null : c.Name;
+            if (ImGui.InvisibleButton($"##meterrow{i}", new Vector2(width, height)) && encounter != Preview) OpenJournal(c.Name, mode, encounter);
             if (ImGui.IsItemHovered())
             {
                 ImGui.BeginTooltip();
@@ -441,7 +439,7 @@ public sealed partial class MeterWindow : IDisposable
                 ImGui.Text($"Boucliers : {shieldShown}  (estimation d'IINACT, à part : ne compte pas dans le classement)");
                 ImGui.Text($"Dégâts subis : {Short(c.DamageTaken)}   Morts : {c.Deaths}");
                 if (c.MaxHit.Length > 0) ImGui.Text($"Plus gros coup : {c.MaxHit}");
-                ImGui.TextColored(Ui.Muted, "Clic : détail par compétence");
+                ImGui.TextColored(Ui.Muted, "Clic : ouvrir sa page dans le journal détaillé (J)");
                 ImGui.EndTooltip();
             }
 
@@ -449,174 +447,8 @@ public sealed partial class MeterWindow : IDisposable
         }
     }
 
-    // ---- Fenêtre de détail par compétence (clic sur un joueur). ----
-
-    private string? detailPlayer;
-
     // Première ligne affichée (molette).
     private int scrollRow;
-
-    private void DrawDetail(MeterEncounter encounter)
-    {
-        var combatant = encounter.Combatants.FirstOrDefault(c => c.Name == detailPlayer);
-        var detailMode = Math.Clamp(Config.MeterMode, 0, 2);
-        var skills = encounter == Preview ? PreviewSkills : client.SkillsOf(detailPlayer!, encounter, detailMode);
-        var scale = ImGuiHelpers.GlobalScale;
-
-        Ui.PushStyle();
-        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.065f, 0.065f, 0.085f, Math.Max(0.85f, Config.MeterOpacity / 100f)));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10, 8) * scale);
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 4) * scale);
-        ImGuiHelpers.ForceNextWindowMainViewport();
-        ImGui.SetNextWindowSize(new Vector2(420, 320) * scale, ImGuiCond.FirstUseEver);
-        var open = true;
-        if (ImGui.Begin($"Détail : {detailPlayer}###jolieaurasmeterdetail", ref open, ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing))
-        {
-            var color = combatant != null && JobColors.TryGetValue(combatant.Job, out var jc) ? jc : Ui.Gold;
-            ImGui.TextColored(color, detailPlayer!.ToUpperInvariant());
-            if (combatant != null)
-            {
-                ImGui.SameLine();
-                var summary = detailMode switch
-                {
-                    1 => $"{Short(EffectiveHps(combatant))} HPS effectif   {Short(combatant.Healed)} soins   boucliers {(combatant.DamageShield >= 0 ? Short(combatant.DamageShield) : "-")} (à part)",
-                    2 => $"{Short(combatant.DamageTaken)} dégâts subis",
-                    _ => $"{Short(combatant.Damage)} dégâts   {Short(combatant.Dps)} DPS",
-                };
-                ImGui.TextColored(Ui.Muted, $"{summary}   {encounter.Title}  {encounter.Duration}");
-            }
-
-            ImGui.Separator();
-
-            var total = detailMode switch { 1 => combatant?.Healed, 2 => combatant?.DamageTaken, _ => combatant?.Damage } ?? skills.Sum(s => s.Damage);
-            var seconds = Math.Max(1, encounter.Seconds);
-            if (skills.Count == 0)
-                ImGui.TextDisabled(detailMode switch { 1 => "Aucun soin lu pour ce joueur (le détail est lu à partir du premier soin après le chargement de JolieAuras).", 2 => "Aucun dégât subi lu pour ce joueur.", _ => "Aucune compétence lue pour ce joueur (le détail est lu à partir du premier coup après le chargement de JolieAuras)." });
-
-            // Une barre par compétence, longueur = sa part des dégâts du joueur, couleur du job, texture et contour du module.
-            var headers = detailMode switch { 1 => new[] { "%", "HPS" }, 2 => new[] { "Subis", "%", "par s" }, _ => new[] { "Dégâts", "%", "DPS" } };
-            var fullWidth = ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ScrollbarSize;
-            // Soins : part en % puis HPS (mêmes colonnes que la liste des joueurs, sans le total) ; sinon total, part et débit.
-            string[] CellsOf(SkillRow s) => detailMode == 1
-                ? new[] { total > 0 ? $"{s.Damage / total * 100:0}%" : "-", Short(s.Damage / seconds) }
-                : new[] { Short(s.Damage), total > 0 ? $"{s.Damage / total * 100:0.0}%" : "-", Short(s.Damage / seconds) };
-            var widths = new float[headers.Length];
-            // Fin (droite) de la colonne de chiffres k : les colonnes prennent la largeur de leur contenu, le nom prend le reste.
-            float ColumnEnd(int k)
-            {
-                var x = fullWidth;
-                for (var j = headers.Length - 1; j > k; j--) x -= widths[j];
-                return x - 4 * scale;
-            }
-
-            using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
-            {
-                var allCells = skills.Select(CellsOf).ToList();
-                for (var k = 0; k < headers.Length; k++)
-                    widths[k] = MathF.Max(ImGui.CalcTextSize(headers[k]).X, allCells.Count > 0 ? allCells.Max(c => ImGui.CalcTextSize(c[k]).X) : 0) + 18 * scale;
-                // En-têtes des colonnes.
-                var head = ImGui.GetCursorScreenPos();
-                var headDraw = ImGui.GetWindowDrawList();
-                headDraw.AddText(head + new Vector2(4 * scale, 0), ImGui.GetColorU32(Ui.Muted), "Compétence");
-                for (var k = 0; k < headers.Length; k++)
-                    headDraw.AddText(head + new Vector2(ColumnEnd(k) - ImGui.CalcTextSize(headers[k]).X, 0), ImGui.GetColorU32(Ui.Muted), headers[k]);
-                // Soins : un trait entre les colonnes, plus court que la ligne.
-                for (var k = 0; k < headers.Length - 1; k++)
-                    {
-                        var sepX = MathF.Round(head.X + ColumnEnd(k) + 9 * scale);
-                        var sepMid = head.Y + ImGui.GetTextLineHeight() / 2;
-                        headDraw.AddLine(new Vector2(sepX, sepMid - ImGui.GetTextLineHeight() * 0.3f), new Vector2(sepX, sepMid + ImGui.GetTextLineHeight() * 0.3f), ImGui.GetColorU32(new Vector4(0, 0, 0, 0.9f)), MathF.Max(1, MathF.Round(scale)));
-                    }
-                ImGui.Dummy(new Vector2(fullWidth, ImGui.GetTextLineHeight() + 2 * scale));
-
-                if (ImGui.BeginChild("##skillrows", Vector2.Zero, false))
-                {
-                    var draw = ImGui.GetWindowDrawList();
-                    var height = Math.Max(Config.MeterRowHeight, 8) * scale;
-                    var gap = Math.Max(0, Config.MeterRowGap) * scale;
-
-                    void Row(uint icon, string name, string[] cells, float share, Vector4 barColor, Vector4? textColor = null)
-                    {
-                        var at = ImGui.GetCursorScreenPos();
-                        DrawBar(draw, at, fullWidth, height, share, barColor, Config.MeterBarOpacity / 100f);
-                        draw.PushClipRect(at, at + new Vector2(fullWidth, height), true);
-                        var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
-                        var nameX = at.X + 4 * scale;
-                        if (icon != 0)
-                        {
-                            var side = height - 2 * scale;
-                            var iconAt = new Vector2(at.X + 2 * scale, at.Y + scale);
-                            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, iconAt, iconAt + new Vector2(side));
-                            nameX = iconAt.X + side + 3 * scale;
-                        }
-
-                        var color = textColor ?? Config.MeterTextColor;
-                        Outlined(draw, new Vector2(nameX, textY), name, color, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
-                        for (var k = 0; k < cells.Length; k++)
-                            Outlined(draw, new Vector2(at.X + ColumnEnd(k) - ImGui.CalcTextSize(cells[k]).X, textY), cells[k], color, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
-                        for (var k = 0; k < cells.Length - 1; k++)
-                            {
-                                var sepX = MathF.Round(at.X + ColumnEnd(k) + 9 * scale);
-                                draw.AddLine(new Vector2(sepX, at.Y + height * 0.22f), new Vector2(sepX, at.Y + height * 0.78f), ImGui.GetColorU32(new Vector4(0, 0, 0, 0.9f)), MathF.Max(1, MathF.Round(scale)));
-                            }
-                        draw.PopClipRect();
-                        ImGui.Dummy(new Vector2(fullWidth, height));
-                        if (gap > 0) ImGui.Dummy(new Vector2(fullWidth, gap - ImGui.GetStyle().ItemSpacing.Y));
-                    }
-
-                    ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
-                    foreach (var s in skills.OrderByDescending(s => s.Damage))
-                    {
-                        var icon = s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.ActionId, out var action) ? (uint)action.Icon : 0;
-                        var skillColor = color;
-                        if (detailMode == 0 && Config.MeterElementColors && s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.ActionId, out var elementRow)
-                            && ElementColors.TryGetValue(elementRow.Aspect, out var elementColor)) skillColor = elementColor;
-                        // « Holy » : même élément que les neutres dans les données du jeu, repérés par leur nom anglais.
-                        if (detailMode == 0 && Config.MeterElementColors && s.ActionId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>(Dalamud.Game.ClientLanguage.English).TryGetRow(s.ActionId, out var englishRow)
-                            && englishRow.Name.ExtractText().StartsWith("Holy", StringComparison.OrdinalIgnoreCase)) skillColor = new Vector4(1, 1, 1, 1);
-                        Row(icon, s.Name, CellsOf(s), total > 0 ? (float)(s.Damage / total) : 0, skillColor);
-                    }
-
-
-                    // Estimations de bouclier : la valeur d'IINACT, à part des soins (il ne la détaille pas par compétence).
-                    if (detailMode == 1 && combatant != null)
-                    {
-                        ImGui.Dummy(new Vector2(0, 4 * scale));
-                        ImGui.TextColored(Ui.Muted, $"Estimations de bouclier : {(combatant.DamageShield >= 0 ? Short(combatant.DamageShield) : "-")}");
-                    }
-
-                    ImGui.PopStyleVar();
-                }
-
-                ImGui.EndChild();
-            }
-        }
-
-        ImGui.End();
-        ImGui.PopStyleVar(2);
-        ImGui.PopStyleColor();
-        Ui.PopStyle();
-        if (!open) detailPlayer = null;
-    }
-
-    private static void Cell(string text, Vector4? color = null)
-    {
-        ImGui.TableNextColumn();
-        // Chiffres alignés à droite de leur colonne.
-        var x = ImGui.GetCursorPosX() + ImGui.GetColumnWidth() - ImGui.CalcTextSize(text).X - ImGui.GetStyle().CellPadding.X;
-        if (x > ImGui.GetCursorPosX()) ImGui.SetCursorPosX(x);
-        if (color is { } c) ImGui.TextColored(c, text);
-        else ImGui.TextUnformatted(text);
-    }
-
-    private static readonly List<SkillRow> PreviewSkills = new()
-    {
-        new(3623, "Lame d'ombre", 520_000, 18, 5, 6, 48_210, false),
-        new(7392, "Sang sanglant", 310_000, 12, 3, 4, 31_400, false),
-        new(3617, "Tranchage", 240_000, 30, 7, 9, 9_800, false),
-        new(3639, "Terre salée (DoT)", 180_000, 20, 0, 0, 9_000, true),
-        new(7, "Attaque", 150_000, 60, 14, 18, 4_100, false),
-    };
 
     // Icône de job du jeu (62100 + numéro du job), d'après l'abréviation anglaise donnée par IINACT.
     private static Dictionary<string, uint>? jobIds;
@@ -636,7 +468,7 @@ public sealed partial class MeterWindow : IDisposable
         return jobIds.TryGetValue(abbreviation, out var id) ? 62100 + id : 0;
     }
 
-    // Barre d'une ligne (module et détail) : fond, remplissage texturé ou plein à la couleur donnée, contour intérieur.
+    // Barre d'une ligne (module et journal détaillé) : fond, remplissage texturé ou plein à la couleur donnée, contour intérieur.
     private void DrawBar(ImDrawListPtr draw, Vector2 at, float width, float height, float share, Vector4 color, float alpha)
     {
         share = Math.Clamp(share, 0, 1);

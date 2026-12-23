@@ -11,10 +11,12 @@ namespace JolieAuras;
 // (total, part, lancers, moyennes, critiques, coups directs, débit). Tout vient des lignes du journal d'ACT.
 public sealed partial class MeterWindow
 {
+    private static readonly string[] Modes = { "Dégâts", "Soins", "Dégâts subis" };
     private bool journalOpen;
     private int journalMode;
     private string? journalPlayer;
-    private int journalFight = -1; // -2 : dernière instance, -1 : dernier combat (en cours ou terminé), sinon rang dans l'historique
+    private bool journalClearAsked; // premier clic sur « Tout effacer » : le deuxième confirme
+    private int journalFight = -1; // -3 : tous les combats, -2 : dernière instance, -1 : dernier combat (en cours ou terminé), sinon rang dans l'historique
     private IReadOnlyDictionary<string, LogTotals>? journalTotals; // totaux d'ACT du combat affiché
     // Ce qui sert à classer : les soins par effectif (comme FFLogs), le reste par total.
     private static double Rank(LogSkill s, int mode) => mode == 1 ? s.Effective : s.Amount;
@@ -25,10 +27,38 @@ public sealed partial class MeterWindow
         journalOpen = !journalOpen;
         if (journalOpen)
         {
-            journalMode = Math.Clamp(Config.MeterMode, 0, 2);
+            journalMode = Math.Clamp(Config.MeterMode, 0, 1);
             journalFight = -1;
         }
     }
+
+    // Clic sur une barre de la fenêtre principale : la page de ce joueur, dans le même mode (dégâts ou soins) et pour le même combat. Un deuxième clic referme.
+    private void OpenJournal(string player, int mode, MeterEncounter encounter)
+    {
+        var fight = shown == -2 ? -3 : shown < 0 ? -1 : client.Book.FightAt(encounter.EndedAt);
+        if (journalOpen && journalPlayer == player && journalMode == mode && journalFight == fight)
+        {
+            journalOpen = false;
+            return;
+        }
+
+        journalOpen = true;
+        journalPlayer = player;
+        journalMode = mode;
+        journalFight = fight;
+    }
+
+    // Couleur d'une compétence de dégâts selon son élément (option), sinon celle du job.
+    private Vector4 SkillColor(LogSkill s, int mode, Vector4 job)
+    {
+        if (mode != 0 || !Config.MeterElementColors || s.Tick || s.Id == 0) return job;
+        // « Holy » : même élément que les neutres dans les données du jeu, repérés par leur nom anglais.
+        if (!Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>(Dalamud.Game.ClientLanguage.English).TryGetRow(s.Id, out var action)) return job;
+        if (action.Name.ExtractText().StartsWith("Holy", StringComparison.OrdinalIgnoreCase)) return new Vector4(1, 1, 1, 1);
+        return ElementColors.TryGetValue(action.Aspect, out var color) ? color : job;
+    }
+
+    private static string AllLabel(LogFight f) => $"Tous les combats ({f.Title})  {(int)f.Seconds / 60:00}:{(int)f.Seconds % 60:00}";
 
     private static string FightLabel(DateTime start, string title, double seconds) => $"{start:HH:mm}  {title}  {(int)seconds / 60:00}:{(int)seconds % 60:00}";
 
@@ -68,29 +98,35 @@ public sealed partial class MeterWindow
             for (var i = 0; i < Modes.Length; i++)
             {
                 if (i > 0) ImGui.SameLine();
-                var label = (i == 2 ? "Dégâts subis" : Modes[i]) + "##journalmode" + i;
+                var label = Modes[i] + "##journalmode" + i;
                 if ((i == journalMode ? Ui.GoldButton(label) : ImGui.Button(label)) && i != journalMode) journalMode = i;
             }
 
             ImGui.SameLine();
             var instance = book.LastInstance();
-            var past = journalFight == -2 ? instance : journalFight >= 0 && journalFight < book.History.Count ? book.History[journalFight] : null;
+            var all = book.AllFights();
+            var past = journalFight == -3 ? all : journalFight == -2 ? instance : journalFight >= 0 && journalFight < book.History.Count ? book.History[journalFight] : null;
             if (past == null) journalFight = -1;
             var seconds = past?.Seconds ?? book.Seconds;
             journalTotals = past != null ? past.Totals : book.Totals;
             var duration = seconds > 0 ? $"{(int)seconds / 60:00}:{(int)seconds % 60:00}" : "";
-            var fightLabel = past != null && journalFight == -2 ? InstanceLabel(past) : past != null ? FightLabel(past.Start, past.Title, past.Seconds) : book.HasData ? "Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, seconds) : "Aucun combat";
+            var fightLabel = past != null && journalFight == -3 ? AllLabel(past) : past != null && journalFight == -2 ? InstanceLabel(past) : past != null ? FightLabel(past.Start, past.Title, past.Seconds) : book.HasData ? "Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, seconds) : "Aucun combat";
             ImGui.SetNextItemWidth(420 * scale);
             if (ImGui.BeginCombo("##journalfight", fightLabel))
             {
                 // Croix à droite de chaque combat : vrai quand on clique dessus. La liste reste ouverte.
-                var crossWidth = ImGui.CalcTextSize("x").X + 12 * scale;
-                var rowWidth = Math.Max(ImGui.GetContentRegionAvail().X, 400 * scale) - crossWidth - ImGui.GetStyle().ItemSpacing.X;
-                bool Cross(string id)
+                // Largeur tirée du texte le plus long, jamais de celle de la liste : sinon la liste s'agrandit à chaque image.
+                var rowWidth = Math.Max(360 * scale, ImGui.CalcTextSize(fightLabel).X);
+                if (book.HasData) rowWidth = Math.Max(rowWidth, ImGui.CalcTextSize("Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, book.Seconds)).X);
+                if (instance != null) rowWidth = Math.Max(rowWidth, ImGui.CalcTextSize(InstanceLabel(instance)).X);
+                if (all != null) rowWidth = Math.Max(rowWidth, ImGui.CalcTextSize(AllLabel(all)).X);
+                foreach (var h in book.History) rowWidth = Math.Max(rowWidth, ImGui.CalcTextSize(FightLabel(h.Start, h.Title, h.Seconds)).X);
+                if (ImGui.IsWindowAppearing()) journalClearAsked = false;
+                bool Cross(string id, string tip = "Effacer ce combat")
                 {
                     ImGui.SameLine();
                     var clicked = ImGui.SmallButton("x##" + id);
-                    if (ImGui.IsItemHovered()) ImGui.SetTooltip("Effacer ce combat");
+                    if (ImGui.IsItemHovered()) ImGui.SetTooltip(tip);
                     return clicked;
                 }
 
@@ -98,6 +134,23 @@ public sealed partial class MeterWindow
                 // Pas de croix sur un combat en cours : il se remplirait de nouveau aussitôt.
                 if (book.HasData && !book.InCombat && Cross("delete-1")) book.Clear();
                 if (instance != null && ImGui.Selectable(InstanceLabel(instance) + "##fight-2", journalFight == -2)) journalFight = -2;
+                if (all != null && ImGui.Selectable(AllLabel(all) + "##fight-3", journalFight == -3)) journalFight = -3;
+                if (book.History.Count > 0 || (book.HasData && !book.InCombat))
+                {
+                    // Rien ne permet de revenir en arrière : il faut cliquer deux fois.
+                    ImGui.PushStyleColor(ImGuiCol.Text, Ui.Gold);
+                    var erase = ImGui.Selectable((journalClearAsked ? "Clique encore pour tout effacer" : "Tout effacer") + "##fightall", false, ImGuiSelectableFlags.DontClosePopups, new Vector2(rowWidth, 0));
+                    ImGui.PopStyleColor();
+                    erase |= Cross("deleteall", "Effacer tous les combats");
+                    if (erase && journalClearAsked)
+                    {
+                        book.DeleteAll();
+                        journalFight = -1;
+                    }
+
+                    if (erase) journalClearAsked = !journalClearAsked;
+                }
+
                 ImGui.Separator();
                 for (var f = 0; f < book.History.Count; f++)
                 {
@@ -153,22 +206,30 @@ public sealed partial class MeterWindow
     // Liste des joueurs : une barre par joueur, longueur = part du meilleur.
     private void DrawJournalPlayers(List<LogPlayer> players, double seconds, float scale)
     {
-        if (!ImGui.BeginChild("##journalplayers", new Vector2(230 * scale, 0), true)) { ImGui.EndChild(); return; }
+        // Assez large pour le plus long nom et ses chiffres ; par paliers, pour ne pas bouger à chaque coup.
+        seconds = Math.Max(1, seconds);
+        string Numbers(double total) => $"{Short((float)total)}  {Short((float)(total / seconds))}/s";
+        var needed = players.Max(p => ImGui.CalcTextSize(p.Name).X + ImGui.CalcTextSize(Numbers(JTotal(p))).X) + 24 * scale + ImGui.GetStyle().WindowPadding.X * 2 + ImGui.GetStyle().ScrollbarSize;
+        var step = 20 * scale;
+        var panel = Math.Clamp(MathF.Ceiling(needed / step) * step, 230 * scale, Math.Max(230 * scale, ImGui.GetContentRegionAvail().X * 0.45f));
+        if (!ImGui.BeginChild("##journalplayers", new Vector2(panel, 0), true)) { ImGui.EndChild(); return; }
         var draw = ImGui.GetWindowDrawList();
         var width = ImGui.GetContentRegionAvail().X;
         var height = MathF.Max(Math.Max(Config.MeterRowHeight, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
         var best = Math.Max(1, players.Max(JTotal));
-        seconds = Math.Max(1, seconds);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 2 * scale));
         foreach (var p in players)
         {
             var total = JTotal(p);
             var at = ImGui.GetCursorScreenPos();
             DrawBar(draw, at, width, height, (float)(total / best), JobColorOf(p), Config.MeterBarOpacity / 100f);
-            draw.PushClipRect(at, at + new Vector2(width, height), true);
             var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
-            var right = $"{Short((float)total)}  {Short((float)(total / seconds))}/s";
+            var right = Numbers(total);
+            // Fenêtre trop étroite : le nom est coupé, il ne passe jamais sous les chiffres.
+            draw.PushClipRect(at, at + new Vector2(Math.Max(0, width - ImGui.CalcTextSize(right).X - 10 * scale), height), true);
             Outlined(draw, new Vector2(at.X + 4 * scale, textY), p.Name, Config.MeterTextColor, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
+            draw.PopClipRect();
+            draw.PushClipRect(at, at + new Vector2(width, height), true);
             Outlined(draw, new Vector2(at.X + width - ImGui.CalcTextSize(right).X - 4 * scale, textY), right, Config.MeterTextColor, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
             draw.PopClipRect();
             if (p.Name == journalPlayer)
@@ -304,7 +365,7 @@ public sealed partial class MeterWindow
                     else if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.Id, out var action)) icon = action.Icon;
                 }
 
-                Row(icon, s.Name, cellRows[i], ranked > 0 ? (float)(Rank(s, mode) / ranked) : 0, color, true);
+                Row(icon, s.Name, cellRows[i], ranked > 0 ? (float)(Rank(s, mode) / ranked) : 0, SkillColor(s, mode, color), true);
             }
 
             if (skills.Count > 0) Row(0, "Total", totalCells, 0, color, false);

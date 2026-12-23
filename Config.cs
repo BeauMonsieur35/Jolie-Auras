@@ -296,6 +296,7 @@ public sealed class Config : IPluginConfiguration
     public int MeterRowHeight { get; set; } = 20;
     public int MeterFontSize { get; set; } = 16;
     public int MeterOpacity { get; set; } = 60;
+    // 0 : dégâts, 1 : soins.
     public int MeterMode { get; set; }
     public bool MeterHideEmpty { get; set; }
     public bool MeterPreview { get; set; }

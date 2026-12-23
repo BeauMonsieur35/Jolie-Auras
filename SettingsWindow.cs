@@ -1411,7 +1411,7 @@ public sealed partial class SettingsWindow
         ImGui.TextDisabled(plugin.MeterStatus);
         var visible = !Config.MeterHidden;
         var elementColors = Config.MeterElementColors;
-        if (ImGui.Checkbox("Détail des compétences : barres colorées selon l'élément (feu, glace, foudre…)##meter", ref elementColors)) { Config.MeterElementColors = elementColors; changed = true; }
+        if (ImGui.Checkbox("Journal détaillé (J) : barres de dégâts colorées selon l'élément (feu, glace, foudre…)##meter", ref elementColors)) { Config.MeterElementColors = elementColors; changed = true; }
         if (ImGui.Checkbox("Afficher la fenêtre (le bouton « - » la cache ; clic droit sur le bouton rond ou /ja degats pour la réafficher)", ref visible)) { Config.MeterHidden = !visible; changed = true; }
         var preview = Config.MeterPreview;
         if (ImGui.Checkbox("Aperçu : fausses lignes pour régler l'apparence (tant que les réglages sont ouverts)", ref preview)) { Config.MeterPreview = preview; changed = true; }

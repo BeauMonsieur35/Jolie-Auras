@@ -156,8 +156,32 @@ public sealed class ActBook
         if (first != null && players.Count > 0) fights.Insert(0, Snapshot());
         var last = fights.Count > 0 ? fights.Max(f => f.Visit) : 0;
         if (last == 0) return instance = null;
-        fights = fights.Where(f => f.Visit == last).ToList();
+        return instance = Merge(fights.Where(f => f.Visit == last).ToList(), true);
+    }
 
+    private LogFight? everything;
+    private DateTime everythingUntil;
+
+    // Tous les combats gardés, additionnés. Null s'il n'y en a aucun.
+    public LogFight? AllFights()
+    {
+        if (DateTime.UtcNow < everythingUntil) return everything;
+        everythingUntil = DateTime.UtcNow.AddSeconds(0.5);
+        var fights = new List<LogFight>(History);
+        if (first != null && players.Count > 0) fights.Insert(0, Snapshot());
+        return everything = fights.Count == 0 ? null : Merge(fights, false);
+    }
+
+    // Rang du combat en cours à cette heure : -1 pour le dernier, sinon sa place dans l'historique.
+    public int FightAt(DateTime time)
+    {
+        if (HasData && currentStart <= time) return -1;
+        var index = History.FindIndex(f => f.Start <= time);
+        return index >= 0 ? index : -1;
+    }
+
+    private static LogFight Merge(List<LogFight> fights, bool zone)
+    {
         var merged = new Dictionary<string, LogPlayer>();
         foreach (var fight in fights)
         foreach (var p in fight.Players)
@@ -191,10 +215,11 @@ public sealed class ActBook
         }
 
         var oldest = fights[^1];
-        return instance = new LogFight
+        var count = $"{fights.Count} combat{(fights.Count > 1 ? "s" : "")}";
+        return new LogFight
         {
-            Title = $"{oldest.Title} ({fights.Count} combat{(fights.Count > 1 ? "s" : "")})", Start = oldest.Start,
-            Seconds = fights.Sum(f => f.Seconds), Players = merged.Values.ToList(), Visit = last,
+            Title = zone ? $"{oldest.Title} ({count})" : count, Start = oldest.Start,
+            Seconds = fights.Sum(f => f.Seconds), Players = merged.Values.ToList(), Visit = oldest.Visit,
         };
     }
 
@@ -222,14 +247,22 @@ public sealed class ActBook
         actSeconds = 0;
         actDamage = 0;
         first = null;
-        instanceUntil = DateTime.MinValue;
+        instanceUntil = everythingUntil = DateTime.MinValue;
     }
 
     // Efface un combat de l'historique ; il ne compte plus non plus dans « Dernière instance ».
     public void Delete(LogFight fight)
     {
         History.Remove(fight);
-        instanceUntil = DateTime.MinValue;
+        instanceUntil = everythingUntil = DateTime.MinValue;
+    }
+
+    // Efface tout, sauf un combat en cours.
+    public void DeleteAll()
+    {
+        History.Clear();
+        if (!inCombat) Clear();
+        instanceUntil = everythingUntil = DateTime.MinValue;
     }
 
     public bool InCombat => inCombat;
