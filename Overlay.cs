@@ -1066,6 +1066,7 @@ public sealed partial class Overlay
 
     private Vector2 roleRaw;
     private bool roleDragging;
+    private double dissipatedAt = double.MinValue;
 
     // Rappels de rôle : posture de tank et nourriture. Quand l'effet manque, une grande icône en surbrillance apparaît
     // (côte à côte s'il y en a deux) ; elle disparaît dès que l'effet est actif.
@@ -1074,6 +1075,8 @@ public sealed partial class Overlay
     {
         var missing = new List<uint>();
         var unlocked = !Config.Locked;
+        // Jamais en combat (toujours montrés déverrouillé, pour les déplacer).
+        if (!unlocked && Plugin.Condition[ConditionFlag.InCombat]) return;
         if (Config.RoleReminder && player.ClassJob.RowId is 19 or 1 or 21 or 3 or 32 or 37)
         {
             // Posture : Iron Will (Paladin), Defiance (Guerrier), Grit (Chevalier noir), Royal Guard (Pistosabreur).
@@ -1088,7 +1091,9 @@ public sealed partial class Overlay
         if (Config.PetReminder && player.ClassJob.RowId is 26 or 27 or 28)
         {
             var hasPet = Plugin.Objects.Any(o => o.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.BattleNpc && o.OwnerId == player.EntityId);
-            if (unlocked || !hasPet) missing.Add(100000u + (player.ClassJob.RowId == 28 ? 17215u : 25798u));
+            // Dissipation (791) renvoie la fée, qui revient seule à la fin de l'effet : pas de rappel, avec quelques secondes pour son retour.
+            if (plugin.Data.BuffLeft(791, false, player, null) != null) dissipatedAt = ImGui.GetTime();
+            if (unlocked || (!hasPet && ImGui.GetTime() - dissipatedAt > 4)) missing.Add(100000u + (player.ClassJob.RowId == 28 ? 17215u : 25798u));
         }
 
         // Sage : Kardia absente (statut 2604 sur toi) ; 100000 + id de l'action Kardia.
