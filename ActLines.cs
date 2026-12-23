@@ -10,16 +10,18 @@ namespace JolieAuras;
 public readonly record struct ActTick(uint Target, uint Source, bool Heal, uint Amount, uint Status);
 
 // Lignes du journal de combat reçues d'IINACT par son serveur WebSocket, comme le fait EmberOverlay.
-// Seuls les ticks (DoT / HoT) dont la source est ton personnage sont gardés ; ils sont lus sur le fil principal (voir MeterClient.Update).
+// Elles sont rangées dans des files lues sur le fil principal (voir MeterClient.Update).
 public sealed class ActLines : IDisposable
 {
     private const string Address = "ws://127.0.0.1:10501/ws";
     private readonly CancellationTokenSource stop = new();
     private readonly ConcurrentQueue<ActTick> queue = new();
+    private readonly ConcurrentQueue<string[]> lines = new();
 
     // Identifiant de ton personnage, mis à jour par le fil principal.
     public volatile uint MyId;
     public volatile string Status = "Pas encore connecté";
+    public volatile bool Connected;
 
     public ActLines()
     {
@@ -27,6 +29,9 @@ public sealed class ActLines : IDisposable
     }
 
     public bool TryDequeue(out ActTick tick) => queue.TryDequeue(out tick);
+
+    // Lignes utiles au journal détaillé : 03 (combattant), 21 et 22 (compétences), 24 (ticks).
+    public bool TryDequeueLine(out string[] line) => lines.TryDequeue(out line!);
 
     private async Task Loop(CancellationToken token)
     {
@@ -39,6 +44,7 @@ public sealed class ActLines : IDisposable
                 var subscribe = Encoding.UTF8.GetBytes("{\"call\":\"subscribe\",\"events\":[\"LogLine\"]}");
                 await socket.SendAsync(subscribe, WebSocketMessageType.Text, true, token);
                 Status = "Connecté aux lignes d'ACT";
+                Connected = true;
                 var buffer = new byte[16384];
                 var text = new StringBuilder();
                 while (socket.State == WebSocketState.Open && !token.IsCancellationRequested)
@@ -62,6 +68,7 @@ public sealed class ActLines : IDisposable
                 Status = "Lignes d'ACT indisponibles : " + e.GetType().Name;
             }
 
+            Connected = false;
             try { await Task.Delay(5000, token); }
             catch (OperationCanceledException) { return; }
         }
@@ -75,9 +82,16 @@ public sealed class ActLines : IDisposable
         {
             if (!message.Contains("\"LogLine\"", StringComparison.Ordinal)) return;
             var data = JObject.Parse(message);
-            if (data["type"]?.ToString() != "LogLine" || data["line"] is not JArray array || array.Count < 19) return;
-            // 24 : tick d'un effet sur la durée. 2 = cible, 4 = DoT ou HoT, 5 = effet, 6 = montant, 17 = source.
-            if (array[0].ToString() != "24") return;
+            if (data["type"]?.ToString() != "LogLine" || data["line"] is not JArray array || array.Count < 4) return;
+            var type = array[0].ToString();
+            if (type is not ("03" or "21" or "22" or "24")) return;
+
+            // Le journal détaillé lit toutes ces lignes (sur le fil principal).
+            lines.Enqueue(array.Select(t => t.ToString()).ToArray());
+            while (lines.Count > 20000) lines.TryDequeue(out _);
+
+            // Ticks de tes effets : pour les chiffres flottants. 24 : 2 = cible, 4 = DoT ou HoT, 5 = effet, 6 = montant, 17 = source.
+            if (type != "24" || array.Count < 19) return;
             var kind = array[4].ToString();
             if (kind is not ("DoT" or "HoT")) return;
             var me = MyId;

@@ -146,6 +146,9 @@ public sealed class MeterClient : IDisposable
         // Ticks lus dans les lignes d'ACT : transmis ici, sur le fil principal.
         actLines.MyId = Plugin.Objects.LocalPlayer?.EntityId ?? 0;
         while (actLines.TryDequeue(out var line)) ActTick?.Invoke(line.Target, line.Source, line.Heal, line.Amount, line.Status);
+        // Journal détaillé : les lignes d'ACT sont additionnées pendant le combat.
+        Book.SetCombat(Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]);
+        while (actLines.TryDequeueLine(out var raw)) Book.Process(raw);
         if (DateTime.UtcNow < nextTry) return;
         nextTry = DateTime.UtcNow.AddSeconds(5);
         if (Plugin.Objects.LocalPlayer == null) return;
@@ -504,6 +507,9 @@ public sealed class MeterClient : IDisposable
     public static event Action<uint, uint, bool, uint, uint>? ActTick; // cible, source, soin ?, montant, statut
     private readonly ActLines actLines = new();
     public string ActStatus => actLines.Status;
+    public bool ActConnected => actLines.Connected;
+    // Journal détaillé du combat en cours, d'après les lignes d'ACT.
+    public ActBook Book { get; } = new();
     private Hook<FFXIVClientStructs.FFXIV.Client.Network.PacketDispatcher.Delegates.HandleActorControlPacket>? controlHook;
 
     private unsafe void StartTickHook()

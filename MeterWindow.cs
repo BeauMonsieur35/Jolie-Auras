@@ -9,7 +9,7 @@ using Dalamud.Interface.Textures;
 namespace JolieAuras;
 
 // Journal de combat : une ligne par joueur, barre de la couleur du job, données d'IINACT.
-public sealed class MeterWindow : IDisposable
+public sealed partial class MeterWindow : IDisposable
 {
     private readonly Plugin plugin;
     private readonly MeterClient client = new();
@@ -59,6 +59,7 @@ public sealed class MeterWindow : IDisposable
     public void Draw(List<(Vector2 Min, Vector2 Max)> covers)
     {
         if (!Config.MeterEnabled) return;
+        DrawJournal();
         WatchZone();
         DrawClearAsk();
         if (Config.MeterHidden)
@@ -243,7 +244,7 @@ public sealed class MeterWindow : IDisposable
         var historyText = shown < 0 ? "En cours" : $"Combat {shown + 1}"; // sur « Total », ce bouton ramène directement à « En cours »
         var square = ImGui.GetFrameHeight();
         var historyWidth = ImGui.CalcTextSize(historyText).X + ImGui.GetStyle().FramePadding.X * 2;
-        var historyX = ImGui.GetWindowContentRegionMax().X - historyWidth - (ImGui.GetStyle().ItemSpacing.X + square) * 2;
+        var historyX = ImGui.GetWindowContentRegionMax().X - historyWidth - (ImGui.GetStyle().ItemSpacing.X + square) * 3;
         // Bouton « Total », juste à gauche de l'historique : le journal passe sur le cumul de tous les combats enregistrés (seulement s'il reste de la place après les onglets).
         var modesEnd = ImGui.GetItemRectMax().X - (ImGui.GetWindowPos().X + ImGui.GetStyle().WindowPadding.X);
         var instanceWidth = ImGui.CalcTextSize("Total").X + ImGui.GetStyle().FramePadding.X * 2;
@@ -264,6 +265,9 @@ public sealed class MeterWindow : IDisposable
         }
 
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(shown == -2 ? "Revenir au combat en cours" : "Combats précédents");
+        ImGui.SameLine();
+        if (journalOpen ? Ui.GoldButton("J##meterjournal", new Vector2(square)) : ImGui.Button("J##meterjournal", new Vector2(square))) ToggleJournal();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Journal détaillé : compétences, lancers, critiques… d'après les lignes d'ACT");
         ImGui.SameLine();
         if (ImGui.Button("x##meterclear", new Vector2(square)))
         {

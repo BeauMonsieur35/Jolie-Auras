@@ -1,0 +1,247 @@
+using System.Globalization;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.GameFonts;
+using Dalamud.Interface.Textures;
+using Dalamud.Interface.Utility;
+
+namespace JolieAuras;
+
+// Journal détaillé façon FFLogs : à gauche les joueurs du combat, à droite le détail de leurs compétences
+// (total, part, lancers, moyennes, critiques, coups directs, débit). Tout vient des lignes du journal d'ACT.
+public sealed partial class MeterWindow
+{
+    private bool journalOpen;
+    private int journalMode;
+    private string? journalPlayer;
+
+    public void ToggleJournal()
+    {
+        journalOpen = !journalOpen;
+        if (journalOpen) journalMode = Math.Clamp(Config.MeterMode, 0, 2);
+    }
+
+    private static string Pct(double value) => value.ToString("0.0", CultureInfo.InvariantCulture) + "%";
+
+    // Abréviation du job d'un joueur : celle d'IINACT si elle la donne, sinon celle lue dans le journal d'ACT.
+    private string JobOf(LogPlayer player)
+    {
+        var known = client.Current?.Combatants.FirstOrDefault(c => c.Name == player.Name);
+        if (known != null && known.Job.Length > 0) return known.Job.ToUpperInvariant();
+        if (player.Job != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(player.Job, out var row))
+            return row.Abbreviation.ExtractText().ToUpperInvariant();
+        return "";
+    }
+
+    private Vector4 JobColorOf(LogPlayer player) => JobColors.TryGetValue(JobOf(player), out var c) ? c : Ui.Gold;
+
+    private void DrawJournal()
+    {
+        if (!journalOpen) return;
+        var book = client.Book;
+        var scale = ImGuiHelpers.GlobalScale;
+
+        Ui.PushStyle();
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.065f, 0.065f, 0.085f, Math.Max(0.85f, Config.MeterOpacity / 100f)));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10, 8) * scale);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 4) * scale);
+        ImGuiHelpers.ForceNextWindowMainViewport();
+        ImGui.SetNextWindowSize(new Vector2(900, 480) * scale, ImGuiCond.FirstUseEver);
+        var open = true;
+        if (ImGui.Begin("Journal détaillé###jolieaurasjournal", ref open, ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing))
+        {
+            for (var i = 0; i < Modes.Length; i++)
+            {
+                if (i > 0) ImGui.SameLine();
+                var label = (i == 2 ? "Dégâts subis" : Modes[i]) + "##journalmode" + i;
+                if ((i == journalMode ? Ui.GoldButton(label) : ImGui.Button(label)) && i != journalMode) journalMode = i;
+            }
+
+            ImGui.SameLine();
+            var seconds = book.Seconds;
+            var duration = seconds > 0 ? $"{(int)seconds / 60:00}:{(int)seconds % 60:00}" : "";
+            ImGui.TextColored(Ui.Muted, client.ActConnected ? $"Lignes d'ACT reçues   {duration}" : client.ActStatus);
+            ImGui.Separator();
+
+            if (!book.HasData)
+            {
+                ImGui.TextDisabled(client.ActConnected
+                    ? "En attente d'un combat. Le détail se remplit à partir du premier coup."
+                    : "Pas de lignes d'ACT : IINACT doit être lancé et son serveur actif (le compteur de JolieAuras doit être activé).");
+            }
+            else
+            {
+                using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
+                {
+                    var players = book.Players.Where(p => p.Total(journalMode) > 0).OrderByDescending(p => p.Total(journalMode)).ToList();
+                    if (players.Count == 0) ImGui.TextDisabled("Rien à afficher dans ce mode pour l'instant.");
+                    else
+                    {
+                        var mine = Plugin.Objects.LocalPlayer?.Name.TextValue;
+                        if (journalPlayer == null || players.All(p => p.Name != journalPlayer))
+                            journalPlayer = players.FirstOrDefault(p => p.Name == mine)?.Name ?? players[0].Name;
+                        DrawJournalPlayers(players, scale);
+                        ImGui.SameLine();
+                        DrawJournalSkills(players.First(p => p.Name == journalPlayer), seconds, scale);
+                    }
+                }
+            }
+        }
+
+        ImGui.End();
+        ImGui.PopStyleVar(2);
+        ImGui.PopStyleColor();
+        Ui.PopStyle();
+        if (!open) journalOpen = false;
+    }
+
+    // Liste des joueurs : une barre par joueur, longueur = part du meilleur.
+    private void DrawJournalPlayers(List<LogPlayer> players, float scale)
+    {
+        if (!ImGui.BeginChild("##journalplayers", new Vector2(230 * scale, 0), true)) { ImGui.EndChild(); return; }
+        var draw = ImGui.GetWindowDrawList();
+        var width = ImGui.GetContentRegionAvail().X;
+        var height = MathF.Max(Math.Max(Config.MeterRowHeight, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
+        var best = Math.Max(1, players.Max(p => p.Total(journalMode)));
+        var seconds = Math.Max(1, client.Book.Seconds);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 2 * scale));
+        foreach (var p in players)
+        {
+            var total = p.Total(journalMode);
+            var at = ImGui.GetCursorScreenPos();
+            DrawBar(draw, at, width, height, (float)(total / best), JobColorOf(p), Config.MeterBarOpacity / 100f);
+            draw.PushClipRect(at, at + new Vector2(width, height), true);
+            var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
+            var right = $"{Short((float)total)}  {Short((float)(total / seconds))}/s";
+            Outlined(draw, new Vector2(at.X + 4 * scale, textY), p.Name, Config.MeterTextColor, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
+            Outlined(draw, new Vector2(at.X + width - ImGui.CalcTextSize(right).X - 4 * scale, textY), right, Config.MeterTextColor, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
+            draw.PopClipRect();
+            if (p.Name == journalPlayer)
+                draw.AddRect(at, at + new Vector2(width, height), ImGui.GetColorU32(Ui.Gold), 0, ImDrawFlags.None, MathF.Max(1, MathF.Round(scale)));
+            if (ImGui.InvisibleButton("##jp" + p.Name, new Vector2(width, height))) journalPlayer = p.Name;
+        }
+
+        ImGui.PopStyleVar();
+        ImGui.EndChild();
+    }
+
+    // Détail d'un joueur : une barre par compétence avec ses colonnes, puis une ligne de total.
+    private void DrawJournalSkills(LogPlayer player, double seconds, float scale)
+    {
+        if (!ImGui.BeginChild("##journalskills", Vector2.Zero, false)) { ImGui.EndChild(); return; }
+        var mode = journalMode;
+        seconds = Math.Max(1, seconds);
+        var skills = player.Book(mode).Values.OrderByDescending(s => s.Amount).ToList();
+        var total = skills.Sum(s => s.Amount);
+        var rateName = mode == 1 ? "HPS" : mode == 2 ? "par s" : "DPS";
+        ImGui.TextColored(JobColorOf(player), player.Name.ToUpperInvariant());
+        ImGui.SameLine();
+        ImGui.TextColored(Ui.Muted, $"{Short((float)total)}   {Short((float)(total / seconds))} {rateName}");
+
+        var headers = mode switch
+        {
+            1 => new[] { "Total", "%", "Lancers", "Moy./lancer", "Touches", "Moy./touche", "Crit %", rateName },
+            2 => new[] { "Total", "%", "Touches", "Moy./touche", rateName },
+            _ => new[] { "Total", "%", "Lancers", "Moy./lancer", "Touches", "Moy./touche", "Crit %", "Direct %", rateName },
+        };
+
+        string[] CellsOf(LogSkill s)
+        {
+            var share = total > 0 ? Pct(s.Amount / total * 100) : "-";
+            var hits = Math.Max(1, s.Hits);
+            var crit = s.Tick ? "-" : Pct(s.Crits * 100.0 / hits);
+            var direct = s.Tick ? "-" : Pct(s.Directs * 100.0 / hits);
+            var casts = s.Tick || s.Casts == 0 ? "-" : s.Casts.ToString(CultureInfo.InvariantCulture);
+            var perCast = s.Tick || s.Casts == 0 ? "-" : Short((float)(s.Amount / s.Casts));
+            var average = Short((float)(s.Amount / hits));
+            var rate = Short((float)(s.Amount / seconds));
+            return mode switch
+            {
+                1 => new[] { Short((float)s.Amount), share, casts, perCast, s.Hits.ToString(CultureInfo.InvariantCulture), average, crit, rate },
+                2 => new[] { Short((float)s.Amount), share, s.Hits.ToString(CultureInfo.InvariantCulture), average, rate },
+                _ => new[] { Short((float)s.Amount), share, casts, perCast, s.Hits.ToString(CultureInfo.InvariantCulture), average, crit, direct, rate },
+            };
+        }
+
+        var cellRows = skills.Select(CellsOf).ToList();
+        var totalCells = mode switch
+        {
+            1 => new[] { Short((float)total), "100%", skills.Sum(s => s.Casts).ToString(CultureInfo.InvariantCulture), "", skills.Sum(s => s.Hits).ToString(CultureInfo.InvariantCulture), "", "", Short((float)(total / seconds)) },
+            2 => new[] { Short((float)total), "100%", skills.Sum(s => s.Hits).ToString(CultureInfo.InvariantCulture), "", Short((float)(total / seconds)) },
+            _ => new[] { Short((float)total), "100%", skills.Sum(s => s.Casts).ToString(CultureInfo.InvariantCulture), "", skills.Sum(s => s.Hits).ToString(CultureInfo.InvariantCulture), "", "", "", Short((float)(total / seconds)) },
+        };
+
+        var fullWidth = ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ScrollbarSize;
+        var widths = new float[headers.Length];
+        for (var k = 0; k < headers.Length; k++)
+        {
+            var wide = Math.Max(ImGui.CalcTextSize(headers[k]).X, ImGui.CalcTextSize(totalCells[k]).X);
+            if (cellRows.Count > 0) wide = Math.Max(wide, cellRows.Max(c => ImGui.CalcTextSize(c[k]).X));
+            widths[k] = wide + 18 * scale;
+        }
+
+        float ColumnEnd(int k)
+        {
+            var x = fullWidth;
+            for (var j = headers.Length - 1; j > k; j--) x -= widths[j];
+            return x - 4 * scale;
+        }
+
+        var head = ImGui.GetCursorScreenPos();
+        var headDraw = ImGui.GetWindowDrawList();
+        headDraw.AddText(head + new Vector2(4 * scale, 0), ImGui.GetColorU32(Ui.Muted), "Compétence");
+        for (var k = 0; k < headers.Length; k++)
+            headDraw.AddText(head + new Vector2(ColumnEnd(k) - ImGui.CalcTextSize(headers[k]).X, 0), ImGui.GetColorU32(Ui.Muted), headers[k]);
+        ImGui.Dummy(new Vector2(fullWidth, ImGui.GetTextLineHeight() + 2 * scale));
+
+        if (ImGui.BeginChild("##journalrows", Vector2.Zero, false))
+        {
+            var draw = ImGui.GetWindowDrawList();
+            var height = MathF.Max(Math.Max(Config.MeterRowHeight, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
+            var color = JobColorOf(player);
+            var textColor = Config.MeterTextColor;
+
+            void Row(uint icon, string name, string[] cells, float share, Vector4 barColor, bool bar)
+            {
+                var at = ImGui.GetCursorScreenPos();
+                if (bar) DrawBar(draw, at, fullWidth, height, share, barColor, Config.MeterBarOpacity / 100f);
+                draw.PushClipRect(at, at + new Vector2(fullWidth, height), true);
+                var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
+                var nameX = at.X + 4 * scale;
+                if (icon != 0)
+                {
+                    var side = height - 2 * scale;
+                    var iconAt = new Vector2(at.X + 2 * scale, at.Y + scale);
+                    draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, iconAt, iconAt + new Vector2(side));
+                    nameX = iconAt.X + side + 3 * scale;
+                }
+
+                Outlined(draw, new Vector2(nameX, textY), name, textColor, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
+                for (var k = 0; k < cells.Length; k++)
+                    Outlined(draw, new Vector2(at.X + ColumnEnd(k) - ImGui.CalcTextSize(cells[k]).X, textY), cells[k], textColor, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
+                draw.PopClipRect();
+                ImGui.Dummy(new Vector2(fullWidth, height));
+            }
+
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 1 * scale));
+            for (var i = 0; i < skills.Count; i++)
+            {
+                var s = skills[i];
+                uint icon = 0;
+                if (s.Id != 0)
+                {
+                    if (s.Tick) { if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(s.Id, out var status)) icon = status.Icon; }
+                    else if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(s.Id, out var action)) icon = action.Icon;
+                }
+
+                Row(icon, s.Name, cellRows[i], total > 0 ? (float)(s.Amount / total) : 0, color, true);
+            }
+
+            if (skills.Count > 0) Row(0, "Total", totalCells, 0, color, false);
+            ImGui.PopStyleVar();
+        }
+
+        ImGui.EndChild();
+        ImGui.EndChild();
+    }
+}
