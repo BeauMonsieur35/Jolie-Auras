@@ -143,6 +143,9 @@ public sealed class MeterClient : IDisposable
     public void Update()
     {
         playerName = Plugin.Objects.LocalPlayer?.Name.TextValue ?? playerName;
+        // Ticks lus dans les lignes d'ACT : transmis ici, sur le fil principal.
+        actLines.MyId = Plugin.Objects.LocalPlayer?.EntityId ?? 0;
+        while (actLines.TryDequeue(out var line)) ActTick?.Invoke(line.Target, line.Source, line.Heal, line.Amount, line.Status);
         if (DateTime.UtcNow < nextTry) return;
         nextTry = DateTime.UtcNow.AddSeconds(5);
         if (Plugin.Objects.LocalPlayer == null) return;
@@ -497,6 +500,10 @@ public sealed class MeterClient : IDisposable
     // Ticks de dégâts (DoT) et de soins (HoT) sur la durée : le jeu les envoie dans un paquet de contrôle d'acteur (catégorie 23).
     public static event Action<uint, uint, bool, uint, uint>? Tick; // cible, source, soin ?, montant, statut
     public static event Action<uint, uint, string>? Miss; // lanceur, cible, texte (« Invulnérable », « Raté »)
+    // Mêmes ticks, lus dans les lignes de journal d'ACT (source = toi, vérifiée par ACT).
+    public static event Action<uint, uint, bool, uint, uint>? ActTick; // cible, source, soin ?, montant, statut
+    private readonly ActLines actLines = new();
+    public string ActStatus => actLines.Status;
     private Hook<FFXIVClientStructs.FFXIV.Client.Network.PacketDispatcher.Delegates.HandleActorControlPacket>? controlHook;
 
     private unsafe void StartTickHook()
@@ -676,6 +683,7 @@ public sealed class MeterClient : IDisposable
     {
         effectHook?.Dispose();
         controlHook?.Dispose();
+        actLines.Dispose();
         provider.UnregisterFunc();
         if (!Connected) return;
         try { Plugin.PluginInterface.GetIpcSubscriber<string, bool>("IINACT.Unsubscribe").InvokeFunc(Receiver); }
