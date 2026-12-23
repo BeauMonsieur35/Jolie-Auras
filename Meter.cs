@@ -147,9 +147,9 @@ public sealed class MeterClient : IDisposable
         actLines.MyId = Plugin.Objects.LocalPlayer?.EntityId ?? 0;
         while (actLines.TryDequeue(out var line)) ActTick?.Invoke(line.Target, line.Source, line.Heal, line.Amount, line.Status);
         // Journal détaillé : les lignes d'ACT sont additionnées pendant le combat.
-        Book.SetCombat(Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]);
+        Book.SetCombat(Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat], Current?.Active == true);
         while (actLines.TryDequeueLine(out var raw)) Book.Process(raw);
-        if (Current is { } shownEncounter) Book.SetTotals(shownEncounter.Combatants, shownEncounter.Active);
+        if (Current is { } shownEncounter) Book.SetTotals(shownEncounter);
         if (DateTime.UtcNow < nextTry) return;
         nextTry = DateTime.UtcNow.AddSeconds(5);
         if (Plugin.Objects.LocalPlayer == null) return;

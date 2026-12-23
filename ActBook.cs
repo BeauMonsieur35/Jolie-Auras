@@ -32,9 +32,11 @@ public sealed class LogPlayer
 }
 
 // Un combat terminé, gardé pour être relu dans le journal.
+// Chiffres d'ACT (via IINACT) pour un joueur, et ce qu'il en reste une fois retirés les coups lus un par un.
 public sealed class LogTotals
 {
     public float Damage, Healed, Taken;
+    public readonly double[] Rest = new double[3];
     public float Of(int mode) => mode switch { 1 => Healed, 2 => Taken, _ => Damage };
 }
 
@@ -68,7 +70,7 @@ public sealed class ActBook
     public bool HasData => players.Count > 0;
 
     // Durée du combat : de la première touche à la dernière (ou à maintenant tant que le combat dure).
-    public double Seconds => first == null ? 0 : Math.Max(1, ((inCombat ? DateTime.UtcNow : last) - first.Value).TotalSeconds);
+    public double Seconds => first == null ? 0 : actSeconds > 0 ? actSeconds : Math.Max(1, ((inCombat ? DateTime.UtcNow : last) - first.Value).TotalSeconds);
 
     public LogPlayer? Find(string name) => players.TryGetValue(name, out var p) ? p : null;
 
@@ -85,22 +87,27 @@ public sealed class ActBook
     }
 
     // Appelé à chaque image avec l'état de combat du jeu : un nouveau combat repart de zéro, en reprenant les 3 dernières secondes.
-    public void SetCombat(bool combat)
+    // Si ACT considère que c'est toujours le même combat (actActive), on continue au lieu de repartir de zéro.
+    public void SetCombat(bool combat, bool actActive)
     {
         if (combat == inCombat) return;
         inCombat = combat;
-        if (combat)
-        {
-            Archive();
-            players.Clear();
-            totals = new();
-            first = null;
-            currentStart = DateTime.Now;
-            currentTitle = ZoneName();
-            var from = DateTime.UtcNow.AddSeconds(-3);
-            foreach (var (time, line) in recent.Where(r => r.Time >= from).ToList()) Apply(line, time);
-        }
-        else combatEnd = DateTime.UtcNow;
+        if (!combat) combatEnd = DateTime.UtcNow;
+        else if (!(actActive && first != null && totals.Count > 0)) Restart();
+    }
+
+    private void Restart()
+    {
+        Archive();
+        players.Clear();
+        totals = new();
+        actSeconds = 0;
+        actDamage = 0;
+        first = null;
+        currentStart = DateTime.Now;
+        currentTitle = ZoneName();
+        var from = DateTime.UtcNow.AddSeconds(-3);
+        foreach (var (time, line) in recent.Where(r => r.Time >= from).ToList()) Apply(line, time);
     }
 
     public void Clear()
@@ -113,29 +120,67 @@ public sealed class ActBook
     private Dictionary<string, LogTotals> totals = new();
     public Dictionary<string, LogTotals> Totals => totals;
 
-    public void SetTotals(IReadOnlyList<MeterCombatant> list, bool active)
+    private MeterEncounter? lastEncounter;
+    private double actSeconds;
+    private float actDamage;
+
+    // Appelé à chaque image ; ne travaille que lorsqu'IINACT a envoyé de nouveaux chiffres.
+    public void SetTotals(MeterEncounter encounter)
     {
-        if (first == null || (inCombat && !active)) return;
+        if (ReferenceEquals(encounter, lastEncounter)) return;
+        lastEncounter = encounter;
+        if (inCombat && !encounter.Active) return; // chiffres du combat d'avant
+        if (!inCombat && (DateTime.UtcNow - combatEnd).TotalSeconds > 15) return; // combat des autres, sans toi
+        // Le total d'ACT retombe : ACT a commencé un nouveau combat.
+        if (encounter.Damage < actDamage * 0.5f)
+        {
+            if (!inCombat) return;
+            Restart();
+        }
+
+        if (first == null) return;
+        actDamage = encounter.Damage;
         var fresh = new Dictionary<string, LogTotals>();
-        foreach (var c in list) fresh[c.Name] = new LogTotals { Damage = c.Damage, Healed = c.Healed, Taken = c.DamageTaken };
+        foreach (var c in encounter.Combatants)
+        {
+            var t = new LogTotals { Damage = c.Damage, Healed = c.Healed, Taken = c.DamageTaken };
+            if (players.TryGetValue(c.Name, out var p))
+                for (var mode = 0; mode < 3; mode++)
+                    t.Rest[mode] = t.Of(mode) - p.Book(mode).Values.Where(s => !Shared(s)).Sum(s => s.Amount);
+            fresh[c.Name] = t;
+            // Durée exacte d'ACT : total / DPS.
+            if (c.Dps > 0 && c.Damage > 0) actSeconds = c.Damage / c.Dps;
+        }
+
         totals = fresh;
     }
 
-    // Total d'un joueur : celui d'ACT s'il est connu, sinon la somme des lignes.
-    public static double PlayerTotal(LogPlayer player, int mode, IReadOnlyDictionary<string, LogTotals>? totals) =>
-        totals != null && totals.TryGetValue(player.Name, out var t) && t.Of(mode) > 0 ? t.Of(mode) : player.Total(mode);
+    // Tick sans numéro d'effet : le jeu n'envoie qu'un montant global, qu'ACT répartit avec son propre calcul.
+    // Les ticks numérotés (Asile) sont exacts et ne sont jamais ajustés.
+    private static bool Shared(LogSkill s) => s.Tick && s.Id == 0;
 
-    // Compétences d'un joueur : les effets sur la durée (ticks) sont ajustés pour que le total soit celui d'ACT, comme le fait ACT.
+    // Total d'un joueur : la somme des compétences affichées.
+    public static double PlayerTotal(LogPlayer player, int mode, IReadOnlyDictionary<string, LogTotals>? totals) =>
+        Calibrated(player, mode, totals).Sum(s => s.Amount);
+
+    // Compétences d'un joueur ; les ticks globaux valent ce qu'ACT compte en plus des coups lus un par un.
     public static List<LogSkill> Calibrated(LogPlayer player, int mode, IReadOnlyDictionary<string, LogTotals>? totals)
     {
         var list = player.Book(mode).Values.ToList();
         if (totals == null || !totals.TryGetValue(player.Name, out var t) || t.Of(mode) <= 0) return list;
-        var direct = list.Where(s => !s.Tick).Sum(s => s.Amount);
-        var ticks = list.Where(s => s.Tick).Sum(s => s.Amount);
-        var wanted = t.Of(mode) - direct;
-        if (ticks <= 0 || wanted <= 0) return list;
-        var factor = wanted / ticks;
-        return list.Select(s => s.Tick ? new LogSkill { Id = s.Id, Name = s.Name, Amount = s.Amount * factor, Casts = s.Casts, Hits = s.Hits, Crits = s.Crits, Directs = s.Directs, Max = s.Max * factor, Min = s.Min * factor, Tick = true } : s).ToList();
+        var rest = t.Rest[mode];
+        if (rest <= 0) return list;
+        var ticks = list.Where(Shared).Sum(s => s.Amount);
+        if (ticks <= 0)
+        {
+            // Aucun tick à son nom dans les lignes, mais ACT lui en attribue (plus de 0,5 % du total).
+            if (rest > t.Of(mode) * 0.005)
+                list.Add(new LogSkill { Name = mode == 1 ? "Soins sur la durée (HoT)" : "Dégâts sur la durée (DoT)", Amount = rest, Tick = true });
+            return list;
+        }
+
+        var factor = rest / ticks;
+        return list.Select(s => Shared(s) ? new LogSkill { Name = s.Name, Amount = s.Amount * factor, Hits = s.Hits, Max = s.Max * factor, Min = s.Min * factor, Tick = true } : s).ToList();
     }
 
     // Combats précédents, du plus récent au plus ancien (20 au maximum).
@@ -163,7 +208,7 @@ public sealed class ActBook
     private void Archive()
     {
         if (first == null || players.Count == 0) return;
-        History.Insert(0, new LogFight { Title = currentTitle, Start = currentStart, Seconds = Math.Max(1, (last - first.Value).TotalSeconds), Players = players.Values.ToList(), Totals = totals });
+        History.Insert(0, new LogFight { Title = currentTitle, Start = currentStart, Seconds = actSeconds > 0 ? actSeconds : Math.Max(1, (last - first.Value).TotalSeconds), Players = players.Values.ToList(), Totals = totals });
         if (History.Count > 20) History.RemoveRange(20, History.Count - 20);
     }
 

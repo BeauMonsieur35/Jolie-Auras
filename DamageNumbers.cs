@@ -104,8 +104,8 @@ public sealed class DamageNumbers : IDisposable
         var hide = false;
         try
         {
-            if (target != null && source != null)
-                hide = AllyHot(target->EntityId, source->EntityId, (FlyTextKind)logKind, value1, actionKind, actionId);
+            if (target != null)
+                hide = AllyHot(target->EntityId, source != null ? source->EntityId : 0u, (FlyTextKind)logKind, value1, actionKind, actionId);
         }
         catch (Exception e) { Plugin.Log.Verbose(e, "Texte à l'écran illisible"); }
 
@@ -116,8 +116,11 @@ public sealed class DamageNumbers : IDisposable
     private bool AllyHot(uint targetId, uint sourceId, FlyTextKind kind, int value, byte actionKind, uint actionId)
     {
         if (!Config.FlyEnabled || kind is not (FlyTextKind.Healing or FlyTextKind.HealingCrit) || value <= 0) return false;
+        // Un tick n'a jamais d'action. Avec une action, c'est un soin direct : le tank qui se soigne avec ses coups, par exemple.
+        // La source ne sert à rien ici : pour un tick, le jeu donne toujours la cible elle-même.
+        if (actionKind != 0 || actionId != 0) return false;
         var me = Plugin.Objects.LocalPlayer;
-        if (me == null || sourceId != me.EntityId || targetId == me.EntityId) return false;
+        if (me == null || targetId == me.EntityId) return false;
         if (Plugin.Objects.SearchByEntityId(targetId) is not Dalamud.Game.ClientState.Objects.Types.IBattleChara target) return false;
         var regen = target.StatusList.FirstOrDefault(s => s.StatusId != 0 && s.SourceId == me.EntityId && IsRegen(s.StatusId));
         if (regen != null) Plugin.Log.Information($"[JolieAuras] soin sur allié : cible={targetId:X} source={sourceId:X} valeur={value} actionKind={actionKind} actionId={actionId} effet={regen.StatusId}");
