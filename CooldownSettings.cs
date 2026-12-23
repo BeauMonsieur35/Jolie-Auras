@@ -129,6 +129,16 @@ public sealed partial class SettingsWindow
         Check("Icône en gris", c.GrayCooling, v => c.GrayCooling = v);
         Number("Opacité (%)", c.CoolingAlpha, 10, 100, v => c.CoolingAlpha = v);
         Check("Temps de recharge", c.ShowTime, v => c.ShowTime = v);
+        if (c.ShowTime)
+        {
+            // Police, couleurs et contour : ceux du « Texte de recharge » des icônes.
+            var time = c.Time(Config);
+            SubBegin();
+            Number("Taille du texte##time", time.Size, 8, 80, v => c.TimeSize = v);
+            Number("Décalage horizontal##time", time.X, -40, 40, v => c.TimeX = v);
+            Number("Décalage vertical##time", time.Y, -40, 40, v => c.TimeY = v);
+            SubEnd();
+        }
 
         Ui.Section("Charges");
         changed |= CooldownText("ch", c.ChargeText());

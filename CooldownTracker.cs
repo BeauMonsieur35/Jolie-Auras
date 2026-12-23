@@ -14,7 +14,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Info;
 
 namespace JolieAuras;
 
-// Textes du Cooldown tracker : charges et durée de l'effet (le temps de recharge reprend le « Texte de recharge » des icônes).
+// Textes du Cooldown tracker : charges et durée de l'effet (le temps de recharge reprend le « Texte de recharge » des icônes, avec sa taille et son décalage à lui).
 public sealed class CdText
 {
     public string Font { get; set; } = "TrumpGothic";
@@ -88,6 +88,17 @@ public sealed class CdConfig
     // Nul au départ : copié du « Texte de recharge » des icônes, puis réglable à part.
     public CdText? EffectText { get; set; }
     public bool ShowTime { get; set; } = true;
+
+    // Temps de recharge : taille fixe et décalage propres au tracker (0 et nul : pas encore copiés du réglage des icônes).
+    public int TimeSize { get; set; }
+    public int? TimeX { get; set; }
+    public int? TimeY { get; set; }
+
+    public (int Size, int X, int Y) Time(Config from)
+    {
+        if (TimeSize == 0) TimeSize = Math.Clamp((int)MathF.Round(IconSize * 0.68f * from.CooldownTextSize / 100f), 8, 80);
+        return (Math.Clamp(TimeSize, 8, 80), TimeX ??= from.CooldownX, TimeY ??= from.CooldownY);
+    }
 
     public CdText Effect(Config from) => Sized(EffectText ??= new CdText
     {
@@ -551,16 +562,16 @@ public sealed partial class Overlay
             Outlined(corner - ImGui.CalcTextSize(text), text, config.Charges.OutlineColor, config.Charges.Outline ? config.Charges.OutlineWidth : 0, config.Charges.Color);
         }
 
-        // Sans style : le texte de recharge des icônes. Les paliers de temps restant s'appliquent dans les deux cas.
+        // Avec un style (durée de l'effet) : toujours comme réglé. Sans style : le texte de recharge des icônes, avec ses paliers.
         void Write(float time, CdText? style)
         {
-            using var font = fonts.Push(style?.Font ?? Config.CooldownFont, GameFontFamily.TrumpGothic, (style != null ? Math.Clamp(style.Points, 8, 80) : unit * 0.68f * Math.Clamp(Config.CooldownTextSize, 40, 300) / 100f) * CooldownSize(time), Config.ExpresswayPath);
+            var own = config.Time(Config);
+            using var font = fonts.Push(style?.Font ?? Config.CooldownFont, GameFontFamily.TrumpGothic, style != null ? Math.Clamp(style.Points, 8, 80) : own.Size * CooldownSize(time), Config.ExpresswayPath);
             var seconds = (int)MathF.Ceiling(time);
             var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
-            var tiered = Config.CooldownByTime && Config.Tiers?.Any(t => time <= t.Seconds) == true;
-            var color = style == null || tiered ? CooldownColor(time) : style.Color;
+            var color = style?.Color ?? CooldownColor(time);
             var outline = style?.Outline ?? Config.CooldownOutline ? style?.OutlineWidth ?? Config.CooldownOutlineWidth : 0;
-            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + new Vector2(style?.X ?? Config.CooldownX, style?.Y ?? Config.CooldownY) * (size.X / 44f), text, style?.OutlineColor ?? Config.CooldownOutlineColor, outline, color);
+            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + new Vector2(style?.X ?? own.X, style?.Y ?? own.Y) * (size.X / 44f), text, style?.OutlineColor ?? Config.CooldownOutlineColor, outline, color);
         }
     }
 
