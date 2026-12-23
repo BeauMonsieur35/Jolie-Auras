@@ -110,7 +110,9 @@ public sealed class Overlay
                         Visibility.WhenInactive => !state.Active,
                         _ => true,
                     };
-                var visible = !Config.Locked || (look.Show ?? baseVisible);
+                // « Toujours masquer si non débloqué » passe avant l'affichage de base et les règles.
+                var locked = entry.HideLocked && entry.Kind == Kind.Cooldown && !entry.IsItem && state.Unavailable;
+                var visible = !Config.Locked || (!locked && (look.Show ?? baseVisible));
                 // Stylish Draw : la carte reste affichée le temps de se retourner avant de disparaître.
                 if (entry.StylishDraw && Config.Locked) visible = CardHold(entry, visible);
                 if (visible || !group.Collapse) list.Add(new Slot(entry, state, visible, look.Glow, buffLeft, look, look.EffectIcon && buffLeft > 0 ? plugin.Data.TrackIcon(entry, player, target) : 0));
@@ -901,12 +903,10 @@ public sealed class Overlay
     }
 
 
-    // Bouton carré fixé au cadre de la mini-carte, dans le style de ses boutons (+, -, boussole) : un clic ouvre ou ferme les réglages.
+    // Boutons carrés fixés au cadre de la mini-carte, dans le style de ses boutons (+, -, boussole) : réglages, et panneau des jobs à sa gauche.
     private unsafe void DrawButton(List<(Vector2 Min, Vector2 Max)> covers)
     {
-        if (!Config.ShowButton) return;
-        var wrap = Plugin.Textures.GetFromManifestResource(typeof(Overlay).Assembly, "JolieAuras.images.icon.png").GetWrapOrDefault();
-        if (wrap == null) return;
+        if (!Config.ShowButton && !Config.ShowJobButton) return;
 
         // Le bouton suit la mini-carte (place et taille) ; carte cachée, bouton caché.
         var map = (FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)Plugin.GameGui.GetAddonByName("_NaviMap").Address;
@@ -917,21 +917,51 @@ public sealed class Overlay
         var size = new Vector2(MathF.Round(Math.Clamp(Config.MapButtonSize, 16, 64) * scale));
         var corner = new Vector2(map->X, map->Y) + new Vector2(map->RootNode->Width, map->RootNode->Height) * scale;
         var rectMin = viewport.Pos + corner - size + new Vector2(Config.MapButtonX, Config.MapButtonY) * scale;
+
+        if (Config.ShowButton && Plugin.Textures.GetFromManifestResource(typeof(Overlay).Assembly, "JolieAuras.images.icon.png").GetWrapOrDefault() is { } wrap)
+        {
+            var (left, right) = MapSquare("##jolieaurasbutton", rectMin, size, scale, covers,
+                "JolieAuras : clic pour ouvrir ou fermer les réglages\nClic droit : afficher ou cacher le journal de combat",
+                // Seulement le rond central de l'icône du plugin, avec une marge comme les symboles de la carte.
+                (draw, min, max, tint) => draw.AddImageRounded(wrap.Handle, min, max, new Vector2(0.14f), new Vector2(0.86f), tint, (max.X - min.X) / 2));
+            if (left) plugin.Settings.IsOpen = !plugin.Settings.IsOpen;
+            if (right)
+            {
+                Config.MeterHidden = !Config.MeterHidden;
+                plugin.Save();
+            }
+        }
+
+        // Panneau des jobs : l'icône du job actuel. Placé par rapport au bouton des réglages, il le suit donc.
+        if (!Config.ShowJobButton || Plugin.Objects.LocalPlayer is not { } player) return;
+        var jobIcon = Plugin.Textures.GetFromGameIcon(new GameIconLookup(62100 + player.ClassJob.RowId)).GetWrapOrEmpty();
+        var beside = rectMin + new Vector2(Config.JobButtonX, Config.JobButtonY) * scale - new Vector2(size.X + 2 * scale, 0);
+        if (MapSquare("##jolieaurasjobbutton", beside, size, scale, covers, "JolieAuras : clic pour ouvrir ou fermer le panneau des jobs",
+                (draw, min, max, tint) => draw.AddImage(jobIcon.Handle, min, max, Vector2.Zero, Vector2.One, tint)).Left)
+            plugin.ToggleJobPanel();
+    }
+
+    // Un bouton de la mini-carte : fond, liserés, image et info-bulle. Renvoie les clics gauche et droit.
+    private static (bool Left, bool Right) MapSquare(string id, Vector2 rectMin, Vector2 size, float scale, List<(Vector2 Min, Vector2 Max)> covers, string tip,
+        Action<ImDrawListPtr, Vector2, Vector2, uint> paint)
+    {
+        var result = (Left: false, Right: false);
         rectMin = new Vector2(MathF.Round(rectMin.X), MathF.Round(rectMin.Y));
         var rectMax = rectMin + size;
 
         // Le bouton passe devant l'interface fixe, mais s'efface derrière les fenêtres que tu ouvres (comme les groupes).
-        if (covers.Any(c => rectMin.X < c.Max.X && rectMax.X > c.Min.X && rectMin.Y < c.Max.Y && rectMax.Y > c.Min.Y)) return;
+        if (covers.Any(c => rectMin.X < c.Max.X && rectMax.X > c.Min.X && rectMin.Y < c.Max.Y && rectMax.Y > c.Min.Y)) return result;
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(rectMin);
         ImGui.SetNextWindowSize(size);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
-        if (ImGui.Begin("##jolieaurasbutton", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus))
+        if (ImGui.Begin(id, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
             var pos = ImGui.GetCursorScreenPos();
-            var clicked = ImGui.InvisibleButton("##jabtn", size);
+            result.Left = ImGui.InvisibleButton("##jabtn", size);
+            result.Right = ImGui.IsItemClicked(ImGuiMouseButton.Right);
             var hovered = ImGui.IsItemHovered();
             var draw = ImGui.GetWindowDrawList();
             var rounding = Math.Max(2f, size.X * 0.1f);
@@ -941,20 +971,14 @@ public sealed class Overlay
             draw.AddRectFilled(pos, pos + size, ImGui.GetColorU32(new Vector4(shade, shade, shade, 1)), rounding);
             draw.AddRect(pos + new Vector2(line), pos + size - new Vector2(line), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.14f)), rounding, ImDrawFlags.None, line);
             draw.AddRect(pos, pos + size, ImGui.GetColorU32(new Vector4(0, 0, 0, 1)), rounding, ImDrawFlags.None, line);
-            // Seulement le rond central de l'icône du plugin, avec une marge comme les symboles de la carte.
             var pad = new Vector2(MathF.Round(size.X * 0.14f));
-            draw.AddImageRounded(wrap.Handle, pos + pad, pos + size - pad, new Vector2(0.14f), new Vector2(0.86f), ImGui.GetColorU32(new Vector4(1, 1, 1, hovered ? 1f : 0.9f)), size.X / 2 - pad.X);
-            if (hovered) ImGui.SetTooltip("JolieAuras : clic pour ouvrir ou fermer les réglages\nClic droit : afficher ou cacher le journal de combat");
-            if (clicked) plugin.Settings.IsOpen = !plugin.Settings.IsOpen;
-            if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            {
-                Config.MeterHidden = !Config.MeterHidden;
-                plugin.Save();
-            }
+            paint(draw, pos + pad, pos + size - pad, ImGui.GetColorU32(new Vector4(1, 1, 1, hovered ? 1f : 0.9f)));
+            if (hovered) ImGui.SetTooltip(tip);
         }
 
         ImGui.End();
         ImGui.PopStyleVar(3);
+        return result;
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -1405,6 +1429,8 @@ public sealed class Overlay
         if (ImGui.MenuItem($"Seulement si {active}")) pending = () => entry.Visibility = Visibility.WhenActive;
         if (ImGui.MenuItem($"Seulement si {inactive}")) pending = () => entry.Visibility = Visibility.WhenInactive;
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Seulement si utilisable")) pending = () => entry.Visibility = Visibility.WhenUsable;
+        if (entry.Kind == Kind.Cooldown && !entry.IsItem && ImGui.MenuItem("Toujours masquer si non débloqué", string.Empty, entry.HideLocked))
+            pending = () => entry.HideLocked = !entry.HideLocked;
         ImGui.Separator();
 
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Suivre le combo", string.Empty, entry.FollowCombo))

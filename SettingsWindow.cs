@@ -406,6 +406,7 @@ public sealed partial class SettingsWindow
                 if (other.Kind == selected.Kind)
                 {
                     other.Visibility = selected.Visibility;
+                    other.HideLocked = selected.HideLocked;
                     other.FollowCombo = selected.FollowCombo;
                     other.NoAuto = selected.NoAuto;
                     other.ComboDim = selected.ComboDim;
@@ -1591,10 +1592,12 @@ public sealed partial class SettingsWindow
             SubEnd();
         }
 
-        Ui.Section("Bouton sur la mini-carte");
+        Ui.Section("Boutons sur la mini-carte");
         var showButton = Config.ShowButton;
         if (ImGui.Checkbox("Afficher le bouton JolieAuras (ouvre les réglages)", ref showButton)) { Config.ShowButton = showButton; changed = true; }
-        if (Config.ShowButton)
+        var showJobButton = Config.ShowJobButton;
+        if (ImGui.Checkbox("Afficher le bouton des jobs (ouvre le panneau des jobs)", ref showJobButton)) { Config.ShowJobButton = showJobButton; changed = true; }
+        if (Config.ShowButton || Config.ShowJobButton)
         {
             SubBegin();
             var buttonSize = Config.MapButtonSize;
@@ -1603,13 +1606,21 @@ public sealed partial class SettingsWindow
             if (Slim("Décalage X##buttonx", ref buttonX, -300, 100)) { Config.MapButtonX = buttonX; changed = true; }
             var buttonY = Config.MapButtonY;
             if (Slim("Décalage Y##buttony", ref buttonY, -300, 100)) { Config.MapButtonY = buttonY; changed = true; }
+            if (Config.ShowJobButton)
+            {
+                var jobX = Config.JobButtonX;
+                if (Slim("Bouton des jobs : décalage X##jobbuttonx", ref jobX, -300, 300)) { Config.JobButtonX = jobX; changed = true; }
+                var jobY = Config.JobButtonY;
+                if (Slim("Bouton des jobs : décalage Y##jobbuttony", ref jobY, -300, 300)) { Config.JobButtonY = jobY; changed = true; }
+            }
+
             SubEnd();
         }
 
         Ui.Section("Panneau des jobs");
         var jobPanel = Config.JobPanel;
         if (ImGui.Checkbox("Afficher le panneau des jobs (ou /ja jobs)", ref jobPanel)) { Config.JobPanel = jobPanel; changed = true; }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Un clic sur un job : change de job et met l'équipement recommandé par le jeu.\nIl faut une tenue enregistrée dans le jeu pour ce job ; elle n'est pas modifiée.");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Un clic sur un job : change de job et met l'équipement recommandé par le jeu.\nSans tenue enregistrée dans le jeu, l'arme et le cristal du job sont pris dans l'arsenal ou le sac.\nTes tenues enregistrées ne sont jamais modifiées.");
 
         Ui.Section("Infobulle");
         var tooltips = Config.Tooltips;
@@ -2423,6 +2434,10 @@ public sealed partial class SettingsWindow
 
         if (selected.Kind == Kind.Cooldown && !selected.IsItem)
         {
+            var hideLocked = selected.HideLocked;
+            if (ImGui.Checkbox("Toujours masquer si non débloqué##sel", ref hideLocked)) { selected.HideLocked = hideLocked; plugin.Save(); }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Masque l'icône quand ton niveau, la synchronisation de niveau ou une quête non faite ne te permet pas d'utiliser l'action.\nPasse avant les règles de l'onglet « Conditions ». L'icône reste visible quand l'affichage est déverrouillé.");
+
             // Coût en mana : suit le réglage général, ou forcé pour cette icône (une règle peut le changer).
             var costNames = new[] { "Selon le réglage général", "Toujours afficher", "Ne jamais afficher" };
             ImGui.SetNextItemWidth(220);
@@ -2692,7 +2707,7 @@ public sealed partial class SettingsWindow
             {
                 section = info.Role;
                 ImGui.Spacing();
-                ImGui.TextColored(new Vector4(0.45f, 0.8f, 1f, 1f), info.Role ? "Actions de rôle" : $"Actions de {plugin.Data.JobName(job)}");
+                ImGui.TextColored(new Vector4(0.45f, 0.8f, 1f, 1f), info.Role ? "Actions de rôle et communes" : $"Actions de {plugin.Data.JobName(job)}");
                 ImGui.Separator();
             }
 

@@ -10,13 +10,13 @@ using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 
 namespace JolieAuras;
 
-// Panneau des jobs : un clic change de job (tenue enregistrée dans le jeu), puis met l'équipement recommandé par le jeu.
+// Panneau des jobs : un clic change de job (tenue enregistrée dans le jeu, sinon l'arme et le cristal du job), puis met l'équipement recommandé par le jeu.
 // La tenue enregistrée n'est jamais modifiée.
 public sealed unsafe class JobPanel : IDisposable
 {
-    private enum Step { None, Job, Settle, Search, Check }
+    private enum Step { None, Arms, Job, Settle, Search, Check }
 
-    private sealed record Job(uint Id, uint Parent, string Name, int Exp);
+    private sealed record Job(uint Id, uint Parent, string Name, int Exp, string Short, uint Crystal);
 
     private readonly Plugin plugin;
     private IFontHandle? font;
@@ -45,6 +45,8 @@ public sealed unsafe class JobPanel : IDisposable
         if (rows != null) return rows;
         var labels = new[] { "Tanks", "Soigneurs", "Mêlée", "Distance", "Mages" };
         var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>();
+        // Les catégories du jeu (« GLA PLD ») sont écrites avec les abréviations anglaises.
+        var english = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>(Dalamud.Game.ClientLanguage.English);
         rows = new List<(string, List<Job>)>();
         for (var i = 0; i < labels.Length; i++)
         {
@@ -52,7 +54,7 @@ public sealed unsafe class JobPanel : IDisposable
                 .Select(j => (j.Name, Row: sheet.GetRow(j.Id)))
                 .Where(j => !j.Row.IsLimitedJob)
                 .OrderBy(j => j.Row.UIPriority)
-                .Select(j => new Job(j.Row.RowId, j.Row.ClassJobParent.RowId, j.Name, j.Row.ExpArrayIndex))
+                .Select(j => new Job(j.Row.RowId, j.Row.ClassJobParent.RowId, j.Name, j.Row.ExpArrayIndex, english.GetRow(j.Row.RowId).Abbreviation.ExtractText(), j.Row.ItemSoulCrystal.RowId))
                 .ToList();
             rows.Add((labels[i], list));
         }
@@ -83,6 +85,97 @@ public sealed unsafe class JobPanel : IDisposable
         }
 
         return best;
+    }
+
+    // ---- Sans tenue enregistrée : l'arme et le cristal du job, pris dans l'arsenal ou dans le sac. ----
+
+    private const ushort WeaponSlot = 0, CrystalSlot = 13;
+    private static readonly InventoryType[] Bags = { InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4 };
+
+    private int tries;
+    private DateTime nextTry;
+    private readonly Dictionary<uint, bool> armed = new();
+    private DateTime armedUntil;
+
+    private static uint Worn(ushort slot)
+    {
+        var manager = InventoryManager.Instance();
+        var worn = manager == null ? null : manager->GetInventoryContainer(InventoryType.EquippedItems);
+        var item = worn == null ? null : worn->GetInventorySlot(slot);
+        return item == null ? 0 : item->ItemId;
+    }
+
+    // Niveau d'objet de cette arme pour ce job, ou -1 s'il ne peut pas la porter.
+    private static int WeaponLevel(uint id, Job job)
+    {
+        if (id == 0 || !Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>().TryGetRow(id, out var row)) return -1;
+        if (row.EquipSlotCategory.ValueNullable?.MainHand != 1 || row.LevelEquip > LevelOf(job)) return -1;
+        var categories = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJobCategory>(Dalamud.Game.ClientLanguage.English);
+        return categories.TryGetRow(row.ClassJobCategory.RowId, out var category) && category.Name.ExtractText().Split(' ').Contains(job.Short) ? (int)row.LevelItem.RowId : -1;
+    }
+
+    // Meilleure place selon la note donnée (négative : objet refusé), dans l'arsenal puis dans le sac.
+    private static (InventoryType Bag, ushort Slot, int Score) Best(InventoryType armory, Func<uint, int> score)
+    {
+        var best = (Bag: armory, Slot: (ushort)0, Score: -1);
+        var manager = InventoryManager.Instance();
+        if (manager == null) return best;
+        foreach (var bag in Bags.Prepend(armory))
+        {
+            var container = manager->GetInventoryContainer(bag);
+            if (container == null || !container->IsLoaded) continue;
+            for (var i = 0; i < container->Size; i++)
+            {
+                var item = container->GetInventorySlot(i);
+                if (item == null || item->ItemId == 0) continue;
+                var value = score(item->ItemId);
+                if (value > best.Score) best = (bag, (ushort)i, value);
+            }
+        }
+
+        return best;
+    }
+
+    private static (InventoryType Bag, ushort Slot, int Score) FindWeapon(Job job) => Best(InventoryType.ArmoryMainHand, id => WeaponLevel(id, job));
+
+    private static (InventoryType Bag, ushort Slot, int Score) FindCrystal(Job job) => Best(InventoryType.ArmorySoulCrystal, id => job.Crystal != 0 && id == job.Crystal ? 1 : -1);
+
+    // Une arme pour ce job est disponible (relu une fois par seconde : le panneau s'affiche à chaque image).
+    private bool Armed(Job job)
+    {
+        if (DateTime.UtcNow > armedUntil)
+        {
+            armed.Clear();
+            armedUntil = DateTime.UtcNow.AddSeconds(1);
+        }
+
+        if (!armed.TryGetValue(job.Id, out var ok)) armed[job.Id] = ok = LevelOf(job) > 0 && (WeaponLevel(Worn(WeaponSlot), job) >= 0 || FindWeapon(job).Score >= 0);
+        return ok;
+    }
+
+    private static void Wear((InventoryType Bag, ushort Slot, int Score) from, ushort slot, string what)
+    {
+        var result = InventoryManager.Instance()->MoveItemSlot(from.Bag, from.Slot, InventoryType.EquippedItems, slot, true);
+        Plugin.Log.Information($"Panneau des jobs : {what} demandé depuis {from.Bag} {from.Slot}, réponse {result}");
+    }
+
+    // L'arme d'abord, puis le cristal ; un seul objet à la fois, en laissant au jeu le temps de répondre.
+    private void Arm(Job job, uint current, double elapsed)
+    {
+        var weaponWorn = WeaponLevel(Worn(WeaponSlot), job) >= 0;
+        if (current == job.Id && weaponWorn) { Go(Step.Settle); return; }
+        var crystal = FindCrystal(job);
+        // Pas encore de cristal (quête du job non faite) : la classe de base est le mieux possible.
+        if (weaponWorn && current == job.Parent && crystal.Score < 0 && Worn(CrystalSlot) != job.Crystal) { Go(Step.Settle); return; }
+        if (elapsed > 6) { Stop($"{job.Name} : le jeu a refusé le changement"); return; }
+        if (DateTime.UtcNow < nextTry) return;
+        nextTry = DateTime.UtcNow.AddSeconds(0.8);
+        var crystalTurn = weaponWorn || tries++ % 2 == 1; // arme refusée : on essaie le cristal avant de la redemander
+        if (crystalTurn && crystal.Score >= 0) { Wear(crystal, CrystalSlot, "cristal"); return; }
+        if (weaponWorn) return;
+        var weapon = FindWeapon(job);
+        if (weapon.Score >= 0) Wear(weapon, WeaponSlot, "arme");
+        else Stop($"{job.Name} : aucune arme trouvée dans l'arsenal ou le sac");
     }
 
     private static int LevelOf(Job job)
@@ -129,7 +222,17 @@ public sealed unsafe class JobPanel : IDisposable
         }
 
         var set = Gearset(job);
-        if (set < 0) { status = $"{job.Name} : aucune tenue enregistrée dans le jeu"; return; }
+        if (set < 0)
+        {
+            // Aucune tenue enregistrée : on équipe l'arme et le cristal du job.
+            if (!Armed(job)) { status = $"{job.Name} : aucune arme trouvée dans l'arsenal ou le sac"; return; }
+            status = $"Passage en {job.Name}…";
+            tries = 0;
+            nextTry = DateTime.MinValue;
+            Go(Step.Arms);
+            return;
+        }
+
         var result = RaptureGearsetModule.Instance()->EquipGearset(set, 0);
         Plugin.Log.Information($"Panneau des jobs : tenue {set + 1} demandée pour {job.Name}, réponse {result}");
         status = $"Passage en {job.Name}…";
@@ -149,6 +252,10 @@ public sealed unsafe class JobPanel : IDisposable
 
         switch (step)
         {
+            case Step.Arms:
+                Arm(target, current, elapsed);
+                break;
+
             case Step.Job:
                 // Une tenue de classe de base (sans cristal) laisse sur la classe : c'est accepté aussi.
                 if (current == target.Id || (current == target.Parent && GearsetOf(target.Id) < 0)) Go(Step.Settle);
@@ -264,7 +371,7 @@ public sealed unsafe class JobPanel : IDisposable
                 if (over) hovered = job;
 
                 var level = LevelOf(job);
-                var ready = current == job.Id || Gearset(job) >= 0;
+                var ready = current == job.Id || Gearset(job) >= 0 || Armed(job);
                 var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(62100 + job.Id)).GetWrapOrEmpty();
                 draw.AddImage(texture.Handle, at, at + icon, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, ready ? 1f : 0.25f)));
                 if (current == job.Id || (over && ready && step == Step.None))
@@ -289,8 +396,8 @@ public sealed unsafe class JobPanel : IDisposable
 
         if (hovered != null)
             ImGui.SetTooltip(current == hovered.Id ? $"{hovered.Name} (job actuel)\nClic : remettre le meilleur équipement"
-                : Gearset(hovered) >= 0 ? $"{hovered.Name}\nClic : changer de job et mettre le meilleur équipement"
-                : $"{hovered.Name}\nAucune tenue enregistrée dans le jeu pour ce job");
+                : Gearset(hovered) >= 0 || Armed(hovered) ? $"{hovered.Name}\nClic : changer de job et mettre le meilleur équipement"
+                : $"{hovered.Name}\nAucune arme pour ce job dans l'arsenal ou le sac");
     }
 
     public void Dispose() => font?.Dispose();

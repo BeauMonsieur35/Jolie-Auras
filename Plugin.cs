@@ -196,6 +196,8 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Save() => PluginInterface.SavePluginConfig(Config);
 
+    public void ToggleJobPanel() => jobPanel.Toggle();
+
     public string MeterStatus => overlay.MeterStatus;
 
     private void Open() => Settings.IsOpen = true;

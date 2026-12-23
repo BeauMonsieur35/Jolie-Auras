@@ -17,6 +17,8 @@ public sealed class Entry
     // Objet (potion) : Kind reste Cooldown. Id = 0 : la potion de force, dextérité, intelligence ou esprit adaptée à ton job (la meilleure que tu possèdes) ; on suit sa recharge et son nombre en inventaire.
     public bool IsItem { get; set; }
     public Visibility Visibility { get; set; } = Visibility.Always;
+    // Icône toujours masquée tant que l'action n'est pas débloquée (niveau, synchronisation ou quête) ; passe avant tout le reste.
+    public bool HideLocked { get; set; }
     public bool FollowCombo { get; set; } = true;
     // Coché : le jeu ne change pas cette action tout seul (Suppuration ne devient pas Aspiration d'énergie).
     public bool NoAuto { get; set; }
@@ -142,7 +144,7 @@ public sealed class Group
                 DelvAnchor = g.DelvAnchor,
                 DelvSide = g.DelvSide,
                 DelvOffset = g.DelvOffset,
-                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, ComboDim = e.ComboDim, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor, CustomText = e.CustomText, CustomTextPlace = e.CustomTextPlace, CustomTextFont = e.CustomTextFont, CustomTextColor = e.CustomTextColor, CustomTextOutline = e.CustomTextOutline, CustomTextOutlineColor = e.CustomTextOutlineColor, CustomTextOutlineWidth = e.CustomTextOutlineWidth, CustomTextSize = e.CustomTextSize, CustomTextX = e.CustomTextX, CustomTextY = e.CustomTextY, StylishDraw = e.StylishDraw, TrackSweep = e.TrackSweep, ExtraTracks = e.ExtraTracks.Select(t => new TrackedEffect { Id = t.Id, OnTarget = t.OnTarget }).ToList(), TrackShowIcon = e.TrackShowIcon, GlowWhenMissing = e.GlowWhenMissing, GlowMissingColor = e.GlowMissingColor, CostMode = e.CostMode, Rules = e.Rules.Select(r => r.Clone()).ToList(), RulesVersion = e.RulesVersion }).ToList(),
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, HideLocked = e.HideLocked, FollowCombo = e.FollowCombo, NoAuto = e.NoAuto, ComboDim = e.ComboDim, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor, CustomText = e.CustomText, CustomTextPlace = e.CustomTextPlace, CustomTextFont = e.CustomTextFont, CustomTextColor = e.CustomTextColor, CustomTextOutline = e.CustomTextOutline, CustomTextOutlineColor = e.CustomTextOutlineColor, CustomTextOutlineWidth = e.CustomTextOutlineWidth, CustomTextSize = e.CustomTextSize, CustomTextX = e.CustomTextX, CustomTextY = e.CustomTextY, StylishDraw = e.StylishDraw, TrackSweep = e.TrackSweep, ExtraTracks = e.ExtraTracks.Select(t => new TrackedEffect { Id = t.Id, OnTarget = t.OnTarget }).ToList(), TrackShowIcon = e.TrackShowIcon, GlowWhenMissing = e.GlowWhenMissing, GlowMissingColor = e.GlowMissingColor, CostMode = e.CostMode, Rules = e.Rules.Select(r => r.Clone()).ToList(), RulesVersion = e.RulesVersion }).ToList(),
             };
             map[g.Key] = copy.Key;
             result.Add(copy);
@@ -231,6 +233,10 @@ public sealed class Config : IPluginConfiguration
     public int MapButtonSize { get; set; } = 28;
     public int MapButtonX { get; set; }
     public int MapButtonY { get; set; }
+    // Bouton du panneau des jobs : même taille, à gauche du bouton des réglages (décalage par rapport à cette place).
+    public bool ShowJobButton { get; set; } = true;
+    public int JobButtonX { get; set; }
+    public int JobButtonY { get; set; }
     // Rond autour du curseur : couleur selon la position par rapport à la cible (mêlée) et balayage du GCD.
     // Journal de combat (données d'IINACT) : place, taille, apparence et mode (0 DPS, 1 soins, 2 dégâts subis).
     public bool MeterEnabled { get; set; } = true;

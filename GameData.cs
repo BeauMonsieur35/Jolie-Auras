@@ -190,7 +190,10 @@ public sealed class GameData
             .Take(60);
     }
 
-    // Actions du job et de son rôle, triées par niveau.
+    // Sprint : commun à tous les jobs, le jeu ne le range pas dans les actions de job.
+    public const uint Sprint = 3;
+
+    // Actions du job et de son rôle, triées par niveau, plus Sprint.
     public List<SearchResult> JobActions(uint jobId)
     {
         if (jobId == 0) return new List<SearchResult>();
@@ -210,6 +213,7 @@ public sealed class GameData
             })
             .OrderBy(a => sheet.GetRow(a.Id).ClassJobLevel)
             .ToList();
+        if (sheet.TryGetRow(Sprint, out var sprint)) result.Add(new SearchResult(Sprint, sprint.Icon, sprint.Name.ExtractText()));
         return jobActions[jobId] = result;
     }
 
@@ -217,6 +221,7 @@ public sealed class GameData
     public (uint Level, bool Role) ActionInfo(uint id)
     {
         var sheet = data.GetExcelSheet<ActionRow>();
+        if (id == Sprint) return (0, true); // rangé avec les actions communes
         if (!sheet.TryGetRow(id, out var row)) return (0, false);
         var categories = data.GetExcelSheet<Lumina.Excel.Sheets.ClassJobCategory>(ClientLanguage.English);
         var shared = categories.TryGetRow(row.ClassJobCategory.RowId, out var category)
@@ -316,6 +321,8 @@ public sealed class GameData
 
         // Deux actions sur un bouton : la seconde remplace la première dès qu'elle est utilisable.
         var second = ReadCooldown(entry.Alternate, entry.FollowCombo, entry.NoAuto, player, target);
+        // Première action non débloquée et masquée : la seconde garde sa place si elle, elle l'est.
+        if (entry.HideLocked && first.Unavailable && !second.Unavailable) return second;
         return Usable(second) ? second : first;
     }
 
