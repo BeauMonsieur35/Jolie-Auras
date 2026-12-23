@@ -104,8 +104,8 @@ public sealed class DamageNumbers : IDisposable
         var hide = false;
         try
         {
-            if (target != null)
-                hide = AllyHot(target->EntityId, source != null ? source->EntityId : 0u, (FlyTextKind)logKind, value1, actionKind, actionId);
+            if (target != null && source != null)
+                hide = AllyHot(target->EntityId, source->EntityId, (FlyTextKind)logKind, value1, actionKind, actionId);
         }
         catch (Exception e) { Plugin.Log.Verbose(e, "Texte à l'écran illisible"); }
 
@@ -117,12 +117,10 @@ public sealed class DamageNumbers : IDisposable
     {
         if (!Config.FlyEnabled || kind is not (FlyTextKind.Healing or FlyTextKind.HealingCrit) || value <= 0) return false;
         var me = Plugin.Objects.LocalPlayer;
-        if (me == null || targetId == me.EntityId) return false;
+        if (me == null || sourceId != me.EntityId || targetId == me.EntityId) return false;
         if (Plugin.Objects.SearchByEntityId(targetId) is not Dalamud.Game.ClientState.Objects.Types.IBattleChara target) return false;
         var regen = target.StatusList.FirstOrDefault(s => s.StatusId != 0 && s.SourceId == me.EntityId && IsRegen(s.StatusId));
         if (regen != null) Plugin.Log.Information($"[JolieAuras] soin sur allié : cible={targetId:X} source={sourceId:X} valeur={value} actionKind={actionKind} actionId={actionId} effet={regen.StatusId}");
-        // Le jeu donne parfois pour un tick une source vide ou la cible elle-même : on se fie à ton effet présent sur l'allié.
-        if (sourceId != me.EntityId && sourceId != 0 && sourceId != targetId && sourceId != 0xE0000000) return false;
         if (regen == null || !Config.FlyHeals || !Config.FlyHots || !Config.FlyHealsOnOthers) return false;
 
         lock (sync)

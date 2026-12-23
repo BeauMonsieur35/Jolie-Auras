@@ -32,12 +32,19 @@ public sealed class LogPlayer
 }
 
 // Un combat terminé, gardé pour être relu dans le journal.
+public sealed class LogTotals
+{
+    public float Damage, Healed, Taken;
+    public float Of(int mode) => mode switch { 1 => Healed, 2 => Taken, _ => Damage };
+}
+
 public sealed class LogFight
 {
     public string Title = "";
     public DateTime Start;
     public double Seconds;
     public List<LogPlayer> Players = new();
+    public Dictionary<string, LogTotals> Totals = new();
 }
 
 // Journal détaillé d'un combat : tout est additionné à partir des lignes d'ACT (compétences, ticks), sans rien recalculer d'autre.
@@ -86,6 +93,7 @@ public sealed class ActBook
         {
             Archive();
             players.Clear();
+            totals = new();
             first = null;
             currentStart = DateTime.Now;
             currentTitle = ZoneName();
@@ -99,6 +107,35 @@ public sealed class ActBook
     {
         players.Clear();
         first = null;
+    }
+
+    // Totaux d'ACT (via IINACT) par joueur : le journal y cale ses effets sur la durée, pour afficher les mêmes chiffres qu'ACT.
+    private Dictionary<string, LogTotals> totals = new();
+    public Dictionary<string, LogTotals> Totals => totals;
+
+    public void SetTotals(IReadOnlyList<MeterCombatant> list, bool active)
+    {
+        if (first == null || (inCombat && !active)) return;
+        var fresh = new Dictionary<string, LogTotals>();
+        foreach (var c in list) fresh[c.Name] = new LogTotals { Damage = c.Damage, Healed = c.Healed, Taken = c.DamageTaken };
+        totals = fresh;
+    }
+
+    // Total d'un joueur : celui d'ACT s'il est connu, sinon la somme des lignes.
+    public static double PlayerTotal(LogPlayer player, int mode, IReadOnlyDictionary<string, LogTotals>? totals) =>
+        totals != null && totals.TryGetValue(player.Name, out var t) && t.Of(mode) > 0 ? t.Of(mode) : player.Total(mode);
+
+    // Compétences d'un joueur : les effets sur la durée (ticks) sont ajustés pour que le total soit celui d'ACT, comme le fait ACT.
+    public static List<LogSkill> Calibrated(LogPlayer player, int mode, IReadOnlyDictionary<string, LogTotals>? totals)
+    {
+        var list = player.Book(mode).Values.ToList();
+        if (totals == null || !totals.TryGetValue(player.Name, out var t) || t.Of(mode) <= 0) return list;
+        var direct = list.Where(s => !s.Tick).Sum(s => s.Amount);
+        var ticks = list.Where(s => s.Tick).Sum(s => s.Amount);
+        var wanted = t.Of(mode) - direct;
+        if (ticks <= 0 || wanted <= 0) return list;
+        var factor = wanted / ticks;
+        return list.Select(s => s.Tick ? new LogSkill { Id = s.Id, Name = s.Name, Amount = s.Amount * factor, Casts = s.Casts, Hits = s.Hits, Crits = s.Crits, Directs = s.Directs, Max = s.Max * factor, Min = s.Min * factor, Tick = true } : s).ToList();
     }
 
     // Combats précédents, du plus récent au plus ancien (20 au maximum).
@@ -126,7 +163,7 @@ public sealed class ActBook
     private void Archive()
     {
         if (first == null || players.Count == 0) return;
-        History.Insert(0, new LogFight { Title = currentTitle, Start = currentStart, Seconds = Math.Max(1, (last - first.Value).TotalSeconds), Players = players.Values.ToList() });
+        History.Insert(0, new LogFight { Title = currentTitle, Start = currentStart, Seconds = Math.Max(1, (last - first.Value).TotalSeconds), Players = players.Values.ToList(), Totals = totals });
         if (History.Count > 20) History.RemoveRange(20, History.Count - 20);
     }
 

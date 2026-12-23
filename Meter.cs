@@ -149,6 +149,7 @@ public sealed class MeterClient : IDisposable
         // Journal détaillé : les lignes d'ACT sont additionnées pendant le combat.
         Book.SetCombat(Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]);
         while (actLines.TryDequeueLine(out var raw)) Book.Process(raw);
+        if (Current is { } shownEncounter) Book.SetTotals(shownEncounter.Combatants, shownEncounter.Active);
         if (DateTime.UtcNow < nextTry) return;
         nextTry = DateTime.UtcNow.AddSeconds(5);
         if (Plugin.Objects.LocalPlayer == null) return;

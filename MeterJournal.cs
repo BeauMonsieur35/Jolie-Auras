@@ -15,6 +15,8 @@ public sealed partial class MeterWindow
     private int journalMode;
     private string? journalPlayer;
     private int journalFight = -1; // -1 : dernier combat (en cours ou terminé), sinon rang dans l'historique
+    private IReadOnlyDictionary<string, LogTotals>? journalTotals; // totaux d'ACT du combat affiché
+    private double JTotal(LogPlayer p) => ActBook.PlayerTotal(p, journalMode, journalTotals);
 
     public void ToggleJournal()
     {
@@ -68,6 +70,7 @@ public sealed partial class MeterWindow
             var past = journalFight >= 0 && journalFight < book.History.Count ? book.History[journalFight] : null;
             if (past == null) journalFight = -1;
             var seconds = past?.Seconds ?? book.Seconds;
+            journalTotals = past != null ? past.Totals : book.Totals;
             var duration = seconds > 0 ? $"{(int)seconds / 60:00}:{(int)seconds % 60:00}" : "";
             var fightLabel = past != null ? FightLabel(past.Start, past.Title, past.Seconds) : book.HasData ? "Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, seconds) : "Aucun combat";
             ImGui.SetNextItemWidth(330 * scale);
@@ -98,7 +101,7 @@ public sealed partial class MeterWindow
             {
                 using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
                 {
-                    var players = (past != null ? past.Players : book.Players.ToList()).Where(p => p.Total(journalMode) > 0).OrderByDescending(p => p.Total(journalMode)).ToList();
+                    var players = (past != null ? past.Players : book.Players.ToList()).Where(p => JTotal(p) > 0).OrderByDescending(JTotal).ToList();
                     if (players.Count == 0) ImGui.TextDisabled("Rien à afficher dans ce mode pour l'instant.");
                     else
                     {
@@ -127,12 +130,12 @@ public sealed partial class MeterWindow
         var draw = ImGui.GetWindowDrawList();
         var width = ImGui.GetContentRegionAvail().X;
         var height = MathF.Max(Math.Max(Config.MeterRowHeight, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
-        var best = Math.Max(1, players.Max(p => p.Total(journalMode)));
+        var best = Math.Max(1, players.Max(JTotal));
         seconds = Math.Max(1, seconds);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 2 * scale));
         foreach (var p in players)
         {
-            var total = p.Total(journalMode);
+            var total = JTotal(p);
             var at = ImGui.GetCursorScreenPos();
             DrawBar(draw, at, width, height, (float)(total / best), JobColorOf(p), Config.MeterBarOpacity / 100f);
             draw.PushClipRect(at, at + new Vector2(width, height), true);
@@ -156,7 +159,7 @@ public sealed partial class MeterWindow
         if (!ImGui.BeginChild("##journalskills", Vector2.Zero, false)) { ImGui.EndChild(); return; }
         var mode = journalMode;
         seconds = Math.Max(1, seconds);
-        var skills = player.Book(mode).Values.OrderByDescending(s => s.Amount).ToList();
+        var skills = ActBook.Calibrated(player, mode, journalTotals).OrderByDescending(s => s.Amount).ToList();
         var total = skills.Sum(s => s.Amount);
         var rateName = mode == 1 ? "HPS" : mode == 2 ? "par s" : "DPS";
         ImGui.TextColored(JobColorOf(player), player.Name.ToUpperInvariant());
