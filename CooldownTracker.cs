@@ -73,7 +73,7 @@ public sealed class CdConfig
     public bool CombatOnly { get; set; }
     public bool Offense { get; set; } = true;
     public bool Defense { get; set; } = true;
-    // 0 toujours, 1 seulement prêt, 2 seulement actif ou en recharge.
+    // 0 toujours, 1 seulement prêt, 2 seulement actif ou en recharge, 3 seulement pendant l'effet (aucune recharge affichée).
     public int Visibility { get; set; }
 
     public bool Sweep { get; set; } = true;
@@ -455,7 +455,7 @@ public sealed partial class Overlay
                     .ToList();
                 // Un sort actif quitte sa rangée pour la barre de vie.
                 bool InRow((CdInfo Info, CooldownBook.Reading Read) c) => !(onBar && c.Read.Active > 0)
-                    && config.Visibility switch { 1 => c.Read.Ready, 2 => c.Read.Active > 0 || c.Read.Left > 0, _ => true };
+                    && config.Visibility switch { 1 => c.Read.Ready, 2 => c.Read.Active > 0 || c.Read.Left > 0, 3 => c.Read.Active > 0, _ => true };
                 var list = config.Collapse ? all.Where(InRow).ToList() : all;
                 var lines = (list.Count + perLine - 1) / perLine;
                 var height = Math.Max(lines, 1) * step - config.Spacing * scale;
@@ -554,7 +554,7 @@ public sealed partial class Overlay
         if (active && config.ShowDuration) Write(read.Active, config.Effect(Config));
         else if (!active && config.ShowTime && read.Left > 0) Write(read.Left, null);
 
-        if (read.Max > 1)
+        if (read.Max > 1 && config.Visibility != 3)
         {
             using var font = fonts.Push(config.Charges.Font, GameFontFamily.MiedingerMid, Math.Clamp(config.ChargeText().Points, 8, 80), Config.ExpresswayPath);
             var text = read.Charges.ToString();

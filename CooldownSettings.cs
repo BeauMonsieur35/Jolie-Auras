@@ -15,7 +15,7 @@ public sealed partial class SettingsWindow
     private static readonly Side[] CdSideValues = { Side.Below, Side.Above, Side.Left, Side.Right };
     private static readonly string[] CdAligns = { "À gauche", "Au centre", "À droite" };
     private static readonly Align[] CdAlignValues = { Align.Start, Align.Center, Align.End };
-    private static readonly string[] CdVisibility = { "Toujours", "Seulement si prêt", "Masquer les sorts disponibles non lancés" };
+    private static readonly string[] CdVisibility = { "Toujours", "Seulement si prêt", "Masquer les sorts disponibles non lancés", "Seulement pendant l'effet" };
 
     private void DrawCooldownTracker()
     {
@@ -97,7 +97,7 @@ public sealed partial class SettingsWindow
         Check("Quand je suis hors groupe", c.ShowSolo, v => c.ShowSolo = v);
         Check("En instance seulement", c.DutyOnly, v => c.DutyOnly = v);
         Check("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
-        Pick("Afficher l'icône", CdVisibility, Math.Clamp(c.Visibility, 0, 2), v => c.Visibility = v);
+        Pick("Afficher l'icône", CdVisibility, Math.Clamp(c.Visibility, 0, 3), v => c.Visibility = v);
 
         Ui.Section("Pendant l'effet");
         if (found)
@@ -124,24 +124,29 @@ public sealed partial class SettingsWindow
         Check("Durée restante", c.ShowDuration, v => c.ShowDuration = v);
         if (c.ShowDuration) changed |= CooldownText("dur", c.Effect(Config));
 
-        Ui.Section("Pendant la recharge");
-        Check("Balayage de recharge", c.Sweep, v => c.Sweep = v);
-        Check("Icône en gris", c.GrayCooling, v => c.GrayCooling = v);
-        Number("Opacité (%)", c.CoolingAlpha, 10, 100, v => c.CoolingAlpha = v);
-        Check("Temps de recharge", c.ShowTime, v => c.ShowTime = v);
-        if (c.ShowTime)
+        // Sans recharges affichées, leurs réglages ne servent à rien.
+        if (c.Visibility != 3)
         {
-            // Police, couleurs et contour : ceux du « Texte de recharge » des icônes.
-            var time = c.Time(Config);
-            SubBegin();
-            Number("Taille du texte##time", time.Size, 8, 80, v => c.TimeSize = v);
-            Number("Décalage horizontal##time", time.X, -40, 40, v => c.TimeX = v);
-            Number("Décalage vertical##time", time.Y, -40, 40, v => c.TimeY = v);
-            SubEnd();
+            Ui.Section("Pendant la recharge");
+            Check("Balayage de recharge", c.Sweep, v => c.Sweep = v);
+            Check("Icône en gris", c.GrayCooling, v => c.GrayCooling = v);
+            Number("Opacité (%)", c.CoolingAlpha, 10, 100, v => c.CoolingAlpha = v);
+            Check("Temps de recharge", c.ShowTime, v => c.ShowTime = v);
+            if (c.ShowTime)
+            {
+                // Police, couleurs et contour : ceux du « Texte de recharge » des icônes.
+                var time = c.Time(Config);
+                SubBegin();
+                Number("Taille du texte##time", time.Size, 8, 80, v => c.TimeSize = v);
+                Number("Décalage horizontal##time", time.X, -40, 40, v => c.TimeX = v);
+                Number("Décalage vertical##time", time.Y, -40, 40, v => c.TimeY = v);
+                SubEnd();
+            }
+
+            Ui.Section("Charges");
+            changed |= CooldownText("ch", c.ChargeText());
         }
 
-        Ui.Section("Charges");
-        changed |= CooldownText("ch", c.ChargeText());
         if (c.Charges.Font == Fonts.Expressway || c.EffectText?.Font == Fonts.Expressway) ExpresswayInfo();
 
         if (changed) plugin.Save();
