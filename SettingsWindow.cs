@@ -2690,38 +2690,42 @@ public sealed partial class SettingsWindow
         if (!Ui.Tab(label)) return;
 
         var suggest = search.Length < 2;
-        if (suggest) ImGui.TextUnformatted("Le job du groupe et son rôle. Tape deux lettres pour chercher.");
+        if (suggest) ImGui.TextUnformatted("Le job du groupe et son rôle. " + (kind == Kind.Cooldown ? "Tape deux lettres pour chercher dans tout le jeu." : "Tape deux lettres pour chercher."));
 
         if (kind != Kind.Cooldown)
             ImGui.Checkbox("Tout afficher (hors de mon job)", ref showAllStatuses);
 
         var job = pickerJob;
-        var results = suggest
-            ? (kind == Kind.Cooldown ? plugin.Data.JobActions(job) : showAllStatuses ? new List<SearchResult>() : plugin.Data.JobStatuses(job).Where(r => plugin.Data.Matches(kind, r)).ToList())
-            : plugin.Data.Search(kind, search, job, showAllStatuses).ToList();
-        // Les versions qui s'améliorent avec le niveau ne forment qu'une ligne.
-        if (kind == Kind.Cooldown) results = plugin.Data.Collapse(results, job).ToList();
-        // Actions du job d'abord, puis celles du rôle ; chaque liste par niveau d'acquisition
-        // (une lignée compte au niveau de sa version de base).
+        // Actions : du job, non assignables, de rôle, puis les autres ; chaque liste par niveau (une lignée compte au niveau de sa version de base).
         var ordered = kind == Kind.Cooldown
-            ? results.Select(r => (Result: r, Info: plugin.Data.ActionInfo(r.Id)))
-                     .OrderBy(x => x.Info.Role).ThenBy(x => x.Info.Level).ThenBy(x => x.Result.Name).ToList()
-            : results.Select(r => (Result: r, Info: (Level: 0u, Role: false))).ToList();
-        bool? section = null;
-        foreach (var (result, info) in ordered)
+            ? plugin.Data.PickActions(job, suggest ? string.Empty : search)
+            : (suggest
+                    ? showAllStatuses ? new List<SearchResult>() : plugin.Data.JobStatuses(job).Where(r => plugin.Data.Matches(kind, r))
+                    : plugin.Data.SearchStatuses(kind, search, job, showAllStatuses))
+                .Select(r => (Result: r, Level: 0u, Shelf: GameData.Shelf.Job)).ToList();
+        if (!suggest && ordered.Count == 0) ImGui.TextDisabled("Aucun résultat.");
+        GameData.Shelf? section = null;
+        foreach (var (result, level, shelf) in ordered)
         {
-            if (kind == Kind.Cooldown && section != info.Role)
+            if (kind == Kind.Cooldown && section != shelf)
             {
-                section = info.Role;
+                section = shelf;
                 ImGui.Spacing();
-                ImGui.TextColored(new Vector4(0.45f, 0.8f, 1f, 1f), info.Role ? "Actions de rôle et communes" : $"Actions de {plugin.Data.JobName(job)}");
+                ImGui.TextColored(new Vector4(0.45f, 0.8f, 1f, 1f), shelf switch
+                {
+                    GameData.Shelf.Job => $"Actions de {plugin.Data.JobName(job)}",
+                    GameData.Shelf.Extra => "Actions non assignables",
+                    GameData.Shelf.Role => "Actions de rôle et communes",
+                    _ => "Autres jobs et autres actions",
+                });
                 ImGui.Separator();
             }
 
             var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(result.IconId)).GetWrapOrEmpty();
             ImGui.Image(texture.Handle, new Vector2(34));
             ImGui.SameLine();
-            var line = kind == Kind.Cooldown && info.Level > 0 ? $"Nv {info.Level}  {result.Name}" : result.Name;
+            var line = kind == Kind.Cooldown && level > 0 ? $"Nv {level}  {result.Name}" : result.Name;
+            if (shelf == GameData.Shelf.Other && plugin.Data.ActionJobs(result.Id) is { Length: > 0 } jobs) line += $"  ({jobs})";
             if (ImGui.Selectable($"{line}##{result.Id}"))
             {
                 if (pickerBar is { } chosenBar)

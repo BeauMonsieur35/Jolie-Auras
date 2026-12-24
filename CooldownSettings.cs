@@ -244,7 +244,7 @@ public sealed partial class SettingsWindow
             {
                 // Seulement les sorts qui ont leur propre recharge.
                 if (CooldownBook.RecastOf(action.Id, 100) < 10 || list.Any(l => l.Info.Matches(action.Id))) continue;
-                if (cooldownSearch.Length > 0 && !action.Name.Contains(cooldownSearch, StringComparison.CurrentCultureIgnoreCase)) continue;
+                if (cooldownSearch.Length > 0 && !GameData.Found(action.Name, cooldownSearch)) continue;
                 if (!ImGui.Selectable($"{action.Name}##cdta{action.Id}")) continue;
                 list.Add((new CdInfo(action.Id, CdKind.Custom, 0), true));
                 edited = true;

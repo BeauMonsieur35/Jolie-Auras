@@ -180,14 +180,111 @@ public sealed class GameData
     public string JobName(uint id) =>
         id == 0 ? "Tous les jobs" : Jobs().FirstOrDefault(j => j.Id == id).Name ?? $"Job {id}";
 
-    // Recherche limitée à ton job et à son rôle ; les effets peuvent être élargis à tout le jeu.
-    public IEnumerable<SearchResult> Search(Kind kind, string text, uint job, bool all)
+    // Texte comparé par la recherche : sans accents, ligatures, majuscules, apostrophes ni tirets.
+    private static readonly Dictionary<string, string> folded = new();
+
+    private static string Fold(string text)
     {
-        var source = kind == Kind.Cooldown ? JobActions(job) : all ? statuses : JobStatuses(job);
-        return source
+        if (folded.TryGetValue(text, out var known)) return known;
+        var result = new System.Text.StringBuilder();
+        foreach (var c in text.ToLowerInvariant().Replace("œ", "oe").Replace("æ", "ae").Normalize(System.Text.NormalizationForm.FormD))
+        {
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+            result.Append(char.IsLetterOrDigit(c) ? c : ' ');
+        }
+
+        if (folded.Count > 20000) folded.Clear();
+        return folded[text] = result.ToString();
+    }
+
+    // Tous les mots tapés sont dans le nom, dans n'importe quel ordre.
+    public static bool Found(string name, string text)
+    {
+        var plain = Fold(name);
+        return Fold(text).Split(' ', StringSplitOptions.RemoveEmptyEntries).All(plain.Contains);
+    }
+
+    // Recherche d'un effet : ton job et son rôle, ou tout le jeu.
+    public IEnumerable<SearchResult> SearchStatuses(Kind kind, string text, uint job, bool all) =>
+        (all ? statuses : JobStatuses(job))
             .Where(r => Matches(kind, r))
-            .Where(r => r.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase) || (kind != Kind.Cooldown && statusAliases.TryGetValue(r.Id, out var aliases) && aliases.Any(a => a.Contains(text, StringComparison.CurrentCultureIgnoreCase))))
-            .Take(60);
+            .Where(r => Found(r.Name, text) || (statusAliases.TryGetValue(r.Id, out var aliases) && aliases.Any(a => Found(a, text))))
+            .Take(200);
+
+    // Liste d'ajout d'une recharge : actions du job, non assignables, de rôle, puis (en cherchant) toutes les autres du jeu.
+    public enum Shelf { Job, Extra, Role, Other }
+
+    public List<(SearchResult Result, uint Level, Shelf Shelf)> PickActions(uint job, string text)
+    {
+        var extra = ExtraActions(job);
+        var extraIds = extra.Select(a => a.Id).ToHashSet();
+        var mine = JobActions(job).Concat(extra).ToList();
+        // Filtre après le regroupement : une version améliorée se trouve aussi par son propre nom (Nécrose -> Suppuration / Nécrose).
+        var list = Collapse(mine, job)
+            .Where(r => text.Length == 0 || Found(r.Name, text))
+            .Select(r => (Result: r, Info: ActionInfo(r.Id)))
+            .Select(x => (x.Result, x.Info.Level, Shelf: extraIds.Contains(x.Result.Id) ? Shelf.Extra : x.Info.Role ? Shelf.Role : Shelf.Job))
+            .OrderBy(x => x.Shelf).ThenBy(x => x.Level).ThenBy(x => x.Result.Name)
+            .ToList();
+        if (text.Length == 0) return list;
+
+        var ids = mine.Select(a => a.Id).ToHashSet();
+        list.AddRange(EveryAction().Where(a => !ids.Contains(a.Id) && Found(a.Name, text))
+            .OrderBy(a => a.Name).ThenBy(a => a.Id).Take(200)
+            .Select(a => (a, ActionInfo(a.Id).Level, Shelf.Other)));
+        return list;
+    }
+
+    // Jobs d'une action, dans la langue du jeu (« GUE », « Toutes les classes ») ; vide si le jeu ne le dit pas ou s'il y en a trop.
+    public string ActionJobs(uint id) =>
+        data.GetExcelSheet<ActionRow>().TryGetRow(id, out var row)
+        && data.GetExcelSheet<Lumina.Excel.Sheets.ClassJobCategory>().TryGetRow(row.ClassJobCategory.RowId, out var category)
+        && category.Name.ExtractText() is { Length: < 24 } name ? name : string.Empty;
+
+    private const uint NoIcon = 405; // icône vide du jeu
+
+    private List<SearchResult>? everyAction;
+
+    // Toutes les actions du jeu hors JcJ : celles des joueurs, et celles qui ont une description (transformations, missions, Éurêka...).
+    private List<SearchResult> EveryAction()
+    {
+        if (everyAction != null) return everyAction;
+        var details = data.GetExcelSheet<Lumina.Excel.Sheets.ActionTransient>();
+        var rows = data.GetExcelSheet<ActionRow>()
+            .Where(r => !r.IsPvP && r.Icon != 0 && r.Icon != NoIcon && r.Name.ExtractText().Length > 0
+                        && (r.IsPlayerAction || (details.TryGetRow(r.RowId, out var detail) && detail.Description.ExtractText().Length > 0)))
+            .ToList();
+        // Sans catégorie de job : souvent la copie d'une action qui en a une.
+        var known = rows.Where(r => r.ClassJobCategory.RowId != 0).Select(r => r.Name.ExtractText()).ToHashSet();
+        return everyAction = rows
+            .Where(r => r.ClassJobCategory.RowId != 0 || !known.Contains(r.Name.ExtractText()))
+            .GroupBy(r => (Name: r.Name.ExtractText(), r.Icon, Jobs: r.ClassJobCategory.RowId))
+            .Select(g => (Row: g.OrderByDescending(r => r.IsPlayerAction).ThenBy(r => r.RowId).First(), g.Key.Name))
+            .Select(x => new SearchResult(x.Row.RowId, x.Row.Icon, x.Name))
+            .ToList();
+    }
+
+    private readonly Dictionary<uint, List<SearchResult>> extraActions = new();
+
+    // Actions du job que le jeu ne laisse pas poser sur une barre : elles en remplacent une autre (Cyclone chaotique, Midare Setsugekka...).
+    public List<SearchResult> ExtraActions(uint jobId)
+    {
+        if (jobId == 0) return new List<SearchResult>();
+        if (extraActions.TryGetValue(jobId, out var cached)) return cached;
+
+        var job = data.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>(ClientLanguage.English).GetRow(jobId).Abbreviation.ExtractText();
+        var categories = data.GetExcelSheet<Lumina.Excel.Sheets.ClassJobCategory>(ClientLanguage.English);
+        var sheet = data.GetExcelSheet<ActionRow>();
+        var names = JobActions(jobId).Select(a => a.Name).ToHashSet();
+        return extraActions[jobId] = EveryAction()
+            .Where(a =>
+            {
+                var row = sheet.GetRow(a.Id);
+                return !row.IsPlayerAction && row.ClassJobLevel > 0 && !names.Contains(a.Name)
+                    && categories.TryGetRow(row.ClassJobCategory.RowId, out var category)
+                    && category.Name.ExtractText().Split(' ').Contains(job);
+            })
+            .ToList();
     }
 
     // Sprint : commun à tous les jobs, le jeu ne le range pas dans les actions de job.
