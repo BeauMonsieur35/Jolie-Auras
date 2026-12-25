@@ -20,6 +20,8 @@ public static unsafe class Keybinds
 
     private static readonly Dictionary<uint, string> cache = new();
     private static DateTime refreshed = DateTime.MinValue;
+    // Case où chaque action a été trouvée : sa touche reste affichée même quand la case montre autre chose, tant que la case n'est pas changée.
+    private static readonly Dictionary<uint, (uint Bar, uint Slot, RaptureHotbarModule.HotbarSlotType Type, uint Command)> places = new();
 
     public static KeyLayout Layout
     {
@@ -36,7 +38,7 @@ public static unsafe class Keybinds
     }
 
     // Relu une fois par seconde : l'action peut changer de barre ou de touche.
-    public static string Of(uint actionId)
+    public static string Of(uint actionId, GameData data)
     {
         if ((DateTime.UtcNow - refreshed).TotalSeconds >= 1)
         {
@@ -45,7 +47,7 @@ public static unsafe class Keybinds
         }
 
         if (cache.TryGetValue(actionId, out var known)) return known;
-        return cache[actionId] = Find(actionId);
+        return cache[actionId] = Find(actionId, data);
     }
 
     // Texte du raccourci : « C » (Ctrl), « S » (Maj), « A » (Alt) puis la touche, par exemple « S5 » ou « C5 ».
@@ -56,22 +58,17 @@ public static unsafe class Keybinds
                                              && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray());
         foreach (var word in new[] { "Majuscule", "Maj", "Shift", "Contrôle", "Control", "Ctrl", "Ctl", "Alt" })
             key = key.Replace(word, "", StringComparison.OrdinalIgnoreCase);
+        // Lettre, ou texte du jeu sans rien de lisible : la touche réglée fait foi.
+        var named = KeyName(bar, slot);
+        if (named.Length > 0 && (key.Length == 0 || char.IsAsciiLetter(named[0]) && named.Length == 1)) key = named;
         var prefix = string.Empty;
         try
         {
-            var input = UIInputData.Instance();
-            if (input != null && slot < 12)
+            if (SettingOf(bar, slot) is { } setting)
             {
-                var keybind = input->GetKeybind((InputId)(57 + bar * 12 + slot));
-                if (keybind != null)
-                {
-                    // Deux touches possibles pour une même action : on prend la première qui est réglée.
-                    var setting = keybind->KeySettings[0].Key != 0 ? keybind->KeySettings[0] : keybind->KeySettings[1];
-                    var modifier = setting.KeyModifier;
-                    if ((modifier & KeyModifierFlag.Ctrl) != 0) prefix += "C";
-                    if ((modifier & KeyModifierFlag.Shift) != 0) prefix += "S";
-                    if ((modifier & KeyModifierFlag.Alt) != 0) prefix += "A";
-                }
+                if ((setting.KeyModifier & KeyModifierFlag.Ctrl) != 0) prefix += "C";
+                if ((setting.KeyModifier & KeyModifierFlag.Shift) != 0) prefix += "S";
+                if ((setting.KeyModifier & KeyModifierFlag.Alt) != 0) prefix += "A";
             }
         }
         catch (Exception e)
@@ -79,24 +76,43 @@ public static unsafe class Keybinds
             Plugin.Log.Verbose(e, "Touche de modification illisible");
         }
 
-        return prefix + key;
+        return key.Length > 0 ? prefix + key : string.Empty;
     }
 
-    private static string Find(uint actionId)
+    private static string Find(uint actionId, GameData data)
     {
         try
         {
             var module = RaptureHotbarModule.Instance();
             if (module == null) return string.Empty;
+            // D'abord l'action exacte, puis une autre version de la même action (Suppuration / Nécrose), puis la case où elle apparaît sous condition.
+            for (var pass = 0; pass < 3; pass++)
             for (uint bar = 0; bar < 10; bar++)
             for (uint slot = 0; slot < 16; slot++)
             {
                 var entry = module->GetSlotById(bar, slot);
-                if (entry == null || entry->CommandType != RaptureHotbarModule.HotbarSlotType.Action) continue;
-                // L'action peut s'afficher sous sa version améliorée : on compare aussi l'action apparente.
-                if (entry->CommandId != actionId && entry->ApparentActionId != actionId) continue;
-                var hint = entry->KeybindHintString;
-                if (!string.IsNullOrWhiteSpace(hint)) return Compose(hint.Trim(), bar, slot);
+                if (entry == null || entry->CommandType == RaptureHotbarModule.HotbarSlotType.Empty) continue;
+                // L'action de la case, celle qu'elle affiche (version améliorée), et pour une macro celle de son icône.
+                if (!Same(entry->CommandType, entry->CommandId) && !Same(entry->ApparentSlotType, entry->ApparentActionId)
+                    && !Same(entry->OriginalApparentSlotType, entry->OriginalApparentActionId)) continue;
+                var text = TextOf(entry, bar, slot);
+                if (text.Length == 0) continue;
+                places[actionId] = (bar, slot, entry->CommandType, entry->CommandId);
+                return text;
+
+                bool Same(RaptureHotbarModule.HotbarSlotType type, uint id)
+                {
+                    // Sprint est rangé dans les actions générales du jeu.
+                    if (type == RaptureHotbarModule.HotbarSlotType.GeneralAction && id == 4) id = GameData.Sprint;
+                    else if (type != RaptureHotbarModule.HotbarSlotType.Action) return false;
+                    return pass switch { 0 => id == actionId, 1 => data.SameLineage(id, actionId), _ => data.AppearsOn(actionId, id) };
+                }
+            }
+
+            if (places.TryGetValue(actionId, out var place))
+            {
+                var kept = module->GetSlotById(place.Bar, place.Slot);
+                if (kept != null && kept->CommandType == place.Type && kept->CommandId == place.Command) return TextOf(kept, place.Bar, place.Slot);
             }
         }
         catch (Exception e)
@@ -106,6 +122,31 @@ public static unsafe class Keybinds
 
         return string.Empty;
     }
+
+    private static string TextOf(RaptureHotbarModule.HotbarSlot* entry, uint bar, uint slot)
+    {
+        var hint = entry->KeybindHintString;
+        return Compose(string.IsNullOrWhiteSpace(hint) ? KeyName(bar, slot) : hint.Trim(), bar, slot);
+    }
+
+    // La touche réglée pour une case (deux possibles : la première qui est réglée).
+    private static KeySetting? SettingOf(uint bar, uint slot)
+    {
+        var input = UIInputData.Instance();
+        if (input == null || slot >= 12) return null;
+        var keybind = input->GetKeybind((InputId)(57 + bar * 12 + slot));
+        if (keybind == null) return null;
+        return keybind->KeySettings[0].Key != 0 ? keybind->KeySettings[0] : keybind->KeySettings[1];
+    }
+
+    // Barre masquée : le jeu n'écrit pas le texte du raccourci, on le tire du réglage de la touche (lettres, chiffres, F1 à F12, pavé numérique).
+    private static string KeyName(uint bar, uint slot) => (int)(SettingOf(bar, slot)?.Key ?? 0) switch
+    {
+        var key and (>= 48 and <= 57 or >= 65 and <= 90) => ((char)key).ToString(),
+        var key and >= 96 and <= 105 => $"N{key - 96}",
+        var key and >= 112 and <= 123 => $"F{key - 111}",
+        _ => string.Empty,
+    };
 
     // Cherche, dans la première barre d'action visible, un texte de raccourci : sa place dans la case et sa police.
     private static void ReadLayout()

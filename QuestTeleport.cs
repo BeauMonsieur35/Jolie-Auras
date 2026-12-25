@@ -1,0 +1,172 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Interface.Textures;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+
+namespace JolieAuras;
+
+// À côté de chaque quête suivie à l'écran : un bouton qui téléporte à l'éthérite la plus proche de son objectif.
+public sealed partial class Overlay
+{
+    private const uint AetheryteIcon = 60453; // éthérite, telle que sur la carte
+    private const uint TeleportAction = 5;
+
+    private readonly record struct QuestStop(uint Quest, string Name, string Plain, uint Aetheryte, string Place, uint Cost);
+    // Titre d'une ligne de la liste : le texte et l'icône de la quête qui l'accompagne.
+    private readonly record struct ToDoText(string Plain, Vector2 Min, Vector2 Max);
+
+    private AetheryteFinder? finder;
+    private List<QuestStop> questStops = new();
+    private DateTime questStopsRead = DateTime.MinValue;
+    private uint teleportListZone;
+
+    private unsafe void DrawQuestTeleport(List<(Vector2 Min, Vector2 Max)> covers)
+    {
+        if (!Config.QuestTeleport) return;
+        if (Plugin.Condition[ConditionFlag.BoundByDuty] || Plugin.Condition[ConditionFlag.BetweenAreas]) return;
+        var addon = (AtkUnitBase*)Plugin.GameGui.GetAddonByName("_ToDoList").Address;
+        if (addon == null || addon->RootNode == null || !addon->IsVisible) return;
+
+        if ((DateTime.UtcNow - questStopsRead).TotalSeconds >= 1)
+        {
+            questStopsRead = DateTime.UtcNow;
+            questStops = ReadQuestStops();
+        }
+
+        if (questStops.Count == 0) return;
+        var texts = new List<ToDoText>();
+        Collect(addon->RootNode, 1f, texts, new List<(Vector2, Vector2)>(), 0);
+
+        var viewport = ImGui.GetMainViewport();
+        var scale = addon->Scale;
+        var size = new Vector2(MathF.Round(Math.Clamp(Config.QuestTeleportSize, 12, 48) * scale));
+        var icon = Plugin.Textures.GetFromGameIcon(new GameIconLookup(AetheryteIcon)).GetWrapOrEmpty();
+        var ready = ActionManager.Instance()->GetActionStatus(ActionType.Action, TeleportAction) == 0;
+        foreach (var stop in questStops)
+        {
+            var line = texts.FirstOrDefault(t => IsTitle(t.Plain, stop.Plain));
+            if (line.Plain == null) continue;
+
+            var gap = 4 * scale;
+            var left = line.Min.X - gap - size.X;
+            var right = line.Max.X + gap;
+            // Du côté choisi, sauf si le bouton sortait de l'écran.
+            var x = Config.QuestTeleportRight ? right + size.X > viewport.Size.X ? left : right : left < 0 ? right : left;
+            var at = viewport.Pos + new Vector2(x, (line.Min.Y + line.Max.Y - size.Y) / 2) + new Vector2(Config.QuestTeleportX, Config.QuestTeleportY) * scale;
+            var tip = $"Téléportation : {stop.Place}" + (stop.Cost > 0 ? $" ({stop.Cost} gils)" : string.Empty) + (ready ? string.Empty : "\nImpossible pour le moment");
+            if (MapSquare($"##jolieaurasquest{stop.Quest}", at, size, scale, covers, tip,
+                    (draw, min, max, tint) => draw.AddImage(icon.Handle, min, max, Vector2.Zero, Vector2.One, ready ? tint : ImGui.GetColorU32(new Vector4(0.45f, 0.45f, 0.45f, 0.8f)))).Left && ready)
+            {
+                var telepo = Telepo.Instance();
+                if (telepo == null) continue;
+                telepo->UpdateAetheryteList();
+                if (!telepo->Teleport(stop.Aetheryte, 0)) Plugin.Log.Warning($"Téléportation refusée par le jeu : {stop.Place}");
+            }
+        }
+    }
+
+    // Quêtes acceptées dont l'objectif a une éthérite débloquée à proximité.
+    private unsafe List<QuestStop> ReadQuestStops()
+    {
+        var result = new List<QuestStop>();
+        var quests = QuestManager.Instance();
+        var map = Map.Instance();
+        var state = UIState.Instance();
+        var telepo = Telepo.Instance();
+        if (quests == null || map == null || state == null || telepo == null) return result;
+        finder ??= new AetheryteFinder(Plugin.DataManager.Excel);
+
+        // Les prix dépendent de la zone où l'on se trouve : liste relue à chaque changement.
+        if (teleportListZone != Plugin.ClientState.TerritoryType)
+        {
+            teleportListZone = Plugin.ClientState.TerritoryType;
+            telepo->UpdateAetheryteList();
+        }
+
+        var names = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Quest>();
+        foreach (var quest in quests->NormalQuests)
+        {
+            if (quest.QuestId == 0) continue;
+            var id = quest.QuestId + 65536u;
+            if (!names.TryGetRow(id, out var row)) continue;
+
+            // Les repères que le jeu met sur la carte ; à défaut, les lieux écrits dans la quête pour l'étape en cours.
+            var places = new List<(uint Territory, Vector2 At)>();
+            foreach (ref var marker in map->QuestMarkers)
+            {
+                if ((marker.ObjectiveId & 0xFFFF) != quest.QuestId) continue;
+                foreach (ref var point in marker.MarkerData.AsSpan())
+                    if (point.TerritoryTypeId != 0) places.Add((point.TerritoryTypeId, new Vector2(point.Position.X, point.Position.Z)));
+            }
+
+            places.AddRange(finder.QuestPlaces(id, quest.Sequence));
+            var aetheryte = places.Select(p => finder.Nearest(p.Territory, p.At, a => UIState.Instance()->IsAetheryteUnlocked(a))).FirstOrDefault(a => a != 0);
+            if (aetheryte == 0) continue;
+
+            uint cost = 0;
+            foreach (ref var info in telepo->TeleportList.AsSpan())
+                if (info.AetheryteId == aetheryte && info.SubIndex == 0) { cost = info.GilCost; break; }
+            var name = row.Name.ExtractText();
+            result.Add(new QuestStop(id, name, PlainTitle(name), aetheryte, finder.NameOf(aetheryte), cost));
+        }
+
+        return result;
+    }
+
+    // Seulement les lettres et les chiffres : les symboles et retours à la ligne du jeu ne gênent pas la comparaison.
+    private static string PlainTitle(string text) => new(text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+
+    private static bool IsTitle(string shown, string title) =>
+        title.Length > 0 && ((shown.Contains(title) && shown.Length <= title.Length + 12)
+                             || (shown.Length >= 12 && title.StartsWith(shown))); // titre coupé par le jeu
+
+    // Tous les textes visibles de la liste, avec leur place à l'écran (élargie aux petites icônes de la même ligne).
+    private static unsafe void Collect(AtkResNode* node, float scale, List<ToDoText> texts, List<(Vector2 Min, Vector2 Max)> images, int depth)
+    {
+        if (depth > 12) return;
+        for (; node != null; node = node->PrevSiblingNode)
+        {
+            if (!node->IsVisible()) continue;
+            var own = scale * node->ScaleX;
+            var min = new Vector2(node->ScreenX, node->ScreenY);
+            if (node->Type == NodeType.Text)
+            {
+                var text = (AtkTextNode*)node;
+                var plain = PlainTitle(text->NodeText.ToString());
+                if (plain.Length == 0) continue;
+                ushort width = 0, height = 0;
+                text->GetTextDrawSize(&width, &height, null, 0, -1, false);
+                var drawn = Math.Min(width, node->Width) * own;
+                var tall = Math.Clamp(height, (ushort)1, Math.Max((ushort)1, node->Height)) * own;
+                var room = node->Width * own - drawn;
+                // Alignement du jeu : 0 à 8, trois colonnes (gauche, centre, droite).
+                min.X += ((int)text->AlignmentType % 3) switch { 1 => room / 2, 2 => room, _ => 0 };
+                texts.Add(new ToDoText(plain, min, min + new Vector2(drawn, tall)));
+            }
+            else if (node->Type == NodeType.Image)
+            {
+                if (node->Width is > 0 and <= 40) images.Add((min, min + new Vector2(node->Width, node->Height) * own));
+            }
+            else if ((int)node->Type >= 1000)
+            {
+                var component = ((AtkComponentNode*)node)->Component;
+                if (component == null) continue;
+                var inTexts = new List<ToDoText>();
+                var inImages = new List<(Vector2 Min, Vector2 Max)>();
+                Collect(component->UldManager.RootNode, own, inTexts, inImages, depth + 1);
+                foreach (var t in inTexts)
+                {
+                    var (a, b) = (t.Min, t.Max);
+                    foreach (var (iMin, iMax) in inImages)
+                        if (iMin.Y < t.Max.Y && iMax.Y > t.Min.Y) { a.X = MathF.Min(a.X, iMin.X); b.X = MathF.Max(b.X, iMax.X); }
+                    texts.Add(t with { Min = a, Max = b });
+                }
+            }
+
+            if ((int)node->Type < 1000 && node->ChildNode != null) Collect(node->ChildNode, own, texts, images, depth + 1);
+        }
+    }
+}

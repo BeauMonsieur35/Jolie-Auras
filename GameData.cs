@@ -667,6 +667,48 @@ public sealed class GameData
     private readonly Dictionary<uint, uint> rootOf = new();
     private readonly Dictionary<uint, List<uint>> lineageMembers = new();
 
+    // Deux versions de la même action pour le job joué.
+    public bool SameLineage(uint a, uint b) =>
+        (rootOf.TryGetValue(a, out var x) ? x : a) == (rootOf.TryGetValue(b, out var y) ? y : b);
+
+    // Moine : le jeu échange ces actions sur la même case selon le nombre de chakras (aucune table du jeu ne le dit).
+    private static readonly uint[][] ChakraActions =
+    {
+        new uint[] { 25761, 3547, 36940, 36942 },  // Charge d'acier, Chakra interdit, et leurs méditations
+        new uint[] { 25763, 16474, 36941, 36943 }, // Poing hurlant, Illumination, et leurs méditations
+    };
+
+    private Dictionary<uint, List<uint>>? basesOf;
+
+    // L'action « other » occupe la case où « id » apparaît sous condition (Cyclone chaotique -> Décimation, Chakra interdit -> Méditation interdite).
+    public bool AppearsOn(uint id, uint other)
+    {
+        if (ChakraActions.Any(f => f.Contains(id) && f.Contains(other))) return true;
+        if (basesOf == null)
+        {
+            basesOf = new();
+            foreach (var row in data.GetExcelSheet<Lumina.Excel.Sheets.ActionIndirection>())
+            {
+                var (action, from) = (row.Name.RowId, row.PreviousComboAction.RowId);
+                if (action == 0 || from is 0 or uint.MaxValue || action == from) continue;
+                if (!basesOf.TryGetValue(action, out var list)) basesOf[action] = list = new List<uint>();
+                list.Add(from);
+            }
+
+            basesOf[25782] = new List<uint> { 25781 }; // Kaeshi Namikiri remplace Ogi Namikiri, pas Tsubamegaeshi
+        }
+
+        // De proche en proche : Résolution -> Calcination -> Extra À-coup.
+        var next = new List<uint> { id };
+        for (var step = 0; step < 4 && next.Count > 0; step++)
+        {
+            next = next.SelectMany(i => basesOf.TryGetValue(i, out var list) ? list : new List<uint>()).ToList();
+            if (next.Any(b => SameLineage(b, other))) return true;
+        }
+
+        return false;
+    }
+
     private string NameOf(uint id) =>
         data.GetExcelSheet<ActionRow>().TryGetRow(id, out var row) ? row.Name.ExtractText() : $"#{id}";
 

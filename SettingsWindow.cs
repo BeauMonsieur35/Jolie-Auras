@@ -1629,6 +1629,25 @@ public sealed partial class SettingsWindow
             SubEnd();
         }
 
+        Ui.Section("Quêtes suivies");
+        var questTeleport = Config.QuestTeleport;
+        if (ImGui.Checkbox("Bouton de téléportation à côté des quêtes suivies", ref questTeleport)) { Config.QuestTeleport = questTeleport; changed = true; }
+        if (Config.QuestTeleport)
+        {
+            SubBegin();
+            var questRight = Config.QuestTeleportRight;
+            if (ImGui.RadioButton("À gauche du titre##qtp", !questRight)) { Config.QuestTeleportRight = false; changed = true; }
+            ImGui.SameLine();
+            if (ImGui.RadioButton("À droite du titre##qtp", questRight)) { Config.QuestTeleportRight = true; changed = true; }
+            var questSize = Config.QuestTeleportSize;
+            if (Slim("Taille##qtp", ref questSize, 12, 48)) { Config.QuestTeleportSize = questSize; changed = true; }
+            var questX = Config.QuestTeleportX;
+            if (Slim("Décalage horizontal##qtp", ref questX, -300, 300)) { Config.QuestTeleportX = questX; changed = true; }
+            var questY = Config.QuestTeleportY;
+            if (Slim("Décalage vertical##qtp", ref questY, -100, 100)) { Config.QuestTeleportY = questY; changed = true; }
+            SubEnd();
+        }
+
         Ui.Section("Infobulle");
         var tooltips = Config.Tooltips;
         if (ImGui.Checkbox("Infobulle JolieAuras au survol des icônes", ref tooltips)) { Config.Tooltips = tooltips; changed = true; }

@@ -153,6 +153,7 @@ public sealed partial class Overlay
         meter.Draw(covers);
         DrawRoleReminder(player, covers);
         DrawButton(covers);
+        DrawQuestTeleport(covers);
         DrawCursorRing(player, target);
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);
@@ -853,7 +854,7 @@ public sealed partial class Overlay
         if (costShown) textLayer.Add(() => DrawCost(group, state, at, size));
 
         // Raccourci clavier de l'action : même emplacement que sur la barre d'action du jeu ; police, couleur et contour réglables.
-        if (Config.ShowKeybinds && slot.Entry.Kind == Kind.Cooldown && !slot.Entry.IsItem && Keybinds.Of(slot.Entry.Id) is { Length: > 0 } key)
+        if (Config.ShowKeybinds && slot.Entry.Kind == Kind.Cooldown && !slot.Entry.IsItem && Keybinds.Of(slot.Entry.Id, plugin.Data) is { Length: > 0 } key)
         {
             var keyLook = Keybinds.Layout;
             textLayer.Add(() =>

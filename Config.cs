@@ -236,6 +236,12 @@ public sealed class Config : IPluginConfiguration
     // Bouton du panneau des jobs : même taille, accroché au bouton des réglages (0 gauche, 1 droite, 2 haut, 3 bas).
     public bool ShowJobButton { get; set; } = true;
     public int JobButtonSide { get; set; }
+    // Quêtes suivies : bouton de téléportation vers l'éthérite la plus proche de l'objectif.
+    public bool QuestTeleport { get; set; }
+    public bool QuestTeleportRight { get; set; }
+    public int QuestTeleportSize { get; set; } = 22;
+    public int QuestTeleportX { get; set; }
+    public int QuestTeleportY { get; set; }
     // Rond autour du curseur : couleur selon la position par rapport à la cible (mêlée) et balayage du GCD.
     // Journal de combat (données d'IINACT) : place, taille, apparence et mode (0 DPS, 1 soins, 2 dégâts subis).
     public bool MeterEnabled { get; set; } = true;
