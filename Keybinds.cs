@@ -58,9 +58,12 @@ public static unsafe class Keybinds
                                              && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray());
         foreach (var word in new[] { "Majuscule", "Maj", "Shift", "Contrôle", "Control", "Ctrl", "Ctl", "Alt" })
             key = key.Replace(word, "", StringComparison.OrdinalIgnoreCase);
-        // Lettre, ou texte du jeu sans rien de lisible : la touche réglée fait foi.
+        // Le jeu écrit Maj, Ctrl, Alt et le pavé numérique avec des caractères à lui : la touche réglée fait foi.
+        // Seule exception : un chiffre que le jeu montre autrement (clavier AZERTY) garde le texte du jeu.
         var named = KeyName(bar, slot);
-        if (named.Length > 0 && (key.Length == 0 || char.IsAsciiLetter(named[0]) && named.Length == 1)) key = named;
+        if (named.Length > 0 && (key.Length == 0 || !char.IsAsciiDigit(named[0]) || key.EndsWith(named))) key = named;
+        // Touche hors de cette liste : les symboles collés devant un caractère ordinaire sont retirés.
+        else if (key.Any(char.IsAscii)) key = new string(key.Where(char.IsAscii).ToArray());
         var prefix = string.Empty;
         try
         {

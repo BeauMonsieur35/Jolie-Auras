@@ -18,7 +18,8 @@ public sealed partial class Overlay
     // Titre d'une ligne de la liste : le texte et l'icône de la quête qui l'accompagne.
     private readonly record struct ToDoText(string Plain, Vector2 Min, Vector2 Max);
 
-    private AetheryteFinder? finder;
+    // Lit les décors du jeu : préparé à part, une seule fois, pour ne pas figer l'image.
+    private Task<AetheryteFinder>? finderLoad;
     private List<QuestStop> questStops = new();
     private DateTime questStopsRead = DateTime.MinValue;
     private uint teleportListZone;
@@ -77,7 +78,14 @@ public sealed partial class Overlay
         var state = UIState.Instance();
         var telepo = Telepo.Instance();
         if (quests == null || map == null || state == null || telepo == null) return result;
-        finder ??= new AetheryteFinder(Plugin.DataManager.Excel);
+        if (finderLoad == null)
+        {
+            finderLoad = Task.Run(() => new AetheryteFinder(Plugin.DataManager.GameData));
+            finderLoad.ContinueWith(t => Plugin.Log.Error(t.Exception!, "Lecture des passages entre zones impossible"), TaskContinuationOptions.OnlyOnFaulted);
+        }
+
+        if (!finderLoad.IsCompletedSuccessfully) return result;
+        var finder = finderLoad.Result;
 
         // Les prix dépendent de la zone où l'on se trouve : liste relue à chaque changement.
         if (teleportListZone != Plugin.ClientState.TerritoryType)
@@ -94,12 +102,12 @@ public sealed partial class Overlay
             if (!names.TryGetRow(id, out var row)) continue;
 
             // Les repères que le jeu met sur la carte ; à défaut, les lieux écrits dans la quête pour l'étape en cours.
-            var places = new List<(uint Territory, Vector2 At)>();
+            var places = new List<(uint Territory, Vector3 At)>();
             foreach (ref var marker in map->QuestMarkers)
             {
                 if ((marker.ObjectiveId & 0xFFFF) != quest.QuestId) continue;
                 foreach (ref var point in marker.MarkerData.AsSpan())
-                    if (point.TerritoryTypeId != 0) places.Add((point.TerritoryTypeId, new Vector2(point.Position.X, point.Position.Z)));
+                    if (point.TerritoryTypeId != 0) places.Add((point.TerritoryTypeId, new Vector3(point.Position.X, point.Position.Y, point.Position.Z)));
             }
 
             places.AddRange(finder.QuestPlaces(id, quest.Sequence));
