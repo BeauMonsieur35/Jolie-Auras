@@ -1416,7 +1416,7 @@ public sealed partial class Overlay
     private string KeyOf(Slot slot)
     {
         var start = plugin.Data.OnSecondCombo(slot.Entry) ? slot.Entry.SecondCombo : slot.Entry.Id;
-        if (slot.Entry.FollowCombo && plugin.Data.InCombo(start) && Keybinds.Of(slot.State.Id, plugin.Data) is { Length: > 0 } key) return key;
+        if (slot.Entry.FollowCombo && (plugin.Data.InCombo(start) || plugin.Data.OnMonkArea(slot.Entry)) && Keybinds.Of(slot.State.Id, plugin.Data) is { Length: > 0 } key) return key;
         return Keybinds.Of(start, plugin.Data);
     }
 
@@ -1461,9 +1461,9 @@ public sealed partial class Overlay
             pending = () => entry.HideLocked = !entry.HideLocked;
         ImGui.Separator();
 
-        if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Suivre le combo", string.Empty, entry.FollowCombo))
+        if (entry.Kind == Kind.Cooldown && ImGui.MenuItem(plugin.Data.HasMonkArea(entry) ? "Variante de zone après un coup de zone" : "Suivre le combo", string.Empty, entry.FollowCombo))
             pending = () => entry.FollowCombo = !entry.FollowCombo;
-        if (entry.Kind == Kind.Cooldown && !entry.IsItem && entry.FollowCombo)
+        if (entry.Kind == Kind.Cooldown && !entry.IsItem && entry.FollowCombo && !plugin.Data.HasMonkArea(entry))
         {
             if (ImGui.MenuItem(entry.SecondCombo == 0 ? "Suivre un deuxième combo..." : "Changer le deuxième combo..."))
                 pending = () => plugin.Settings.OpenPicker(group, entry, combo: true);

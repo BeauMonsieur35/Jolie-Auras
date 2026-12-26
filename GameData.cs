@@ -840,7 +840,7 @@ public sealed class GameData
         ("Dyskrasia", "Dyskrasia II"), ("Toxikon", "Toxikon II"), ("Eukrasian Prognosis", "Eukrasian Prognosis II"),
         // Moine
         ("Steel Peak", "Forbidden Chakra"), ("Howling Fist", "Enlightenment"), ("Flint Strike", "Rising Phoenix"),
-        ("Tornado Kick", "Phantom Rush"), ("Dragon Kick", "Leaping Opo"), ("True Strike", "Rising Raptor"),
+        ("Tornado Kick", "Phantom Rush"), ("Bootshine", "Leaping Opo"), ("True Strike", "Rising Raptor"),
         ("Snap Punch", "Pouncing Coeurl"), ("Elixir Field", "Elixir Burst"),
         ("Meditation", "Forbidden Meditation"), ("Inspirited Meditation", "Forbidden Meditation"),
         ("Forbidden Meditation", "Enlightened Meditation"),
@@ -957,6 +957,29 @@ public sealed class GameData
         return combo.Timer > 0 && ComboNext(start, combo.Action) != null;
     }
 
+    // Moine : pas de combo dans les données du jeu, mais trois postures. Chaque coup monocible a sa variante de zone dans la même posture.
+    private static readonly Dictionary<uint, uint> MonkArea = new()
+    {
+        [53] = 62, [36945] = 62, [74] = 62,          // opo-opo : Volée de coups, Bond de l'opo-opo, Tacle du dragon -> Frappe / Ombre du Destructeur
+        [54] = 16473, [36946] = 16473, [61] = 16473, // raptor : Coup de poing direct, Percée du raptor, Serpents jumeaux -> Furie cardinale
+        [56] = 70, [36947] = 70, [66] = 70,          // coeurl : Coup de poing brusque, Plongeon du coeurl, Démolition -> Briseur de rocs
+    };
+
+    private static readonly HashSet<uint> MonkAreaHits = new() { 62, 25767, 16473, 70 };
+    private long monkAreaUntil;
+
+    // Dernier coup de posture lancé : de zone ou monocible. Les autres actions (méditation, Blitz...) ne changent rien.
+    public void NoteMonkHit(uint action)
+    {
+        if (MonkAreaHits.Contains(action)) monkAreaUntil = Environment.TickCount64 + 30_000; // durée d'une posture
+        else if (MonkArea.ContainsKey(action)) monkAreaUntil = 0;
+    }
+
+    public bool HasMonkArea(Entry entry) => entry.Kind == Kind.Cooldown && !entry.IsItem && MonkArea.ContainsKey(entry.Id);
+
+    // Vrai quand l'icône montre la variante de zone de son coup.
+    public bool OnMonkArea(Entry entry) => entry.FollowCombo && HasMonkArea(entry) && Environment.TickCount64 < monkAreaUntil;
+
     // Première action du combo dont ce sort fait partie (lui-même s'il ouvre le combo ou n'en a pas).
     public uint ComboStart(uint id)
     {
@@ -995,6 +1018,7 @@ public sealed class GameData
         var wanted = start;
         if (followCombo && manager->Combo.Timer > 0)
             wanted = ComboStep(wanted, manager->Combo.Action);
+        if (followCombo && Environment.TickCount64 < monkAreaUntil && MonkArea.TryGetValue(wanted, out var area)) wanted = area;
         // Combo : si l'action suivante n'est pas débloquée (niveau, synchronisation), on garde l'action de base, sans surbrillance.
         if (wanted != start && data.GetExcelSheet<ActionRow>().TryGetRow(wanted, out var step)
             && (step.ClassJobLevel > player.Level || (step.UnlockLink.RowId != 0 && !Plugin.Unlocks.IsActionUnlocked(step))))

@@ -36,7 +36,9 @@ public sealed partial class Overlay
 
     private void OnLastCast(uint caster, uint action)
     {
-        if (!Config.LastCast.Enabled || Plugin.Objects.LocalPlayer is not { } player || caster != player.EntityId || Mudras.Contains(action)) return;
+        if (Plugin.Objects.LocalPlayer is not { } player || caster != player.EntityId) return;
+        plugin.Data.NoteMonkHit(action);
+        if (!Config.LastCast.Enabled || Mudras.Contains(action)) return;
         if (IsGlobal(action)) lastCast = (action, player.ClassJob.RowId, ImGui.GetTime());
     }
 

@@ -2529,8 +2529,8 @@ public sealed partial class SettingsWindow
         if (selected.Kind == Kind.Cooldown && !selected.IsItem)
         {
             var follow = selected.FollowCombo;
-            if (ImGui.Checkbox("Suivre le combo##sel", ref follow)) { selected.FollowCombo = follow; plugin.Save(); }
-            if (selected.FollowCombo)
+            if (ImGui.Checkbox((plugin.Data.HasMonkArea(selected) ? "Variante de zone après un coup de zone" : "Suivre le combo") + "##sel", ref follow)) { selected.FollowCombo = follow; plugin.Save(); }
+            if (selected.FollowCombo && !plugin.Data.HasMonkArea(selected))
             {
                 SubBegin();
                 if (selected.SecondCombo != 0)
