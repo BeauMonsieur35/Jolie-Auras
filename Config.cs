@@ -246,7 +246,7 @@ public sealed class Config : IPluginConfiguration
     public bool FateList { get; set; }
     // Cadenas fermé : ni déplacement ni agrandissement. Taille du texte, réglée en tirant le coin de la fenêtre.
     public bool FateLocked { get; set; }
-    public float FateSize { get; set; } = 19;
+    public CdText FateText { get; set; } = new() { Font = Fonts.Expressway, Points = 20 };
     // Sans fond ni bordure : seulement les textes et les icônes.
     public bool FateBare { get; set; }
     // Liste repliée : il ne reste que le bouton « + », à la place du « - ».

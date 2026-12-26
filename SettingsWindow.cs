@@ -1656,6 +1656,21 @@ public sealed partial class SettingsWindow
             SubBegin();
             var fateBare = Config.FateBare;
             if (ImGui.Checkbox("Retirer le fond et la bordure", ref fateBare)) { Config.FateBare = fateBare; changed = true; }
+            var fateText = Config.FateText;
+            var fateTextColor = fateText.Color;
+            if (ImGui.ColorEdit4("Couleur du texte##fate", ref fateTextColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { fateText.Color = fateTextColor; changed = true; }
+            var fateFont = fateText.Font;
+            ImGui.SetNextItemWidth(260);
+            if (FontCombo("fate", ref fateFont)) { fateText.Font = fateFont; changed = true; }
+            var fateSize = fateText.Points;
+            if (Slim("Taille du texte##fate", ref fateSize, 10, 40)) { fateText.Points = Math.Clamp(fateSize, 10, 40); changed = true; }
+            var fateOutline = fateText.Outline;
+            var fateOutlineColor = fateText.OutlineColor;
+            var fateOutlineWidth = fateText.OutlineWidth;
+            ImGui.PushItemWidth(260);
+            if (OutlineEdit("fate", "Contour", ref fateOutline, "Couleur du contour", ref fateOutlineColor, ref fateOutlineWidth))
+            { fateText.Outline = fateOutline; fateText.OutlineColor = fateOutlineColor; fateText.OutlineWidth = fateOutlineWidth; changed = true; }
+            ImGui.PopItemWidth();
             var fateTint = Config.FateBonusTint;
             if (ImGui.Checkbox("Mettre en couleur les ALÉA avec bonus d'expérience", ref fateTint)) { Config.FateBonusTint = fateTint; changed = true; }
             if (Config.FateBonusTint)

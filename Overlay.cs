@@ -52,8 +52,6 @@ public sealed partial class Overlay
         meter.Dispose();
         damageNumbers.Dispose();
         cooldownBook.Dispose();
-        fateFont?.Dispose();
-        fateNextFont?.Dispose();
     }
 
     private Config Config => plugin.Config;
