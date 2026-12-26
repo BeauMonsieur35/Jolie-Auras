@@ -1136,7 +1136,8 @@ public sealed class GameData
 
         var highlighted = Convert.ToBoolean(manager->IsActionHighlighted(ActionType.Action, id));
 
-        highlighted |= wanted != start;
+        // Variante de zone du moine : ce n'est pas une étape de combo, la surbrillance du jeu (posture) suffit.
+        highlighted |= wanted != start && !MonkAreaHits.Contains(wanted);
 
         var outOfRange = IsOutOfRange(row, player, target);
 
