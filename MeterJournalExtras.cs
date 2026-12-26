@@ -166,7 +166,7 @@ public sealed partial class MeterWindow
     }
 
     // Info-bulle d'un joueur : un titre, puis des blocs « nom à gauche, valeur à droite ».
-    private void PlayerTooltip(MeterCombatant c, Vector4 color)
+    private void PlayerTooltip(MeterCombatant c, Vector4 color, float healShare)
     {
         var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
         var blocks = new List<(string Title, List<(string Label, string Value)> Lines)>();
@@ -186,7 +186,7 @@ public sealed partial class MeterWindow
 
         if (c.Healed > 0)
         {
-            var lines = new List<(string, string)> { ("Total", $"{Short(c.Healed)}  ({c.HealedPct:0}%)"), ("HPS effectif", Short(EffectiveHps(c))), ("Overheal", $"{c.OverHealPct:0}%") };
+            var lines = new List<(string, string)> { ("Total effectif", $"{Short(EffectiveHeal(c))}  ({healShare:0}%)"), ("Total brut", Short(c.Healed)), ("HPS effectif", Short(EffectiveHps(c))), ("Overheal", $"{c.OverHealPct:0}%") };
             if (c.DamageShield > 0) lines.Add(("Boucliers", Short(c.DamageShield)));
             blocks.Add(("Soins", lines));
         }

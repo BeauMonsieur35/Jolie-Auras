@@ -74,6 +74,7 @@ public sealed partial class MeterWindow : IDisposable
         if (shown >= history.Count) shown = -1;
         var encounter = shown == -2 ? client.TotalEncounter() : shown < 0 ? client.Current : history[shown];
         if (shown == -2 && encounter == null && Config.MeterHideEmpty) { shown = -1; encounter = client.Current; } // sinon la fenêtre se cacherait
+        if (encounter != null) encounter = WithJournalOverheal(encounter);
         // Aperçu tant que les réglages sont ouverts (déverrouillé).
         if (Config.MeterPreview && !Config.Locked) encounter = Preview;
 
@@ -382,8 +383,53 @@ public sealed partial class MeterWindow : IDisposable
         ImGui.SetCursorPosY(MathF.Max(afterTitle, ImGui.GetCursorPosY()));
     }
 
-    // HPS effectif : le HPS d'IINACT moins la part de surplus (OverHealPct) qu'IINACT donne aussi.
+    // Surplus de soin par joueur, calculé par le journal détaillé pour le combat affiché.
+    private Dictionary<string, float> journalOverheal = new();
+    private DateTime journalOverhealUntil;
+    private int journalOverhealShown = int.MinValue;
+
+    // Le surplus d'IINACT est approximatif (HoT, attaques qui soignent leur lanceur) : celui du journal le remplace,
+    // pour que la fenêtre et le journal donnent le même effectif. Sans journal pour ce combat, celui d'IINACT reste.
+    private MeterEncounter WithJournalOverheal(MeterEncounter encounter)
+    {
+        if (DateTime.UtcNow >= journalOverhealUntil || journalOverhealShown != shown)
+        {
+            journalOverhealUntil = DateTime.UtcNow.AddSeconds(0.25);
+            journalOverhealShown = shown;
+            journalOverheal = ReadJournalOverheal(encounter);
+        }
+
+        if (journalOverheal.Count == 0) return encounter;
+        return encounter with { Combatants = encounter.Combatants.Select(c => journalOverheal.TryGetValue(c.Name, out var over) ? c with { OverHealPct = over } : c).ToList() };
+    }
+
+    private Dictionary<string, float> ReadJournalOverheal(MeterEncounter encounter)
+    {
+        var result = new Dictionary<string, float>();
+        var book = client.Book;
+        var index = shown < 0 ? -1 : book.FightAt(encounter.EndedAt);
+        var fight = shown == -2 ? book.LastInstance() : index >= 0 ? book.History[index] : null;
+        if (shown == -2 && fight == null) return result;
+        var players = fight != null ? fight.Players : book.Players.ToList();
+        var totals = fight != null ? fight.Totals : book.Totals;
+        foreach (var c in encounter.Combatants)
+        {
+            if (c.Healed <= 0 || players.FirstOrDefault(p => p.Name == c.Name) is not { } player) continue;
+            var skills = ActBook.Calibrated(player, 1, totals);
+            var total = skills.Sum(s => s.Amount);
+            // Totaux trop différents : ce n'est pas le même combat.
+            if (total <= 0 || Math.Abs(total - c.Healed) > c.Healed * 0.25) continue;
+            result[c.Name] = (float)(Math.Clamp(1 - skills.Sum(s => s.Effective) / total, 0, 1) * 100);
+        }
+
+        return result;
+    }
+
+    // HPS effectif : le HPS d'IINACT moins la part de surplus (OverHealPct).
     private static float EffectiveHps(MeterCombatant c) => c.Hps * (1 - Math.Clamp(c.OverHealPct, 0, 100) / 100f);
+
+    // Soin effectif total : le même calcul sur le total soigné.
+    private static float EffectiveHeal(MeterCombatant c) => c.Healed * (1 - Math.Clamp(c.OverHealPct, 0, 100) / 100f);
 
     private void DrawRows(MeterEncounter? encounter)
     {
@@ -451,9 +497,9 @@ public sealed partial class MeterWindow : IDisposable
                 if (Config.MeterShowBarText) Write(draw, new Vector2(nameX, textY), left);
                 if (Config.MeterShowBarText)
                 {
-                    // Dégâts, DPS et part en % (soins : part, HPS effectif et surplus) : colonnes séparées par un trait dessiné, plus court que la ligne (jamais jusqu'aux bords).
+                    // Dégâts, DPS et part en % (soins : total effectif, part de l'effectif, HPS effectif et surplus) : colonnes séparées par un trait dessiné, plus court que la ligne (jamais jusqu'aux bords).
                     var columns = mode == 1
-                        ? new[] { $"{(healTotal > 0 ? EffectiveHps(c) / healTotal * 100 : 0):0}%", Short(EffectiveHps(c)), $"{c.OverHealPct:0}%" }
+                        ? new[] { Short(EffectiveHeal(c)), $"{(healTotal > 0 ? EffectiveHps(c) / healTotal * 100 : 0):0}%", Short(EffectiveHps(c)), $"{c.OverHealPct:0}%" }
                         : new[] { Short(c.Damage), Short(c.Dps), $"{c.DamagePct:0}%" };
                     var sepGap = 8 * scale;
                     var sepWidth = MathF.Max(1, MathF.Round(scale));
@@ -477,7 +523,7 @@ public sealed partial class MeterWindow : IDisposable
             if (ImGui.InvisibleButton($"##meterrow{i}", new Vector2(width, height)) && encounter != Preview) OpenJournal(c.Name, mode, encounter);
             if (ImGui.IsItemHovered())
             {
-                PlayerTooltip(c, color);
+                PlayerTooltip(c, color, healTotal > 0 ? EffectiveHps(c) / healTotal * 100 : 0);
             }
 
             ImGui.SetCursorScreenPos(at + new Vector2(0, height + gap));
