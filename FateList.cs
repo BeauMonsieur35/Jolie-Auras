@@ -11,13 +11,13 @@ namespace JolieAuras;
 // Liste des ALÉA de la zone où se trouve le joueur : bonus, avancement et temps restant.
 public sealed partial class Overlay
 {
-    private const int FateMinSize = 12, FateMaxSize = 40;
+    private const float FateMinSize = 12, FateMaxSize = 40;
 
     // Police affichée, et celle de la nouvelle taille en préparation : l'ancienne reste à l'écran jusqu'à ce qu'elle soit prête.
     private IFontHandle? fateFont, fateNextFont;
-    private int fateFontSize, fateNextSize;
+    private float fateFontSize, fateNextSize;
     // Coin tiré : taille du texte et de la fenêtre au départ, et écart entre la souris et le coin.
-    private (int Size, Vector2 Box, Vector2 Grab)? fatePull;
+    private (float Size, Vector2 Box, Vector2 Grab)? fatePull;
     // Place de la fenêtre à la dernière image : elle s'efface derrière les fenêtres du jeu, comme les groupes.
     private (Vector2 Min, Vector2 Max) fateBox;
 
@@ -38,8 +38,19 @@ public sealed partial class Overlay
 
         // Même police, même taille et même habillage que le panneau des jobs.
         PrepareFateFont();
-        using var pushed = fateFont!.Available ? fateFont.Push() : null;
-        var zoom = fateFontSize / 19f;
+        var ready = fateFont!.Available;
+        using var pushed = ready ? fateFont.Push() : null;
+        var wanted = Math.Clamp(Config.FateSize, FateMinSize, FateMaxSize);
+        // Pendant qu'on tire le coin, la police est étirée pour suivre la souris en continu ; elle est refaite, nette, au relâchement.
+        var font = ImGui.GetFont();
+        var fontScale = font.Scale;
+        if (ready)
+        {
+            font.Scale = fontScale * wanted / fateFontSize;
+            ImGui.PushFont(font);
+        }
+
+        var zoom = wanted / 19f;
         Ui.PushStyle();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 12) * zoom);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 5) * zoom);
@@ -63,6 +74,11 @@ public sealed partial class Overlay
         ImGui.End();
         ImGui.PopStyleVar(3);
         Ui.PopStyle();
+        if (ready)
+        {
+            font.Scale = fontScale;
+            ImGui.PopFont();
+        }
 
         if (open) return;
         Config.FateList = false;
@@ -101,8 +117,7 @@ public sealed partial class Overlay
             (fateFont, fateFontSize, fateNextFont) = (fateNextFont, fateNextSize, null);
         }
 
-        // Une seule police en préparation à la fois, même pendant qu'on tire le coin.
-        if (fateNextFont != null || wanted == fateFontSize) return;
+        if (fatePull != null || fateNextFont != null || wanted == fateFontSize) return;
         fateNextFont = SettingsWindow.MakeFont(wanted);
         fateNextSize = wanted;
     }
@@ -139,7 +154,7 @@ public sealed partial class Overlay
             draw.AddTriangleFilled(new Vector2(corner.Max.X, corner.Min.Y), corner.Max, new Vector2(corner.Min.X, corner.Max.Y),
                 ImGui.GetColorU32(fatePull != null || overCorner ? Ui.Gold : Ui.Muted with { W = 0.6f }));
             if (overCorner || fatePull != null) ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeNwse);
-            if (overCorner && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) fatePull = (fateFontSize, fateBox.Max - fateBox.Min, fateBox.Max - ImGui.GetMousePos());
+            if (overCorner && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) fatePull = (Math.Clamp(Config.FateSize, FateMinSize, FateMaxSize), fateBox.Max - fateBox.Min, fateBox.Max - ImGui.GetMousePos());
         }
 
         draw.PopClipRect();
@@ -148,7 +163,7 @@ public sealed partial class Overlay
         if (fatePull is not { } pull) return;
         var wide = ImGui.GetMousePos() + pull.Grab - fateBox.Min;
         var ratio = (wide.X * pull.Box.X + wide.Y * pull.Box.Y) / pull.Box.LengthSquared();
-        Config.FateSize = Math.Clamp((int)MathF.Round(pull.Size * ratio), FateMinSize, FateMaxSize);
+        Config.FateSize = Math.Clamp(pull.Size * ratio, FateMinSize, FateMaxSize);
         if (ImGui.IsMouseDown(ImGuiMouseButton.Left)) return;
         fatePull = null;
         plugin.Save();

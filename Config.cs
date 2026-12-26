@@ -246,7 +246,7 @@ public sealed class Config : IPluginConfiguration
     public bool FateList { get; set; }
     // Cadenas fermé : ni déplacement ni agrandissement. Taille du texte, réglée en tirant le coin de la fenêtre.
     public bool FateLocked { get; set; }
-    public int FateSize { get; set; } = 19;
+    public float FateSize { get; set; } = 19;
     // ALÉA avec bonus d'expérience : ligne en couleur.
     public bool FateBonusTint { get; set; } = true;
     public Vector4 FateBonusColor { get; set; } = new(0.96f, 0.78f, 0.28f, 1f);
