@@ -1651,6 +1651,19 @@ public sealed partial class SettingsWindow
         Ui.Section("ALÉA");
         var fateList = Config.FateList;
         if (ImGui.Checkbox("Liste des ALÉA de la zone (temps, avancement, bonus)", ref fateList)) { Config.FateList = fateList; changed = true; }
+        if (Config.FateList)
+        {
+            SubBegin();
+            var fateTint = Config.FateBonusTint;
+            if (ImGui.Checkbox("Mettre en couleur les ALÉA avec bonus d'expérience", ref fateTint)) { Config.FateBonusTint = fateTint; changed = true; }
+            if (Config.FateBonusTint)
+            {
+                var fateColor = Config.FateBonusColor;
+                if (ImGui.ColorEdit4("Couleur##fatebonus", ref fateColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { Config.FateBonusColor = fateColor; changed = true; }
+            }
+
+            SubEnd();
+        }
 
         Ui.Section("Infobulle");
         var tooltips = Config.Tooltips;

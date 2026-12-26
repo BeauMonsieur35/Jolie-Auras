@@ -244,6 +244,12 @@ public sealed class Config : IPluginConfiguration
     public int QuestTeleportY { get; set; }
     // Fenêtre qui liste les ALÉA de la zone.
     public bool FateList { get; set; }
+    // Cadenas fermé : ni déplacement ni agrandissement. Taille du texte, réglée en tirant le coin de la fenêtre.
+    public bool FateLocked { get; set; }
+    public int FateSize { get; set; } = 19;
+    // ALÉA avec bonus d'expérience : ligne en couleur.
+    public bool FateBonusTint { get; set; } = true;
+    public Vector4 FateBonusColor { get; set; } = new(0.96f, 0.78f, 0.28f, 1f);
     // Rond autour du curseur : couleur selon la position par rapport à la cible (mêlée) et balayage du GCD.
     // Journal de combat (données d'IINACT) : place, taille, apparence et mode (0 DPS, 1 soins, 2 dégâts subis).
     public bool MeterEnabled { get; set; } = true;
