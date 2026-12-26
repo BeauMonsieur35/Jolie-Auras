@@ -152,6 +152,8 @@ public sealed partial class Overlay
         DrawTextLayer();
         DrawCooldowns(covers, immersed);
         DrawLastCast(player, covers, immersed);
+        DrawCastBar(player, covers);
+        DrawGcdBar(player, covers, immersed);
         damageNumbers.Draw();
         meter.Draw(covers);
         DrawRoleReminder(player, covers);

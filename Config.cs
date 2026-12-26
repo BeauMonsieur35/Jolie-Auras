@@ -245,6 +245,8 @@ public sealed class Config : IPluginConfiguration
     public int QuestTeleportX { get; set; }
     public int QuestTeleportY { get; set; }
     public LastCastConfig LastCast { get; set; } = new();
+    public CastBarConfig CastBar { get; set; } = new();
+    public GcdBarConfig GcdBar { get; set; } = new();
     // Fenêtre qui liste les ALÉA de la zone.
     public bool FateList { get; set; }
     // Cadenas fermé : ni déplacement ni agrandissement. Taille du texte, réglée en tirant le coin de la fenêtre.

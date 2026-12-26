@@ -1632,6 +1632,8 @@ public sealed partial class SettingsWindow
             SubEnd();
         }
 
+        changed |= DrawCastBarOptions();
+        changed |= DrawGcdBarOptions();
         changed |= DrawLastCastOptions();
 
         Ui.Section("Quêtes suivies");

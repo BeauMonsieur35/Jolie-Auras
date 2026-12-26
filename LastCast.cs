@@ -109,18 +109,18 @@ public sealed partial class Overlay
 
         ImGui.End();
         ImGui.PopStyleVar();
-        if (!Config.Locked) DragLastCast(config, at, size);
+        if (!Config.Locked) DragModule("lastcast", at, size, config.Position, ref lastCastDrag, p => config.Position = p);
     }
 
-    // Déverrouillé : l'icône elle-même se déplace à la souris.
-    private void DragLastCast(LastCastConfig config, Vector2 at, Vector2 size)
+    // Déverrouillé : l'élément lui-même se déplace à la souris.
+    private void DragModule(string id, Vector2 at, Vector2 size, Vector2 position, ref Vector2? drag, Action<Vector2> set)
     {
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(at, ImGuiCond.Always);
         ImGui.SetNextWindowSize(size, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
-        if (ImGui.Begin("##jolielastcastdrag", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav))
+        if (ImGui.Begin($"##jolie{id}drag", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav))
         {
             ImGui.InvisibleButton("##move", size);
             if (ImGui.IsItemHovered() || ImGui.IsItemActive())
@@ -131,13 +131,13 @@ public sealed partial class Overlay
 
             if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
             {
-                lastCastDrag = lastCastDrag == null ? config.Position + ImGui.GetMouseDragDelta(ImGuiMouseButton.Left) : lastCastDrag + ImGui.GetIO().MouseDelta;
-                config.Position = Config.SnapToGrid ? SnapToGrid(lastCastDrag.Value, size) : lastCastDrag.Value;
+                drag = drag == null ? position + ImGui.GetMouseDragDelta(ImGuiMouseButton.Left) : drag + ImGui.GetIO().MouseDelta;
+                set(Config.SnapToGrid ? SnapToGrid(drag.Value, size) : drag.Value);
             }
 
-            if (ImGui.IsItemDeactivated() && lastCastDrag != null)
+            if (ImGui.IsItemDeactivated() && drag != null)
             {
-                lastCastDrag = null;
+                drag = null;
                 plugin.Save();
             }
         }
