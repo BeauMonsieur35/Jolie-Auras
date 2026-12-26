@@ -52,6 +52,7 @@ public sealed partial class Overlay
         meter.Dispose();
         damageNumbers.Dispose();
         cooldownBook.Dispose();
+        fateFont?.Dispose();
     }
 
     private Config Config => plugin.Config;
@@ -154,6 +155,7 @@ public sealed partial class Overlay
         DrawRoleReminder(player, covers);
         DrawButton(covers);
         DrawQuestTeleport(covers);
+        DrawFates(covers);
         DrawCursorRing(player, target);
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);

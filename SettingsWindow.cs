@@ -1648,6 +1648,10 @@ public sealed partial class SettingsWindow
             SubEnd();
         }
 
+        Ui.Section("ALÉA");
+        var fateList = Config.FateList;
+        if (ImGui.Checkbox("Liste des ALÉA de la zone (temps, avancement, bonus)", ref fateList)) { Config.FateList = fateList; changed = true; }
+
         Ui.Section("Infobulle");
         var tooltips = Config.Tooltips;
         if (ImGui.Checkbox("Infobulle JolieAuras au survol des icônes", ref tooltips)) { Config.Tooltips = tooltips; changed = true; }

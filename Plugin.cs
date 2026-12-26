@@ -32,6 +32,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IDutyState Duty { get; private set; } = null!;
     [PluginService] internal static IClientState ClientState { get; private set; } = null!;
 
+    [PluginService] internal static IFateTable Fates { get; private set; } = null!;
     [PluginService] internal static ISeStringEvaluator Evaluator { get; private set; } = null!;
 
     public Config Config { get; }
@@ -73,8 +74,8 @@ public sealed class Plugin : IDalamudPlugin
         // Le personnage ne se lit que pendant le dessin (thread principal) ; en attendant, profil par défaut.
         Profile = Config.Profiles.FirstOrDefault(p => p.Key == Config.DefaultProfile) ?? Config.Profiles[0];
 
-        Commands.AddHandler(Command, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages. « /jolieauras degats » : affiche ou cache le journal de combat. « /jolieauras jobs » : le panneau des jobs." });
-        Commands.AddHandler(ShortCommand, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages (raccourci). « /ja degats » : affiche ou cache le journal de combat. « /ja jobs » : le panneau des jobs." });
+        Commands.AddHandler(Command, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages. « /jolieauras degats » : affiche ou cache le journal de combat. « /jolieauras jobs » : le panneau des jobs. « /jolieauras alea » : la liste des ALÉA." });
+        Commands.AddHandler(ShortCommand, new CommandInfo((_, args) => OnCommand(args)) { HelpMessage = "Ouvre les réglages (raccourci). « /ja degats » : affiche ou cache le journal de combat. « /ja jobs » : le panneau des jobs. « /ja alea » : la liste des ALÉA." });
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenConfigUi += Open;
         PluginInterface.UiBuilder.OpenMainUi += Open;
@@ -218,6 +219,13 @@ public sealed class Plugin : IDalamudPlugin
         if (word is "jobs" or "job")
         {
             jobPanel.Toggle();
+            return;
+        }
+
+        if (word is "alea" or "aléa" or "aleas" or "aléas")
+        {
+            Config.FateList = !Config.FateList;
+            Save();
             return;
         }
 
