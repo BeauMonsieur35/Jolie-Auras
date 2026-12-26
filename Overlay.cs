@@ -858,7 +858,7 @@ public sealed partial class Overlay
         if (costShown) textLayer.Add(() => DrawCost(group, state, at, size));
 
         // Raccourci clavier de l'action : même emplacement que sur la barre d'action du jeu ; police, couleur et contour réglables.
-        if (Config.ShowKeybinds && slot.Entry.Kind == Kind.Cooldown && !slot.Entry.IsItem && Keybinds.Of(slot.Entry.Id, plugin.Data) is { Length: > 0 } key)
+        if (Config.ShowKeybinds && slot.Entry.Kind == Kind.Cooldown && !slot.Entry.IsItem && KeyOf(slot) is { Length: > 0 } key)
         {
             var keyLook = Keybinds.Layout;
             textLayer.Add(() =>
@@ -1412,6 +1412,14 @@ public sealed partial class Overlay
         draw.AddText(at, ImGui.GetColorU32(fill), text);
     }
 
+    // Pendant un combo suivi : la touche de l'étape affichée ; à défaut, celle qui ouvre ce combo.
+    private string KeyOf(Slot slot)
+    {
+        var start = plugin.Data.OnSecondCombo(slot.Entry) ? slot.Entry.SecondCombo : slot.Entry.Id;
+        if (slot.Entry.FollowCombo && plugin.Data.InCombo(start) && Keybinds.Of(slot.State.Id, plugin.Data) is { Length: > 0 } key) return key;
+        return Keybinds.Of(start, plugin.Data);
+    }
+
     private void EntryMenu(Group group, Slot slot, Vector2 at, Vector2 size)
     {
         var entry = slot.Entry;
@@ -1455,6 +1463,14 @@ public sealed partial class Overlay
 
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Suivre le combo", string.Empty, entry.FollowCombo))
             pending = () => entry.FollowCombo = !entry.FollowCombo;
+        if (entry.Kind == Kind.Cooldown && !entry.IsItem && entry.FollowCombo)
+        {
+            if (ImGui.MenuItem(entry.SecondCombo == 0 ? "Suivre un deuxième combo..." : "Changer le deuxième combo..."))
+                pending = () => plugin.Settings.OpenPicker(group, entry, combo: true);
+            if (entry.SecondCombo != 0 && ImGui.MenuItem("Retirer le deuxième combo"))
+                pending = () => entry.SecondCombo = 0;
+        }
+
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Assombrir hors combo", string.Empty, entry.ComboDim))
             pending = () => entry.ComboDim = !entry.ComboDim;
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Remplacement automatique du jeu", string.Empty, !entry.NoAuto))

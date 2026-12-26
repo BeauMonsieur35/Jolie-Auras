@@ -52,8 +52,11 @@ public sealed partial class SettingsWindow
     private bool pickerTrack; // l'effet choisi sert au suivi de durée sur l'icône (et non à la surbrillance)
     private uint dragIcon;
 
-    public void OpenPicker(Group group, Entry? alternateFor = null, bool glow = false, bool track = false)
+    private bool pickerCombo; // l'action choisie ouvre le deuxième combo de l'icône
+
+    public void OpenPicker(Group group, Entry? alternateFor = null, bool glow = false, bool track = false, bool combo = false)
     {
+        pickerCombo = combo;
         pickerGroup = group.Key;
         pickerEntry = alternateFor?.Key;
         pickerGlow = glow;
@@ -2527,6 +2530,21 @@ public sealed partial class SettingsWindow
         {
             var follow = selected.FollowCombo;
             if (ImGui.Checkbox("Suivre le combo##sel", ref follow)) { selected.FollowCombo = follow; plugin.Save(); }
+            if (selected.FollowCombo)
+            {
+                SubBegin();
+                if (selected.SecondCombo != 0)
+                    ImGui.TextUnformatted("Deuxième combo : " + plugin.Data.EntryName(new Entry { Kind = Kind.Cooldown, Id = selected.SecondCombo }));
+                if (ImGui.Button(selected.SecondCombo == 0 ? "Suivre un deuxième combo##combo2" : "Changer le deuxième combo##combo2")) OpenPicker(group, selected, combo: true);
+                if (selected.SecondCombo != 0)
+                {
+                    ImGui.SameLine();
+                    if (ImGui.Button("Retirer##combo2")) { selected.SecondCombo = 0; plugin.Save(); }
+                }
+
+                SubEnd();
+            }
+
             var auto = !selected.NoAuto;
             if (ImGui.Checkbox("Remplacement automatique du jeu##sel", ref auto)) { selected.NoAuto = !auto; plugin.Save(); }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Décoche pour qu'une action comme Suppuration ne se change pas d'elle-même en Aspiration d'énergie.");
@@ -2687,7 +2705,7 @@ public sealed partial class SettingsWindow
         ImGui.SetNextWindowSize(new Vector2(560, 680), ImGuiCond.FirstUseEver);
         var forEntry = pickerEntry is { } key ? group.Entries.FirstOrDefault(e => e.Key == key) : null;
         var title = forEntry != null
-            ? (pickerGlow ? (pickerTrack ? $"Effet à suivre sur l'icône : {plugin.Data.EntryName(forEntry)}" : $"Effet de surbrillance : {plugin.Data.EntryName(forEntry)}") : $"Action de remplacement : {plugin.Data.EntryName(forEntry)}")
+            ? (pickerGlow ? (pickerTrack ? $"Effet à suivre sur l'icône : {plugin.Data.EntryName(forEntry)}" : $"Effet de surbrillance : {plugin.Data.EntryName(forEntry)}") : $"{(pickerCombo ? "Deuxième combo" : "Action de remplacement")} : {plugin.Data.EntryName(forEntry)}")
             : bar != null ? "Barre de suivi : action ou effet"
             : pickerGroupIcon ? (customIconEntry != null ? "Icône personnalisée" : $"Icône repère de : {group.Name}") : $"Ajouter à : {group.Name}";
         if (ImGui.Begin($"{title}###jolieaurapicker2", ref open))
@@ -2844,7 +2862,9 @@ public sealed partial class SettingsWindow
                 }
                 else if (alternateFor != null)
                 {
-                    alternateFor.Alternate = result.Id;
+                    // N'importe quelle étape convient : on retient celle qui ouvre le combo.
+                    if (pickerCombo) alternateFor.SecondCombo = plugin.Data.ComboStart(result.Id);
+                    else alternateFor.Alternate = result.Id;
                     pickerGroup = null;
                     pickerEntry = null;
                 }

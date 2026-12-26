@@ -412,7 +412,8 @@ public sealed class GameData
         if (entry.IsItem) return ReadItem(entry, player);
         if (entry.Kind != Kind.Cooldown) return ReadStatus(entry, player, target);
 
-        var first = ReadCooldown(entry.Id, entry.FollowCombo, entry.NoAuto, player, target);
+        EnsureLineage(player);
+        var first = ReadCooldown(OnSecondCombo(entry) ? entry.SecondCombo : entry.Id, entry.FollowCombo, entry.NoAuto, player, target);
         if (entry.ComboDim) first = DimUnlessCombo(first);
         if (entry.Alternate == 0) return first;
 
@@ -942,9 +943,34 @@ public sealed class GameData
         return data.GetExcelSheet<StatusRow>().TryGetRow(entry.Id, out var status) ? (uint)status.Icon : 0u;
     }
 
-    // Étape suivante du combo en cours, si elle appartient à la suite qui part de ce sort.
-    private uint ComboStep(uint baseId, uint last)
+    // Vrai quand le combo en cours est le deuxième de l'icône (combo multicible), et pas le premier.
+    public bool OnSecondCombo(Entry entry)
     {
+        if (entry.SecondCombo == 0 || !entry.FollowCombo || entry.Kind != Kind.Cooldown || entry.IsItem) return false;
+        return !InCombo(entry.Id) && InCombo(entry.SecondCombo);
+    }
+
+    // Vrai quand le combo qui part de ce sort est en cours.
+    public unsafe bool InCombo(uint start)
+    {
+        var combo = ActionManager.Instance()->Combo;
+        return combo.Timer > 0 && ComboNext(start, combo.Action) != null;
+    }
+
+    // Première action du combo dont ce sort fait partie (lui-même s'il ouvre le combo ou n'en a pas).
+    public uint ComboStart(uint id)
+    {
+        var sheet = data.GetExcelSheet<ActionRow>();
+        for (var i = 0; i < 10 && sheet.TryGetRow(id, out var row) && row.ActionCombo.RowId != 0; i++) id = row.ActionCombo.RowId;
+        return id;
+    }
+
+    // Étape suivante du combo en cours, si elle appartient à la suite qui part de ce sort ; sinon ce sort.
+    private uint ComboStep(uint baseId, uint last) => ComboNext(baseId, last) ?? baseId;
+
+    private uint? ComboNext(uint baseId, uint last)
+    {
+        if (last == 0) return null;
         var queue = new Queue<uint>();
         var seen = new HashSet<uint>();
         queue.Enqueue(baseId);
@@ -952,11 +978,12 @@ public sealed class GameData
         {
             var current = queue.Dequeue();
             if (!seen.Add(current) || !nextInCombo.TryGetValue(current, out var next)) continue;
-            if (current == last) return next[0];
+            // Le jeu peut retenir la version améliorée du sort (Fuko pour Fuga).
+            if (current == last || SameLineage(current, last)) return next[0];
             foreach (var id in next) queue.Enqueue(id);
         }
 
-        return baseId;
+        return null;
     }
 
     private unsafe State ReadCooldown(uint baseId, bool followCombo, bool noAuto, IBattleChara player, IBattleChara? target)
