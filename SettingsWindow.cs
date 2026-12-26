@@ -1629,6 +1629,8 @@ public sealed partial class SettingsWindow
             SubEnd();
         }
 
+        changed |= DrawLastCastOptions();
+
         Ui.Section("Quêtes suivies");
         var questTeleport = Config.QuestTeleport;
         if (ImGui.Checkbox("Bouton de téléportation à côté des quêtes suivies", ref questTeleport)) { Config.QuestTeleport = questTeleport; changed = true; }

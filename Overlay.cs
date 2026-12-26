@@ -42,6 +42,7 @@ public sealed partial class Overlay
         meter = new MeterWindow(plugin);
         damageNumbers = new DamageNumbers(plugin);
         cooldownBook = new CooldownBook(plugin);
+        MeterClient.ActionUsed += OnLastCast;
     }
 
     public void Dispose()
@@ -52,6 +53,7 @@ public sealed partial class Overlay
         meter.Dispose();
         damageNumbers.Dispose();
         cooldownBook.Dispose();
+        MeterClient.ActionUsed -= OnLastCast;
     }
 
     private Config Config => plugin.Config;
@@ -149,6 +151,7 @@ public sealed partial class Overlay
 
         DrawTextLayer();
         DrawCooldowns(covers, immersed);
+        DrawLastCast(player, covers, immersed);
         damageNumbers.Draw();
         meter.Draw(covers);
         DrawRoleReminder(player, covers);
