@@ -38,7 +38,7 @@ public sealed partial class Overlay
     {
         if (Plugin.Objects.LocalPlayer is not { } player || caster != player.EntityId) return;
         plugin.Data.NoteMonkHit(action);
-        if (!Config.LastCast.Enabled || Mudras.Contains(action)) return;
+        if ((!Config.LastCast.Enabled && !Config.GcdBar.Enabled) || Mudras.Contains(action)) return;
         if (IsGlobal(action)) lastCast = (action, player.ClassJob.RowId, ImGui.GetTime());
     }
 
@@ -113,14 +113,14 @@ public sealed partial class Overlay
     }
 
     // Déverrouillé : l'élément lui-même se déplace à la souris.
-    private void DragModule(string id, Vector2 at, Vector2 size, Vector2 position, ref Vector2? drag, Action<Vector2> set)
+    private void DragModule(string id, Vector2 at, Vector2 size, Vector2 position, ref Vector2? drag, Action<Vector2> set, bool snap = true, bool pass = false)
     {
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(at, ImGuiCond.Always);
         ImGui.SetNextWindowSize(size, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
-        if (ImGui.Begin($"##jolie{id}drag", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav))
+        if (ImGui.Begin($"##jolie{id}drag", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | (pass ? ImGuiWindowFlags.NoInputs : ImGuiWindowFlags.None)))
         {
             ImGui.InvisibleButton("##move", size);
             if (ImGui.IsItemHovered() || ImGui.IsItemActive())
@@ -132,7 +132,7 @@ public sealed partial class Overlay
             if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
             {
                 drag = drag == null ? position + ImGui.GetMouseDragDelta(ImGuiMouseButton.Left) : drag + ImGui.GetIO().MouseDelta;
-                set(Config.SnapToGrid ? SnapToGrid(drag.Value, size) : drag.Value);
+                set(snap && Config.SnapToGrid ? SnapToGrid(drag.Value, size) : drag.Value);
             }
 
             if (ImGui.IsItemDeactivated() && drag != null)

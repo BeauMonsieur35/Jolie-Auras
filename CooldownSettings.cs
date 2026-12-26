@@ -153,7 +153,7 @@ public sealed partial class SettingsWindow
     }
 
     // Mêmes réglages de texte que pour les icônes.
-    private bool CooldownText(string id, CdText text)
+    private bool CooldownText(string id, CdText text, int reach = 40)
     {
         ImGui.PushID("cdtext" + id);
         SubBegin();
@@ -166,9 +166,9 @@ public sealed partial class SettingsWindow
         var size = text.Points;
         if (Slim("Taille du texte", ref size, 8, 80)) { text.Points = Math.Clamp(size, 8, 80); changed = true; }
         var x = text.X;
-        if (Slim("Décalage horizontal", ref x, -40, 40)) { text.X = x; changed = true; }
+        if (Slim("Décalage horizontal", ref x, -reach, reach)) { text.X = x; changed = true; }
         var y = text.Y;
-        if (Slim("Décalage vertical", ref y, -40, 40)) { text.Y = y; changed = true; }
+        if (Slim("Décalage vertical", ref y, -reach, reach)) { text.Y = y; changed = true; }
         var outline = text.Outline;
         var outlineColor = text.OutlineColor;
         var width = text.OutlineWidth;

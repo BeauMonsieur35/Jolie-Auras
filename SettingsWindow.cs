@@ -137,6 +137,12 @@ public sealed partial class SettingsWindow
                     ImGui.EndTabItem();
                 }
 
+                if (Ui.Tab("Cast et GCD"))
+                {
+                    DrawCastTab();
+                    ImGui.EndTabItem();
+                }
+
                 if (Ui.Tab("Journal de combat"))
                 {
                     DrawMeterOptions();
@@ -1632,8 +1638,6 @@ public sealed partial class SettingsWindow
             SubEnd();
         }
 
-        changed |= DrawCastBarOptions();
-        changed |= DrawGcdBarOptions();
         changed |= DrawLastCastOptions();
 
         Ui.Section("Quêtes suivies");

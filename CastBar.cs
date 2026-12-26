@@ -38,10 +38,35 @@ public abstract class TimerBarConfig
     public bool Border { get; set; } = true;
     public int BorderWidth { get; set; } = 1;
     public Vector4 BorderColor { get; set; } = new(0, 0, 0, 1);
+    // La barre se vide au lieu de se remplir.
+    public bool Drain { get; set; }
+    // Trait au bout du remplissage.
+    public bool Spark { get; set; }
+    public int SparkWidth { get; set; } = 2;
+    public Vector4 SparkColor { get; set; } = Vector4.One;
+
+    public bool ShowIcon { get; set; } = true;
+    public int IconSize { get; set; } = 38;
+    public bool IconRight { get; set; }
+    public int IconGap { get; set; } = 3;
+    // Décalage par rapport à sa place contre la barre (aussi en la tirant à la souris).
+    public int IconX { get; set; }
+    public int IconY { get; set; }
+    public int IconAlpha { get; set; } = 100;
+    // Bordure unie à la place du cadre du jeu.
+    public bool IconBorder { get; set; }
+    public int IconBorderWidth { get; set; } = 1;
+    public Vector4 IconBorderColor { get; set; } = new(0, 0, 0, 1);
+
+    public bool ShowName { get; set; } = true;
+    public Align NameAlign { get; set; } = Align.Start;
+    public CdText Name { get; set; } = new() { Font = Fonts.Expressway, Points = 20 };
 
     public bool ShowTime { get; set; } = true;
     // 0 : restant / total, 1 : restant, 2 : écoulé / total.
     public int TimeFormat { get; set; }
+    public int Decimals { get; set; } = 1;
+    public Align TimeAlign { get; set; } = Align.End;
     public CdText Time { get; set; } = new() { Font = Fonts.Expressway, Points = 20 };
 }
 
@@ -53,12 +78,21 @@ public sealed class GcdBarConfig : TimerBarConfig
         Position = new Vector2(700, 740);
         Height = 8;
         Color = new Vector4(0.96f, 0.78f, 0.28f, 1f);
+        ShowIcon = false;
+        IconSize = 24;
+        ShowName = false;
         ShowTime = false;
     }
 
+    // Texte écrit sur la barre (vide : nom du sort).
+    public string Text { get; set; } = string.Empty;
+
+    // Fin du GCD où le jeu garde déjà la prochaine action en mémoire, en millisecondes : zone colorée sur le fond.
+    public bool Queue { get; set; } = true;
+    public int QueueMs { get; set; } = 500;
+    public Vector4 QueueColor { get; set; } = new(0.86f, 0.36f, 0.36f, 1f);
+
     public bool HideCasting { get; set; }
-    // La barre se vide au lieu de se remplir.
-    public bool Drain { get; set; }
     // GCD disponible : barre pleine, dans sa propre couleur, au lieu de disparaître.
     public bool ShowReady { get; set; }
     public Vector4 ReadyColor { get; set; } = new(0.35f, 0.82f, 0.45f, 1f);
@@ -67,10 +101,6 @@ public sealed class GcdBarConfig : TimerBarConfig
 // Barre d'incantation du joueur.
 public sealed class CastBarConfig : TimerBarConfig
 {
-    public bool ShowIcon { get; set; } = true;
-    public int IconSize { get; set; } = 38;
-    public bool IconRight { get; set; }
-
     // Fin de l'incantation où l'on peut déjà bouger sans la perdre, en millisecondes.
     public bool Slide { get; set; } = true;
     public int SlideMs { get; set; } = 500;
@@ -83,9 +113,6 @@ public sealed class CastBarConfig : TimerBarConfig
     public bool ShowStopped { get; set; } = true;
     public Vector4 StoppedColor { get; set; } = new(0.85f, 0.22f, 0.22f, 1f);
     public List<CastRule> Rules { get; set; } = new();
-
-    public bool ShowName { get; set; } = true;
-    public CdText Name { get; set; } = new() { Font = Fonts.Expressway, Points = 20 };
 }
 
 public sealed partial class Overlay
@@ -96,7 +123,7 @@ public sealed partial class Overlay
 
     private Cast? runningCast;
     private (Cast Cast, double At)? stoppedCast;
-    private Vector2? castBarDrag, gcdBarDrag;
+    private Vector2? castBarDrag, castIconDrag, gcdBarDrag, gcdIconDrag;
     private (uint Job, uint Action) castBarSample;
 
     private void DrawCastBar(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers)
@@ -127,56 +154,11 @@ public sealed partial class Overlay
         else now ??= new Cast(1, CastSample(player.ClassJob.RowId), player.GameObjectId, (float)(ImGui.GetTime() % 2.5), 2.5f);
 
         var cast = now.Value;
-        var scale = ImGuiHelpers.GlobalScale;
-        var viewport = ImGui.GetMainViewport();
-        var bar = new Vector2(MathF.Round(Math.Clamp(config.Width, 50, 1000) * scale), MathF.Round(Math.Clamp(config.Height, 2, 100) * scale));
-        var icon = config.ShowIcon ? MathF.Round(Math.Clamp(config.IconSize, 10, 150) * scale) : 0;
-        var gap = config.ShowIcon ? MathF.Round(3 * scale) : 0;
-        var size = new Vector2(bar.X + icon + gap, MathF.Max(bar.Y, icon));
-        var at = viewport.Pos + new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
-        if (covers.Any(c => at.X < c.Max.X && at.X + size.X > c.Min.X && at.Y < c.Max.Y && at.Y + size.Y > c.Min.Y)) return;
-
-        ImGuiHelpers.ForceNextWindowMainViewport();
-        ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);
-        ImGui.SetNextWindowSize(viewport.Size, ImGuiCond.Always);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        if (ImGui.Begin("##joliecastbar", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
-        {
-            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(config.Alpha, 10, 100) / 100f);
-            var draw = ImGui.GetWindowDrawList();
-            var (name, iconId) = CastLook(cast);
-
-            if (config.ShowIcon)
-            {
-                var iconAt = at + new Vector2(config.IconRight ? bar.X + gap : 0, MathF.Round((size.Y - icon) / 2));
-                var picture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
-                var crop = Config.Mask ? 0.04f : 0;
-                draw.AddImage(picture.Handle, iconAt, iconAt + new Vector2(icon), new Vector2(crop), new Vector2(1 - crop), ImGui.GetColorU32(Vector4.One));
-                if (Config.Mask) DrawPart(iconAt, new Vector2(icon), 0, 0);
-            }
-
-            var min = at + new Vector2(config.IconRight ? 0 : icon + gap, MathF.Round((size.Y - bar.Y) / 2));
-            var max = min + bar;
-            var part = Math.Clamp(cast.Now / cast.Total, 0, 1);
-            var slide = Math.Clamp(config.SlideMs, 0, 1500) / 1000f;
-            // La zone de slidecast est sous le remplissage : on peut bouger dès qu'il la touche.
-            TimerFill(config, min, max, part, stopped ? config.StoppedColor : CastColor(config, cast, slide, player), config.Slide ? Math.Clamp(1 - slide / cast.Total, 0, 1) : 1, config.SlideColor);
-
-            var pad = 5 * scale;
-            var room = bar.X - pad * 2;
-            if (config.ShowTime && !stopped)
-            {
-                room -= CastText(config.Time, TimerText(config, cast.Now, cast.Total), min, bar, pad, true, room) + pad * 2;
-            }
-
-            if (stopped) CastText(config.Name, "Interrompu", min, bar, pad, false, room);
-            else if (config.ShowName) CastText(config.Name, name, min, bar, pad, false, room);
-            ImGui.PopStyleVar();
-        }
-
-        ImGui.End();
-        ImGui.PopStyleVar();
-        if (!Config.Locked) DragModule("castbar", at, size, config.Position, ref castBarDrag, p => config.Position = p);
+        var (name, icon) = CastLook(cast);
+        var slide = Math.Clamp(config.SlideMs, 0, 1500) / 1000f;
+        var look = new TimerLook(cast.Now, cast.Total, stopped ? "Interrompu" : name, icon, stopped ? config.StoppedColor : CastColor(config, cast, slide, player),
+            config.Slide ? Math.Clamp(1 - slide / cast.Total, 0, 1) : 1, config.SlideColor, stopped);
+        DrawTimerBar("castbar", config, look, covers, ref castBarDrag, ref castIconDrag);
     }
 
     private void DrawGcdBar(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers, bool immersed)
@@ -198,29 +180,95 @@ public sealed partial class Overlay
             ready = false;
         }
 
+        // Le sort en cours d'incantation, sinon le dernier sort du GCD utilisé.
+        var job = player.ClassJob.RowId;
+        var spell = player.IsCasting && (byte)player.CastActionType == 1 ? player.CastActionId : lastCast.Job == job ? lastCast.Action : 0;
+        if (spell == 0 && !Config.Locked) spell = CastSample(job);
+        var (name, icon) = spell != 0 ? CastLook(new Cast(1, spell, 0, 0, 0)) : (string.Empty, 0u);
+        var look = new TimerLook(ready ? 0 : now, ready ? 0 : total, config.Text.Length > 0 ? config.Text : name, icon, ready ? config.ReadyColor : config.Color,
+            config.Queue && !ready ? Math.Clamp(1 - config.QueueMs / 1000f / total, 0, 1) : 1, config.QueueColor, false);
+        DrawTimerBar("gcdbar", config, look, covers, ref gcdBarDrag, ref gcdIconDrag);
+    }
+
+    // Ce qu'une barre affiche à cet instant (Total 0 : barre pleine, sans temps).
+    private readonly record struct TimerLook(float Now, float Total, string Name, uint Icon, Vector4 Color, float Zone, Vector4 ZoneColor, bool Stopped);
+
+    // Barre, icône et textes : même dessin pour l'incantation et le GCD.
+    private void DrawTimerBar(string id, TimerBarConfig config, TimerLook look, List<(Vector2 Min, Vector2 Max)> covers, ref Vector2? barDrag, ref Vector2? iconDrag)
+    {
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
-        var size = new Vector2(MathF.Round(Math.Clamp(config.Width, 50, 1000) * scale), MathF.Round(Math.Clamp(config.Height, 2, 100) * scale));
+        var bar = new Vector2(MathF.Round(Math.Clamp(config.Width, 50, 1000) * scale), MathF.Round(Math.Clamp(config.Height, 2, 100) * scale));
+        var icon = config.ShowIcon ? MathF.Round(Math.Clamp(config.IconSize, 10, 300) * scale) : 0;
+        var gap = config.ShowIcon ? MathF.Round(config.IconGap * scale) : 0;
+        var size = new Vector2(bar.X + icon + gap, MathF.Max(bar.Y, icon));
         var at = viewport.Pos + new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
-        if (covers.Any(c => at.X < c.Max.X && at.X + size.X > c.Min.X && at.Y < c.Max.Y && at.Y + size.Y > c.Min.Y)) return;
+        var min = at + new Vector2(config.IconRight ? 0 : icon + gap, MathF.Round((size.Y - bar.Y) / 2));
+        var iconHome = at + new Vector2(config.IconRight ? bar.X + gap : 0, MathF.Round((size.Y - icon) / 2));
+        var iconAt = iconHome + new Vector2(config.IconX, config.IconY);
+        bool Covered(Vector2 from, Vector2 box) => covers.Any(c => from.X < c.Max.X && from.X + box.X > c.Min.X && from.Y < c.Max.Y && from.Y + box.Y > c.Min.Y);
+        if (Covered(min, bar) || (config.ShowIcon && Covered(iconAt, new Vector2(icon)))) return;
 
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);
         ImGui.SetNextWindowSize(viewport.Size, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        if (ImGui.Begin("##joliegcdbar", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
+        if (ImGui.Begin($"##jolie{id}", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(config.Alpha, 10, 100) / 100f);
-            var part = ready ? 1 : Math.Clamp(now / total, 0, 1);
-            if (config.Drain && !ready) part = 1 - part;
-            TimerFill(config, at, at + size, part, ready ? config.ReadyColor : config.Color, 1, default);
-            if (config.ShowTime && !ready) CastText(config.Time, TimerText(config, now, total), at, size, 5 * scale, true, size.X);
+            var draw = ImGui.GetWindowDrawList();
+            var max = min + bar;
+            var full = look.Total <= 0;
+            var part = full ? 1 : Math.Clamp(look.Now / look.Total, 0, 1);
+            if (config.Drain && !full) part = 1 - part;
+            // La zone de slidecast est sous le remplissage : on peut bouger dès qu'il la touche.
+            TimerFill(config, min, max, part, look.Color, look.Zone, look.ZoneColor, !full);
+
+            // Dessinée après la barre : elle peut être posée dessus.
+            if (config.ShowIcon && look.Icon != 0)
+            {
+                var picture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(look.Icon)).GetWrapOrEmpty();
+                var iconEnd = iconAt + new Vector2(icon);
+                var tint = new Vector4(1, 1, 1, Math.Clamp(config.IconAlpha, 10, 100) / 100f);
+                var framed = Config.Mask && !config.IconBorder;
+                var crop = framed ? 0.04f : config.IconBorder ? 0.07f : 0;
+                draw.AddImage(picture.Handle, iconAt, iconEnd, new Vector2(crop), new Vector2(1 - crop), ImGui.GetColorU32(tint));
+                if (framed) DrawPart(iconAt, new Vector2(icon), 0, 0, tint);
+                if (config.IconBorder)
+                {
+                    var thick = MathF.Max(1, MathF.Round(config.IconBorderWidth * scale));
+                    draw.AddRect(iconAt - new Vector2(thick / 2), iconEnd + new Vector2(thick / 2), ImGui.GetColorU32(config.IconBorderColor), 0, ImDrawFlags.None, thick);
+                }
+            }
+
+            var pad = 5 * scale;
+            var room = bar.X - pad * 2;
+            if (config.ShowTime && !full && !look.Stopped)
+            {
+                var taken = CastText(config.Time, TimerText(config, look.Now, look.Total), min, bar, pad, config.TimeAlign, null) + pad * 2;
+                // Sur la même ligne : le nom s'arrête avant le temps. Centré, il garde la même marge des deux côtés.
+                if (MathF.Abs(config.Name.Y - config.Time.Y) < config.Time.Points) room -= config.NameAlign == Align.Center && config.TimeAlign != Align.Center ? taken * 2 : config.NameAlign != config.TimeAlign ? taken : 0;
+            }
+
+            if (config.ShowName || look.Stopped) CastText(config.Name, look.Name, min, bar, pad, config.NameAlign, room);
             ImGui.PopStyleVar();
         }
 
         ImGui.End();
         ImGui.PopStyleVar();
-        if (!Config.Locked) DragModule("gcdbar", at, size, config.Position, ref gcdBarDrag, p => config.Position = p);
+        if (Config.Locked) return;
+        // La barre et l'icône se tirent séparément ; l'icône suit la barre.
+        var overIcon = config.ShowIcon && (iconDrag != null || (barDrag == null && Over((iconAt, iconAt + new Vector2(icon)))));
+        var barPlace = min - viewport.Pos;
+        var place = config.Position;
+        DragModule(id, min, bar, barPlace, ref barDrag, p => config.Position = place + p - barPlace, pass: overIcon);
+        if (config.ShowIcon)
+            DragModule(id + "icon", iconAt, new Vector2(icon), iconAt - viewport.Pos, ref iconDrag, p =>
+            {
+                var shift = p + viewport.Pos - iconHome;
+                config.IconX = (int)MathF.Round(shift.X);
+                config.IconY = (int)MathF.Round(shift.Y);
+            }, snap: false);
     }
 
     // Temps écoulé et durée du GCD en cours (0 : aucun).
@@ -238,12 +286,13 @@ public sealed partial class Overlay
         return default;
     }
 
-    // Fond, zone colorée en bout de barre (à partir de « zone »), remplissage puis bordure.
-    private static void TimerFill(TimerBarConfig config, Vector2 min, Vector2 max, float part, Vector4 color, float zone, Vector4 zoneColor)
+    // Fond, zone colorée en bout de barre (à partir de « zone », en début de barre si elle se vide), remplissage, trait puis bordure.
+    private static void TimerFill(TimerBarConfig config, Vector2 min, Vector2 max, float part, Vector4 color, float zone, Vector4 zoneColor, bool spark)
     {
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(min, max, ImGui.GetColorU32(config.BackColor));
-        if (zone < 1) draw.AddRectFilled(new Vector2(min.X + (max.X - min.X) * zone, min.Y), max, ImGui.GetColorU32(zoneColor));
+        // Quand la barre se vide, le remplissage couvre la zone jusqu'au bout : elle se dessine par-dessus.
+        if (zone < 1 && !config.Drain) draw.AddRectFilled(new Vector2(min.X + (max.X - min.X) * zone, min.Y), max, ImGui.GetColorU32(zoneColor));
         var end = new Vector2(min.X + (max.X - min.X) * part, max.Y);
         var fill = ImGui.GetColorU32(color);
         if (part > 0)
@@ -252,15 +301,22 @@ public sealed partial class Overlay
             else draw.AddRectFilled(min, end, fill);
         }
 
+        if (zone < 1 && config.Drain && part > 1 - zone) draw.AddRectFilled(min, new Vector2(min.X + (max.X - min.X) * (1 - zone), max.Y), ImGui.GetColorU32(zoneColor));
+        if (config.Spark && spark && part is > 0 and < 1)
+        {
+            var half = MathF.Max(1, config.SparkWidth * ImGuiHelpers.GlobalScale) / 2;
+            draw.AddRectFilled(new Vector2(MathF.Max(min.X, end.X - half), min.Y), new Vector2(MathF.Min(max.X, end.X + half), max.Y), ImGui.GetColorU32(config.SparkColor));
+        }
+
         if (!config.Border) return;
         var thick = MathF.Max(1, MathF.Round(config.BorderWidth * ImGuiHelpers.GlobalScale));
         draw.AddRect(min - new Vector2(thick / 2), max + new Vector2(thick / 2), ImGui.GetColorU32(config.BorderColor), 0, ImDrawFlags.None, thick);
     }
 
-    private static string Tenths(float seconds) => seconds.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',');
-
     private static string TimerText(TimerBarConfig config, float now, float total)
     {
+        var decimals = "F" + Math.Clamp(config.Decimals, 0, 2);
+        string Tenths(float seconds) => seconds.ToString(decimals, CultureInfo.InvariantCulture).Replace('.', ',');
         var left = Tenths(MathF.Max(0, total - now));
         return config.TimeFormat switch
         {
@@ -270,13 +326,13 @@ public sealed partial class Overlay
         };
     }
 
-    // Écrit le texte au milieu de la hauteur, à gauche ou à droite ; donne sa largeur.
-    private float CastText(CdText style, string text, Vector2 min, Vector2 bar, float pad, bool right, float room)
+    // Écrit le texte au milieu de la hauteur, coupé s'il dépasse la place donnée ; renvoie sa largeur.
+    private float CastText(CdText style, string text, Vector2 min, Vector2 bar, float pad, Align align, float? room)
     {
         using var font = fonts.Push(style.Font, GameFontFamily.Axis, Math.Clamp(style.Points, 8, 80), Config.ExpresswayPath);
-        if (!right) text = Shorten(text, MathF.Max(0, room));
+        if (room is { } most) text = Shorten(text, MathF.Max(0, most));
         var wide = ImGui.CalcTextSize(text);
-        var place = min + new Vector2(right ? bar.X - pad - wide.X : pad, (bar.Y - wide.Y) / 2) + new Vector2(style.X, style.Y);
+        var place = min + new Vector2(align switch { Align.Start => pad, Align.Center => (bar.X - wide.X) / 2, _ => bar.X - pad - wide.X }, (bar.Y - wide.Y) / 2) + new Vector2(style.X, style.Y);
         Outlined(new Vector2(MathF.Round(place.X), MathF.Round(place.Y)), text, style.OutlineColor, style.Outline ? style.OutlineWidth : 0, style.Color);
         return wide.X;
     }
@@ -361,6 +417,29 @@ public sealed partial class SettingsWindow
     private static readonly string[] CastTimes = { "Restant / total", "Restant", "Écoulé / total" };
     private string castSearch = "";
 
+    // Onglet « Cast et GCD ».
+    private void DrawCastTab()
+    {
+        if (!ImGui.BeginTabBar("casttabs")) return;
+        var changed = false;
+        if (Ui.Tab("Barre d'incantation"))
+        {
+            changed |= DrawCastBarOptions();
+            if (Config.CastBar.Enabled && (Config.CastBar.Name.Font == Fonts.Expressway || Config.CastBar.Time.Font == Fonts.Expressway)) ExpresswayInfo();
+            ImGui.EndTabItem();
+        }
+
+        if (Ui.Tab("Barre de GCD"))
+        {
+            changed |= DrawGcdBarOptions();
+            if (Config.GcdBar.Enabled && (Config.GcdBar.Name.Font == Fonts.Expressway || Config.GcdBar.Time.Font == Fonts.Expressway)) ExpresswayInfo();
+            ImGui.EndTabItem();
+        }
+
+        ImGui.EndTabBar();
+        if (changed) plugin.Save();
+    }
+
     private bool DrawCastBarOptions()
     {
         var c = Config.CastBar;
@@ -388,20 +467,10 @@ public sealed partial class SettingsWindow
             changed = true;
         }
 
-        Ui.Section("Barre d'incantation");
         if (!Check("Afficher ma barre d'incantation", c.Enabled, v => c.Enabled = v)) return changed;
 
         changed |= TimerBarLook("castbar", c);
-
-        if (Check("Icône du sort", c.ShowIcon, v => c.ShowIcon = v))
-        {
-            SubBegin();
-            Number("Taille de l'icône", c.IconSize, 10, 150, v => c.IconSize = v);
-            if (ImGui.RadioButton("À gauche##castbar", !c.IconRight)) { c.IconRight = false; changed = true; }
-            ImGui.SameLine();
-            if (ImGui.RadioButton("À droite##castbar", c.IconRight)) { c.IconRight = true; changed = true; }
-            SubEnd();
-        }
+        changed |= TimerBarIcon("castbar", c);
 
         if (Check("Zone de slidecast", c.Slide, v => c.Slide = v))
         {
@@ -421,7 +490,7 @@ public sealed partial class SettingsWindow
         changed |= DrawCastRules(c.Rules);
         SubEnd();
 
-        if (Check("Nom du sort", c.ShowName, v => c.ShowName = v)) changed |= CooldownText("castname", c.Name);
+        changed |= TimerBarName("castbar", "Nom du sort", c);
         return TimerBarTime("castbar", c) || changed;
     }
 
@@ -429,16 +498,26 @@ public sealed partial class SettingsWindow
     {
         var c = Config.GcdBar;
         var changed = false;
-        Ui.Section("Barre de GCD");
         var enabled = c.Enabled;
         if (ImGui.Checkbox("Afficher la barre de GCD##gcdbar", ref enabled)) { c.Enabled = enabled; changed = true; }
         if (!c.Enabled) return changed;
 
         changed |= TimerBarLook("gcdbar", c);
+        changed |= TimerBarIcon("gcdbar", c);
+        var queue = c.Queue;
+        if (ImGui.Checkbox("Zone de mise en mémoire de la prochaine action##gcdbar", ref queue)) { c.Queue = queue; changed = true; }
+        if (c.Queue)
+        {
+            SubBegin();
+            var queueColor = c.QueueColor;
+            if (ImGui.ColorEdit4("Couleur de la zone##gcdbar", ref queueColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { c.QueueColor = queueColor; changed = true; }
+            var queueMs = c.QueueMs;
+            if (Slim("Durée de la zone (millisecondes)##gcdbar", ref queueMs, 100, 1500)) { c.QueueMs = Math.Clamp(queueMs, 100, 1500); changed = true; }
+            SubEnd();
+        }
+
         var casting = c.HideCasting;
         if (ImGui.Checkbox("Masquer pendant une incantation##gcdbar", ref casting)) { c.HideCasting = casting; changed = true; }
-        var drain = c.Drain;
-        if (ImGui.Checkbox("La barre se vide au lieu de se remplir##gcdbar", ref drain)) { c.Drain = drain; changed = true; }
         var ready = c.ShowReady;
         if (ImGui.Checkbox("Rester affichée quand le GCD est prêt##gcdbar", ref ready)) { c.ShowReady = ready; changed = true; }
         if (c.ShowReady)
@@ -448,6 +527,7 @@ public sealed partial class SettingsWindow
             if (ImGui.ColorEdit4("##gcdready", ref color, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { c.ReadyColor = color; changed = true; }
         }
 
+        changed |= TimerBarName("gcdbar", "Texte", c);
         return TimerBarTime("gcdbar", c) || changed;
     }
 
@@ -480,6 +560,8 @@ public sealed partial class SettingsWindow
             ImGui.EndCombo();
         }
 
+        var drain = c.Drain;
+        if (ImGui.Checkbox("La barre se vide au lieu de se remplir", ref drain)) { c.Drain = drain; changed = true; }
         var combat = c.CombatOnly;
         if (ImGui.Checkbox("En combat seulement", ref combat)) { c.CombatOnly = combat; changed = true; }
         SubEnd();
@@ -496,8 +578,93 @@ public sealed partial class SettingsWindow
             SubEnd();
         }
 
+        var spark = c.Spark;
+        if (ImGui.Checkbox("Trait au bout du remplissage", ref spark)) { c.Spark = spark; changed = true; }
+        if (c.Spark)
+        {
+            SubBegin();
+            var sparkWidth = c.SparkWidth;
+            if (Slim("Épaisseur du trait", ref sparkWidth, 1, 10)) { c.SparkWidth = Math.Clamp(sparkWidth, 1, 10); changed = true; }
+            var sparkColor = c.SparkColor;
+            if (ImGui.ColorEdit4("Couleur du trait", ref sparkColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { c.SparkColor = sparkColor; changed = true; }
+            SubEnd();
+        }
+
         ImGui.PopID();
         return changed;
+    }
+
+    private bool TimerBarIcon(string id, TimerBarConfig c)
+    {
+        var changed = false;
+
+        bool Check(string label, bool value, Action<bool> set)
+        {
+            if (!ImGui.Checkbox($"{label}##{id}", ref value)) return value;
+            set(value);
+            changed = true;
+            return value;
+        }
+
+        void Number(string label, int value, int min, int max, Action<int> set)
+        {
+            if (!Slim($"{label}##{id}icon", ref value, min, max)) return;
+            set(Math.Clamp(value, min, max));
+            changed = true;
+        }
+
+        if (Check("Icône du sort", c.ShowIcon, v => c.ShowIcon = v))
+        {
+            SubBegin();
+            ImGui.TextDisabled("Déverrouillé, l'icône se tire à la souris.");
+            Number("Taille de l'icône", c.IconSize, 10, 300, v => c.IconSize = v);
+            if (ImGui.RadioButton($"À gauche##{id}", !c.IconRight)) { c.IconRight = false; changed = true; }
+            ImGui.SameLine();
+            if (ImGui.RadioButton($"À droite##{id}", c.IconRight)) { c.IconRight = true; changed = true; }
+            Number("Écart avec la barre", c.IconGap, 0, 100, v => c.IconGap = v);
+            Number("Décalage horizontal", c.IconX, -500, 500, v => c.IconX = v);
+            Number("Décalage vertical", c.IconY, -500, 500, v => c.IconY = v);
+            Number("Opacité de l'icône (%)", c.IconAlpha, 10, 100, v => c.IconAlpha = v);
+            if (Check("Bordure unie à la place du cadre du jeu", c.IconBorder, v => c.IconBorder = v))
+            {
+                var edge = c.IconBorderColor;
+                if (ImGui.ColorEdit4($"Couleur de la bordure de l'icône##{id}", ref edge, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { c.IconBorderColor = edge; changed = true; }
+                Number("Épaisseur de la bordure de l'icône", c.IconBorderWidth, 1, 6, v => c.IconBorderWidth = v);
+            }
+
+            SubEnd();
+        }
+
+        return changed;
+    }
+
+    private bool TimerBarName(string id, string label, TimerBarConfig c)
+    {
+        var changed = false;
+        var show = c.ShowName;
+        if (ImGui.Checkbox($"{label}##{id}", ref show)) { c.ShowName = show; changed = true; }
+        if (!c.ShowName) return changed;
+        SubBegin();
+        if (c is GcdBarConfig gcd)
+        {
+            var text = gcd.Text;
+            ImGui.SetNextItemWidth(260);
+            if (ImGui.InputTextWithHint($"Texte affiché (vide : nom du sort)##{id}", "Nom du sort", ref text, 60)) { gcd.Text = text; changed = true; }
+        }
+
+        var align = c.NameAlign;
+        if (AlignPick($"Place du texte##{id}", ref align)) { c.NameAlign = align; changed = true; }
+        SubEnd();
+        return CooldownText(id + "name", c.Name, 300) || changed;
+    }
+
+    private static bool AlignPick(string label, ref Align align)
+    {
+        var at = Math.Max(0, Array.IndexOf(CdAlignValues, align));
+        ImGui.SetNextItemWidth(260);
+        if (!ImGui.Combo(label, ref at, CdAligns, CdAligns.Length)) return false;
+        align = CdAlignValues[at];
+        return true;
     }
 
     private bool TimerBarTime(string id, TimerBarConfig c)
@@ -510,8 +677,12 @@ public sealed partial class SettingsWindow
         var format = Math.Clamp(c.TimeFormat, 0, CastTimes.Length - 1);
         ImGui.SetNextItemWidth(260);
         if (ImGui.Combo($"Affichage du temps##{id}", ref format, CastTimes, CastTimes.Length)) { c.TimeFormat = format; changed = true; }
+        var decimals = c.Decimals;
+        if (Slim($"Chiffres après la virgule##{id}", ref decimals, 0, 2)) { c.Decimals = Math.Clamp(decimals, 0, 2); changed = true; }
+        var align = c.TimeAlign;
+        if (AlignPick($"Place du temps##{id}", ref align)) { c.TimeAlign = align; changed = true; }
         SubEnd();
-        return CooldownText(id + "time", c.Time) || changed;
+        return CooldownText(id + "time", c.Time, 300) || changed;
     }
 
     // Règles ajoutées par l'utilisateur : la première vraie s'applique, l'ordre se change avec les flèches.
