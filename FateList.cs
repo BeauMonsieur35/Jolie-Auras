@@ -55,23 +55,12 @@ public sealed partial class Overlay
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 12) * zoom);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 5) * zoom);
         ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(5, 3) * zoom);
-        // Fenêtre bloquée, ou souris sur le cadenas ou le coin : la fenêtre ne doit pas suivre la souris.
-        var fixedPlace = Config.FateLocked || fatePull != null || Over(FateLock()) || Over(FateCorner());
-        ImGuiHelpers.ForceNextWindowMainViewport();
+        if (Config.FateBare)
+            foreach (var part in new[] { ImGuiCol.WindowBg, ImGuiCol.Border, ImGuiCol.TitleBg, ImGuiCol.TitleBgActive }) ImGui.PushStyleColor(part, Vector4.Zero);
         var open = true;
-        if (ImGui.Begin("ALÉA###jolieaurasfates", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar | (fixedPlace ? ImGuiWindowFlags.NoMove : ImGuiWindowFlags.None)))
-        {
-            if (fates.Count == 0) ImGui.TextColored(Ui.Muted, "Aucun ALÉA dans cette zone");
-            else if (ImGui.BeginTable("fates", 6, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.NoHostExtendX))
-            {
-                foreach (var fate in fates) DrawFate(fate);
-                ImGui.EndTable();
-            }
-        }
-
-        fateBox = (ImGui.GetWindowPos(), ImGui.GetWindowPos() + ImGui.GetWindowSize());
-        FateControls();
-        ImGui.End();
+        if (Config.FateHidden) DrawFateShow(zoom);
+        else DrawFateWindow(fates, ref open);
+        if (Config.FateBare) ImGui.PopStyleColor(4);
         ImGui.PopStyleVar(3);
         Ui.PopStyle();
         if (ready)
@@ -85,18 +74,74 @@ public sealed partial class Overlay
         plugin.Save();
     }
 
+    private void DrawFateWindow(List<IFate> fates, ref bool open)
+    {
+        // Fenêtre bloquée, ou souris sur un bouton ou le coin : la fenêtre ne doit pas suivre la souris.
+        var fixedPlace = Config.FateLocked || fatePull != null || Over(FateSlot(1)) || Over(FateSlot(2)) || Over(FateCorner());
+        ImGuiHelpers.ForceNextWindowMainViewport();
+        // Titre écrit par FateControls (ombré quand il n'y a pas de fond).
+        if (ImGui.Begin("###jolieaurasfates", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar | (fixedPlace ? ImGuiWindowFlags.NoMove : ImGuiWindowFlags.None)))
+        {
+            if (fates.Count == 0)
+            {
+                FateShadow(ImGui.GetCursorScreenPos(), "Aucun ALÉA dans cette zone");
+                ImGui.TextColored(Ui.Muted, "Aucun ALÉA dans cette zone");
+            }
+            else if (ImGui.BeginTable("fates", 6, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.NoHostExtendX))
+            {
+                foreach (var fate in fates) DrawFate(fate);
+                ImGui.EndTable();
+            }
+        }
+
+        fateBox = (ImGui.GetWindowPos(), ImGui.GetWindowPos() + ImGui.GetWindowSize());
+        FateControls();
+        ImGui.End();
+    }
+
+    // Liste repliée : seulement le bouton « + », là où était le « - » (comme le journal de combat).
+    private void DrawFateShow(float zoom)
+    {
+        var square = ImGui.GetFrameHeight();
+        var pad = new Vector2(8, 6) * zoom;
+        ImGuiHelpers.ForceNextWindowMainViewport();
+        ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + Config.FateButtonPos - new Vector2(square / 2) - pad, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(new Vector2(square) + pad * 2, ImGuiCond.Always);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, pad);
+        if (ImGui.Begin("##jolieaurasfatesshow", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing)
+            && ImGui.Button("+##fatesshow", new Vector2(square)))
+        {
+            Config.FateHidden = false;
+            plugin.Save();
+        }
+
+        fateBox = (ImGui.GetWindowPos(), ImGui.GetWindowPos() + ImGui.GetWindowSize());
+        ImGui.End();
+        ImGui.PopStyleVar();
+    }
+
+    // Texte avec une ombre noire quand la fenêtre n'a pas de fond : lisible sur le décor.
+    private void FateShadow(Vector2 at, string text)
+    {
+        if (!Config.FateBare) return;
+        var draw = ImGui.GetWindowDrawList();
+        var black = ImGui.GetColorU32(new Vector4(0, 0, 0, 0.9f));
+        var step = MathF.Max(1, MathF.Round(ImGui.GetFontSize() / 19f));
+        foreach (var (x, y) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1), (1, 1) }) draw.AddText(at + new Vector2(x, y) * step, black, text);
+    }
+
     private static bool Over((Vector2 Min, Vector2 Max) box)
     {
         var mouse = ImGui.GetMousePos();
         return mouse.X >= box.Min.X && mouse.X < box.Max.X && mouse.Y >= box.Min.Y && mouse.Y < box.Max.Y;
     }
 
-    // Cadenas dans la barre de titre, à gauche de la croix ; coin à tirer en bas à droite.
-    private (Vector2 Min, Vector2 Max) FateLock()
+    // Boutons de la barre de titre, à gauche de la croix : 1 pour le « - », 2 pour le cadenas.
+    private (Vector2 Min, Vector2 Max) FateSlot(int place)
     {
         var text = ImGui.GetFontSize();
         var pad = ImGui.GetStyle().FramePadding;
-        var min = new Vector2(fateBox.Max.X - pad.X * 2 - text * 2, fateBox.Min.Y + pad.Y);
+        var min = new Vector2(fateBox.Max.X - (pad.X + text) * (place + 1), fateBox.Min.Y + pad.Y);
         return (min, min + new Vector2(text));
     }
 
@@ -128,8 +173,27 @@ public sealed partial class Overlay
         var hovered = ImGui.IsWindowHovered();
         draw.PushClipRect(fateBox.Min, fateBox.Max, false);
 
-        var box = FateLock();
+        var title = fateBox.Min + ImGui.GetStyle().FramePadding;
+        FateShadow(title, "ALÉA");
+        draw.AddText(title, ImGui.GetColorU32(ImGuiCol.Text), "ALÉA");
+
+        var fold = FateSlot(1);
+        var overFold = hovered && fatePull == null && Over(fold);
+        var middle = (fold.Min + fold.Max) / 2;
+        var half = new Vector2(0.26f, 0.05f) * (fold.Max.X - fold.Min.X);
+        draw.AddRectFilled(middle - half, middle + half, ImGui.GetColorU32(overFold ? Vector4.One : Ui.Muted));
+        if (overFold && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+        {
+            Config.FateHidden = true;
+            Config.FateButtonPos = middle - ImGui.GetMainViewport().Pos;
+            plugin.Save();
+        }
+
+        // Le cadenas est plus petit que sa zone de clic.
+        var box = FateSlot(2);
         var overLock = hovered && fatePull == null && Over(box);
+        var margin = (box.Max.X - box.Min.X) * 0.14f;
+        box = (box.Min + new Vector2(margin), box.Max - new Vector2(margin));
         var size = box.Max.X - box.Min.X;
         var color = ImGui.GetColorU32(overLock ? Vector4.One : Config.FateLocked ? Ui.Gold : Ui.Muted);
         var line = MathF.Max(1.5f, size * 0.11f);
@@ -177,14 +241,19 @@ public sealed partial class Overlay
         ImGui.TableNextRow();
 
         ImGui.TableNextColumn();
-        var size = new Vector2(ImGui.GetTextLineHeight());
+        var line = ImGui.GetTextLineHeight();
+        var size = new Vector2(MathF.Round(line * 1.6f));
+        var down = (size.Y - line) / 2; // textes au milieu de la hauteur de l'icône
         if (fate.MapIconId != 0) ImGui.Image(Plugin.Textures.GetFromGameIcon(new GameIconLookup(fate.MapIconId)).GetWrapOrEmpty().Handle, size);
         else ImGui.Dummy(size);
 
         // Toute la ligne se clique : carte du jeu ouverte sur l'ALÉA, avec le drapeau dessus.
         ImGui.TableNextColumn();
+        FateShadow(ImGui.GetCursorScreenPos() + new Vector2(0, down), fate.Name.TextValue);
         ImGui.PushStyleColor(ImGuiCol.Text, color);
-        var clicked = ImGui.Selectable($"{fate.Name.TextValue}##fate{fate.FateId}", false, ImGuiSelectableFlags.SpanAllColumns);
+        ImGui.PushStyleVar(ImGuiStyleVar.SelectableTextAlign, new Vector2(0, 0.5f));
+        var clicked = ImGui.Selectable($"{fate.Name.TextValue}##fate{fate.FateId}", false, ImGuiSelectableFlags.SpanAllColumns, new Vector2(0, size.Y));
+        ImGui.PopStyleVar();
         ImGui.PopStyleColor();
         if (clicked && (Config.FateLocked || !Over(FateCorner())))
             Plugin.GameGui.OpenMapWithMapLink(new MapLinkPayload(Plugin.ClientState.TerritoryType, Plugin.ClientState.MapId,
@@ -196,9 +265,11 @@ public sealed partial class Overlay
         Cell(waiting ? "À lancer" : $"{left / 60}:{left % 60:00}", color);
         Cell(fate.HasBonus ? "Bonus" : "-", fate.HasBonus ? color : Ui.Muted);
 
-        static void Cell(string text, Vector4 color)
+        void Cell(string text, Vector4 color)
         {
             ImGui.TableNextColumn();
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + down);
+            FateShadow(ImGui.GetCursorScreenPos(), text);
             ImGui.PushStyleColor(ImGuiCol.Text, color);
             ImGui.TextUnformatted(text);
             ImGui.PopStyleColor();

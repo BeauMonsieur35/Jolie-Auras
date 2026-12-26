@@ -1654,6 +1654,8 @@ public sealed partial class SettingsWindow
         if (Config.FateList)
         {
             SubBegin();
+            var fateBare = Config.FateBare;
+            if (ImGui.Checkbox("Retirer le fond et la bordure", ref fateBare)) { Config.FateBare = fateBare; changed = true; }
             var fateTint = Config.FateBonusTint;
             if (ImGui.Checkbox("Mettre en couleur les ALÉA avec bonus d'expérience", ref fateTint)) { Config.FateBonusTint = fateTint; changed = true; }
             if (Config.FateBonusTint)
