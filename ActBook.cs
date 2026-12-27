@@ -386,6 +386,7 @@ public sealed class ActBook : IDisposable
     // Compétences d'un joueur ; les ticks globaux valent ce qu'ACT compte en plus des coups lus un par un.
     public static List<LogSkill> Calibrated(LogPlayer player, int mode, IReadOnlyDictionary<string, LogTotals>? totals)
     {
+        if (mode is < 0 or > 2) mode = 0; // onglets sans total à eux (morts, effets) : classés par dégâts
         var list = player.Book(mode).Values.ToList();
         if (totals == null || !totals.TryGetValue(player.Name, out var t) || t.Of(mode) <= 0) return list;
         if (mode == 1 && t.Shield > 0) list.AddRange(ShieldRows(player, t.Shield));
