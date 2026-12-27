@@ -33,6 +33,8 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IDutyState Duty { get; private set; } = null!;
     [PluginService] internal static IClientState ClientState { get; private set; } = null!;
 
+    [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    [PluginService] internal static IGameConfig GameConfig { get; private set; } = null!;
     [PluginService] internal static IFateTable Fates { get; private set; } = null!;
     [PluginService] internal static ISeStringEvaluator Evaluator { get; private set; } = null!;
 
@@ -250,6 +252,7 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi -= Open;
         Commands.RemoveHandler(Command);
         Commands.RemoveHandler(ShortCommand);
+        FrostInstaller.Stop();
         overlay.Dispose();
         Settings.Dispose();
         jobPanel.Dispose();

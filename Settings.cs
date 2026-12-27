@@ -35,6 +35,7 @@ public sealed partial class SettingsWindow
         new("Interface", "Carte et quêtes", NoTabs, _ => DrawMapPage()),
         new("Interface", "Curseur", NoTabs, _ => DrawCursorPage(), () => Config.CursorRing, v => Config.CursorRing = v),
         new("Interface", "Barres du jeu", NoTabs, _ => DrawGameBarsPage()),
+        new("Interface", "Frost UI", NoTabs, _ => FrostInstaller.Draw()),
         new("Interface", "Général", NoTabs, _ => DrawGeneralPage()),
         new("Interface", "Profils", NoTabs, _ => DrawProfilePage()),
         new("Expérimental", "Nameplates", new[] { "Barre", "Couleurs", "Distance", "Textes", "Effets", "Incantation" }, DrawPlatePage, () => Config.Nameplates.Enabled, v => Config.Nameplates.Enabled = v),
