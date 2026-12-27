@@ -143,6 +143,12 @@ public sealed partial class SettingsWindow
                     ImGui.EndTabItem();
                 }
 
+                if (Ui.Tab("Nameplates"))
+                {
+                    DrawNameplateTab();
+                    ImGui.EndTabItem();
+                }
+
                 if (Ui.Tab("Journal de combat"))
                 {
                     DrawMeterOptions();

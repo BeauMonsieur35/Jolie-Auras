@@ -43,6 +43,7 @@ public sealed partial class Overlay
         damageNumbers = new DamageNumbers(plugin);
         cooldownBook = new CooldownBook(plugin);
         MeterClient.ActionUsed += OnLastCast;
+        StartNameplates();
     }
 
     public void Dispose()
@@ -54,6 +55,7 @@ public sealed partial class Overlay
         damageNumbers.Dispose();
         cooldownBook.Dispose();
         MeterClient.ActionUsed -= OnLastCast;
+        StopNameplates();
     }
 
     private Config Config => plugin.Config;
@@ -161,6 +163,8 @@ public sealed partial class Overlay
         DrawQuestTeleport(covers);
         DrawFates(covers);
         DrawCursorRing(player, target);
+        // En dernier : la fenêtre créée après les autres se range derrière elles.
+        DrawNameplates(player, covers);
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);
 

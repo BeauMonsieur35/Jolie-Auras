@@ -1,0 +1,295 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+
+namespace JolieAuras;
+
+// Onglet « Nameplates ».
+public sealed partial class SettingsWindow
+{
+    private static readonly string[] PlateHealthFormats = { "Pourcentage et valeur", "Pourcentage", "Valeur", "Valeur / maximum" };
+    private static readonly string[] PlateRoles = { "Tous les jobs", "Tank", "Sauf tank", "Soigneur", "DPS" };
+    private static readonly string[] PlateParts = { "Barre de vie", "Bordure", "Nom" };
+    // Même ordre que PlateRuleType.
+    private static readonly string[] PlateConditions =
+    {
+        "J'ai l'aggro", "Je n'ai pas l'aggro", "Mon aggro atteint (%)", "Un autre tank a l'aggro", "Mon débuff est posé", "Mon débuff est absent",
+        "Mon débuff finit dans (s)", "Débuff posé par n'importe qui", "Vie sous (%)", "Il incante", "Il incante, interruptible", "Son sort me vise",
+        "C'est ma cible", "C'est ma focalisation", "Hors de portée", "Pas encore en combat", "Son nom contient",
+    };
+
+    private void DrawNameplateTab()
+    {
+        var c = Config.Nameplates;
+        var changed = false;
+
+        bool Check(string label, bool value, Action<bool> set)
+        {
+            if (!ImGui.Checkbox(label + "##plate", ref value)) return value;
+            set(value);
+            changed = true;
+            return value;
+        }
+
+        void Number(string label, int value, int min, int max, Action<int> set)
+        {
+            if (!Slim(label + "##plate", ref value, min, max)) return;
+            set(Math.Clamp(value, min, max));
+            changed = true;
+        }
+
+        void Tint(string label, Vector4 value, Action<Vector4> set)
+        {
+            if (!ImGui.ColorEdit4(label + "##plate", ref value, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) return;
+            set(value);
+            changed = true;
+        }
+
+        void Text(string id, CdText style) => changed |= CooldownText("plate" + id, style, 150);
+
+        Check("Remplacer les nameplates des ennemis", c.Enabled, v => c.Enabled = v);
+        if (c.Enabled && ImGui.BeginTabBar("platetabs"))
+        {
+            if (Ui.Tab("Barre de vie"))
+            {
+                Number("Largeur", c.Width, 40, 500, v => c.Width = v);
+                Number("Hauteur", c.Height, 2, 80, v => c.Height = v);
+                Number("Décalage vertical", c.OffsetY, -200, 200, v => c.OffsetY = v);
+                ImGui.SetNextItemWidth(260);
+                if (ImGui.BeginCombo("Texture##plate", c.Texture.Length == 0 ? "Unie" : c.Texture.Replace("perso:", string.Empty)))
+                {
+                    if (ImGui.Selectable("Unie", c.Texture.Length == 0)) { c.Texture = string.Empty; changed = true; }
+                    foreach (var t in BarsOverlay.Textures)
+                        if (ImGui.Selectable(t, c.Texture == t)) { c.Texture = t; changed = true; }
+                    foreach (var own in BarsOverlay.CustomTextures())
+                        if (ImGui.Selectable($"{own} (perso)", c.Texture == "perso:" + own)) { c.Texture = "perso:" + own; changed = true; }
+                    ImGui.EndCombo();
+                }
+
+                if (Check("Bordure", c.Border, v => c.Border = v))
+                {
+                    SubBegin();
+                    Number("Épaisseur", c.BorderWidth, 1, 6, v => c.BorderWidth = v);
+                    Tint("Couleur de la bordure", c.BorderColor, v => c.BorderColor = v);
+                    SubEnd();
+                }
+
+                if (Check("Éviter les chevauchements", c.Stack, v => c.Stack = v))
+                {
+                    SubBegin();
+                    Number("Écart entre deux nameplates", c.StackGap, 0, 40, v => c.StackGap = v);
+                    SubEnd();
+                }
+
+                Ui.Section("Ma cible");
+                Number("Taille (%)", c.TargetScale, 50, 250, v => c.TargetScale = v);
+                if (Check("Contour de la cible", c.TargetBorder, v => c.TargetBorder = v))
+                {
+                    SubBegin();
+                    Number("Épaisseur du contour", c.TargetBorderWidth, 1, 8, v => c.TargetBorderWidth = v);
+                    Tint("Couleur du contour", c.TargetBorderColor, v => c.TargetBorderColor = v);
+                    SubEnd();
+                }
+
+                ImGui.EndTabItem();
+            }
+
+            if (Ui.Tab("Couleurs"))
+            {
+                Tint("En combat", c.Color, v => c.Color = v);
+                ImGui.SameLine();
+                Tint("Pas encore en combat", c.IdleColor, v => c.IdleColor = v);
+                ImGui.SameLine();
+                Tint("Fond", c.BackColor, v => c.BackColor = v);
+                Ui.Section("Conditions");
+                ImGui.TextDisabled("Pour chaque partie, la première condition vraie donne sa couleur.");
+                changed |= DrawPlateRules(c.AllRules);
+                ImGui.EndTabItem();
+            }
+
+            if (Ui.Tab("Distance et transparence"))
+            {
+                Number("Distance maximale (m)", c.MaxDistance, 5, 100, v => c.MaxDistance = v);
+                Check("Disparition progressive au loin", c.FadeFar, v => c.FadeFar = v);
+                Check("Seulement les ennemis en combat", c.OnlyInCombat, v => c.OnlyInCombat = v);
+                Number("Ma portée (m, 0 = selon mon job)", c.Range, 0, 50, v => c.Range = v);
+                Ui.Section("Opacité (%)");
+                Number("Hors de portée", c.RangeAlpha, 0, 100, v => c.RangeAlpha = v);
+                Number("Autres que ma cible", c.OtherAlpha, 0, 100, v => c.OtherAlpha = v);
+                Number("Pas encore en combat", c.IdleAlpha, 0, 100, v => c.IdleAlpha = v);
+                Number("Derrière un mur (0 = masquée)", c.WallAlpha, 0, 100, v => c.WallAlpha = v);
+                ImGui.EndTabItem();
+            }
+
+            if (Ui.Tab("Textes"))
+            {
+                if (Check("Nom", c.ShowName, v => c.ShowName = v))
+                {
+                    SubBegin();
+                    Check("Niveau", c.ShowLevel, v => c.ShowLevel = v);
+                    Check("Icône de quête ou de marque", c.ShowMarker, v => c.ShowMarker = v);
+                    var align = c.NameAlign;
+                    if (AlignPick("Place du nom##plate", ref align)) { c.NameAlign = align; changed = true; }
+                    SubEnd();
+                    Text("name", c.Name);
+                }
+
+                if (Check("Points de vie", c.ShowHealth, v => c.ShowHealth = v))
+                {
+                    SubBegin();
+                    var format = Math.Clamp(c.HealthFormat, 0, PlateHealthFormats.Length - 1);
+                    ImGui.SetNextItemWidth(260);
+                    if (ImGui.Combo("Affichage##platehp", ref format, PlateHealthFormats, PlateHealthFormats.Length)) { c.HealthFormat = format; changed = true; }
+                    SubEnd();
+                    Text("hp", c.Health);
+                }
+
+                ImGui.EndTabItem();
+            }
+
+            if (Ui.Tab("Débuffs"))
+            {
+                if (Check("Afficher les débuffs", c.ShowEffects, v => c.ShowEffects = v))
+                {
+                    SubBegin();
+                    Check("Seulement les miens", c.OnlyMine, v => c.OnlyMine = v);
+                    Number("Taille", c.EffectSize, 10, 100, v => c.EffectSize = v);
+                    Number("Écart", c.EffectGap, 0, 30, v => c.EffectGap = v);
+                    Number("Nombre maximum", c.EffectMax, 1, 20, v => c.EffectMax = v);
+                    Number("Décalage X", c.EffectX, -200, 200, v => c.EffectX = v);
+                    Number("Décalage Y", c.EffectY, -200, 200, v => c.EffectY = v);
+                    SubEnd();
+                    if (Check("Temps restant", c.ShowEffectTime, v => c.ShowEffectTime = v))
+                    {
+                        SubBegin();
+                        Number("Bientôt fini sous (s)", c.EffectLow, 0, 30, v => c.EffectLow = v);
+                        Tint("Couleur quand c'est bientôt fini", c.EffectLowColor, v => c.EffectLowColor = v);
+                        SubEnd();
+                        Text("effect", c.EffectTime);
+                    }
+                }
+
+                ImGui.EndTabItem();
+            }
+
+            if (Ui.Tab("Incantation"))
+            {
+                if (Check("Afficher les incantations", c.ShowCast, v => c.ShowCast = v))
+                {
+                    SubBegin();
+                    Number("Hauteur##cast", c.CastHeight, 2, 60, v => c.CastHeight = v);
+                    Number("Écart avec la vie", c.CastGap, 0, 40, v => c.CastGap = v);
+                    Tint("Normale", c.CastColor, v => c.CastColor = v);
+                    ImGui.SameLine();
+                    Tint("Interruptible", c.InterruptColor, v => c.InterruptColor = v);
+                    Check("Icône du sort", c.ShowCastIcon, v => c.ShowCastIcon = v);
+                    Check("Nom du sort", c.ShowCastName, v => c.ShowCastName = v);
+                    Check("Temps restant##cast", c.ShowCastTime, v => c.ShowCastTime = v);
+                    SubEnd();
+                    if (c.ShowCastName || c.ShowCastTime) Text("cast", c.Cast);
+                }
+
+                ImGui.EndTabItem();
+            }
+
+            ImGui.EndTabBar();
+        }
+
+        if (changed) plugin.Save();
+    }
+
+    private bool DrawPlateRules(List<PlateRule> rules)
+    {
+        var changed = false;
+        (int At, int Move)? edit = null;
+        for (var i = 0; i < rules.Count; i++)
+        {
+            var rule = rules[i];
+            ImGui.PushID($"platerule{i}");
+            var color = rule.Color;
+            if (ImGui.ColorEdit4("##couleur", ref color, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { rule.Color = color; changed = true; }
+            ImGui.SameLine();
+            var type = (int)rule.Type;
+            ImGui.SetNextItemWidth(250);
+            if (ImGui.Combo("##type", ref type, PlateConditions, PlateConditions.Length))
+            {
+                rule.Type = (PlateRuleType)type;
+                rule.Value = rule.Type switch { PlateRuleType.Threat => 80, PlateRuleType.MyEffectEnding => 5, _ => 30 };
+                changed = true;
+            }
+
+            switch (rule.Type)
+            {
+                case PlateRuleType.Threat or PlateRuleType.HealthBelow or PlateRuleType.MyEffectEnding:
+                    ImGui.SameLine();
+                    var value = (int)rule.Value;
+                    ImGui.SetNextItemWidth(160);
+                    if (Ui.Int("##valeur", ref value, 1, rule.Type == PlateRuleType.MyEffectEnding ? 60 : 100)) { rule.Value = value; changed = true; }
+                    break;
+                case PlateRuleType.NameContains:
+                    ImGui.SameLine();
+                    var text = rule.Text;
+                    ImGui.SetNextItemWidth(200);
+                    if (ImGui.InputText("##nom", ref text, 60)) { rule.Text = text; changed = true; }
+                    break;
+            }
+
+            // Deuxième ligne : effet, job concerné, partie colorée, ordre.
+            ImGui.Indent(38);
+            if (rule.Type is PlateRuleType.MyEffect or PlateRuleType.MyEffectMissing or PlateRuleType.MyEffectEnding or PlateRuleType.AnyEffect)
+            {
+                changed |= PlateEffectPick(rule);
+                ImGui.SameLine();
+            }
+
+            var part = (int)rule.Part;
+            ImGui.SetNextItemWidth(130);
+            if (ImGui.Combo("##partie", ref part, PlateParts, PlateParts.Length)) { rule.Part = (PlatePart)part; changed = true; }
+            ImGui.SameLine();
+            var role = (int)rule.Role;
+            ImGui.SetNextItemWidth(140);
+            if (ImGui.Combo("##role", ref role, PlateRoles, PlateRoles.Length)) { rule.Role = (PlateRole)role; changed = true; }
+            ImGui.SameLine();
+            if (ImGui.ArrowButton("##haut", ImGuiDir.Up) && i > 0) edit = (i, -1);
+            ImGui.SameLine(0, 2);
+            if (ImGui.ArrowButton("##bas", ImGuiDir.Down) && i < rules.Count - 1) edit = (i, 1);
+            ImGui.SameLine();
+            if (ImGui.Button("x##retirer")) edit = (i, 0);
+            ImGui.Unindent(38);
+            ImGui.Spacing();
+            ImGui.PopID();
+        }
+
+        if (edit is { } e)
+        {
+            var rule = rules[e.At];
+            rules.RemoveAt(e.At);
+            if (e.Move != 0) rules.Insert(e.At + e.Move, rule);
+            changed = true;
+        }
+
+        if (ImGui.Button("Ajouter une condition##plate")) { rules.Add(new PlateRule { Type = PlateRuleType.MyEffect }); changed = true; }
+        return changed;
+    }
+
+    private bool PlateEffectPick(PlateRule rule)
+    {
+        const string any = "N'importe quel débuff";
+        ImGui.SetNextItemWidth(210);
+        if (!ImGui.BeginCombo("##effet", rule.Id == 0 ? any : Overlay.StatusName(rule.Id))) return false;
+        if (ImGui.IsWindowAppearing()) { castSearch = ""; ImGui.SetKeyboardFocusHere(); }
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##platesearch", "Rechercher", ref castSearch, 40);
+        var changed = false;
+        if (castSearch.Length == 0 && ImGui.Selectable(any, rule.Id == 0)) { rule.Id = 0; changed = true; }
+        var job = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
+        foreach (var result in plugin.Data.SearchStatuses(Kind.Debuff, castSearch, job, castSearch.Length > 1).DistinctBy(r => r.Name).ToList())
+        {
+            if (!ImGui.Selectable($"{result.Name}##{result.Id}", result.Id == rule.Id)) continue;
+            rule.Id = result.Id;
+            changed = true;
+        }
+
+        ImGui.EndCombo();
+        return changed;
+    }
+}
