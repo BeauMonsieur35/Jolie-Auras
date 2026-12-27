@@ -1,0 +1,635 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Textures;
+
+namespace JolieAuras;
+
+// Pages des modules : cooldown tracker, incantation, GCD, nameplates, journal, textes flottants.
+public sealed partial class SettingsWindow
+{
+    private static readonly string[] LeftRight = { "Gauche", "Droite" };
+
+    // --- Incantation et GCD : mêmes cartes, plus celles propres à chaque barre.
+    private void DrawTimerPage(TimerBarConfig c)
+    {
+        var cast = c as CastBarConfig;
+        var gcd = c as GcdBarConfig;
+        Ui.Split();
+
+        if (gcd == null) Ui.Card("Barre", "Déverrouille pour la déplacer à la souris.");
+        else if (Ui.CardButton("Barre", "Copier l'incantation", "Déverrouille pour la déplacer à la souris.\nCopier l'incantation : reprend tous les réglages de la barre d'incantation, sauf sa place.")) { gcd.CopyFrom(Config.CastBar); touched = true; }
+        Num("Largeur", c.Width, 50, 1000, v => c.Width = v);
+        Num("Hauteur", c.Height, 2, 100, v => c.Height = v);
+        Num("Opacité", c.Alpha, 10, 100, v => c.Alpha = v, format: "%d %%");
+        One("Couleur", c.Color, v => c.Color = v);
+        One("Fond", c.BackColor, v => c.BackColor = v);
+        Texture(c.Texture, v => c.Texture = v);
+        Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
+        Edge("Trait au bout", c.Spark, v => c.Spark = v, c.SparkWidth, 10, v => c.SparkWidth = v, c.SparkColor, v => c.SparkColor = v);
+        Seg("Remplissage", new[] { "Se remplit", "Se vide" }, c.Drain ? 1 : 0, v => c.Drain = v == 1);
+        Ui.EndCard();
+
+        if (cast != null)
+        {
+            Ui.Card("Slidecast");
+            TogTint("Zone sur la barre", cast.Slide, v => cast.Slide = v, cast.SlideColor, v => cast.SlideColor = v);
+            Num("Durée", cast.SlideMs, 100, 1500, v => cast.SlideMs = v, "Fin de l'incantation où tu peux déjà bouger sans la perdre.", "%d ms");
+            Ui.EndCard();
+        }
+
+        if (gcd != null)
+        {
+            Ui.Card("Mise en mémoire", "Fin du GCD où le jeu garde déjà ta prochaine action.");
+            TogTint("Zone sur la barre", gcd.Queue, v => gcd.Queue = v, gcd.QueueColor, v => gcd.QueueColor = v);
+            Num("Durée", gcd.QueueMs, 100, 1500, v => gcd.QueueMs = v, format: "%d ms");
+            Ui.EndCard();
+        }
+
+        Ui.Card("Quand l'afficher");
+        if (gcd != null)
+        {
+            Tog("Masquer en incantant", gcd.HideCasting, v => gcd.HideCasting = v, "La barre ne s'affiche pas pour les sorts à incantation.");
+            TogTint("Visible quand prêt", gcd.ShowReady, v => gcd.ShowReady = v, gcd.ReadyColor, v => gcd.ReadyColor = v, "Reste affichée, pleine et dans cette couleur, quand le GCD est disponible.");
+        }
+
+        Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
+        Ui.EndCard();
+
+        Ui.SecondColumn();
+        if (TogCard("Icône du sort", c.ShowIcon, v => c.ShowIcon = v))
+        {
+            Num("Taille", c.IconSize, 10, 300, v => c.IconSize = v);
+            Num("Écart", c.IconGap, 0, 100, v => c.IconGap = v);
+            Num("Décalage X", c.IconX, -500, 500, v => c.IconX = v);
+            Num("Décalage Y", c.IconY, -500, 500, v => c.IconY = v);
+            Seg("Côté", LeftRight, c.IconRight ? 1 : 0, v => c.IconRight = v == 1);
+            Num("Opacité", c.IconAlpha, 10, 100, v => c.IconAlpha = v, format: "%d %%");
+            Edge("Bordure", c.IconBorder, v => c.IconBorder = v, c.IconBorderWidth, 6, v => c.IconBorderWidth = v, c.IconBorderColor, v => c.IconBorderColor = v, "Bordure unie, à la place du cadre du jeu.");
+        }
+
+        Ui.EndCard();
+
+        Ui.Card("Textes");
+        TextRow(gcd != null ? "Texte" : "Nom du sort", c.ShowName, v => c.ShowName = v, c.Name, 300, 0, c.NameAlign, v => c.NameAlign = v);
+        if (gcd != null)
+        {
+            var text = gcd.Text;
+            if (Ui.Input("Texte affiché", ref text, "Recharge", 60)) { gcd.Text = text; touched = true; }
+        }
+
+        TextRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time, 300, 0, c.TimeAlign, v => c.TimeAlign = v);
+        Pick("Format du temps", CastTimes, c.TimeFormat, v => c.TimeFormat = v);
+        Num("Après la virgule", c.Decimals, 0, 2, v => c.Decimals = v, "Nombre de chiffres après la virgule.");
+        Ui.EndCard();
+
+        if (gcd != null) DrawLastCastCard();
+        Ui.Join();
+        if (cast == null) return;
+
+        if (Ui.CardButton("Conditions", "+ Condition", "La première condition vraie donne sa couleur à la barre.")) { cast.Rules.Add(new CastRule()); touched = true; }
+        TogTint("Slidecast atteint", cast.SlideTint, v => cast.SlideTint = v, cast.SlideReached, v => cast.SlideReached = v);
+        TogTint("Cible hors de portée", cast.RangeTint, v => cast.RangeTint = v, cast.RangeColor, v => cast.RangeColor = v);
+        TogTint("Incantation interrompue", cast.ShowStopped, v => cast.ShowStopped = v, cast.StoppedColor, v => cast.StoppedColor = v);
+        (int, int)? edit = null;
+        for (var i = 0; i < cast.Rules.Count; i++)
+        {
+            var rule = cast.Rules[i];
+            Ui.Row("##regle" + i);
+            if (Ui.Order() is { } move) edit = (i, move);
+            if (rule.Type == CastRuleType.TimeLeft)
+            {
+                var seconds = rule.Seconds;
+                if (Ui.Box(ref seconds, 0, 30, "%.1f s", 0.1f)) { rule.Seconds = seconds; touched = true; }
+            }
+
+            Ui.FromLeft = true;
+            Tint(rule.Color, v => rule.Color = v);
+            Choice(CastRuleNames, (int)rule.Type, v => { rule.Type = (CastRuleType)v; rule.Id = 0; }, ImGui.GetFontSize() * 13, "type");
+            if (rule.Type != CastRuleType.TimeLeft) Ui.List(rule.Id == 0 ? "Choisir" : rule.Type == CastRuleType.Spell ? Overlay.ActionName(rule.Id) : Overlay.StatusName(rule.Id), () => { if (CastRuleList(rule)) touched = true; }, ImGui.GetFontSize() * 13, "quoi");
+            Ui.EndRow();
+        }
+
+        Reorder(cast.Rules, edit);
+        Ui.EndCard();
+    }
+
+    private void DrawLastCastCard()
+    {
+        var c = Config.LastCast;
+        if (TogCard("Dernier sort utilisé", c.Enabled, v => c.Enabled = v, "Icône du dernier sort lancé. Déverrouille pour la déplacer à la souris."))
+        {
+            Num("Taille", c.IconSize, 16, 200, v => c.IconSize = v);
+            Num("Opacité", c.Alpha, 10, 100, v => c.Alpha = v, format: "%d %%");
+            TextRow("Nom du sort", c.ShowName, v => c.ShowName = v, c.Name);
+            Pick("Côté du nom", CdSides, Math.Max(0, Array.IndexOf(CdSideValues, c.NameSide)), v => c.NameSide = CdSideValues[v]);
+            Num("Disparaît après", c.HideAfter, 0, 30, v => c.HideAfter = v, "0 : ne disparaît jamais.", "%d s");
+            Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
+        }
+
+        Ui.EndCard();
+    }
+
+    // --- Cooldown tracker.
+    private void DrawTrackerPage()
+    {
+        var c = Config.Cooldowns;
+        Ui.Split();
+        Ui.Card("Emplacement");
+        Seg("Aperçu", new[] { "Non", "Groupe", "8 joueurs" }, !c.Preview ? 0 : c.PreviewFull ? 2 : 1, v => { c.Preview = v > 0; if (v > 0) c.PreviewFull = v == 2; });
+        Tog("Ancrer à DelvUI", c.Anchored, v => c.Anchored = v, "Accroche les icônes aux cadres de groupe de DelvUI. Sinon : un bloc libre, à déplacer à la souris une fois déverrouillé.");
+        var found = c.Anchored && DelvAnchors.PartyFrames(4, ImGui.GetMainViewport().Size) != null;
+        if (c.Anchored && !found) Ui.Note("Cadres de groupe de DelvUI introuvables : le bloc libre est utilisé.", new Vector4(1f, 0.6f, 0.3f, 1));
+        if (found || Ui.Collecting)
+        {
+            Num("Décalage X", c.OffsetX, -300, 300, v => c.OffsetX = v);
+            Num("Décalage Y", c.OffsetY, -300, 300, v => c.OffsetY = v);
+            Pick("Côté", CdSides, Math.Max(0, Array.IndexOf(CdSideValues, c.Side)), v => c.Side = CdSideValues[v]);
+        }
+
+        if (!found)
+        {
+            Ui.Row("Nom des joueurs");
+            var names = c.ShowNames;
+            if (Ui.Switch(ref names)) { c.ShowNames = names; touched = true; }
+            var size = c.NameSize;
+            if (Ui.Box(ref size, 10, 40)) { c.NameSize = size; touched = true; }
+            Ui.EndRow();
+            Num("Écart des joueurs", c.RowGap, 0, 60, v => c.RowGap = v);
+        }
+
+        Ui.EndCard();
+
+        Ui.Card("Icônes");
+        Num("Taille", c.IconSize, 14, 80, v => c.IconSize = v);
+        Num("Écart", c.Spacing, 0, 20, v => c.Spacing = v);
+        Num("Par ligne", c.PerLine, 1, 20, v => c.PerLine = v);
+        // Sur les côtés d'un cadre, les icônes se rangent toujours contre lui.
+        if (!found || c.Side is Side.Below or Side.Above) Seg("Alignement", new[] { "Gauche", "Centre", "Droite" }, Math.Max(0, Array.IndexOf(CdAlignValues, c.Align)), v => c.Align = CdAlignValues[v]);
+        Tog("Resserrer", c.Collapse, v => c.Collapse = v, "Les icônes restantes prennent la place de celles qui disparaissent.");
+        Ui.EndCard();
+
+        Ui.Card("Quand l'afficher");
+        Pick("Icônes", CdVisibility, c.Visibility, v => c.Visibility = v);
+        Tog("Sorts offensifs", c.Offense, v => c.Offense = v);
+        Tog("Défensifs et soins", c.Defense, v => c.Defense = v);
+        Tog("Mes propres sorts", c.ShowSelf, v => c.ShowSelf = v);
+        Tog("Hors groupe", c.ShowSolo, v => c.ShowSolo = v, "S'affiche aussi quand je suis seul.");
+        Tog("En instance seulement", c.DutyOnly, v => c.DutyOnly = v);
+        Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
+        Ui.EndCard();
+
+        Ui.SecondColumn();
+        Ui.Card("Pendant l'effet");
+        Tog("Surbrillance", c.Glow, v => c.Glow = v);
+        if (c.Glow || Ui.Collecting)
+        {
+            One("Couleur, défensifs", c.GlowDefense, v => c.GlowDefense = v);
+            One("Couleur, offensifs", c.GlowOffense, v => c.GlowOffense = v);
+            One("Couleur, autres", c.GlowColor, v => c.GlowColor = v);
+        }
+
+        TextRow("Temps", c.ShowDuration, v => c.ShowDuration = v, c.Effect(Config));
+        if (found || Ui.Collecting)
+        {
+            Tog("Sur la barre de vie", c.ActiveOnBar, v => c.ActiveOnBar = v, "L'icône monte au milieu de la barre de vie tant que l'effet dure.");
+            if (c.ActiveOnBar || Ui.Collecting)
+            {
+                Num("Taille", c.ActiveSize, 14, 80, v => c.ActiveSize = v);
+                Num("Décalage X", c.ActiveX, -300, 300, v => c.ActiveX = v);
+                Num("Décalage Y", c.ActiveY, -100, 100, v => c.ActiveY = v);
+            }
+        }
+
+        Ui.EndCard();
+
+        // Sans recharges affichées, leurs réglages ne servent à rien.
+        if (c.Visibility != 3 || Ui.Collecting)
+        {
+            Ui.Card("Pendant la recharge");
+            Tog("Balayage", c.Sweep, v => c.Sweep = v);
+            Tog("Icône en gris", c.GrayCooling, v => c.GrayCooling = v);
+            Num("Opacité", c.CoolingAlpha, 10, 100, v => c.CoolingAlpha = v, format: "%d %%");
+            var time = c.Time(Config);
+            var look = new TextLook { OwnFont = false, OwnColor = false, OwnOutline = false, Font = Config.CooldownFont, Color = Config.CooldownColor, Outline = Config.CooldownOutline, OutlineColor = Config.CooldownOutlineColor, OutlineWidth = Config.CooldownOutlineWidth, Size = time.Size, X = time.X, Y = time.Y };
+            if (TextRow("Temps", c.ShowTime, v => c.ShowTime = v, look, "Police, couleur et contour : ceux de « Toutes les icônes ».")) (c.TimeSize, c.TimeX, c.TimeY) = (look.Size, look.X, look.Y);
+            TextRow("Charges", null, null, c.ChargeText());
+            Ui.EndCard();
+        }
+
+        DrawTrackerJob(c);
+        Ui.Join();
+    }
+
+    private void DrawTrackerJob(CdConfig config)
+    {
+        if (!cooldownJobChosen && Plugin.Objects.LocalPlayer is { } player)
+        {
+            cooldownJobChosen = true;
+            if (CooldownList.Of(player.ClassJob.RowId).Count > 0) CooldownJob = CooldownList.Job(player.ClassJob.RowId);
+        }
+
+        Ui.Card("Sorts suivis");
+        Ui.Row("Job");
+        if (config.Jobs.ContainsKey(CooldownJob) && Ui.PlaceButton("Liste de départ")) { config.Jobs.Remove(CooldownJob); touched = true; }
+        Ui.List(plugin.Data.JobName(CooldownJob), () =>
+        {
+            foreach (var (id, name, _) in plugin.Data.Jobs())
+                if (CooldownList.Job(id) == id && CooldownList.Of(id).Count > 0 && ImGui.Selectable($"{name}##{id}", id == CooldownJob)) CooldownJob = id;
+        });
+        Ui.EndRow();
+
+        var list = plugin.Cooldowns.AllOf(CooldownJob);
+        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
+        var edited = false;
+        (int At, int Move)? edit = null;
+        for (var i = 0; i < list.Count && !Ui.Collecting; i++)
+        {
+            var (info, on) = list[i];
+            var id = info.At(100);
+            if (!sheet.TryGetRow(id, out var row)) continue;
+            Ui.Row($"##sort{info.Id}");
+            if (Ui.Switch(ref on)) { list[i] = (info, on); edited = true; }
+            if (Ui.Order(info.Kind == CdKind.Custom) is { } move) edit = (i, move);
+            Ui.FromLeft = true;
+            Ui.Picture(Plugin.Textures.GetFromGameIcon(new GameIconLookup(row.Icon)).GetWrapOrEmpty().Handle);
+            Ui.Word(row.Name.ExtractText(), on ? new Vector4(0.88f, 0.88f, 0.88f, 1) : Ui.Muted);
+            Ui.Word($"{CooldownBook.RecastOf(id, 100):0.#} s");
+            Ui.EndRow();
+        }
+
+        if (edit is { } e)
+        {
+            var item = list[e.At];
+            list.RemoveAt(e.At);
+            if (e.Move != 0) list.Insert(Math.Clamp(e.At + e.Move, 0, list.Count), item);
+            edited = true;
+        }
+
+        Ui.Row("Ajouter un sort");
+        Ui.List("Choisir", () =>
+        {
+            ImGui.SetNextItemWidth(-1);
+            ImGui.InputTextWithHint("##cherche", "Rechercher", ref cooldownSearch, 40);
+            foreach (var action in plugin.Data.JobActions(CooldownJob))
+            {
+                // Seulement les sorts qui ont leur propre recharge.
+                if (CooldownBook.RecastOf(action.Id, 100) < 10 || list.Any(l => l.Info.Matches(action.Id))) continue;
+                if (cooldownSearch.Length > 0 && !GameData.Found(action.Name, cooldownSearch)) continue;
+                if (!ImGui.Selectable($"{action.Name}##{action.Id}")) continue;
+                list.Add((new CdInfo(action.Id, CdKind.Custom, 0), true));
+                edited = true;
+            }
+        });
+        Ui.EndRow();
+        Ui.EndCard();
+
+        if (!edited) return;
+        config.Jobs[CooldownJob] = list.Select(l => new CdChoice { Id = l.Info.Id, On = l.On }).ToList();
+        touched = true;
+    }
+
+    // --- Nameplates.
+    private void DrawPlatePage(int tab)
+    {
+        var c = Config.Nameplates;
+        switch (tab)
+        {
+            case 0:
+                Ui.Split();
+                Ui.Card("Barre de vie");
+                Num("Largeur", c.Width, 40, 500, v => c.Width = v);
+                Num("Hauteur", c.Height, 2, 80, v => c.Height = v);
+                Num("Décalage Y", c.OffsetY, -200, 200, v => c.OffsetY = v);
+                One("Couleur", c.Color, v => c.Color = v, "Ennemi en combat. Les conditions de l'onglet « Couleurs » passent avant.");
+                One("Fond", c.BackColor, v => c.BackColor = v);
+                Texture(c.Texture, v => c.Texture = v);
+                Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
+                Ui.EndCard();
+                Ui.SecondColumn();
+                Ui.Card("Ma cible");
+                Num("Taille", c.TargetScale, 50, 250, v => c.TargetScale = v, format: "%d %%");
+                Edge("Bordure", c.TargetBorder, v => c.TargetBorder = v, c.TargetBorderWidth, 8, v => c.TargetBorderWidth = v, c.TargetBorderColor, v => c.TargetBorderColor = v);
+                Ui.EndCard();
+                if (TogCard("Éviter les chevauchements", c.Stack, v => c.Stack = v)) Num("Écart", c.StackGap, 0, 40, v => c.StackGap = v);
+                Ui.EndCard();
+                Ui.Join();
+                break;
+            case 1:
+                Ui.Split();
+                Ui.Card("Couleurs de base");
+                One("En combat", c.Color, v => c.Color = v);
+                One("Pas en combat", c.IdleColor, v => c.IdleColor = v);
+                Ui.EndCard();
+                Ui.SecondColumn();
+                PlateSample(c);
+                Ui.Join();
+                DrawPlateConditions(c.AllRules);
+                break;
+            case 2:
+                Ui.Split();
+                Ui.Card("Distance");
+                Num("Maximale", c.MaxDistance, 5, 100, v => c.MaxDistance = v, format: "%d m");
+                Num("Ma portée", c.Range, 0, 50, v => c.Range = v, "0 : selon mon job (3 m au corps à corps, 25 m à distance).", "%d m");
+                Tog("Fondu au loin", c.FadeFar, v => c.FadeFar = v);
+                Tog("En combat seulement", c.OnlyInCombat, v => c.OnlyInCombat = v, "Seulement les ennemis déjà en combat.");
+                Ui.EndCard();
+                Ui.SecondColumn();
+                Ui.Card("Opacité");
+                Num("Hors de portée", c.RangeAlpha, 0, 100, v => c.RangeAlpha = v, format: "%d %%");
+                Num("Autres que ma cible", c.OtherAlpha, 0, 100, v => c.OtherAlpha = v, format: "%d %%");
+                Num("Pas en combat", c.IdleAlpha, 0, 100, v => c.IdleAlpha = v, format: "%d %%");
+                Num("Derrière un mur", c.WallAlpha, 0, 100, v => c.WallAlpha = v, "0 : masquée.", "%d %%");
+                Ui.EndCard();
+                Ui.Join();
+                break;
+            case 3:
+                Ui.Split();
+                Ui.Card("Textes");
+                TextRow("Nom", c.ShowName, v => c.ShowName = v, c.Name, 150, 0, c.NameAlign, v => c.NameAlign = v);
+                TextRow("Points de vie", c.ShowHealth, v => c.ShowHealth = v, c.Health, 150);
+                Pick("Format de la vie", PlateHealthFormats, c.HealthFormat, v => c.HealthFormat = v);
+                Ui.EndCard();
+                Ui.SecondColumn();
+                Ui.Card("À côté du nom");
+                Tog("Niveau", c.ShowLevel, v => c.ShowLevel = v);
+                Tog("Quête ou marque", c.ShowMarker, v => c.ShowMarker = v, "Icône de quête ou de marque.");
+                Ui.EndCard();
+                Ui.Join();
+                break;
+            case 4:
+                Ui.Split();
+                if (TogCard("Débuffs", c.ShowEffects, v => c.ShowEffects = v))
+                {
+                    Num("Taille", c.EffectSize, 10, 100, v => c.EffectSize = v);
+                    Num("Écart", c.EffectGap, 0, 30, v => c.EffectGap = v);
+                    Num("Décalage X", c.EffectX, -200, 200, v => c.EffectX = v);
+                    Num("Décalage Y", c.EffectY, -200, 200, v => c.EffectY = v);
+                    Num("Nombre maximum", c.EffectMax, 1, 20, v => c.EffectMax = v);
+                    Tog("Seulement les miens", c.OnlyMine, v => c.OnlyMine = v);
+                }
+
+                Ui.EndCard();
+                Ui.SecondColumn();
+                Ui.Card("Textes");
+                TextRow("Temps", c.ShowEffectTime, v => c.ShowEffectTime = v, c.EffectTime, 150);
+                Num("Bientôt fini sous", c.EffectLow, 0, 30, v => c.EffectLow = v, format: "%d s");
+                One("Couleur, bientôt fini", c.EffectLowColor, v => c.EffectLowColor = v);
+
+                Ui.EndCard();
+                Ui.Join();
+                break;
+            default:
+                Ui.Split();
+                if (TogCard("Incantation", c.ShowCast, v => c.ShowCast = v))
+                {
+                    Num("Hauteur", c.CastHeight, 2, 60, v => c.CastHeight = v);
+                    Num("Écart", c.CastGap, 0, 40, v => c.CastGap = v);
+                    One("Couleur", c.CastColor, v => c.CastColor = v);
+                    One("Couleur, interruptible", c.InterruptColor, v => c.InterruptColor = v);
+                    Tog("Icône du sort", c.ShowCastIcon, v => c.ShowCastIcon = v);
+                }
+
+                Ui.EndCard();
+                Ui.SecondColumn();
+                Ui.Card("Textes", "Le nom et le temps partagent le même style.");
+                TextRow("Nom du sort", c.ShowCastName, v => c.ShowCastName = v, c.Cast, 150);
+                TextRow("Temps", c.ShowCastTime, v => c.ShowCastTime = v, c.Cast, 150);
+                Ui.EndCard();
+                Ui.Join();
+                break;
+        }
+    }
+
+    // Aperçu : une nameplate avec les couleurs de base.
+    private void PlateSample(NameplateConfig c)
+    {
+        Ui.Card("Aperçu");
+        var at = ImGui.GetCursorScreenPos();
+        var size = new Vector2(Ui.Right - at.X, ImGui.GetFrameHeight() * 2.6f);
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(new Vector4(0.42f, 0.44f, 0.36f, 1f)));
+        for (var i = 0; i < 2; i++)
+        {
+            var width = MathF.Min(c.Width, size.X * 0.42f);
+            var bar = at + new Vector2(size.X * (0.25f + 0.5f * i) - width / 2, size.Y * 0.55f - c.Height / 2f);
+            draw.AddRectFilled(bar, bar + new Vector2(width, c.Height), ImGui.GetColorU32(c.BackColor));
+            draw.AddRectFilled(bar, bar + new Vector2(width * 0.7f, c.Height), ImGui.GetColorU32(i == 0 ? c.Color : c.IdleColor));
+            if (c.Border) draw.AddRect(bar - Vector2.One, bar + new Vector2(width, c.Height) + Vector2.One, ImGui.GetColorU32(c.BorderColor), 0, ImDrawFlags.None, c.BorderWidth);
+        }
+
+        ImGui.Dummy(size);
+        Ui.EndCard();
+    }
+
+    private void DrawPlateConditions(List<PlateRule> rules)
+    {
+        if (Ui.CardButton("Conditions", "+ Condition", "Pour chaque partie de la nameplate, la première condition vraie donne sa couleur.")) { rules.Add(new PlateRule { Type = PlateRuleType.MyEffect }); touched = true; }
+        (int, int)? edit = null;
+        var em = ImGui.GetFontSize();
+        for (var i = 0; i < rules.Count; i++)
+        {
+            var rule = rules[i];
+            Ui.Row("##regle" + i);
+            if (Ui.Order() is { } move) edit = (i, move);
+            Choice(PlateRoles, (int)rule.Role, v => rule.Role = (PlateRole)v, em * 6.6f, "role");
+            Choice(PlateParts, (int)rule.Part, v => rule.Part = (PlatePart)v, em * 6.4f, "partie");
+            if (rule.Type is PlateRuleType.Threat or PlateRuleType.HealthBelow or PlateRuleType.MyEffectEnding)
+            {
+                var value = (int)rule.Value;
+                var ending = rule.Type == PlateRuleType.MyEffectEnding;
+                if (Ui.Box(ref value, 1, ending ? 60 : 100, ending ? "%d s" : "%d %%")) { rule.Value = value; touched = true; }
+            }
+
+            Ui.FromLeft = true;
+            Tint(rule.Color, v => rule.Color = v);
+            Choice(PlateConditions, (int)rule.Type, v =>
+            {
+                rule.Type = (PlateRuleType)v;
+                rule.Value = rule.Type switch { PlateRuleType.Threat => 80, PlateRuleType.MyEffectEnding => 5, _ => 30 };
+            }, em * 11.5f, "type");
+            if (rule.Type is PlateRuleType.MyEffect or PlateRuleType.MyEffectMissing or PlateRuleType.MyEffectEnding or PlateRuleType.AnyEffect)
+                Ui.List(rule.Id == 0 ? "N'importe lequel" : Overlay.StatusName(rule.Id), () => { if (PlateEffectList(rule, "N'importe lequel")) touched = true; }, em * 7.5f, "effet");
+            if (rule.Type == PlateRuleType.NameContains)
+            {
+                var text = rule.Text;
+                if (Ui.Field(ref text, "Texte", 60, em * 7.5f)) { rule.Text = text; touched = true; }
+            }
+
+            Ui.EndRow();
+        }
+
+        Reorder(rules, edit);
+        Ui.EndCard();
+    }
+
+    // --- Journal de combat.
+    private void DrawMeterPage()
+    {
+        Ui.Note(plugin.MeterStatus);
+        Ui.Split();
+        Ui.Card("Lignes");
+        Num("Hauteur", Config.MeterRowHeight, 12, 60, v => Config.MeterRowHeight = v);
+        Num("Écart", Config.MeterRowGap, 0, 10, v => Config.MeterRowGap = v);
+        Num("Opacité", Config.MeterBarOpacity, 10, 100, v => Config.MeterBarOpacity = v, "Opacité des barres.", "%d %%");
+        One("Fond", Config.MeterRowBg, v => Config.MeterRowBg = v);
+        Texture(Config.MeterTexture, v => Config.MeterTexture = v);
+        Edge("Bordure", Config.MeterBorder, v => Config.MeterBorder = v, Config.MeterBorderWidth, 4, v => Config.MeterBorderWidth = v, Config.MeterBorderColor, v => Config.MeterBorderColor = v);
+        Tog("Icône du job", Config.MeterJobIcons, v => Config.MeterJobIcons = v);
+        Tog("Classement", Config.MeterShowRank, v => Config.MeterShowRank = v, "Numéro devant le nom.");
+        Ui.EndCard();
+
+        Ui.Card("Quand l'afficher");
+        Tog("Affichée", !Config.MeterHidden, v => Config.MeterHidden = !v, "Le bouton « - » de la fenêtre la cache. Pour la revoir : ce réglage, un clic droit sur le bouton rond, ou /ja degats.");
+        Tog("Cacher sans combat", Config.MeterHideEmpty, v => Config.MeterHideEmpty = v);
+        Tog("Aperçu", Config.MeterPreview, v => Config.MeterPreview = v, "Fausses lignes tant que les réglages sont ouverts.");
+        Ui.EndCard();
+        Ui.SecondColumn();
+
+        Ui.Card("Fenêtre");
+        Num("Opacité", Config.MeterOpacity, 0, 100, v => Config.MeterOpacity = v, "Opacité du fond.", "%d %%");
+        One("Bordure", Config.MeterWindowBorderColor, v => Config.MeterWindowBorderColor = v);
+        Ui.EndCard();
+
+        Ui.Card("Textes");
+        MeterText("Barres", "La police, la taille et le contour servent aussi aux menus.", Config.MeterShowBarText, v => Config.MeterShowBarText = v,
+            new TextLook { Font = Config.MeterFont, Size = Config.MeterFontSize, Color = Config.MeterTextColor, Outline = Config.MeterTextOutline, OutlineWidth = Config.MeterTextOutlineWidth, OutlineColor = Config.MeterTextOutlineColor },
+            l => { Config.MeterFont = l.Font; Config.MeterFontSize = l.Size; Config.MeterTextColor = l.Color; Config.MeterTextOutline = l.Outline; Config.MeterTextOutlineWidth = l.OutlineWidth; Config.MeterTextOutlineColor = l.OutlineColor; });
+        MeterText("Titre", string.Empty, Config.MeterShowTitle, v => Config.MeterShowTitle = v,
+            new TextLook { Font = Config.MeterTitleFont, Size = Config.MeterTitleSize, Color = Config.MeterTitleColor, Outline = Config.MeterTitleOutline, OutlineWidth = Config.MeterTitleOutlineWidth, OutlineColor = Config.MeterTitleOutlineColor },
+            l => { Config.MeterTitleFont = l.Font; Config.MeterTitleSize = l.Size; Config.MeterTitleColor = l.Color; Config.MeterTitleOutline = l.Outline; Config.MeterTitleOutlineWidth = l.OutlineWidth; Config.MeterTitleOutlineColor = l.OutlineColor; });
+        MeterText("Temps", string.Empty, Config.MeterShowTime, v => Config.MeterShowTime = v,
+            new TextLook { Font = Config.MeterTimeFont, Size = Config.MeterTimeSize, Color = Config.MeterTimeColor, Outline = Config.MeterTimeOutline, OutlineWidth = Config.MeterTimeOutlineWidth, OutlineColor = Config.MeterTimeOutlineColor },
+            l => { Config.MeterTimeFont = l.Font; Config.MeterTimeSize = l.Size; Config.MeterTimeColor = l.Color; Config.MeterTimeOutline = l.Outline; Config.MeterTimeOutlineWidth = l.OutlineWidth; Config.MeterTimeOutlineColor = l.OutlineColor; });
+        One("Temps, combat fini", Config.MeterTimeEndedColor, v => Config.MeterTimeEndedColor = v);
+        Tog("Menus comme les barres", Config.MeterMenuLikeBars, v =>
+        {
+            Config.MeterMenuLikeBars = v;
+            // Le style propre part de celui des barres.
+            if (!v) Config.MeterMenuText ??= new CdText { Font = Config.MeterFont, Points = Config.MeterFontSize, Color = Config.MeterTextColor, Outline = Config.MeterTextOutline, OutlineWidth = Config.MeterTextOutlineWidth, OutlineColor = Config.MeterTextOutlineColor };
+        }, "Boutons du haut du journal et du journal détaillé (J).");
+        if (!Config.MeterMenuLikeBars && Config.MeterMenuText is { } menu)
+        {
+            Ui.Row("Menus");
+            Ui.NoSwitch();
+            var look = new TextLook { Font = menu.Font, Size = menu.Points, Min = 10, Max = 40, DalamudFont = true, Place = false, Color = menu.Color, Outline = menu.Outline, OutlineWidth = menu.OutlineWidth, OutlineColor = menu.OutlineColor };
+            if (Style(look)) (menu.Font, menu.Points, menu.Color, menu.Outline, menu.OutlineWidth, menu.OutlineColor) = (look.Font, look.Size, look.Color, look.Outline, look.OutlineWidth, look.OutlineColor);
+            Ui.EndRow();
+        }
+
+        Ui.EndCard();
+        Ui.Card("Journal détaillé (J)");
+        Tog("Couleur par élément", Config.MeterElementColors, v => Config.MeterElementColors = v, "Barres de dégâts colorées selon l'élément : feu, glace, foudre...");
+        Ui.EndCard();
+        Ui.Join();
+    }
+
+    private void MeterText(string label, string help, bool on, Action<bool> set, TextLook look, Action<TextLook> save)
+    {
+        look.Min = 10;
+        look.Max = 40;
+        look.DalamudFont = true;
+        look.Place = false;
+        Ui.Row(label, help);
+        if (Ui.Switch(ref on)) { set(on); touched = true; }
+        if (Style(look)) save(look);
+        Ui.EndRow();
+    }
+
+    // --- Textes flottants.
+    private void DrawFlyPage(int tab)
+    {
+        Ui.Split();
+        switch (tab)
+        {
+            case 0:
+                Ui.Card("Dégâts");
+                FlyStyle(Config.FlyDamageSize > 0 ? Config.FlyDamageSize : Config.FlySize, v => Config.FlyDamageSize = v);
+                Tog("Familier", Config.FlyPets, v => Config.FlyPets = v);
+                Tog("Attaques auto", Config.FlyAutoAttacks, v => Config.FlyAutoAttacks = v, "Désactivé : retirées, aussi celles du jeu.");
+                Tog("Dégâts sur la durée", Config.FlyTicks, v => Config.FlyTicks = v, "Mes DoT, à chaque tick.");
+                FlyMinimum("Cacher sous", Config.FlyMinDamage, 1000, v => Config.FlyMinDamage = v);
+                Tog("Aperçu", Config.FlyPreview, v => Config.FlyPreview = v, "Au-dessus de ta cible, tant que les réglages sont ouverts.");
+                Ui.EndCard();
+                Ui.SecondColumn();
+                Ui.Card("Types de coups", "Désactivé : ce type de coup ne s'affiche plus du tout, ni par JolieAuras ni par le jeu.");
+                TogTint("Normal", Config.FlyShowNormal, v => Config.FlyShowNormal = v, Config.FlyColor, v => Config.FlyColor = v);
+                TogTint("Critique", Config.FlyShowCrit, v => Config.FlyShowCrit = v, Config.FlyCritColor, v => Config.FlyCritColor = v);
+                TogTint("Coup direct", Config.FlyShowDirect, v => Config.FlyShowDirect = v, Config.FlyDirectColor, v => Config.FlyDirectColor = v);
+                TogTint("Critique direct", Config.FlyShowCritDirect, v => Config.FlyShowCritDirect = v, Config.FlyCritDirectColor, v => Config.FlyCritDirectColor = v);
+                Ui.EndCard();
+                break;
+            case 1:
+                if (TogCard("Soins", Config.FlyHeals, v => Config.FlyHeals = v, "Tes soins, au-dessus de la personne soignée."))
+                {
+                    FlyStyle(Config.FlyHealSize > 0 ? Config.FlyHealSize : Config.FlySize, v => Config.FlyHealSize = v);
+                    One("Couleur", Config.FlyHealColor, v => Config.FlyHealColor = v);
+                    Tog("Sur les autres", Config.FlyHealsOnOthers, v => Config.FlyHealsOnOthers = v, "Désactivé : seulement mes soins sur moi.");
+                    Tog("Soins sur la durée", Config.FlyHots, v => Config.FlyHots = v, "Mes HoT, à chaque tick.");
+                    Tog("Signe +", Config.FlyHealPlus, v => Config.FlyHealPlus = v);
+                    FlyMinimum("Cacher sous", Config.FlyMinHeal, 500, v => Config.FlyMinHeal = v);
+                }
+
+                Ui.EndCard();
+                Ui.SecondColumn();
+                Ui.Card("Boucliers");
+                TogTint("Bouclier posé", Config.FlyShields, v => Config.FlyShields = v, Config.FlyShieldColor, v => Config.FlyShieldColor = v, "En pourcentage des PV maximum, entre parenthèses. Demande que les soins soient affichés.");
+                Ui.EndCard();
+                break;
+            case 2:
+                Ui.Card("Contenu");
+                Num("Taille des critiques", Config.FlyCritSize, 100, 250, v => Config.FlyCritSize = v, format: "%d %%");
+                Tog("Chiffres abrégés", Config.FlyShort, v => Config.FlyShort = v, "12,3k");
+                Tog("Marques", Config.FlyMarks, v => Config.FlyMarks = v, "! critique, * coup direct, !! les deux.");
+                Tog("Icône du sort", Config.FlyIcons, v => Config.FlyIcons = v);
+                TogTint("Nom du sort", Config.FlyNames, v => Config.FlyNames = v, Config.FlyNameColor, v => Config.FlyNameColor = v);
+                Ui.EndCard();
+                Ui.SecondColumn();
+                Ui.Card("Position");
+                Num("Hauteur", Config.FlyHeight, 0, 80, v => Config.FlyHeight = v, "Au-dessus de l'ennemi.");
+                Num("Écart", Config.FlyLaneGap, 0, 150, v => Config.FlyLaneGap = v, "Entre deux chiffres simultanés.");
+                Num("Décalage X", Config.FlyOffsetX, -300, 300, v => Config.FlyOffsetX = v);
+                Num("Décalage Y", Config.FlyOffsetY, -300, 300, v => Config.FlyOffsetY = v);
+                Num("Zone aléatoire", Config.FlyRandom, 0, 120, v => Config.FlyRandom = v, "0 : toujours au même endroit.");
+                Ui.EndCard();
+                Ui.Card("Animation");
+                Num("Délai", Config.FlyDelay, 0, 20, v => Config.FlyDelay = v, "Avant d'afficher le chiffre, en dixièmes de seconde.");
+                Num("Durée", Config.FlyDuration, 3, 40, v => Config.FlyDuration = v, "En dixièmes de seconde.");
+                Num("Montée", Config.FlyRise, 0, 200, v => Config.FlyRise = v);
+                Ui.EndCard();
+                break;
+            default:
+                Ui.Card("Dégâts et soins", "Textes du jeu à cacher.");
+                Tog("Chiffres remplacés", Config.FlyHideGame, v => Config.FlyHideGame = v, "Ceux que JolieAuras affiche à sa place, dégâts et soins.");
+                Tog("DoT et autres dégâts", Config.FlyHideGameDots, v => Config.FlyHideGameDots = v, "Aussi ceux sur moi.");
+                Tog("Dégâts que je subis", Config.FlyHideGameTaken, v => Config.FlyHideGameTaken = v);
+                Tog("Soins reçus des autres", Config.FlyHideGameHealsTaken, v => Config.FlyHideGameHealsTaken = v);
+                Ui.EndCard();
+                Ui.SecondColumn();
+                Ui.Card("Autres textes");
+                Tog("Esquive, raté...", Config.FlyHideGameMiss, v => Config.FlyHideGameMiss = v, "« Esquive », « Raté », « Renvoi », « Interrompu »...");
+                Tog("Buffs et débuffs", Config.FlyHideGameStatus, v => Config.FlyHideGameStatus = v);
+                Tog("Expérience", Config.FlyHideGameExp, v => Config.FlyHideGameExp = v);
+                Tog("Gains de PM", Config.FlyHideGameResource, v => Config.FlyHideGameResource = v);
+                Ui.EndCard();
+                break;
+        }
+
+        Ui.Join();
+    }
+
+    // Même police et même contour pour les dégâts et les soins ; la taille est propre à chacun.
+    private void FlyStyle(int size, Action<int> setSize)
+    {
+        var look = new TextLook { Font = Config.FlyFont, Size = size, Min = 10, OwnColor = false, Color = Vector4.One, Place = false, Outline = Config.FlyOutline, OutlineColor = Config.FlyOutlineColor, OutlineWidth = Config.FlyOutlineWidth };
+        if (!TextRow("Texte", null, null, look, "Police et contour communs aux dégâts et aux soins.")) return;
+        if (look.Size != size) setSize(look.Size);
+        (Config.FlyFont, Config.FlyOutline, Config.FlyOutlineColor, Config.FlyOutlineWidth) = (look.Font, look.Outline, look.OutlineColor, look.OutlineWidth);
+    }
+
+    private void FlyMinimum(string label, int value, int step, Action<int> set)
+    {
+        if (!Ui.Amount(label, ref value, step, "Montant en dessous duquel le chiffre est caché. 0 : tout est affiché.")) return;
+        set(Math.Max(0, value));
+        touched = true;
+    }
+}

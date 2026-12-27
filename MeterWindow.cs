@@ -98,7 +98,7 @@ public sealed partial class MeterWindow : IDisposable
         var font = Font(Math.Clamp(Config.MeterTitleSize, 10, 40));
         using var pushed = font.Available ? font.Push() : null;
         Ui.PushStyle();
-        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.065f, 0.065f, 0.085f, Config.MeterOpacity / 100f));
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, Ui.Back(Config.MeterOpacity / 100f));
         ImGui.PushStyleColor(ImGuiCol.Border, Config.MeterWindowBorderColor);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 6) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6, 4) * scale);
@@ -227,7 +227,7 @@ public sealed partial class MeterWindow : IDisposable
     private void DrawShowButton()
     {
         var scale = ImGuiHelpers.GlobalScale;
-        using var pushed = PushText(Config.MeterTitleFont, Config.MeterTitleSize);
+        using var pushed = PushMenu();
         Ui.PushStyle();
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(6, 2) * scale);
         var square = ImGui.GetFrameHeight();
@@ -235,12 +235,12 @@ public sealed partial class MeterWindow : IDisposable
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + Config.MeterPos + new Vector2(Config.MeterSize.X - square - pad.X * 2, 0), ImGuiCond.Always);
         ImGui.SetNextWindowSize(new Vector2(square) + pad * 2, ImGuiCond.Always);
-        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.065f, 0.065f, 0.085f, Config.MeterOpacity / 100f));
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, Ui.Back(Config.MeterOpacity / 100f));
         ImGui.PushStyleColor(ImGuiCol.Border, Config.MeterWindowBorderColor);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, pad);
         if (ImGui.Begin("##jolieaurasmetershow", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing))
         {
-            if (ImGui.Button("+##metershow", new Vector2(square)))
+            if (MenuButton("+", "metershow", false, new Vector2(square)))
             {
                 Config.MeterHidden = false;
                 plugin.Save();
@@ -273,84 +273,34 @@ public sealed partial class MeterWindow : IDisposable
         return handle;
     }
 
+    // Texte des menus (boutons du haut, ici et dans le journal détaillé) : celui des barres, sauf style à part.
+    private (string Font, int Size, Vector4 Color, bool Outline, int Width, Vector4 Edge) MenuLook =>
+        !Config.MeterMenuLikeBars && Config.MeterMenuText is { } own
+            ? (own.Font, own.Points, own.Color, own.Outline, own.OutlineWidth, own.OutlineColor)
+            : (Config.MeterFont, Config.MeterFontSize, Config.MeterTextColor, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
+
+    private IDisposable? PushMenu() => PushText(MenuLook.Font, MenuLook.Size);
+
+    private void MenuWord(ImDrawListPtr draw, Vector2 at, string text, Vector4? color = null)
+    {
+        var look = MenuLook;
+        Outlined(draw, new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), text, color ?? look.Color, look.Outline, look.Width, look.Edge);
+    }
+
+    // Bouton dont le texte a le contour des barres.
+    private bool MenuButton(string text, string id, bool gold = false, Vector2 size = default)
+    {
+        var label = ImGui.CalcTextSize(text);
+        if (size == default) size = label + ImGui.GetStyle().FramePadding * 2;
+        var pressed = gold ? Ui.GoldButton("##" + id, size) : ImGui.Button("##" + id, size);
+        MenuWord(ImGui.GetWindowDrawList(), ImGui.GetItemRectMin() + (size - label) / 2, text, gold ? Ui.Gold : null);
+        return pressed;
+    }
+
     private void DrawHeader(MeterEncounter? encounter, List<MeterEncounter> history)
     {
-        // Deux boutons comme les onglets des réglages : celui choisi a le liseré doré.
+        using (PushMenu()) DrawHeaderButtons(history);
         var mode = Math.Clamp(Config.MeterMode, 0, 1);
-        for (var i = 0; i < 2; i++)
-        {
-            if (i > 0) ImGui.SameLine();
-            var pressed = i == mode ? Ui.GoldButton(Modes[i] + "##metermode" + i) : ImGui.Button(Modes[i] + "##metermode" + i);
-            if (pressed && i != mode)
-            {
-                Config.MeterMode = i;
-                plugin.Save();
-            }
-        }
-
-        // À droite : Total, menu des combats, journal détaillé (livre), tout effacer (corbeille), cacher.
-        var historyText = shown < 0 ? "En cours" : $"Combat {shown + 1}";
-        var square = ImGui.GetFrameHeight();
-        var arrow = MathF.Round(ImGui.GetFontSize() * 0.42f);
-        var arrowSpace = arrow + ImGui.GetStyle().FramePadding.X * 1.4f;
-        var historyWidth = ImGui.CalcTextSize(historyText).X + arrowSpace + ImGui.GetStyle().FramePadding.X * 2;
-        var historyX = ImGui.GetWindowContentRegionMax().X - historyWidth - (ImGui.GetStyle().ItemSpacing.X + square) * 3;
-        // Bouton « Total », juste à gauche de l'historique : le résumé de la dernière instance (seulement s'il reste de la place après les onglets).
-        var instanceWidth = ImGui.CalcTextSize("Total").X + ImGui.GetStyle().FramePadding.X * 2;
-        var instanceX = historyX - instanceWidth - ImGui.GetStyle().ItemSpacing.X;
-        var modesEnd = ImGui.GetItemRectMax().X - (ImGui.GetWindowPos().X + ImGui.GetStyle().WindowPadding.X);
-        if (instanceX > modesEnd + ImGui.GetStyle().ItemSpacing.X)
-        {
-            ImGui.SameLine(instanceX);
-            var onInstance = shown == -2;
-            if (onInstance ? Ui.GoldButton("Total##metertotal") : ImGui.Button("Total##metertotal")) shown = onInstance ? -1 : -2;
-        }
-
-        ImGui.SameLine(historyX);
-        // Le texte ramène au combat en cours ; seule la flèche ouvre la liste des combats.
-        var historyClicked = ImGui.Button("##meterhistory", new Vector2(historyWidth, square));
-        var historyMin = ImGui.GetItemRectMin();
-        var historyMax = ImGui.GetItemRectMax();
-        var arrowLeft = MathF.Round(historyMax.X - arrow - ImGui.GetStyle().FramePadding.X * 1.6f);
-        if (historyClicked)
-        {
-            if (ImGui.GetIO().MousePos.X >= arrowLeft) ImGui.OpenPopup("##meterhistorypopup");
-            else shown = -1;
-        }
-
-        var drawList = ImGui.GetWindowDrawList();
-        // Trait fin entre les deux zones du bouton.
-        drawList.AddLine(new Vector2(arrowLeft, historyMin.Y + square * 0.2f), new Vector2(arrowLeft, historyMax.Y - square * 0.2f), ImGui.GetColorU32(ImGuiCol.Border));
-        var textColor = ImGui.GetColorU32(ImGuiCol.Text);
-        drawList.AddText(historyMin + ImGui.GetStyle().FramePadding, textColor, historyText);
-        var tip = new Vector2(historyMax.X - ImGui.GetStyle().FramePadding.X - arrow / 2, MathF.Round((historyMin.Y + historyMax.Y) / 2 + arrow * 0.3f));
-        drawList.AddTriangleFilled(tip + new Vector2(-arrow / 2, -arrow * 0.6f), tip + new Vector2(arrow / 2, -arrow * 0.6f), tip, textColor);
-        ImGui.SameLine();
-        if (IconButton(Dalamud.Interface.FontAwesomeIcon.Book, "##meterjournal", square, journalOpen)) ToggleJournal();
-        ImGui.SameLine();
-        // Rien ne permet de revenir en arrière : un deuxième clic confirme.
-        var asked = DateTime.UtcNow < eraseUntil;
-        if (IconButton(Dalamud.Interface.FontAwesomeIcon.Trash, "##meterclear", square, false, asked ? new Vector4(1f, 0.35f, 0.3f, 1f) : null))
-        {
-            if (asked) EraseAll();
-            else eraseUntil = DateTime.UtcNow.AddSeconds(4);
-        }
-
-        ImGui.SameLine();
-        if (ImGui.Button("-##meterhide", new Vector2(square)))
-        {
-            Config.MeterHidden = true;
-            plugin.Save();
-        }
-
-
-        if (ImGui.BeginPopup("##meterhistorypopup"))
-        {
-            if (ImGui.Selectable("Combat en cours", shown == -1)) shown = -1;
-            for (var i = 0; i < history.Count; i++)
-                if (ImGui.Selectable($"{history[i].Title}  {history[i].Duration}  ({Short(history[i].Dps)} DPS)##h{i}", shown == i)) shown = i;
-            ImGui.EndPopup();
-        }
 
         // Ligne du combat : titre doré, durée et total à droite (vert tant que le combat dure).
         if (encounter == null)
@@ -381,6 +331,86 @@ public sealed partial class MeterWindow : IDisposable
             }
 
         ImGui.SetCursorPosY(MathF.Max(afterTitle, ImGui.GetCursorPosY()));
+    }
+
+    private void DrawHeaderButtons(List<MeterEncounter> history)
+    {
+        // Deux boutons comme les onglets des réglages : celui choisi a le liseré doré.
+        var mode = Math.Clamp(Config.MeterMode, 0, 1);
+        for (var i = 0; i < 2; i++)
+        {
+            if (i > 0) ImGui.SameLine();
+            var pressed = MenuButton(Modes[i], "metermode" + i, i == mode);
+            if (pressed && i != mode)
+            {
+                Config.MeterMode = i;
+                plugin.Save();
+            }
+        }
+
+        // À droite : Total, menu des combats, journal détaillé (livre), tout effacer (corbeille), cacher.
+        var historyText = shown < 0 ? "En cours" : $"Combat {shown + 1}";
+        var square = ImGui.GetFrameHeight();
+        var arrow = MathF.Round(ImGui.GetFontSize() * 0.42f);
+        var arrowSpace = arrow + ImGui.GetStyle().FramePadding.X * 1.4f;
+        var historyWidth = ImGui.CalcTextSize(historyText).X + arrowSpace + ImGui.GetStyle().FramePadding.X * 2;
+        var historyX = ImGui.GetWindowContentRegionMax().X - historyWidth - (ImGui.GetStyle().ItemSpacing.X + square) * 3;
+        // Bouton « Total », juste à gauche de l'historique : le résumé de la dernière instance (seulement s'il reste de la place après les onglets).
+        var instanceWidth = ImGui.CalcTextSize("Total").X + ImGui.GetStyle().FramePadding.X * 2;
+        var instanceX = historyX - instanceWidth - ImGui.GetStyle().ItemSpacing.X;
+        var modesEnd = ImGui.GetItemRectMax().X - (ImGui.GetWindowPos().X + ImGui.GetStyle().WindowPadding.X);
+        if (instanceX > modesEnd + ImGui.GetStyle().ItemSpacing.X)
+        {
+            ImGui.SameLine(instanceX);
+            var onInstance = shown == -2;
+            if (MenuButton("Total", "metertotal", onInstance)) shown = onInstance ? -1 : -2;
+        }
+
+        ImGui.SameLine(historyX);
+        // Le texte ramène au combat en cours ; seule la flèche ouvre la liste des combats.
+        var historyClicked = ImGui.Button("##meterhistory", new Vector2(historyWidth, square));
+        var historyMin = ImGui.GetItemRectMin();
+        var historyMax = ImGui.GetItemRectMax();
+        var arrowLeft = MathF.Round(historyMax.X - arrow - ImGui.GetStyle().FramePadding.X * 1.6f);
+        if (historyClicked)
+        {
+            if (ImGui.GetIO().MousePos.X >= arrowLeft) ImGui.OpenPopup("##meterhistorypopup");
+            else shown = -1;
+        }
+
+        var drawList = ImGui.GetWindowDrawList();
+        // Trait fin entre les deux zones du bouton.
+        drawList.AddLine(new Vector2(arrowLeft, historyMin.Y + square * 0.2f), new Vector2(arrowLeft, historyMax.Y - square * 0.2f), ImGui.GetColorU32(ImGuiCol.Border));
+        var textColor = ImGui.GetColorU32(ImGuiCol.Text);
+        MenuWord(drawList, historyMin + ImGui.GetStyle().FramePadding, historyText);
+        var tip = new Vector2(historyMax.X - ImGui.GetStyle().FramePadding.X - arrow / 2, MathF.Round((historyMin.Y + historyMax.Y) / 2 + arrow * 0.3f));
+        drawList.AddTriangleFilled(tip + new Vector2(-arrow / 2, -arrow * 0.6f), tip + new Vector2(arrow / 2, -arrow * 0.6f), tip, textColor);
+        ImGui.SameLine();
+        if (IconButton(Dalamud.Interface.FontAwesomeIcon.Book, "##meterjournal", square, journalOpen)) ToggleJournal();
+        ImGui.SameLine();
+        // Rien ne permet de revenir en arrière : un deuxième clic confirme.
+        var asked = DateTime.UtcNow < eraseUntil;
+        if (IconButton(Dalamud.Interface.FontAwesomeIcon.Trash, "##meterclear", square, false, asked ? new Vector4(1f, 0.35f, 0.3f, 1f) : null))
+        {
+            if (asked) EraseAll();
+            else eraseUntil = DateTime.UtcNow.AddSeconds(4);
+        }
+
+        ImGui.SameLine();
+        if (MenuButton("-", "meterhide", false, new Vector2(square)))
+        {
+            Config.MeterHidden = true;
+            plugin.Save();
+        }
+
+
+        if (ImGui.BeginPopup("##meterhistorypopup"))
+        {
+            if (ImGui.Selectable("Combat en cours", shown == -1)) shown = -1;
+            for (var i = 0; i < history.Count; i++)
+                if (ImGui.Selectable($"{history[i].Title}  {history[i].Duration}  ({Short(history[i].Dps)} DPS)##h{i}", shown == i)) shown = i;
+            ImGui.EndPopup();
+        }
     }
 
     // Surplus de soin par joueur, calculé par le journal détaillé pour le combat affiché.

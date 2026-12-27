@@ -1,0 +1,568 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Textures;
+using Dalamud.Game.ClientState.Objects.Types;
+
+namespace JolieAuras;
+
+// Page « Icônes » : le groupe, l'icône choisie, ses conditions, et ce qui vaut pour toutes les icônes.
+public sealed partial class SettingsWindow
+{
+    private static readonly string[] CostModes = { "Réglage général", "Toujours", "Jamais" };
+    private static readonly string[] ShortCooldown = { "Toujours", "Si prêt", "Si en recharge", "Si utilisable" };
+    private static readonly string[] ShortStatus = { "Toujours", "Si actif", "Si absent" };
+    private static readonly string[] TextPlaces = { "En haut à gauche", "En haut au centre", "En haut à droite", "Au milieu à gauche", "Au centre", "Au milieu à droite", "En bas à gauche", "En bas au centre", "En bas à droite" };
+
+    private void DrawIconPage(int tab)
+    {
+        if (tab == 2) { DrawAllIcons(); return; }
+
+        // Le sélecteur suit ton job : à l'ouverture, puis à chaque changement de job en jeu.
+        var current = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
+        if (editJob < 0 || current != lastJob)
+        {
+            lastJob = current;
+            editJob = (int)current;
+        }
+
+        var job = (uint)editJob;
+        // Les groupes du job, puis ceux valables pour tous les jobs.
+        var available = plugin.Groups.Where(g => g.JobId == job || (job != 0 && g.JobId == 0)).ToList();
+        if (focused != null && available.Any(g => g.Key == focused)) selectedGroup = focused;
+        var group = available.FirstOrDefault(g => g.Key == selectedGroup) ?? available.FirstOrDefault();
+        if (group != null && group.Key != selectedGroup) { selectedGroup = group.Key; selectedEntry = null; }
+        DrawGroupRow(job, group, available);
+        if (group == null)
+        {
+            Ui.Note("Aucun groupe pour ce job.");
+            return;
+        }
+
+        ImGui.PushID(group.Key.ToString());
+        Ui.Plain("icones");
+        DrawMiniBar(group, true);
+        Ui.EndCard();
+        var entry = group.Entries.FirstOrDefault(e => e.Key == selectedEntry);
+        if (entry != null) IconRules.Migrate(entry);
+        if (tab == 1)
+        {
+            if (entry == null) Ui.Note("Clique sur une icône pour régler ses conditions.");
+            else
+            {
+                ImGui.PushID(entry.Key.ToString());
+                DrawIconConditions(group, entry);
+                ImGui.PopID();
+            }
+        }
+        else
+        {
+            Ui.Split();
+            DrawGroupCards(group);
+            Ui.SecondColumn();
+            if (entry == null)
+            {
+                Ui.Card("Icône");
+                Ui.Note("Clique sur une icône pour la régler.");
+                Ui.EndCard();
+            }
+            else
+            {
+                ImGui.PushID(entry.Key.ToString());
+                DrawIconCards(group, entry);
+                ImGui.PopID();
+            }
+
+            Ui.Join();
+        }
+
+        ImGui.PopID();
+    }
+
+    // Job, groupe, nouveau groupe, et le menu du groupe.
+    private void DrawGroupRow(uint job, Group? group, List<Group> available)
+    {
+        var em = ImGui.GetFontSize();
+        Ui.Row("##groupe");
+        if (group != null)
+        {
+            if (Ui.PlaceButton("Gérer le groupe")) ImGui.OpenPopup("gerer");
+            ManageGroup(group);
+        }
+
+        Ui.FromLeft = true;
+        Ui.List(plugin.Data.JobName(job), () => JobList(job, true, 0, id => editJob = (int)id), em * 11, "job");
+        if (group != null)
+            Ui.List(group.Enabled ? group.Name : $"{group.Name} (désactivé)", () =>
+            {
+                foreach (var g in available)
+                {
+                    if (!ImGui.Selectable($"{(g.JobId == 0 ? $"{g.Name} (tous les jobs)" : g.Name)}###{g.Key}", g.Key == group.Key)) continue;
+                    selectedGroup = g.Key;
+                    selectedEntry = null;
+                }
+            }, em * 14, "groupe");
+        if (Ui.PlaceButton("+ Groupe"))
+        {
+            var created = new Group { Name = NewGroupName(group?.JobId ?? job), JobId = group?.JobId ?? job };
+            later = () => plugin.Groups.Add(created);
+            selectedGroup = created.Key;
+            selectedEntry = null;
+        }
+
+        Ui.EndRow();
+    }
+
+    private void ManageGroup(Group group)
+    {
+        if (!ImGui.BeginPopup("gerer")) return;
+        var name = group.Name;
+        ImGui.SetNextItemWidth(ImGui.GetFontSize() * 13);
+        if (ImGui.InputTextWithHint("##nom", "Nom du groupe", ref name, 40)) { group.Name = name; touched = true; }
+        if (ImGui.IsItemDeactivated() && ImGui.IsKeyPressed(ImGuiKey.Enter)) ImGui.CloseCurrentPopup();
+        if (ImGui.MenuItem(group.Enabled ? "Désactiver" : "Activer")) { group.Enabled = !group.Enabled; touched = true; }
+        if (ImGui.MenuItem("Dupliquer"))
+            later = () =>
+            {
+                var copy = Group.CopyAll(new[] { group }).First();
+                copy.Name = $"{group.Name} (copie)";
+                copy.Parent = null;
+                copy.Position = group.Position + new Vector2(30, 30);
+                plugin.Groups.Add(copy);
+            };
+        if (ImGui.MenuItem("Supprimer (Maj + clic)") && ImGui.GetIO().KeyShift) later = () => DeleteGroup(group);
+        ImGui.EndPopup();
+    }
+
+    private void DeleteGroup(Group group)
+    {
+        plugin.Groups.Remove(group);
+        foreach (var child in plugin.Groups.Where(g => g.Parent == group.Key))
+        {
+            child.Parent = null;
+            child.Position = group.Position;
+        }
+    }
+
+    private void DrawGroupCards(Group group)
+    {
+        Ui.Card("Groupe");
+        Num("Taille", (int)MathF.Round(group.IconSize), 20, 160, v => group.IconSize = v);
+        Num("Écart", (int)MathF.Round(group.Spacing), 0, 20, v => group.Spacing = v);
+        Num(group.Vertical ? "Par colonne" : "Par ligne", group.MaxPerLine, 0, 20, v => group.MaxPerLine = v, "0 : illimité.");
+        Seg("Sens", new[] { "Ligne", "Colonne" }, group.Vertical ? 1 : 0, v => group.Vertical = v == 1);
+        AlignRow(group);
+        Tog("Resserrer", group.Collapse, v => group.Collapse = v, "Les autres icônes prennent la place de celle qui est masquée.");
+        Ui.EndCard();
+
+        Ui.Card("Quand l'afficher");
+        Tog("En combat seulement", group.CombatOnly, v => group.CombatOnly = v);
+        Ui.EndCard();
+
+        var limits = group.RowLimits.Any(l => l > 0) ? string.Join(", ", group.RowLimits.Select(l => l == 0 ? "auto" : l.ToString())) : "Automatique";
+        if (Ui.Fold("Limite par rangée", limits, "0 : la limite du groupe."))
+        {
+            for (var r = 0; r < 6; r++)
+            {
+                var at = r;
+                Num((group.Vertical ? "Colonne " : "Rangée ") + (r + 1), r < group.RowLimits.Count ? group.RowLimits[r] : 0, 0, 20, v =>
+                {
+                    while (group.RowLimits.Count <= at) group.RowLimits.Add(0);
+                    group.RowLimits[at] = v;
+                    while (group.RowLimits.Count > 0 && group.RowLimits[^1] == 0) group.RowLimits.RemoveAt(group.RowLimits.Count - 1);
+                });
+            }
+
+            Ui.EndCard();
+        }
+
+        var anchors = DelvAnchors.Elements.Select(e => e.Label).ToArray();
+        var anchor = Math.Clamp(group.DelvAnchor, 0, anchors.Length - 1);
+        if (!Ui.Fold("Ancrage DelvUI", anchor == 0 ? "Aucun" : anchors[anchor])) return;
+        Pick("Élément", anchors, anchor, v => group.DelvAnchor = v);
+        if (group.DelvAnchor != 0 || Ui.Collecting)
+        {
+            if (group.DelvAnchor != 0 && DelvAnchors.Find(group.DelvAnchor, ImGui.GetMainViewport().Size) == null)
+                Ui.Note("Élément DelvUI introuvable : le groupe reste à sa place habituelle.", new Vector4(1f, 0.6f, 0.3f, 1));
+            Num("Décalage X", (int)group.DelvOffset.X, -400, 400, v => group.DelvOffset = group.DelvOffset with { X = v });
+            Num("Décalage Y", (int)group.DelvOffset.Y, -400, 400, v => group.DelvOffset = group.DelvOffset with { Y = v });
+            Pick("Côté", new[] { "Au-dessus", "En dessous", "À gauche", "À droite" }, (int)group.DelvSide, v => group.DelvSide = (Side)v);
+        }
+
+        Ui.EndCard();
+    }
+
+    private void AlignRow(Group group)
+    {
+        var values = new[] { Align.Start, Align.Center, Align.End };
+        Seg("Alignement", group.Vertical ? new[] { "Haut", "Centre", "Bas" } : new[] { "Gauche", "Centre", "Droite" }, Math.Max(0, Array.IndexOf(values, group.Align)), v => group.Align = values[v]);
+    }
+
+    private void DrawIconCards(Group group, Entry e)
+    {
+        var action = e.Kind == Kind.Cooldown && !e.IsItem;
+        Ui.Card($"Icône : {plugin.Data.EntryName(e)}", "Réglages par défaut : l'onglet « Conditions » passe avant eux.");
+        Pick("Affichage", e.Kind == Kind.Cooldown ? ShortCooldown : ShortStatus, (int)e.Visibility, v => e.Visibility = (Visibility)v, "Toujours : grisée quand elle n'est pas disponible.\nSi utilisable : prête et lançable.");
+        if (action)
+        {
+            Tog("Masquer si verrouillé", e.HideLocked, v => e.HideLocked = v, "Masque l'icône quand ton niveau, la synchronisation ou une quête non faite ne te permet pas d'utiliser l'action. Passe avant les conditions.");
+            Pick("Coût en mana", CostModes, e.CostMode, v => e.CostMode = v);
+        }
+
+        Ui.Row("Transparente", "Quand elle est indisponible.");
+        var fade = e.Fade;
+        if (Ui.Switch(ref fade)) { e.Fade = fade; touched = true; }
+        var alpha = (int)MathF.Round(e.FadeAlpha * 100);
+        if (Ui.Box(ref alpha, 10, 90, "%d %%")) { e.FadeAlpha = alpha / 100f; touched = true; }
+        Ui.EndRow();
+        Tog("Simuler une recharge", e.TrackSweep, v => e.TrackSweep = v, "Tant que l'effet suivi est actif (« Durée d'un effet »), l'icône se comporte comme une recharge, sans balayage du GCD.");
+
+        if (action)
+        {
+            var area = plugin.Data.HasMonkArea(e);
+            Tog(area ? "Variante de zone" : "Suivre le combo", e.FollowCombo, v => e.FollowCombo = v, area ? "Après un coup de zone." : string.Empty);
+            if (e.FollowCombo && !area)
+            {
+                Ui.Row("Deuxième combo");
+                if (e.SecondCombo != 0 && Ui.PlaceButton("x")) { e.SecondCombo = 0; touched = true; }
+                if (Ui.PlaceButton((e.SecondCombo == 0 ? "Choisir" : plugin.Data.EntryName(new Entry { Kind = Kind.Cooldown, Id = e.SecondCombo })) + "##combo2")) OpenPicker(group, e, combo: true);
+                Ui.EndRow();
+            }
+
+            Tog("Assombrir hors combo", e.ComboDim, v => e.ComboDim = v, "Pour la 2e ou 3e action d'un combo : sombre tant que l'action d'avant n'a pas été lancée. Désactive aussi « Suivre le combo » pour garder cette action sur l'icône.");
+            Tog("Changement du jeu", !e.NoAuto, v => e.NoAuto = !v, "Remplacement automatique du jeu. Désactive-le pour qu'une action comme Suppuration ne devienne pas Aspiration d'énergie.");
+            if (plugin.Data.IsCard(e.Id))
+                Tog("Stylish Draw", e.StylishDraw, v => e.StylishDraw = v, "Carte de l'Astromancien dans un cadre, qui se retourne en apparaissant et en partant. Pour ne la voir qu'une fois tirée, mets l'affichage sur « Si utilisable ».");
+        }
+
+        Ui.Row("Image");
+        if (e.CustomIcon != 0 && Ui.PlaceButton("D'origine")) { e.CustomIcon = 0; touched = true; }
+        if (Ui.PlaceButton("Changer")) { OpenGroupIconPicker(group); customIconEntry = e.Key; }
+        Ui.Picture(Plugin.Textures.GetFromGameIcon(new GameIconLookup(e.CustomIcon != 0 ? e.CustomIcon : plugin.Data.IconOf(e))).GetWrapOrEmpty().Handle);
+        Ui.EndRow();
+        Ui.EndCard();
+
+        if (Ui.Fold("Texte sur l'icône", e.CustomText.Length == 0 ? "Aucun" : e.CustomText))
+        {
+            var text = e.CustomText;
+            if (Ui.Input("Texte", ref text, "Aucun", 40)) { e.CustomText = text; touched = true; }
+            Pick("Place", TextPlaces, e.CustomTextPlace, v => e.CustomTextPlace = v);
+            Ui.Row("Style");
+            Ui.NoSwitch();
+            var look = new TextLook
+            {
+                Font = e.CustomTextFont, Size = e.CustomTextSize, Min = 40, Max = 300, Percent = true, Color = e.CustomTextColor, Outline = e.CustomTextOutline,
+                OutlineColor = e.CustomTextOutlineColor, OutlineWidth = e.CustomTextOutlineWidth, X = e.CustomTextX, Y = e.CustomTextY, BaseFont = "Axis",
+            };
+            if (Style(look))
+            {
+                (e.CustomTextFont, e.CustomTextSize, e.CustomTextColor, e.CustomTextX, e.CustomTextY) = (look.Font, look.Size, look.Color, look.X, look.Y);
+                (e.CustomTextOutline, e.CustomTextOutlineColor, e.CustomTextOutlineWidth) = (look.Outline, look.OutlineColor, look.OutlineWidth);
+            }
+
+            Ui.EndRow();
+            Ui.EndCard();
+        }
+
+        if (Ui.Fold("Surbrillance", e.Kind == Kind.Cooldown && e.HighlightProcs ? "Combos et procs" : "Conditions seulement", "Surbrillance du jeu. Pour une surbrillance à toi, utilise l'onglet « Conditions »."))
+        {
+            if (e.Kind == Kind.Cooldown) Tog("Combos et procs", e.HighlightProcs, v => e.HighlightProcs = v);
+            Num("Vitesse", e.HighlightSpeed, 2, 40, v => e.HighlightSpeed = v, "Vitesse des pointillés.");
+            Ui.EndCard();
+        }
+
+        DrawTracks(group, e);
+
+        if (action && Ui.Fold("Remplacement", e.Alternate == 0 ? "Aucun" : plugin.Data.EntryName(new Entry { Kind = Kind.Cooldown, Id = e.Alternate }), "Autre action, affichée à la place dès qu'elle est utilisable."))
+        {
+            Ui.Row("Action");
+            if (e.Alternate != 0 && Ui.PlaceButton("x")) { e.Alternate = 0; touched = true; }
+            if (Ui.PlaceButton((e.Alternate == 0 ? "Choisir" : plugin.Data.EntryName(new Entry { Kind = Kind.Cooldown, Id = e.Alternate })) + "##alt")) OpenPicker(group, e);
+            Ui.EndRow();
+            Ui.EndCard();
+        }
+
+        Ui.Row("##fin");
+        if (Ui.PlaceButton("Retirer l'icône", true))
+        {
+            // Appliqué après le dessin : la liste d'icônes est en cours de parcours.
+            later = () => group.Entries.Remove(e);
+            selectedEntry = null;
+        }
+
+        if (Ui.PlaceButton("Appliquer à tout le groupe")) ApplyToGroup(group, e);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Copie les réglages de base et les conditions, jamais l'action ni l'image.");
+        Ui.EndRow();
+    }
+
+    // Durée d'un effet sur l'icône : effets suivis par ordre de priorité.
+    private void DrawTracks(Group group, Entry e)
+    {
+        string NameOf(uint id, bool target) => plugin.Data.EntryName(new Entry { Kind = Kind.Buff, Id = id }) + (target ? " (cible)" : " (moi)");
+        var tracks = new List<TrackedEffect>();
+        if (e.TrackBuff != 0) tracks.Add(new TrackedEffect { Id = e.TrackBuff, OnTarget = e.TrackBuffOnTarget });
+        tracks.AddRange(e.ExtraTracks);
+        var summary = tracks.Count == 0 ? "Aucun" : NameOf(tracks[0].Id, tracks[0].OnTarget) + (tracks.Count > 1 ? $" +{tracks.Count - 1}" : string.Empty);
+        if (!Ui.Fold("Durée d'un effet", summary, "Tant que l'effet est actif, son temps remplace la recharge. Avec plusieurs effets, le premier présent donne son temps.")) return;
+        (int, int)? edit = null;
+        for (var t = 0; t < tracks.Count; t++)
+        {
+            Ui.Row("##suivi" + t);
+            if (Ui.Order() is { } move) edit = (t, move);
+            Ui.FromLeft = true;
+            Ui.Word(NameOf(tracks[t].Id, tracks[t].OnTarget), new Vector4(0.88f, 0.88f, 0.88f, 1));
+            Ui.EndRow();
+        }
+
+        if (edit != null)
+        {
+            Reorder(tracks, edit);
+            e.TrackBuff = tracks.Count > 0 ? tracks[0].Id : 0;
+            e.TrackBuffOnTarget = tracks.Count > 0 && tracks[0].OnTarget;
+            e.ExtraTracks = tracks.Skip(1).ToList();
+        }
+
+        Ui.Row("Ajouter un effet");
+        if (Ui.PlaceButton("Choisir")) { OpenPicker(group, e, true, true); pickerExtra = e.TrackBuff != 0; }
+        Ui.EndRow();
+        if (tracks.Count > 0 || Ui.Collecting)
+        {
+            Num("Taille", e.TrackSize, 50, 200, v => e.TrackSize = v, "Du temps de l'effet, en pourcentage du temps de recharge.", "%d %%");
+            One("Couleur", e.TrackColor, v => e.TrackColor = v, "Du temps de l'effet.");
+            Tog("Après le remplacement", e.TrackAfterReplacement, v => e.TrackAfterReplacement = v, "Le temps n'apparaît qu'une fois l'action de remplacement lancée. Exemple : Sans pitié, remplacé par Rupture sonique.");
+        }
+
+        Ui.EndCard();
+    }
+
+    // --- Conditions : une carte par règle.
+    private void DrawIconConditions(Group group, Entry e)
+    {
+        var em = ImGui.GetFontSize();
+        (int, int)? edit = null;
+        var player = Plugin.Objects.LocalPlayer;
+        var target = Plugin.Targets.Target as IBattleChara;
+        State? live = player != null ? plugin.Data.Read(e, player, target) : null;
+        for (var r = 0; r < e.Rules.Count; r++)
+        {
+            var rule = e.Rules[r];
+            ImGui.PushID(rule.Key.ToString());
+            Ui.Plain("regle" + rule.Key);
+            Ui.Row("##tete");
+            if (Ui.Order() is { } move) edit = (r, move);
+            Ui.FromLeft = true;
+            Ui.Word($"Règle {r + 1}", Ui.Gold);
+            var enabled = rule.Enabled;
+            if (Ui.Switch(ref enabled)) { rule.Enabled = enabled; touched = true; }
+            Ui.EndRow();
+
+            (int, int)? drop = null;
+            for (var i = 0; i < rule.If.Count; i++)
+            {
+                var cond = rule.If[i];
+                Ui.Row("##si" + i);
+                if (Ui.PlaceButton("x")) drop = (i, 0);
+                if (live is { } state && player != null)
+                {
+                    var ok = plugin.Data.Holds(cond, e, state, plugin.Data.TrackLeft(e, player, target) ?? 0, player, target);
+                    Ui.Word(ok ? "vrai" : "faux", ok ? new Vector4(0.3f, 0.9f, 0.4f, 1f) : new Vector4(0.9f, 0.3f, 0.3f, 1f));
+                }
+
+                Ui.FromLeft = true;
+                Ui.Word(i == 0 ? "Si" : "et");
+                var not = cond.Not ? 1 : 0;
+                if (Ui.Segments(ref not, new[] { "Oui", "Non" }, em * 5.5f)) { cond.Not = not == 1; touched = true; }
+                Ui.List(IconRules.Label(cond.Type, cond.Not), () =>
+                {
+                    foreach (var type in Enum.GetValues<CondType>())
+                        if (ImGui.Selectable(IconRules.Label(type, cond.Not), type == cond.Type)) { cond.Type = type; touched = true; }
+                }, em * 18, "type");
+                if (cond.Type == CondType.EffectActive)
+                {
+                    var what = cond.EffectId != 0 ? plugin.Data.EntryName(new Entry { Kind = Kind.Buff, Id = cond.EffectId }) + (cond.OnTarget ? " (cible)" : " (moi)") : "Choisir l'effet";
+                    if (Ui.PlaceButton(what + "##effet")) { OpenPicker(group, e, true); pickerCond = cond; }
+                }
+                else if (cond.Type == CondType.TimeBelow)
+                {
+                    Ui.FromLeft = false;
+                    var seconds = cond.Seconds;
+                    if (Ui.Box(ref seconds, 1, 600, "%d s")) { cond.Seconds = seconds; touched = true; }
+                }
+
+                Ui.EndRow();
+            }
+
+            Reorder(rule.If, drop);
+            drop = null;
+            for (var i = 0; i < rule.Then.Count; i++)
+            {
+                var act = rule.Then[i];
+                Ui.Row("##alors" + i);
+                if (Ui.PlaceButton("x")) drop = (i, 0);
+                if (act.Type is ActType.Glow or ActType.TextColor) Tint(act.Color, v => act.Color = v);
+                if (act.Type == ActType.Glow) Ui.Word("blanc : celle du jeu");
+                if (act.Type == ActType.Fade)
+                {
+                    var alpha = (int)MathF.Round(act.Alpha * 100);
+                    if (Ui.Box(ref alpha, 10, 90, "%d %%")) { act.Alpha = alpha / 100f; touched = true; }
+                }
+
+                if (act.Type == ActType.Blink)
+                {
+                    var speed = act.Speed;
+                    if (Ui.Box(ref speed, 1, 10)) { act.Speed = speed; touched = true; }
+                    Ui.Word("Vitesse");
+                }
+
+                Ui.FromLeft = true;
+                Ui.Word(i == 0 ? "Alors" : "et");
+                Ui.List(IconRules.Label(act.Type), () =>
+                {
+                    foreach (var type in Enum.GetValues<ActType>())
+                        if (ImGui.Selectable(IconRules.Label(type), type == act.Type)) { act.Type = type; touched = true; }
+                }, em * 18, "effet");
+                Ui.EndRow();
+            }
+
+            Reorder(rule.Then, drop);
+            Ui.Row("##ajout");
+            Ui.FromLeft = true;
+            if (Ui.PlaceButton("+ Condition")) { rule.If.Add(new IconCond { Type = CondType.Ready }); touched = true; }
+            if (Ui.PlaceButton("+ Effet")) { rule.Then.Add(new IconAct { Type = ActType.Glow }); touched = true; }
+            Ui.EndRow();
+            Ui.EndCard();
+            ImGui.PopID();
+        }
+
+        Reorder(e.Rules, edit);
+        Ui.Row("Règles", "Quand toutes les conditions d'une règle sont vraies, ses effets s'appliquent. Sans condition, elle s'applique toujours. Une règle plus bas l'emporte sur celles du dessus.");
+        if (Ui.PlaceButton("+ Règle")) { e.Rules.Add(new IconRule()); touched = true; }
+        Ui.EndRow();
+    }
+
+    // --- Ce qui vaut pour toutes les icônes : textes, recharge, animations, copie d'un job à l'autre.
+    private void DrawAllIcons()
+    {
+        var c = Config;
+        Ui.Split();
+        Ui.Card("Textes");
+        Ui.Row("Temps");
+        Ui.NoSwitch();
+        var look = new TextLook { Font = c.CooldownFont, Size = c.CooldownTextSize, Min = 40, Max = 300, Percent = true, Color = c.CooldownColor, Outline = c.CooldownOutline, OutlineColor = c.CooldownOutlineColor, OutlineWidth = c.CooldownOutlineWidth, X = c.CooldownX, Y = c.CooldownY, BaseFont = "TrumpGothic" };
+        if (Style(look))
+        {
+            (c.CooldownFont, c.CooldownTextSize, c.CooldownColor, c.CooldownX, c.CooldownY) = (look.Font, look.Size, look.Color, look.X, look.Y);
+            (c.CooldownOutline, c.CooldownOutlineColor, c.CooldownOutlineWidth) = (look.Outline, look.OutlineColor, look.OutlineWidth);
+        }
+
+        Ui.EndRow();
+        Ui.Row("Charges");
+        Ui.NoSwitch();
+        look = new TextLook { Font = c.StackFont, Size = c.StackSize, Min = 40, Max = 300, Percent = true, Color = c.StackColor, Outline = c.StackOutline, OutlineColor = c.StackOutlineColor, OutlineWidth = c.StackOutlineWidth, X = c.StackX, Y = c.StackY, BaseFont = "MiedingerMid" };
+        if (Style(look))
+        {
+            (c.StackFont, c.StackSize, c.StackColor, c.StackX, c.StackY) = (look.Font, look.Size, look.Color, look.X, look.Y);
+            (c.StackOutline, c.StackOutlineColor, c.StackOutlineWidth) = (look.Outline, look.OutlineColor, look.OutlineWidth);
+        }
+
+        Ui.EndRow();
+        Ui.Row("Raccourcis clavier", "À la même place que sur la barre du jeu. Rien ne s'affiche si l'action n'est sur aucune barre. Maj = S, Ctrl = C, Alt = A.");
+        var keys = c.ShowKeybinds;
+        if (Ui.Switch(ref keys)) { c.ShowKeybinds = keys; touched = true; }
+        look = new TextLook { Font = c.KeybindFont, Size = c.KeybindSize, Min = 40, Max = 300, Percent = true, Color = c.KeybindColor, Outline = c.KeybindOutline, OutlineColor = c.KeybindOutlineColor, OutlineWidth = c.KeybindOutlineWidth, X = c.KeybindX, Y = c.KeybindY, BaseFont = "Axis" };
+        if (Style(look))
+        {
+            (c.KeybindFont, c.KeybindSize, c.KeybindColor, c.KeybindX, c.KeybindY) = (look.Font, look.Size, look.Color, look.X, look.Y);
+            (c.KeybindOutline, c.KeybindOutlineColor, c.KeybindOutlineWidth) = (look.Outline, look.OutlineColor, look.OutlineWidth);
+        }
+
+        Ui.EndRow();
+        Ui.Row("Coût en mana");
+        var cost = c.ShowCost;
+        if (Ui.Switch(ref cost)) { c.ShowCost = cost; touched = true; }
+        look = new TextLook { Font = c.CostFont, Size = c.CostSize, Min = 50, Max = 200, Percent = true, Color = c.CostColor, Outline = c.CostOutline, OutlineColor = c.CostOutlineColor, OutlineWidth = c.CostOutlineWidth, X = c.CostX, Y = c.CostY, BaseFont = "Axis", BaseColor = Config.DefaultCostColor };
+        if (Style(look))
+        {
+            (c.CostFont, c.CostSize, c.CostColor, c.CostX, c.CostY) = (look.Font, look.Size, look.Color, look.X, look.Y);
+            if (look.Reset) c.CostLackColor = Config.DefaultCostLack;
+            (c.CostOutline, c.CostOutlineColor, c.CostOutlineWidth) = (look.Outline, look.OutlineColor, look.OutlineWidth);
+        }
+
+        Ui.EndRow();
+        One("Mana manquante", c.CostLackColor, v => c.CostLackColor = v, "Couleur du coût, aussi quand la cible est hors de portée.");
+        One("Mana manquante, contour", c.CostLackOutlineColor, v => c.CostLackOutlineColor = v);
+        Tog("Temps longs en minutes", c.LongInMinutes, v => c.LongInMinutes = v);
+        Ui.EndCard();
+
+        if (TogCard("Temps : couleur par palier", c.CooldownByTime, v => c.CooldownByTime = v, "Sous chaque temps, le texte de recharge prend cette taille et cette couleur."))
+        {
+            var tiers = c.Tiers ??= Config.DefaultTiers();
+            (int, int)? edit = null;
+            for (var i = 0; i < tiers.Count; i++)
+            {
+                var tier = tiers[i];
+                Ui.Row("##palier" + i);
+                if (Ui.PlaceButton("x")) edit = (i, 0);
+                Tint(tier.Color, v => tier.Color = v);
+                var size = tier.SizePercent;
+                if (Ui.Box(ref size, 50, 300, "%d %%", "taille")) { tier.SizePercent = size; touched = true; }
+                var seconds = (int)tier.Seconds;
+                if (Ui.Box(ref seconds, 1, 120, "%d s", "temps")) { tier.Seconds = seconds; touched = true; }
+                Ui.EndRow();
+            }
+
+            Reorder(tiers, edit);
+            Ui.Row("##ajout");
+            Ui.FromLeft = true;
+            if (Ui.PlaceButton("+ Palier")) { tiers.Add(new Tier { Seconds = 15, Color = new Vector4(1f, 1f, 0.3f, 1) }); touched = true; }
+            Ui.EndRow();
+        }
+
+        Ui.EndCard();
+        Ui.SecondColumn();
+
+        Ui.Card("Pendant la recharge");
+        Tog("Balayage", c.Sweep, v => c.Sweep = v);
+        Tog("Icône en gris", c.GrayOnCooldown, v => c.GrayOnCooldown = v);
+        Tog("Balayage du GCD", c.GcdSweep, v => c.GcdSweep = v);
+        if (c.GcdSweep || Ui.Collecting)
+        {
+            Tog("Sombre en incantant", c.GcdDarken, v => c.GcdDarken = v, "Assombrit les actions pendant une incantation, comme la barre du jeu.");
+            if (c.GcdDarken || Ui.Collecting) Num("Sombre jusqu'à", c.DarkenEnd, 50, 100, v => c.DarkenEnd = v, "En pourcentage de l'incantation.", "%d %%");
+        }
+
+        Ui.EndCard();
+
+        Ui.Card("Apparence et animations");
+        Tog("Masque", c.Mask, v => c.Mask = v, "Pour le style d'interface modifiée.");
+        Tog("Apparition en fondu", c.FadeIn, v => c.FadeIn = v);
+        Tog("Apparition en zoom", c.ZoomIn, v => c.ZoomIn = v);
+        Ui.Row("Flash", "À l'utilisation d'une action.");
+        var flash = c.Flash;
+        if (Ui.Switch(ref flash)) { c.Flash = flash; touched = true; }
+        var intensity = c.FlashIntensity;
+        if (Ui.Box(ref intensity, 10, 100, "%d %%")) { c.FlashIntensity = intensity; touched = true; }
+        Ui.EndRow();
+        Ui.EndCard();
+
+        DrawCopyCard();
+        Ui.Join();
+    }
+
+    private void DrawCopyCard()
+    {
+        if (copySource == 0) copySource = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
+        if (!Ui.Fold("Copier d'un job à l'autre", string.Empty, "Copie tous les groupes d'un job vers un autre.")) return;
+        Ui.Row("Depuis");
+        Ui.List(plugin.Data.JobName(copySource), () => JobList(copySource, false, 0, id => copySource = id));
+        Ui.EndRow();
+        Ui.Row("Vers");
+        Ui.List(copyTarget == 0 ? "Choisir" : plugin.Data.JobName(copyTarget), () => JobList(copyTarget, false, copySource, id => copyTarget = id));
+        Ui.EndRow();
+        var count = plugin.Groups.Count(g => g.JobId == copySource);
+        Ui.Row($"{count} groupe(s)###nombre");
+        if (copySource != 0 && copyTarget != 0 && copyTarget != copySource && count > 0 && Ui.PlaceButton("Copier"))
+            later = () => plugin.Groups.AddRange(Group.CopyAll(plugin.Groups.Where(g => g.JobId == copySource).ToList(), copyTarget));
+        Ui.EndRow();
+        Ui.EndCard();
+    }
+}

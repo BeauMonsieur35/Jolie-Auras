@@ -445,13 +445,13 @@ public sealed partial class Overlay
         ImGui.PopStyleVar(2);
     }
 
-    // Bouton bien visible (poignée et +) : fond bleu plein, liseré clair, symbole blanc agrandi.
+    // Bouton bien visible (poignée et +) : fond gris foncé, liseré clair, symbole blanc agrandi.
     private static bool StrongButton(string label, Vector2 size)
     {
-        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.08f, 0.28f, 0.5f, 0.95f));
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.2f, 0.5f, 0.85f, 1f));
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.3f, 0.6f, 1f, 1f));
-        ImGui.PushStyleColor(ImGuiCol.Border, new Vector4(0.75f, 0.9f, 1f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.13f, 0.13f, 0.13f, 0.95f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.28f, 0.28f, 0.28f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.38f, 0.38f, 0.38f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.Border, new Vector4(0.9f, 0.9f, 0.9f, 1f));
         ImGui.PushStyleColor(ImGuiCol.Text, Vector4.One);
         ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1.5f);
         ImGui.SetWindowFontScale(1.5f);
@@ -657,7 +657,7 @@ public sealed partial class Overlay
         // Comme la face : l'image est à l'intérieur du cadre, et le cadre est dessiné par-dessus.
         var inset = CardInset(fullWidth);
         if (back != null) draw.AddImageRounded(back.Handle, at + inset, at + size - inset, new Vector2(0, (1 - keep) / 2), new Vector2(1, (1 + keep) / 2), ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)), MathF.Max(0, corner - 2));
-        else draw.AddRectFilled(at + inset, at + size - inset, ImGui.GetColorU32(new Vector4(0.07f, 0.06f, 0.12f, 0.9f * alpha)), corner);
+        else draw.AddRectFilled(at + inset, at + size - inset, ImGui.GetColorU32(new Vector4(0.07f, 0.07f, 0.07f, 0.9f * alpha)), corner);
         DrawCardFrame(draw, at, size, fullWidth, alpha);
     }
 
@@ -1302,6 +1302,7 @@ public sealed partial class Overlay
 
         var state = slot.State;
         var width = ImGui.GetFontSize() * 24;
+        Ui.PushStyle();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10));
         ImGui.BeginTooltip();
         ImGui.TextColored(new Vector4(1f, 0.85f, 0.45f, 1f), state.Name);
@@ -1324,6 +1325,7 @@ public sealed partial class Overlay
 
         ImGui.EndTooltip();
         ImGui.PopStyleVar();
+        Ui.PopStyle();
     }
 
     // Comme sur la barre d'action : dans le coin, en débordant un peu, proportionnel à l'icône.
@@ -1439,6 +1441,7 @@ public sealed partial class Overlay
         }
 
         // La fenêtre du groupe n'a pas de marge : on en remet une pour le menu.
+        Ui.PushStyle();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8));
         if (ImGui.BeginPopupContextItem($"menu{entry.Key}"))
         {
@@ -1447,6 +1450,7 @@ public sealed partial class Overlay
         }
 
         ImGui.PopStyleVar();
+        Ui.PopStyle();
     }
 
     private void MenuItems(Group group, Slot slot)

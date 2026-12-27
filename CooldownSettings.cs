@@ -15,7 +15,7 @@ public sealed partial class SettingsWindow
     private static readonly Side[] CdSideValues = { Side.Below, Side.Above, Side.Left, Side.Right };
     private static readonly string[] CdAligns = { "À gauche", "Au centre", "À droite" };
     private static readonly Align[] CdAlignValues = { Align.Start, Align.Center, Align.End };
-    private static readonly string[] CdVisibility = { "Toujours", "Seulement si prêt", "Masquer les sorts disponibles non lancés", "Seulement pendant l'effet" };
+    private static readonly string[] CdVisibility = { "Toujours", "Seulement si prêt", "Masquer si prêt", "Seulement pendant l'effet" };
 
     private void DrawCooldownTracker()
     {

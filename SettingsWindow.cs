@@ -78,6 +78,9 @@ public sealed partial class SettingsWindow
     public void Dispose()
     {
         settingsFont?.Dispose();
+        titleFont?.Dispose();
+        smallFont?.Dispose();
+        previewFonts.Dispose();
         pickerFont?.Dispose();
     }
 
@@ -96,10 +99,16 @@ public sealed partial class SettingsWindow
 
         if (IsOpen)
         {
-            using (settingsFont.Available ? settingsFont.Push() : null) DrawSettings();
+            using (settingsFont.Available ? settingsFont.Push() : null)
+            {
+                if (Config.OldSettings) DrawSettings();
+                else DrawSettingsWindow();
+            }
         }
 
+        Ui.PushStyle();
         using (pickerFont.Available ? pickerFont.Push() : null) DrawPicker();
+        Ui.PopStyle();
     }
 
     private void DrawSettings()
@@ -114,6 +123,9 @@ public sealed partial class SettingsWindow
                 Config.Locked = locked;
                 plugin.Save();
             }
+
+            ImGui.SameLine();
+            if (ImGui.Button("Nouveau design")) { Config.OldSettings = false; plugin.Save(); }
 
             if (ImGui.BeginTabBar("reglages"))
             {
@@ -415,31 +427,37 @@ public sealed partial class SettingsWindow
         ImGui.Separator();
         if (Ui.GoldButton("Appliquer à tout le groupe"))
         {
-            foreach (var other in group.Entries)
-            {
-                if (other == selected) continue;
-                // Les conditions sont copiées telles quelles (les anciennes options sont déjà converties en règles).
-                IconRules.Migrate(other);
-                other.Rules = selected.Rules.Select(r => r.Clone()).ToList();
-                other.CostMode = selected.CostMode;
-                other.Fade = selected.Fade;
-                other.FadeAlpha = selected.FadeAlpha;
-                if (other.Kind == selected.Kind)
-                {
-                    other.Visibility = selected.Visibility;
-                    other.HideLocked = selected.HideLocked;
-                    other.FollowCombo = selected.FollowCombo;
-                    other.NoAuto = selected.NoAuto;
-                    other.ComboDim = selected.ComboDim;
-                }
-            }
-
+            ApplyToGroup(group, selected);
             plugin.Save();
         }
 
         ImGui.SameLine();
         ImGui.TextColored(Ui.Muted, "Copie les réglages de base, jamais l'action ni l'icône.");
         ImGui.PopID();
+    }
+
+    private void ApplyToGroup(Group group, Entry selected)
+    {
+        foreach (var other in group.Entries)
+        {
+            if (other == selected) continue;
+            // Les conditions sont copiées telles quelles (les anciennes options sont déjà converties en règles).
+            IconRules.Migrate(other);
+            other.Rules = selected.Rules.Select(r => r.Clone()).ToList();
+            other.CostMode = selected.CostMode;
+            other.Fade = selected.Fade;
+            other.FadeAlpha = selected.FadeAlpha;
+            if (other.Kind == selected.Kind)
+            {
+                other.Visibility = selected.Visibility;
+                other.HideLocked = selected.HideLocked;
+                other.FollowCombo = selected.FollowCombo;
+                other.NoAuto = selected.NoAuto;
+                other.ComboDim = selected.ComboDim;
+            }
+        }
+
+        touched = true;
     }
 
     // --- Expérimental : barres de suivi, façon WeakAuras.
@@ -2237,10 +2255,14 @@ public sealed partial class SettingsWindow
     private static readonly string[] VisibilityStatus = { "Toujours afficher (grisé sinon)", "Seulement si actif", "Seulement si absent" };
 
     // Mini-barre d'actions : les icônes du groupe, à régler une par une sans passer par le jeu.
-    private void DrawMiniBar(Group group)
+    // « bare » : nouvelle présentation, dans une carte sans titre.
+    private void DrawMiniBar(Group group, bool bare = false)
     {
-        Ui.Section("Icônes du groupe");
-        ImGui.TextColored(Ui.Muted, "Clic : régler à droite. Glisser : ordonner. Clic droit : menu.");
+        if (!bare)
+        {
+            Ui.Section("Icônes du groupe");
+            ImGui.TextColored(Ui.Muted, "Clic : régler à droite. Glisser : ordonner. Clic droit : menu.");
+        }
 
         var player = Plugin.Objects.LocalPlayer;
         var target = Plugin.Targets.Target as IBattleChara;
@@ -2248,7 +2270,7 @@ public sealed partial class SettingsWindow
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var rects = new List<(Vector2 Min, Vector2 Max, int Index)>();
         var draw = ImGui.GetWindowDrawList();
-        var width = ImGui.GetContentRegionAvail().X;
+        var width = bare ? Ui.Right - ImGui.GetCursorScreenPos().X : ImGui.GetContentRegionAvail().X;
         var used = 0f;
 
         for (var i = 0; i < group.Entries.Count; i++)
@@ -2269,7 +2291,7 @@ public sealed partial class SettingsWindow
             ImGui.InvisibleButton($"##mini{entry.Key}", size);
             if (ImGui.IsItemClicked()) selectedEntry = entry.Key;
             if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) { miniDrag = entry; dragIcon = iconId; }
-            if (ImGui.IsItemHovered() && miniDrag == null) ImGui.SetTooltip(plugin.Data.EntryName(entry) + " (clic droit pour retirer)");
+            if (ImGui.IsItemHovered() && miniDrag == null) ImGui.SetTooltip(plugin.Data.EntryName(entry) + "\nGlisser : ordonner. Clic droit : retirer.");
 
             // Clic droit : retire l'icône directement.
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
@@ -2284,7 +2306,7 @@ public sealed partial class SettingsWindow
 
             rects.Add((pos, pos + size, i));
             if (selectedEntry == entry.Key)
-                draw.AddRect(pos, pos + size, ImGui.GetColorU32(new Vector4(0.3f, 0.8f, 1f, 1f)), 0, ImDrawFlags.None, 2.5f);
+                draw.AddRect(pos, pos + size, ImGui.GetColorU32(Ui.Gold), 0, ImDrawFlags.None, 2.5f);
         }
 
         if (group.Entries.Count > 0 && used + size.X <= width) ImGui.SameLine();
@@ -2796,7 +2818,7 @@ public sealed partial class SettingsWindow
             {
                 section = shelf;
                 ImGui.Spacing();
-                ImGui.TextColored(new Vector4(0.45f, 0.8f, 1f, 1f), shelf switch
+                ImGui.TextColored(Ui.Gold, shelf switch
                 {
                     GameData.Shelf.Job => $"Actions de {plugin.Data.JobName(job)}",
                     GameData.Shelf.Extra => "Actions non assignables",

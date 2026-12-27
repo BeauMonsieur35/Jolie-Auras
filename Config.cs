@@ -337,10 +337,10 @@ public sealed class Config : IPluginConfiguration
     public bool MeterElementColors { get; set; } = true;
     public bool MeterShowRank { get; set; } = true;
     public bool MeterJobIcons { get; set; } = true;
-    public Vector4 MeterWindowBorderColor { get; set; } = new(0.20f, 0.20f, 0.25f, 1);
+    public Vector4 MeterWindowBorderColor { get; set; } = new(0.20f, 0.20f, 0.20f, 1);
     public int MeterRowGap { get; set; } = 1;
     public int MeterBarOpacity { get; set; } = 70;
-    public Vector4 MeterRowBg { get; set; } = new(0.105f, 0.105f, 0.135f, 0.85f);
+    public Vector4 MeterRowBg { get; set; } = new(0.105f, 0.105f, 0.105f, 0.85f);
     public string MeterTexture { get; set; } = string.Empty;
     public bool MeterBorder { get; set; } = true;
     public int MeterBorderWidth { get; set; } = 1;
@@ -348,6 +348,11 @@ public sealed class Config : IPluginConfiguration
     // Vide = police de Dalamud (comme les réglages) ; sinon un nom de Fonts.Choices.
     public string MeterFont { get; set; } = string.Empty;
     // Titre de la fenêtre (nom du combat) et temps de combat : réglés à part du texte des barres.
+    // Menus (boutons du haut) : même style que le texte des barres, ou leur propre style.
+    public bool MeterMenuLikeBars { get; set; } = true;
+    public CdText? MeterMenuText { get; set; }
+    // Ancienne présentation de la fenêtre de réglages, gardée en réserve.
+    public bool OldSettings { get; set; }
     public bool MeterShowTitle { get; set; } = true;
     public bool MeterShowTime { get; set; } = true;
     public bool MeterShowBarText { get; set; } = true;

@@ -751,6 +751,14 @@ public sealed partial class SettingsWindow
         var name = spell ? Overlay.ActionName(rule.Id) : Overlay.StatusName(rule.Id);
         ImGui.SetNextItemWidth(220);
         if (!ImGui.BeginCombo("##quoi", rule.Id == 0 ? "Choisir" : name)) return false;
+        var changed = CastRuleList(rule);
+        ImGui.EndCombo();
+        return changed;
+    }
+
+    private bool CastRuleList(CastRule rule)
+    {
+        var spell = rule.Type == CastRuleType.Spell;
         if (ImGui.IsWindowAppearing()) { castSearch = ""; ImGui.SetKeyboardFocusHere(); }
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##castsearch", "Rechercher", ref castSearch, 40);
@@ -769,7 +777,6 @@ public sealed partial class SettingsWindow
             changed = true;
         }
 
-        ImGui.EndCombo();
         return changed;
     }
 }

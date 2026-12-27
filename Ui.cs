@@ -5,13 +5,16 @@ using Dalamud.Interface.Utility;
 namespace JolieAuras;
 
 // Style sobre et épuré des réglages (fond sombre, panneaux plats, titres dorés) et quelques composants maison.
-internal static class Ui
+internal static partial class Ui
 {
     public static readonly Vector4 Gold = new(0.96f, 0.78f, 0.28f, 1f);
     public static readonly Vector4 Green = new(0.30f, 0.82f, 0.42f, 1f);
-    public static readonly Vector4 Muted = new(0.55f, 0.56f, 0.60f, 1f);
+    public static readonly Vector4 Muted = new(0.58f, 0.58f, 0.58f, 1f);
 
-    private const int ColorCount = 27;
+    // Fond des fenêtres : noir, sans teinte bleue.
+    public static Vector4 Back(float alpha) => new(0.065f, 0.065f, 0.065f, alpha);
+
+    private const int ColorCount = 40;
     private const int VarCount = 11;
 
     private static void Color(ImGuiCol slot, float r, float g, float b, float a = 1f) =>
@@ -20,33 +23,48 @@ internal static class Ui
     // À appeler avant Begin ; PopStyle après End.
     public static void PushStyle()
     {
-        Color(ImGuiCol.WindowBg, 0.065f, 0.065f, 0.085f, 0.98f);
-        Color(ImGuiCol.ChildBg, 0.085f, 0.085f, 0.105f);
-        Color(ImGuiCol.PopupBg, 0.08f, 0.08f, 0.10f, 0.98f);
-        Color(ImGuiCol.Border, 0.20f, 0.20f, 0.25f);
-        Color(ImGuiCol.TitleBg, 0.05f, 0.05f, 0.065f);
-        Color(ImGuiCol.TitleBgActive, 0.065f, 0.065f, 0.085f);
-        Color(ImGuiCol.FrameBg, 0.105f, 0.105f, 0.135f);
-        Color(ImGuiCol.FrameBgHovered, 0.15f, 0.15f, 0.19f);
-        Color(ImGuiCol.FrameBgActive, 0.18f, 0.18f, 0.23f);
-        Color(ImGuiCol.Button, 0.125f, 0.125f, 0.16f);
-        Color(ImGuiCol.ButtonHovered, 0.19f, 0.19f, 0.24f);
-        Color(ImGuiCol.ButtonActive, 0.25f, 0.25f, 0.31f);
-        Color(ImGuiCol.Header, 0.13f, 0.13f, 0.17f);
-        Color(ImGuiCol.HeaderHovered, 0.19f, 0.19f, 0.24f);
-        Color(ImGuiCol.HeaderActive, 0.24f, 0.24f, 0.30f);
+        Color(ImGuiCol.WindowBg, 0.065f, 0.065f, 0.065f, 0.98f);
+        Color(ImGuiCol.ChildBg, 0.085f, 0.085f, 0.085f);
+        Color(ImGuiCol.PopupBg, 0.08f, 0.08f, 0.08f, 0.98f);
+        Color(ImGuiCol.Border, 0.20f, 0.20f, 0.20f);
+        Color(ImGuiCol.TitleBg, 0.05f, 0.05f, 0.05f);
+        Color(ImGuiCol.TitleBgActive, 0.065f, 0.065f, 0.065f);
+        Color(ImGuiCol.FrameBg, 0.105f, 0.105f, 0.105f);
+        Color(ImGuiCol.FrameBgHovered, 0.15f, 0.15f, 0.15f);
+        Color(ImGuiCol.FrameBgActive, 0.18f, 0.18f, 0.18f);
+        Color(ImGuiCol.Button, 0.125f, 0.125f, 0.125f);
+        Color(ImGuiCol.ButtonHovered, 0.19f, 0.19f, 0.19f);
+        Color(ImGuiCol.ButtonActive, 0.25f, 0.25f, 0.25f);
+        Color(ImGuiCol.Header, 0.13f, 0.13f, 0.13f);
+        Color(ImGuiCol.HeaderHovered, 0.19f, 0.19f, 0.19f);
+        Color(ImGuiCol.HeaderActive, 0.24f, 0.24f, 0.24f);
         Color(ImGuiCol.Tab, 0f, 0f, 0f, 0f);
-        Color(ImGuiCol.TabHovered, 0.15f, 0.15f, 0.19f);
-        Color(ImGuiCol.TabActive, 0.085f, 0.085f, 0.105f);
-        Color(ImGuiCol.Separator, 0.17f, 0.17f, 0.21f);
-        Color(ImGuiCol.Text, 0.86f, 0.87f, 0.90f);
-        Color(ImGuiCol.TextDisabled, 0.50f, 0.51f, 0.55f);
+        Color(ImGuiCol.TabHovered, 0.15f, 0.15f, 0.15f);
+        Color(ImGuiCol.TabActive, 0.085f, 0.085f, 0.085f);
+        Color(ImGuiCol.Separator, 0.17f, 0.17f, 0.17f);
+        Color(ImGuiCol.Text, 0.88f, 0.88f, 0.88f);
+        Color(ImGuiCol.TextDisabled, 0.52f, 0.52f, 0.52f);
         Color(ImGuiCol.CheckMark, Green.X, Green.Y, Green.Z);
         Color(ImGuiCol.SliderGrab, 0.16f, 0.58f, 0.54f);
         Color(ImGuiCol.SliderGrabActive, 0.24f, 0.76f, 0.70f);
         Color(ImGuiCol.ScrollbarBg, 0f, 0f, 0f, 0f);
-        Color(ImGuiCol.ScrollbarGrab, 0.22f, 0.22f, 0.28f);
+        Color(ImGuiCol.ScrollbarGrab, 0.22f, 0.22f, 0.22f);
         Color(ImGuiCol.TextSelectedBg, 0.16f, 0.58f, 0.54f, 0.45f);
+
+        // Le reste du thème d'ImGui est bleu par défaut.
+        Color(ImGuiCol.TitleBgCollapsed, 0.05f, 0.05f, 0.05f);
+        Color(ImGuiCol.TabUnfocused, 0f, 0f, 0f, 0f);
+        Color(ImGuiCol.TabUnfocusedActive, 0.085f, 0.085f, 0.085f);
+        Color(ImGuiCol.ScrollbarGrabHovered, 0.30f, 0.30f, 0.30f);
+        Color(ImGuiCol.ScrollbarGrabActive, 0.38f, 0.38f, 0.38f);
+        Color(ImGuiCol.SeparatorHovered, 0.40f, 0.40f, 0.40f);
+        Color(ImGuiCol.SeparatorActive, Gold.X, Gold.Y, Gold.Z);
+        Color(ImGuiCol.ResizeGrip, 0.25f, 0.25f, 0.25f);
+        Color(ImGuiCol.ResizeGripHovered, 0.40f, 0.40f, 0.40f);
+        Color(ImGuiCol.ResizeGripActive, Gold.X, Gold.Y, Gold.Z);
+        Color(ImGuiCol.TableHeaderBg, 0.13f, 0.13f, 0.13f);
+        Color(ImGuiCol.MenuBarBg, 0.085f, 0.085f, 0.085f);
+        Color(ImGuiCol.NavHighlight, 0.45f, 0.45f, 0.45f);
 
         ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
         ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 0f);
@@ -71,7 +89,7 @@ internal static class Ui
     public static bool Tab(string label, ImGuiTabItemFlags flags = ImGuiTabItemFlags.None)
     {
         var open = ImGui.BeginTabItem(label, flags);
-        ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetColorU32(open ? Gold : new Vector4(0.32f, 0.32f, 0.38f, 1f)), 0, ImDrawFlags.None, 1f);
+        ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetColorU32(open ? Gold : new Vector4(0.33f, 0.33f, 0.33f, 1f)), 0, ImDrawFlags.None, 1f);
         return open;
     }
 

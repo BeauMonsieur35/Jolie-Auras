@@ -276,6 +276,13 @@ public sealed partial class SettingsWindow
         const string any = "N'importe quel débuff";
         ImGui.SetNextItemWidth(210);
         if (!ImGui.BeginCombo("##effet", rule.Id == 0 ? any : Overlay.StatusName(rule.Id))) return false;
+        var changed = PlateEffectList(rule, any);
+        ImGui.EndCombo();
+        return changed;
+    }
+
+    private bool PlateEffectList(PlateRule rule, string any)
+    {
         if (ImGui.IsWindowAppearing()) { castSearch = ""; ImGui.SetKeyboardFocusHere(); }
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##platesearch", "Rechercher", ref castSearch, 40);
@@ -289,7 +296,6 @@ public sealed partial class SettingsWindow
             changed = true;
         }
 
-        ImGui.EndCombo();
         return changed;
     }
 }

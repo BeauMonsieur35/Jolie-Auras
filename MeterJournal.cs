@@ -90,19 +90,21 @@ public sealed partial class MeterWindow
         var scale = ImGuiHelpers.GlobalScale;
 
         Ui.PushStyle();
-        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.065f, 0.065f, 0.085f, Math.Max(0.85f, Config.MeterOpacity / 100f)));
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, Ui.Back(Math.Max(0.85f, Config.MeterOpacity / 100f)));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10, 8) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 4) * scale);
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowSize(new Vector2(900, 480) * scale, ImGuiCond.FirstUseEver);
         var open = true;
-        if (ImGui.Begin("Journal détaillé###jolieaurasjournal", ref open, ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing))
+        bool visible;
+        using (PushMenu()) visible = ImGui.Begin("Journal détaillé###jolieaurasjournal", ref open, ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing);
+        if (visible)
         {
+            var menu = PushMenu();
             for (var i = 0; i < Modes.Length; i++)
             {
                 if (i > 0) ImGui.SameLine();
-                var label = Modes[i] + "##journalmode" + i;
-                if ((i == journalMode ? Ui.GoldButton(label) : ImGui.Button(label)) && i != journalMode) journalMode = i;
+                if (MenuButton(Modes[i], "journalmode" + i, i == journalMode) && i != journalMode) journalMode = i;
             }
 
             ImGui.SameLine();
@@ -113,8 +115,17 @@ public sealed partial class MeterWindow
             journalTotals = past != null ? past.Totals : book.Totals;
             var duration = seconds > 0 ? $"{(int)seconds / 60:00}:{(int)seconds % 60:00}" : "";
             var fightLabel = past != null && journalFight == -2 ? InstanceLabel(past) : past != null ? FightLabel(past.Start, past.Title, past.Seconds) : book.HasData ? "Dernier combat : " + FightLabel(book.CurrentStart, book.CurrentTitle, seconds) : "Aucun combat";
-            ImGui.SetNextItemWidth(Math.Clamp(ImGui.GetContentRegionAvail().X, 160 * scale, 420 * scale));
-            if (ImGui.BeginCombo("##journalfight", fightLabel))
+            var comboWidth = Math.Clamp(ImGui.GetContentRegionAvail().X, 160 * scale, 420 * scale);
+            var comboAt = ImGui.GetCursorScreenPos();
+            var comboDraw = ImGui.GetWindowDrawList();
+            var comboHeight = ImGui.GetFrameHeight();
+            var comboPad = ImGui.GetStyle().FramePadding;
+            ImGui.SetNextItemWidth(comboWidth);
+            var listOpen = ImGui.BeginCombo("##journalfight", string.Empty);
+            comboDraw.PushClipRect(comboAt, comboAt + new Vector2(comboWidth - comboHeight, comboHeight), true);
+            MenuWord(comboDraw, comboAt + comboPad, fightLabel);
+            comboDraw.PopClipRect();
+            if (listOpen)
             {
                 // Croix à droite de chaque combat : vrai quand on clique dessus. La liste reste ouverte.
                 // Largeur tirée du texte le plus long, jamais de celle de la liste : sinon la liste s'agrandit à chaque image.
@@ -167,7 +178,11 @@ public sealed partial class MeterWindow
             }
 
             ImGui.SameLine();
-            ImGui.TextColored(Ui.Muted, client.ActConnected ? $"Lignes d'ACT reçues   {duration}" : client.ActStatus);
+            ImGui.AlignTextToFramePadding();
+            var status = client.ActConnected ? $"Lignes d'ACT reçues   {duration}" : client.ActStatus;
+            MenuWord(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos() + new Vector2(0, comboPad.Y), status, Ui.Muted);
+            ImGui.Dummy(new Vector2(ImGui.CalcTextSize(status).X, comboHeight));
+            menu?.Dispose();
             ImGui.Separator();
 
             var hasData = past != null || book.HasData;
