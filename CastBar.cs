@@ -6,6 +6,7 @@ using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Interface.GameFonts;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
+using FFXIVClientStructs.FFXIV.Client.UI.Arrays;
 using ActionManager = FFXIVClientStructs.FFXIV.Client.Game.ActionManager;
 
 namespace JolieAuras;
@@ -141,6 +142,7 @@ public sealed partial class Overlay
     private (Cast Cast, double At)? stoppedCast;
     private Vector2? castBarDrag, gcdBarDrag;
     private (uint Job, uint Action) castBarSample;
+    private readonly InteractionCast interaction = new();
     private bool gcdOfCast;
     private float gcdBefore;
 
@@ -152,6 +154,9 @@ public sealed partial class Overlay
         Cast? now = player.IsCasting && player.TotalCastTime > 0
             ? new Cast((byte)player.CastActionType, player.CastActionId, player.CastTargetObjectId, Math.Min(player.CurrentCastTime, player.TotalCastTime), player.TotalCastTime)
             : null;
+        // Interaction (coffre, objet de quête...) : lue sur la barre du jeu.
+        var other = GameCast(now != null);
+        now ??= other;
         // Arrêtée bien avant la fin : interrompue. Le jeu valide déjà le sort pendant la dernière demi-seconde.
         if (now != null) stoppedCast = null;
         else if (runningCast is { } last && last.Total - last.Now > 0.6f) stoppedCast = (last, ImGui.GetTime());
@@ -175,7 +180,8 @@ public sealed partial class Overlay
         var (name, icon) = CastLook(cast);
         var slide = Math.Clamp(config.SlideMs, 0, 1500) / 1000f;
         var look = new TimerLook(cast.Now, cast.Total, stopped ? "Interrompu" : name, icon, stopped ? config.StoppedColor : CastColor(config, cast, slide, player),
-            config.Slide ? Math.Clamp(1 - slide / cast.Total, 0, 1) : 1, config.SlideColor, stopped);
+            // Pas de slidecast sur une interaction : bouger l'arrête.
+            config.Slide && !Interaction(cast) ? Math.Clamp(1 - slide / cast.Total, 0, 1) : 1, config.SlideColor, stopped);
         DrawTimerBar("castbar", config, look, covers, ref castBarDrag);
     }
 
@@ -409,9 +415,31 @@ public sealed partial class Overlay
                 return (name.Length > 0 ? char.ToUpperInvariant(name[0]) + name[1..] : "Monture", mount.Icon);
             case 1 when data.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(cast.Id, out var action):
                 return (action.Name.ExtractText(), action.Icon);
+            case 4 when data.GetExcelSheet<Lumina.Excel.Sheets.EventAction>().TryGetRow(cast.Id, out var act) && act.Name.ExtractText() is { Length: > 0 } label:
+                return (label, act.Icon);
             default:
-                return ("Incantation", 0);
+                return GameCastLook();
         }
+    }
+
+    private static bool Interaction(Cast cast) => cast.Type is 0 or 4;
+
+    // Incantation affichée par la barre du jeu, même si celle-ci est masquée.
+    private unsafe Cast? GameCast(bool casting)
+    {
+        var numbers = CastBarNumberArray.Instance();
+        if (numbers == null) return null;
+        return interaction.Step(ImGui.GetTime(), numbers->CompletionPercentage, numbers->TotalCastTime, numbers->Interupted, casting) is { } read
+            ? new Cast(0, 0, 0, read.Now, read.Total) : null;
+    }
+
+    // Nom et icône donnés par la barre du jeu.
+    private static unsafe (string Name, uint Icon) GameCastLook()
+    {
+        var numbers = CastBarNumberArray.Instance();
+        var strings = CastBarStringArray.Instance();
+        var name = strings != null && strings->CastName.HasValue ? Dalamud.Game.Text.SeStringHandling.SeString.Parse(strings->CastName.AsSpan()).TextValue.Trim() : string.Empty;
+        return (name.Length > 0 ? name : "Interaction", numbers != null ? numbers->CastIconId : 0);
     }
 
     // Exemple : le premier sort à incanter du job, sinon Retour.

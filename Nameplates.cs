@@ -24,9 +24,11 @@ public enum PlateRuleType
     Casting, Interruptible, CastOnMe, IsTarget, IsFocus, OutOfRange, OutOfCombat, NameContains,
     // Cadres de groupe et de cible seulement.
     Dispellable, Dead,
+    // Nameplates seulement : ma place autour de l'ennemi.
+    FromFront, FromFlank, FromBack,
 }
 
-public enum PlateRole { All, Tank, NotTank, Healer, Dps }
+public enum PlateRole { All, Tank, NotTank, Healer, Dps, Melee }
 public enum PlatePart { Health, Border, Name }
 
 // Règle de couleur : pour chaque partie de la nameplate, la première règle vraie s'applique.
@@ -46,7 +48,7 @@ public sealed class PlateRule
 
     public bool Fits(byte role, uint job) => Job != 0 ? GameData.SameJob(Job, job) : Role switch
     {
-        PlateRole.Tank => role == 1, PlateRole.NotTank => role != 1, PlateRole.Healer => role == 4, PlateRole.Dps => role is 2 or 3, _ => true,
+        PlateRole.Tank => role == 1, PlateRole.NotTank => role != 1, PlateRole.Healer => role == 4, PlateRole.Dps => role is 2 or 3, PlateRole.Melee => role == 2, _ => true,
     };
 }
 
@@ -503,6 +505,8 @@ public sealed partial class Overlay
                 PlateRuleType.OutOfRange => outOfRange,
                 PlateRuleType.OutOfCombat => !fighting,
                 PlateRuleType.NameContains => rule.Text.Trim().Length > 0 && GameData.Found(plate.Name, rule.Text),
+                // Seulement ma cible et les ennemis en combat ; jamais ceux qui n'ont ni dos ni flanc.
+                PlateRuleType.FromFront or PlateRuleType.FromFlank or PlateRuleType.FromBack => (fighting || isTarget) && HasSides(npc) && SideOf(player, npc) == rule.Type,
                 _ => false,
             }, role, player.ClassJob.RowId);
             plates.Add(plate);
@@ -533,6 +537,18 @@ public sealed partial class Overlay
             }
         }
     }
+
+    // Où je me trouve autour de l'ennemi : 90° devant lui, 90° derrière, le reste sur ses flancs.
+    private static PlateRuleType SideOf(IBattleChara player, IBattleChara target)
+    {
+        var angle = MathF.Atan2(player.Position.X - target.Position.X, player.Position.Z - target.Position.Z) - target.Rotation;
+        var turn = MathF.Abs(MathF.IEEERemainder(angle, 2 * MathF.PI));
+        return turn < MathF.PI / 4 ? PlateRuleType.FromFront : turn > 3 * MathF.PI / 4 ? PlateRuleType.FromBack : PlateRuleType.FromFlank;
+    }
+
+    // Faux pour un ennemi au cercle entier, que l'on frappe toujours au bon endroit.
+    private static bool HasSides(IBattleNpc npc) =>
+        !Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.BNpcBase>().TryGetRow(npc.BaseId, out var row) || !row.IsOmnidirectional;
 
     // Posé par moi, ou par mon familier.
     private static bool FromMe(uint source, IBattleChara player) =>

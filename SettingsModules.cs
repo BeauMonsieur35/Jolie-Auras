@@ -461,11 +461,7 @@ public sealed partial class SettingsWindow
 
             Ui.FromLeft = true;
             Tint(rule.Color, v => rule.Color = v);
-            Choice(PlateConditions, (int)rule.Type, v =>
-            {
-                rule.Type = (PlateRuleType)v;
-                rule.Value = rule.Type switch { PlateRuleType.Threat => 80, PlateRuleType.MyEffectEnding => 5, _ => 30 };
-            }, em * 11.5f, "type");
+            Choice(PlateConditionNames, PlateConditionAt(rule.Type), v => PickPlateCondition(rules, rule, PlateConditions[v].Type), em * 11.5f, "type");
             if (rule.Type is PlateRuleType.MyEffect or PlateRuleType.MyEffectMissing or PlateRuleType.MyEffectEnding or PlateRuleType.AnyEffect)
                 Ui.List(rule.Id == 0 ? "N'importe lequel" : Overlay.StatusName(rule.Id), () => { if (PlateEffectList(rule, "N'importe lequel")) touched = true; }, em * 10.5f, "effet");
             if (rule.Type == PlateRuleType.NameContains)

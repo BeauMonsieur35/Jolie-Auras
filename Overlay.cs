@@ -72,9 +72,6 @@ public sealed partial class Overlay
             // Cinématiques dans une instance (entre deux phases d'un combat) et interface cachée par le jeu.
             || Plugin.Condition[ConditionFlag.WatchingCutscene78]
             || Plugin.GameGui.GameUiHidden
-            // Dialogue avec un PNJ (quête, vendeur, etc.).
-            || Plugin.Condition[ConditionFlag.OccupiedInQuestEvent]
-            || Plugin.Condition[ConditionFlag.OccupiedInEvent]
             // Changement de zone : écran de chargement ou téléportation.
             || Plugin.Condition[ConditionFlag.BetweenAreas]
             || Plugin.Condition[ConditionFlag.BetweenAreas51]
@@ -82,6 +79,14 @@ public sealed partial class Overlay
             || (Config.Locked && Plugin.Condition[ConditionFlag.BoundByDuty] && GameHudHidden()))
         {
             MouseOver(nint.Zero);
+            return;
+        }
+
+        // Dialogue avec un PNJ (quête, vendeur, etc.) : tout se cache, sauf la barre d'une interaction en cours.
+        if (Plugin.Condition[ConditionFlag.OccupiedInQuestEvent] || Plugin.Condition[ConditionFlag.OccupiedInEvent])
+        {
+            MouseOver(nint.Zero);
+            if (Config.Locked) DrawCastBar(player, Config.AvoidWindows ? GameWindows() : new List<(Vector2 Min, Vector2 Max)>());
             return;
         }
 
@@ -1027,14 +1032,7 @@ public sealed partial class Overlay
         var color = Config.RingNoneColor;
         if (player.ClassJob.Value.Role == 2 && target != null && target.GameObjectId != player.GameObjectId && !target.IsDead)
         {
-            // Angle entre l'orientation de la cible et la direction cible → joueur (0 = dos de la cible... ici face à 0).
-            var dx = player.Position.X - target.Position.X;
-            var dz = player.Position.Z - target.Position.Z;
-            var diff = MathF.Atan2(dx, dz) - target.Rotation;
-            while (diff > MathF.PI) diff -= 2 * MathF.PI;
-            while (diff < -MathF.PI) diff += 2 * MathF.PI;
-            var a = MathF.Abs(diff);
-            color = a < MathF.PI / 4 ? Config.RingFrontColor : a > 3 * MathF.PI / 4 ? Config.RingBackColor : Config.RingFlankColor;
+            color = SideOf(player, target) switch { PlateRuleType.FromFront => Config.RingFrontColor, PlateRuleType.FromBack => Config.RingBackColor, _ => Config.RingFlankColor };
         }
 
         var radius = Math.Clamp(Config.CursorRingSize, 16, 96) * ImGuiHelpers.GlobalScale / 2;

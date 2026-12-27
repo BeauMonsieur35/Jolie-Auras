@@ -7,15 +7,37 @@ namespace JolieAuras;
 public sealed partial class SettingsWindow
 {
     private static readonly string[] PlateValueFormats = { "54,0k", "54 000", "54,0k / 100,0k", "54 000 / 100 000" };
-    private static readonly string[] PlateRoles = { "Tous les jobs", "Tank", "Sauf tank", "Soigneur", "DPS" };
+    private static readonly string[] PlateRoles = { "Tous les jobs", "Tank", "Sauf tank", "Soigneur", "DPS", "DPS de mêlée" };
     private static readonly string[] PlateParts = { "Barre de vie", "Bordure", "Nom" };
-    // Même ordre que PlateRuleType.
-    private static readonly string[] PlateConditions =
+    private static readonly (PlateRuleType Type, string Name)[] PlateConditions =
     {
-        "J'ai l'aggro", "Je n'ai pas l'aggro", "Mon aggro atteint (%)", "Un autre tank a l'aggro", "Mon débuff est posé", "Mon débuff est absent",
-        "Mon débuff finit dans (s)", "Débuff posé par n'importe qui", "Vie sous (%)", "Il incante", "Il incante, interruptible", "Son sort me vise",
-        "C'est ma cible", "C'est ma focalisation", "Hors de portée", "Pas encore en combat", "Son nom contient",
+        (PlateRuleType.Aggro, "J'ai l'aggro"), (PlateRuleType.NoAggro, "Je n'ai pas l'aggro"), (PlateRuleType.Threat, "Mon aggro atteint (%)"), (PlateRuleType.OtherTank, "Un autre tank a l'aggro"),
+        (PlateRuleType.FromFront, "Je suis face à lui"), (PlateRuleType.FromFlank, "Je suis sur son flanc"), (PlateRuleType.FromBack, "Je suis dans son dos"),
+        (PlateRuleType.MyEffect, "Mon débuff est posé"), (PlateRuleType.MyEffectMissing, "Mon débuff est absent"), (PlateRuleType.MyEffectEnding, "Mon débuff finit dans (s)"),
+        (PlateRuleType.AnyEffect, "Débuff posé par n'importe qui"), (PlateRuleType.HealthBelow, "Vie sous (%)"), (PlateRuleType.Casting, "Il incante"),
+        (PlateRuleType.Interruptible, "Il incante, interruptible"), (PlateRuleType.CastOnMe, "Son sort me vise"), (PlateRuleType.IsTarget, "C'est ma cible"),
+        (PlateRuleType.IsFocus, "C'est ma focalisation"), (PlateRuleType.OutOfRange, "Hors de portée"), (PlateRuleType.OutOfCombat, "Pas encore en combat"), (PlateRuleType.NameContains, "Son nom contient"),
     };
+
+    private static readonly string[] PlateConditionNames = PlateConditions.Select(p => p.Name).ToArray();
+    private static int PlateConditionAt(PlateRuleType type) => Math.Max(0, Array.FindIndex(PlateConditions, p => p.Type == type));
+    private static bool PlateSide(PlateRuleType type) => type is PlateRuleType.FromFront or PlateRuleType.FromFlank or PlateRuleType.FromBack;
+
+    // Condition choisie dans la liste, avec les réglages de départ qui lui vont.
+    private void PickPlateCondition(List<PlateRule> rules, PlateRule rule, PlateRuleType type)
+    {
+        var was = PlateSide(rule.Type);
+        rule.Type = type;
+        rule.Value = type switch { PlateRuleType.Threat => 80, PlateRuleType.MyEffectEnding => 5, _ => 30 };
+        if (!PlateSide(type)) return;
+        // Position : mêmes couleurs que le rond du curseur.
+        rule.Color = type switch { PlateRuleType.FromFront => Config.RingFrontColor, PlateRuleType.FromBack => Config.RingBackColor, _ => Config.RingFlankColor };
+        if (was) return;
+        if (rule is { Job: 0, Role: PlateRole.All }) rule.Role = PlateRole.Melee;
+        // Passe devant les autres : après « J'ai l'aggro », elle ne se verrait jamais en solo.
+        rules.Remove(rule);
+        rules.Insert(rules.TakeWhile(r => PlateSide(r.Type)).Count(), rule);
+    }
 
     private void DrawNameplateTab()
     {
@@ -213,12 +235,11 @@ public sealed partial class SettingsWindow
             var color = rule.Color;
             if (ImGui.ColorEdit4("##couleur", ref color, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { rule.Color = color; changed = true; }
             ImGui.SameLine();
-            var type = (int)rule.Type;
+            var type = PlateConditionAt(rule.Type);
             ImGui.SetNextItemWidth(250);
-            if (ImGui.Combo("##type", ref type, PlateConditions, PlateConditions.Length))
+            if (ImGui.Combo("##type", ref type, PlateConditionNames, PlateConditionNames.Length))
             {
-                rule.Type = (PlateRuleType)type;
-                rule.Value = rule.Type switch { PlateRuleType.Threat => 80, PlateRuleType.MyEffectEnding => 5, _ => 30 };
+                PickPlateCondition(rules, rule, PlateConditions[type].Type);
                 changed = true;
             }
 
