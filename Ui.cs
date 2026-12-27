@@ -85,6 +85,73 @@ internal static class Ui
         ImGui.Separator();
     }
 
+    // Curseur avec « - » et « + » à sa droite, puis son nom. La largeur demandée comprend les boutons.
+    public static bool Int(string label, ref int value, int min, int max, string format = "%d")
+    {
+        var shown = StartSlider(label);
+        var changed = ImGui.SliderInt("##v", ref value, min, max, format);
+        var step = Steps();
+        if (step != 0 && Math.Clamp(value + step, min, max) is var next && next != value) { value = next; changed = true; }
+        EndSlider(shown);
+        return changed;
+    }
+
+    // Même chose pour un nombre à virgule : un dixième par clic.
+    public static bool Float(string label, ref float value, float min, float max, string format = "%.3f")
+    {
+        var shown = StartSlider(label);
+        var changed = ImGui.SliderFloat("##v", ref value, min, max, format);
+        var step = Steps();
+        if (step != 0 && Math.Clamp(MathF.Round(value * 10 + step) / 10, min, max) is var next && next != value) { value = next; changed = true; }
+        EndSlider(shown);
+        return changed;
+    }
+
+    private static float StepGap => 2 * ImGuiHelpers.GlobalScale;
+
+    private static string StartSlider(string label)
+    {
+        var width = ImGui.CalcItemWidth() - (ImGui.GetFrameHeight() + StepGap) * 2;
+        ImGui.BeginGroup();
+        ImGui.PushID(label);
+        ImGui.SetNextItemWidth(MathF.Max(50 * ImGuiHelpers.GlobalScale, width));
+        var cut = label.IndexOf("##", StringComparison.Ordinal);
+        return cut < 0 ? label : label[..cut];
+    }
+
+    private static void EndSlider(string shown)
+    {
+        if (shown.Length > 0)
+        {
+            ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(shown);
+        }
+
+        ImGui.PopID();
+        ImGui.EndGroup();
+    }
+
+    // Boutons « - » et « + » à la suite du curseur : -1, 1, ou 0 sans clic. Bouton maintenu : la valeur défile.
+    private static int Steps()
+    {
+        ImGui.SameLine(0, StepGap);
+        var step = StepButton("-") ? -1 : 0;
+        ImGui.SameLine(0, StepGap);
+        return StepButton("+") ? 1 : step;
+    }
+
+    private static bool StepButton(string sign)
+    {
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, Vector2.Zero);
+        ImGui.PushButtonRepeat(true);
+        var side = ImGui.GetFontSize() + 10;
+        var pressed = ImGui.Button(sign, new Vector2(side));
+        ImGui.PopButtonRepeat();
+        ImGui.PopStyleVar();
+        return pressed;
+    }
+
     // Curseur fin : titre centré, minimum et maximum aux extrémités, valeur dans une petite case au centre.
     public static bool Slider(string id, string label, ref int value, int min, int max, float width = 0)
     {
@@ -101,8 +168,11 @@ internal static class Ui
 
         ImGui.TextColored(Muted, min.ToString());
         var box = 70f * ImGuiHelpers.GlobalScale;
+        ImGui.PushID(id);
         ImGui.SameLine();
-        ImGui.SetCursorPosX(start + (w - box) / 2);
+        ImGui.SetCursorPosX(start + (w - box) / 2 - StepGap - ImGui.GetFrameHeight());
+        var step = StepButton("-") ? -1 : 0;
+        ImGui.SameLine(0, StepGap);
         ImGui.SetNextItemWidth(box);
         var typed = value;
         if (ImGui.InputInt($"##{id}v", ref typed, 0, 0))
@@ -110,6 +180,11 @@ internal static class Ui
             value = Math.Clamp(typed, min, max);
             changed = true;
         }
+
+        ImGui.SameLine(0, StepGap);
+        if (StepButton("+")) step = 1;
+        ImGui.PopID();
+        if (step != 0 && Math.Clamp(value + step, min, max) is var next && next != value) { value = next; changed = true; }
 
         ImGui.SameLine();
         ImGui.SetCursorPosX(start + w - ImGui.CalcTextSize(max.ToString()).X);

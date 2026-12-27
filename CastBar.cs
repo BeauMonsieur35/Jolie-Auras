@@ -49,7 +49,7 @@ public abstract class TimerBarConfig
     public int IconSize { get; set; } = 38;
     public bool IconRight { get; set; }
     public int IconGap { get; set; } = 3;
-    // Décalage par rapport à sa place contre la barre (aussi en la tirant à la souris).
+    // Décalage par rapport à sa place contre la barre.
     public int IconX { get; set; }
     public int IconY { get; set; }
     public int IconAlpha { get; set; } = 100;
@@ -68,6 +68,22 @@ public abstract class TimerBarConfig
     public int Decimals { get; set; } = 1;
     public Align TimeAlign { get; set; } = Align.End;
     public CdText Time { get; set; } = new() { Font = Fonts.Expressway, Points = 20 };
+
+    // Reprend tous les réglages communs d'une autre barre, sauf sa place et le fait d'être affichée.
+    public void CopyFrom(TimerBarConfig other)
+    {
+        foreach (var setting in typeof(TimerBarConfig).GetProperties())
+            if (setting.Name is not (nameof(Enabled) or nameof(Position))) setting.SetValue(this, Copy(setting.GetValue(other)));
+
+        // Les textes sont recopiés à part : sinon les deux barres partageraient les mêmes.
+        static object? Copy(object? value)
+        {
+            if (value is not CdText) return value;
+            var copy = new CdText();
+            foreach (var part in typeof(CdText).GetProperties()) part.SetValue(copy, part.GetValue(value));
+            return copy;
+        }
+    }
 }
 
 // Barre du temps de recharge global.
@@ -84,7 +100,7 @@ public sealed class GcdBarConfig : TimerBarConfig
         ShowTime = false;
     }
 
-    // Texte écrit sur la barre (vide : nom du sort).
+    // Texte écrit sur la barre (vide : « Recharge »).
     public string Text { get; set; } = string.Empty;
 
     // Fin du GCD où le jeu garde déjà la prochaine action en mémoire, en millisecondes : zone colorée sur le fond.
@@ -123,8 +139,10 @@ public sealed partial class Overlay
 
     private Cast? runningCast;
     private (Cast Cast, double At)? stoppedCast;
-    private Vector2? castBarDrag, castIconDrag, gcdBarDrag, gcdIconDrag;
+    private Vector2? castBarDrag, gcdBarDrag;
     private (uint Job, uint Action) castBarSample;
+    private bool gcdOfCast;
+    private float gcdBefore;
 
     private void DrawCastBar(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers)
     {
@@ -158,7 +176,7 @@ public sealed partial class Overlay
         var slide = Math.Clamp(config.SlideMs, 0, 1500) / 1000f;
         var look = new TimerLook(cast.Now, cast.Total, stopped ? "Interrompu" : name, icon, stopped ? config.StoppedColor : CastColor(config, cast, slide, player),
             config.Slide ? Math.Clamp(1 - slide / cast.Total, 0, 1) : 1, config.SlideColor, stopped);
-        DrawTimerBar("castbar", config, look, covers, ref castBarDrag, ref castIconDrag);
+        DrawTimerBar("castbar", config, look, covers, ref castBarDrag);
     }
 
     private void DrawGcdBar(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers, bool immersed)
@@ -167,10 +185,15 @@ public sealed partial class Overlay
         if (!config.Enabled || immersed) return;
         var (now, total) = GlobalCooldown();
         var ready = total <= 0 || now >= total;
+        // Un sort incanté cache la barre jusqu'à la fin de son GCD ; un nouveau GCD (temps reparti de zéro) repart à neuf.
+        if (player.IsCasting) gcdOfCast = true;
+        else if (ready || now < gcdBefore) gcdOfCast = false;
+        gcdBefore = now;
         if (Config.Locked)
         {
             if (config.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat]) return;
-            if (config.HideCasting && player.IsCasting) return;
+            // Tout début du GCD : on attend de savoir si le sort s'incante, sinon la barre clignoterait.
+            if (config.HideCasting && (gcdOfCast || (!ready && now < 0.15f))) return;
             if (ready && !config.ShowReady) return;
         }
         else if (ready)
@@ -180,21 +203,21 @@ public sealed partial class Overlay
             ready = false;
         }
 
-        // Le sort en cours d'incantation, sinon le dernier sort du GCD utilisé.
+        // Icône : le sort en cours d'incantation, sinon le dernier sort du GCD utilisé.
         var job = player.ClassJob.RowId;
         var spell = player.IsCasting && (byte)player.CastActionType == 1 ? player.CastActionId : lastCast.Job == job ? lastCast.Action : 0;
         if (spell == 0 && !Config.Locked) spell = CastSample(job);
-        var (name, icon) = spell != 0 ? CastLook(new Cast(1, spell, 0, 0, 0)) : (string.Empty, 0u);
-        var look = new TimerLook(ready ? 0 : now, ready ? 0 : total, config.Text.Length > 0 ? config.Text : name, icon, ready ? config.ReadyColor : config.Color,
+        var icon = spell != 0 ? CastLook(new Cast(1, spell, 0, 0, 0)).Icon : 0;
+        var look = new TimerLook(ready ? 0 : now, ready ? 0 : total, config.Text.Length > 0 ? config.Text : "Recharge", icon, ready ? config.ReadyColor : config.Color,
             config.Queue && !ready ? Math.Clamp(1 - config.QueueMs / 1000f / total, 0, 1) : 1, config.QueueColor, false);
-        DrawTimerBar("gcdbar", config, look, covers, ref gcdBarDrag, ref gcdIconDrag);
+        DrawTimerBar("gcdbar", config, look, covers, ref gcdBarDrag);
     }
 
     // Ce qu'une barre affiche à cet instant (Total 0 : barre pleine, sans temps).
     private readonly record struct TimerLook(float Now, float Total, string Name, uint Icon, Vector4 Color, float Zone, Vector4 ZoneColor, bool Stopped);
 
     // Barre, icône et textes : même dessin pour l'incantation et le GCD.
-    private void DrawTimerBar(string id, TimerBarConfig config, TimerLook look, List<(Vector2 Min, Vector2 Max)> covers, ref Vector2? barDrag, ref Vector2? iconDrag)
+    private void DrawTimerBar(string id, TimerBarConfig config, TimerLook look, List<(Vector2 Min, Vector2 Max)> covers, ref Vector2? barDrag)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
@@ -204,8 +227,7 @@ public sealed partial class Overlay
         var size = new Vector2(bar.X + icon + gap, MathF.Max(bar.Y, icon));
         var at = viewport.Pos + new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
         var min = at + new Vector2(config.IconRight ? 0 : icon + gap, MathF.Round((size.Y - bar.Y) / 2));
-        var iconHome = at + new Vector2(config.IconRight ? bar.X + gap : 0, MathF.Round((size.Y - icon) / 2));
-        var iconAt = iconHome + new Vector2(config.IconX, config.IconY);
+        var iconAt = at + new Vector2(config.IconRight ? bar.X + gap : 0, MathF.Round((size.Y - icon) / 2)) + new Vector2(config.IconX, config.IconY);
         bool Covered(Vector2 from, Vector2 box) => covers.Any(c => from.X < c.Max.X && from.X + box.X > c.Min.X && from.Y < c.Max.Y && from.Y + box.Y > c.Min.Y);
         if (Covered(min, bar) || (config.ShowIcon && Covered(iconAt, new Vector2(icon)))) return;
 
@@ -257,18 +279,10 @@ public sealed partial class Overlay
         ImGui.End();
         ImGui.PopStyleVar();
         if (Config.Locked) return;
-        // La barre et l'icône se tirent séparément ; l'icône suit la barre.
-        var overIcon = config.ShowIcon && (iconDrag != null || (barDrag == null && Over((iconAt, iconAt + new Vector2(icon)))));
+        // Seule la barre se tire à la souris : l'icône la suit, avec son décalage.
         var barPlace = min - viewport.Pos;
         var place = config.Position;
-        DragModule(id, min, bar, barPlace, ref barDrag, p => config.Position = place + p - barPlace, pass: overIcon);
-        if (config.ShowIcon)
-            DragModule(id + "icon", iconAt, new Vector2(icon), iconAt - viewport.Pos, ref iconDrag, p =>
-            {
-                var shift = p + viewport.Pos - iconHome;
-                config.IconX = (int)MathF.Round(shift.X);
-                config.IconY = (int)MathF.Round(shift.Y);
-            }, snap: false);
+        DragModule(id, min, bar, barPlace, ref barDrag, p => config.Position = place + p - barPlace);
     }
 
     // Temps écoulé et durée du GCD en cours (0 : aucun).
@@ -502,6 +516,7 @@ public sealed partial class SettingsWindow
         if (ImGui.Checkbox("Afficher la barre de GCD##gcdbar", ref enabled)) { c.Enabled = enabled; changed = true; }
         if (!c.Enabled) return changed;
 
+        if (ImGui.Button("Copier les réglages de la barre d'incantation##gcdbar")) { c.CopyFrom(Config.CastBar); changed = true; }
         changed |= TimerBarLook("gcdbar", c);
         changed |= TimerBarIcon("gcdbar", c);
         var queue = c.Queue;
@@ -517,7 +532,7 @@ public sealed partial class SettingsWindow
         }
 
         var casting = c.HideCasting;
-        if (ImGui.Checkbox("Masquer pendant une incantation##gcdbar", ref casting)) { c.HideCasting = casting; changed = true; }
+        if (ImGui.Checkbox("Masquer pour les sorts à incantation##gcdbar", ref casting)) { c.HideCasting = casting; changed = true; }
         var ready = c.ShowReady;
         if (ImGui.Checkbox("Rester affichée quand le GCD est prêt##gcdbar", ref ready)) { c.ShowReady = ready; changed = true; }
         if (c.ShowReady)
@@ -616,14 +631,13 @@ public sealed partial class SettingsWindow
         if (Check("Icône du sort", c.ShowIcon, v => c.ShowIcon = v))
         {
             SubBegin();
-            ImGui.TextDisabled("Déverrouillé, l'icône se tire à la souris.");
             Number("Taille de l'icône", c.IconSize, 10, 300, v => c.IconSize = v);
             if (ImGui.RadioButton($"À gauche##{id}", !c.IconRight)) { c.IconRight = false; changed = true; }
             ImGui.SameLine();
             if (ImGui.RadioButton($"À droite##{id}", c.IconRight)) { c.IconRight = true; changed = true; }
             Number("Écart avec la barre", c.IconGap, 0, 100, v => c.IconGap = v);
-            Number("Décalage horizontal", c.IconX, -500, 500, v => c.IconX = v);
-            Number("Décalage vertical", c.IconY, -500, 500, v => c.IconY = v);
+            Number("Décalage X", c.IconX, -500, 500, v => c.IconX = v);
+            Number("Décalage Y", c.IconY, -500, 500, v => c.IconY = v);
             Number("Opacité de l'icône (%)", c.IconAlpha, 10, 100, v => c.IconAlpha = v);
             if (Check("Bordure unie à la place du cadre du jeu", c.IconBorder, v => c.IconBorder = v))
             {
@@ -649,7 +663,7 @@ public sealed partial class SettingsWindow
         {
             var text = gcd.Text;
             ImGui.SetNextItemWidth(260);
-            if (ImGui.InputTextWithHint($"Texte affiché (vide : nom du sort)##{id}", "Nom du sort", ref text, 60)) { gcd.Text = text; changed = true; }
+            if (ImGui.InputTextWithHint($"Texte affiché##{id}", "Recharge", ref text, 60)) { gcd.Text = text; changed = true; }
         }
 
         var align = c.NameAlign;

@@ -602,8 +602,8 @@ public sealed partial class SettingsWindow
             ImGui.EndCombo();
         }
 
-        changed |= ImGui.SliderInt($"Décalage X##{id}x", ref x, -150, 150);
-        changed |= ImGui.SliderInt($"Décalage Y##{id}y", ref y, -60, 60);
+        changed |= Ui.Int($"Décalage X##{id}x", ref x, -150, 150);
+        changed |= Ui.Int($"Décalage Y##{id}y", ref y, -60, 60);
         return changed;
     }
 
@@ -688,11 +688,11 @@ public sealed partial class SettingsWindow
         // --- Taille et place.
         Ui.Section("Taille et place");
         var width = (int)bar.Width;
-            if (ImGui.SliderInt("Largeur##bar", ref width, 60, 600)) { bar.Width = width; changed = true; }
+            if (Ui.Int("Largeur##bar", ref width, 60, 600)) { bar.Width = width; changed = true; }
         var height = (int)bar.Height;
-            if (ImGui.SliderInt("Hauteur##bar", ref height, 2, 80)) { bar.Height = height; changed = true; }
+            if (Ui.Int("Hauteur##bar", ref height, 2, 80)) { bar.Height = height; changed = true; }
         var scale = bar.Scale;
-        if (ImGui.SliderInt("Échelle (%)##bar", ref scale, 50, 300)) { bar.Scale = scale; changed = true; }
+        if (Ui.Int("Échelle (%)##bar", ref scale, 50, 300)) { bar.Scale = scale; changed = true; }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Agrandit ou réduit la barre, l'icône, la bordure et les séparations. Le texte garde sa taille.");
 
         var followed = plugin.Groups.FirstOrDefault(g => g.Key == bar.FollowGroup);
@@ -711,7 +711,7 @@ public sealed partial class SettingsWindow
             ImGui.SameLine();
             if (ImGui.Button("Recentrer##bar")) { bar.FollowOffset = Vector2.Zero; changed = true; }
             var followGap = bar.FollowGap;
-            if (ImGui.SliderInt("Espace avec les icônes##bar", ref followGap, 0, 100)) { bar.FollowGap = followGap; changed = true; }
+            if (Ui.Int("Espace avec les icônes##bar", ref followGap, 0, 100)) { bar.FollowGap = followGap; changed = true; }
         }
 
         // Collée à une autre barre : les barres forment un bloc qui bouge avec la barre de départ.
@@ -744,7 +744,7 @@ public sealed partial class SettingsWindow
                 }
 
                 var barGap = bar.FollowGap;
-                if (ImGui.SliderInt("Espace entre les barres##bar", ref barGap, 0, 100)) { bar.FollowGap = barGap; changed = true; }
+                if (Ui.Int("Espace entre les barres##bar", ref barGap, 0, 100)) { bar.FollowGap = barGap; changed = true; }
                 if (ImGui.Button("Recentrer##barfollow")) { bar.FollowOffset = Vector2.Zero; changed = true; }
             }
         }
@@ -829,7 +829,7 @@ public sealed partial class SettingsWindow
         if (bar.Border)
         {
             var borderWidth = bar.BorderWidth;
-            if (ImGui.SliderFloat("Épaisseur##border", ref borderWidth, 1, 6, "%.1f")) { bar.BorderWidth = borderWidth; changed = true; }
+            if (Ui.Float("Épaisseur##border", ref borderWidth, 1, 6, "%.1f")) { bar.BorderWidth = borderWidth; changed = true; }
             var borderColor = bar.BorderColor;
             if (ImGui.ColorEdit4("Couleur##border", ref borderColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.BorderColor = borderColor; changed = true; }
         }
@@ -991,9 +991,9 @@ public sealed partial class SettingsWindow
             ImGui.SameLine();
             if (ImGui.RadioButton("Cases fusionnées (trait noir)##seg", merged)) { bar.SegmentMerged = true; changed = true; }
             var count = bar.SegmentCount;
-            if (!(drkMana && bar.DrkSegments) && ImGui.SliderInt("Nombre de cases##bar", ref count, 1, 30)) { bar.SegmentCount = count; changed = true; }
+            if (!(drkMana && bar.DrkSegments) && Ui.Int("Nombre de cases##bar", ref count, 1, 30)) { bar.SegmentCount = count; changed = true; }
             var gap = bar.SegmentGap;
-            if (!bar.SegmentMerged && ImGui.SliderFloat("Espace entre les cases##bar", ref gap, 0, 10, "%.1f")) { bar.SegmentGap = gap; changed = true; }
+            if (!bar.SegmentMerged && Ui.Float("Espace entre les cases##bar", ref gap, 0, 10, "%.1f")) { bar.SegmentGap = gap; changed = true; }
             // Une couleur par case : chaque case se règle seule.
             var own = bar.SegmentColorsOn;
             if (ImGui.Checkbox("Une couleur par case##seg", ref own)) { bar.SegmentColorsOn = own; changed = true; }
@@ -1024,9 +1024,9 @@ public sealed partial class SettingsWindow
             if (bar.Split)
             {
                 var parts = bar.SplitCount;
-                if (ImGui.SliderInt("Nombre de parts##bar", ref parts, 2, 30)) { bar.SplitCount = parts; changed = true; }
+                if (Ui.Int("Nombre de parts##bar", ref parts, 2, 30)) { bar.SplitCount = parts; changed = true; }
                 var lineWidth = bar.SplitWidth;
-                if (ImGui.SliderFloat("Épaisseur des traits##bar", ref lineWidth, 1, 6, "%.1f")) { bar.SplitWidth = lineWidth; changed = true; }
+                if (Ui.Float("Épaisseur des traits##bar", ref lineWidth, 1, 6, "%.1f")) { bar.SplitWidth = lineWidth; changed = true; }
                 var lineColor = bar.SplitColor;
                 if (ImGui.ColorEdit4("Couleur des traits##bar", ref lineColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.SplitColor = lineColor; changed = true; }
             }
@@ -1048,7 +1048,7 @@ public sealed partial class SettingsWindow
         var font = bar.TextFont;
         if (FontCombo("bartext", ref font)) { bar.TextFont = font; changed = true; }
         var textSize = bar.TextSize;
-        if (ImGui.SliderInt("Taille##bartext", ref textSize, 8, 40)) { bar.TextSize = textSize; changed = true; }
+        if (Ui.Int("Taille##bartext", ref textSize, 8, 40)) { bar.TextSize = textSize; changed = true; }
         var outline = bar.TextOutline;
         var outlineColor = bar.TextOutlineColor;
         var outlineWidth = bar.TextOutlineWidth;
@@ -1571,7 +1571,7 @@ public sealed partial class SettingsWindow
     private static bool Slim(string label, ref int value, int min, int max)
     {
         ImGui.SetNextItemWidth(260);
-        return ImGui.SliderInt(label, ref value, min, max);
+        return Ui.Int(label, ref value, min, max);
     }
 
     private void DrawGeneral()
@@ -1812,10 +1812,10 @@ public sealed partial class SettingsWindow
         if (ImGui.Checkbox("Aimanter les groupes à la grille", ref snap)) { Config.SnapToGrid = snap; changed = true; }
 
         var step = Config.GridSize;
-        if (ImGui.SliderInt("Espacement de la grille", ref step, 20, 200)) { Config.GridSize = step; changed = true; }
+        if (Ui.Int("Espacement de la grille", ref step, 20, 200)) { Config.GridSize = step; changed = true; }
 
         var magnet = Config.GroupSnap;
-        if (ImGui.SliderInt("Aimant entre les groupes (0 = aucun)", ref magnet, 0, 60)) { Config.GroupSnap = magnet; changed = true; }
+        if (Ui.Int("Aimant entre les groupes (0 = aucun)", ref magnet, 0, 60)) { Config.GroupSnap = magnet; changed = true; }
 
         if (changed) plugin.Save();
     }
@@ -1899,10 +1899,10 @@ public sealed partial class SettingsWindow
         if (Ui.Slider("cdsize", "Taille du texte (%)", ref cdSize, 40, 300)) { Config.CooldownTextSize = cdSize; changed = true; }
 
         var x = Config.CooldownX;
-        if (ImGui.SliderInt("Décalage horizontal##cd", ref x, -40, 40)) { Config.CooldownX = x; changed = true; }
+        if (Ui.Int("Décalage horizontal##cd", ref x, -40, 40)) { Config.CooldownX = x; changed = true; }
 
         var y = Config.CooldownY;
-        if (ImGui.SliderInt("Décalage vertical##cd", ref y, -40, 40)) { Config.CooldownY = y; changed = true; }
+        if (Ui.Int("Décalage vertical##cd", ref y, -40, 40)) { Config.CooldownY = y; changed = true; }
 
         if (ImGui.SmallButton("Police et couleur par défaut##cd"))
         {
@@ -1924,12 +1924,12 @@ public sealed partial class SettingsWindow
                 ImGui.PushID(i);
                 var tier = tiers[i];
                 var seconds = (int)tier.Seconds;
-                ImGui.SetNextItemWidth(160);
-                if (ImGui.SliderInt("secondes##t", ref seconds, 1, 120)) { tier.Seconds = seconds; changed = true; }
+                ImGui.SetNextItemWidth(200);
+                if (Ui.Int("secondes##t", ref seconds, 1, 120)) { tier.Seconds = seconds; changed = true; }
                 ImGui.SameLine();
                 var tierSize = tier.SizePercent;
-                ImGui.SetNextItemWidth(130);
-                if (ImGui.SliderInt("taille %##ts", ref tierSize, 50, 300)) { tier.SizePercent = tierSize; changed = true; }
+                ImGui.SetNextItemWidth(180);
+                if (Ui.Int("taille %##ts", ref tierSize, 50, 300)) { tier.SizePercent = tierSize; changed = true; }
                 ImGui.SameLine();
                 var tierColor = tier.Color;
                 if (ImGui.ColorEdit4("##tc", ref tierColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { tier.Color = tierColor; changed = true; }
@@ -1968,10 +1968,10 @@ public sealed partial class SettingsWindow
         if (Ui.Slider("costsize", "Taille du texte (%)", ref costSize, 50, 200)) { Config.CostSize = costSize; changed = true; }
 
         var cx = Config.CostX;
-        if (ImGui.SliderInt("Décalage horizontal##co", ref cx, -40, 40)) { Config.CostX = cx; changed = true; }
+        if (Ui.Int("Décalage horizontal##co", ref cx, -40, 40)) { Config.CostX = cx; changed = true; }
 
         var cy = Config.CostY;
-        if (ImGui.SliderInt("Décalage vertical##co", ref cy, -40, 40)) { Config.CostY = cy; changed = true; }
+        if (Ui.Int("Décalage vertical##co", ref cy, -40, 40)) { Config.CostY = cy; changed = true; }
 
         if (ImGui.SmallButton("Police et couleurs par défaut##co"))
         {
@@ -1997,10 +1997,10 @@ public sealed partial class SettingsWindow
         var stackSize = Config.StackSize;
         if (Ui.Slider("stacksize", "Taille du texte (%)", ref stackSize, 40, 300)) { Config.StackSize = stackSize; changed = true; }
         var sx = Config.StackX;
-        if (ImGui.SliderInt("Décalage horizontal##st", ref sx, -40, 40)) { Config.StackX = sx; changed = true; }
+        if (Ui.Int("Décalage horizontal##st", ref sx, -40, 40)) { Config.StackX = sx; changed = true; }
 
         var sy = Config.StackY;
-        if (ImGui.SliderInt("Décalage vertical##st", ref sy, -40, 40)) { Config.StackY = sy; changed = true; }
+        if (Ui.Int("Décalage vertical##st", ref sy, -40, 40)) { Config.StackY = sy; changed = true; }
 
         if (ImGui.SmallButton("Police et couleur par défaut##st"))
         {
@@ -2027,9 +2027,9 @@ public sealed partial class SettingsWindow
             var keySize = Config.KeybindSize;
             if (Ui.Slider("keybindsize", "Taille du texte (% de celle du jeu)", ref keySize, 40, 300)) { Config.KeybindSize = keySize; changed = true; }
             var kx = Config.KeybindX;
-            if (ImGui.SliderInt("Décalage horizontal##kb", ref kx, -40, 40)) { Config.KeybindX = kx; changed = true; }
+            if (Ui.Int("Décalage horizontal##kb", ref kx, -40, 40)) { Config.KeybindX = kx; changed = true; }
             var ky = Config.KeybindY;
-            if (ImGui.SliderInt("Décalage vertical##kb", ref ky, -40, 40)) { Config.KeybindY = ky; changed = true; }
+            if (Ui.Int("Décalage vertical##kb", ref ky, -40, 40)) { Config.KeybindY = ky; changed = true; }
             if (ImGui.SmallButton("Police et couleur par défaut##kb"))
             {
                 Config.KeybindFont = "Axis";
@@ -2085,7 +2085,7 @@ public sealed partial class SettingsWindow
         if (!on) return changed;
 
         changed |= ImGui.ColorEdit4($"{colorLabel}##{id}oc", ref color, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar);
-        changed |= ImGui.SliderInt($"Épaisseur du contour##{id}ow", ref width, 1, 4);
+        changed |= Ui.Int($"Épaisseur du contour##{id}ow", ref width, 1, 4);
         return changed;
     }
 
@@ -2218,9 +2218,9 @@ public sealed partial class SettingsWindow
 
             var offset = group.DelvOffset;
             var moveX = (int)offset.X;
-            if (ImGui.SliderInt("Décalage horizontal##delv", ref moveX, -400, 400)) { group.DelvOffset = new Vector2(moveX, offset.Y); changed = true; }
+            if (Ui.Int("Décalage horizontal##delv", ref moveX, -400, 400)) { group.DelvOffset = new Vector2(moveX, offset.Y); changed = true; }
             var moveY = (int)group.DelvOffset.Y;
-            if (ImGui.SliderInt("Décalage vertical##delv", ref moveY, -400, 400)) { group.DelvOffset = new Vector2(group.DelvOffset.X, moveY); changed = true; }
+            if (Ui.Int("Décalage vertical##delv", ref moveY, -400, 400)) { group.DelvOffset = new Vector2(group.DelvOffset.X, moveY); changed = true; }
         }
 
         if (changed) plugin.Save();
@@ -2446,13 +2446,13 @@ public sealed partial class SettingsWindow
                         break;
                     case ActType.Fade:
                         var alpha = act.Alpha;
-                        ImGui.SetNextItemWidth(160);
-                        if (ImGui.SliderFloat("##alpha", ref alpha, 0.1f, 0.9f, "opacité %.2f")) { act.Alpha = alpha; plugin.Save(); }
+                        ImGui.SetNextItemWidth(220);
+                        if (Ui.Float("##alpha", ref alpha, 0.1f, 0.9f, "opacité %.2f")) { act.Alpha = alpha; plugin.Save(); }
                         break;
                     case ActType.Blink:
                         var speed = act.Speed;
-                        ImGui.SetNextItemWidth(160);
-                        if (ImGui.SliderInt("##speed", ref speed, 1, 10, "vitesse %d")) { act.Speed = speed; plugin.Save(); }
+                        ImGui.SetNextItemWidth(220);
+                        if (Ui.Int("##speed", ref speed, 1, 10, "vitesse %d")) { act.Speed = speed; plugin.Save(); }
                         break;
                 }
 
@@ -2529,7 +2529,7 @@ public sealed partial class SettingsWindow
         if (selected.Fade)
         {
             var alpha = selected.FadeAlpha;
-            if (ImGui.SliderFloat("Opacité##sel", ref alpha, 0.1f, 0.9f)) { selected.FadeAlpha = alpha; plugin.Save(); }
+            if (Ui.Float("Opacité##sel", ref alpha, 0.1f, 0.9f)) { selected.FadeAlpha = alpha; plugin.Save(); }
         }
 
         if (selected.Kind == Kind.Cooldown && !selected.IsItem)
@@ -2599,9 +2599,9 @@ public sealed partial class SettingsWindow
             var customSize = selected.CustomTextSize;
             if (Ui.Slider("customsize" + selected.Key, "Taille du texte (%)", ref customSize, 40, 300)) { selected.CustomTextSize = customSize; plugin.Save(); }
             var customX = selected.CustomTextX;
-            if (ImGui.SliderInt("Décalage horizontal##customx", ref customX, -40, 40)) { selected.CustomTextX = customX; plugin.Save(); }
+            if (Ui.Int("Décalage horizontal##customx", ref customX, -40, 40)) { selected.CustomTextX = customX; plugin.Save(); }
             var customY = selected.CustomTextY;
-            if (ImGui.SliderInt("Décalage vertical##customy", ref customY, -40, 40)) { selected.CustomTextY = customY; plugin.Save(); }
+            if (Ui.Int("Décalage vertical##customy", ref customY, -40, 40)) { selected.CustomTextY = customY; plugin.Save(); }
             if (ImGui.SmallButton("Police et couleur par défaut##customdefault"))
             {
                 selected.CustomTextFont = "Axis";

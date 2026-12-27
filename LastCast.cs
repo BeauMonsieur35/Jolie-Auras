@@ -113,14 +113,14 @@ public sealed partial class Overlay
     }
 
     // Déverrouillé : l'élément lui-même se déplace à la souris.
-    private void DragModule(string id, Vector2 at, Vector2 size, Vector2 position, ref Vector2? drag, Action<Vector2> set, bool snap = true, bool pass = false)
+    private void DragModule(string id, Vector2 at, Vector2 size, Vector2 position, ref Vector2? drag, Action<Vector2> set)
     {
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(at, ImGuiCond.Always);
         ImGui.SetNextWindowSize(size, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
-        if (ImGui.Begin($"##jolie{id}drag", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | (pass ? ImGuiWindowFlags.NoInputs : ImGuiWindowFlags.None)))
+        if (ImGui.Begin($"##jolie{id}drag", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav))
         {
             ImGui.InvisibleButton("##move", size);
             if (ImGui.IsItemHovered() || ImGui.IsItemActive())
@@ -132,7 +132,17 @@ public sealed partial class Overlay
             if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
             {
                 drag = drag == null ? position + ImGui.GetMouseDragDelta(ImGuiMouseButton.Left) : drag + ImGui.GetIO().MouseDelta;
-                set(snap && Config.SnapToGrid ? SnapToGrid(drag.Value, size) : drag.Value);
+                var next = Config.SnapToGrid ? SnapToGrid(drag.Value, size) : drag.Value;
+                // Milieu de l'écran : aimant plus fort que la grille, avec un trait doré quand c'est centré.
+                var screen = ImGui.GetMainViewport();
+                if (MathF.Abs(drag.Value.X + size.X / 2 - screen.Size.X / 2) <= 25 * ImGuiHelpers.GlobalScale)
+                {
+                    next.X = (screen.Size.X - size.X) / 2;
+                    var middle = screen.Pos.X + screen.Size.X / 2;
+                    ImGui.GetForegroundDrawList().AddLine(new Vector2(middle, screen.Pos.Y), new Vector2(middle, screen.Pos.Y + screen.Size.Y), ImGui.GetColorU32(Ui.Gold), 1);
+                }
+
+                set(next);
             }
 
             if (ImGui.IsItemDeactivated() && drag != null)
