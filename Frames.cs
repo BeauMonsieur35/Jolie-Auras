@@ -110,6 +110,16 @@ public class UnitFrameConfig
     public Align CastTimeAlign { get; set; } = Align.End;
     public CdText CastTime { get; set; } = new() { Font = Fonts.Expressway, Points = 16 };
 
+    // Tags des textes. Nuls : ceux qui correspondent aux anciens formats.
+    public string? NameTag { get; set; }
+    public string? HealthTag { get; set; }
+    public string? CastTag { get; set; }
+    public string? CastTimeTag { get; set; }
+    [JsonIgnore] public string NameShown => NameTag ?? (ShowLevel ? "Niv. [niveau] " : string.Empty) + (NameFormat switch { 1 => "[prenom]", 2 => "[initiales]", _ => "[nom]" });
+    [JsonIgnore] public string HealthShown => HealthTag ?? HealthFormat switch { 0 => "[valeur:court]   [pourcent]", 1 => "[pourcent]", 2 => "[valeur:court]", _ => "[valeur:court] / [max:court]" };
+    // Textes ajoutés.
+    public List<FrameText>? Texts { get; set; }
+
     // Nul tant qu'elles n'ont pas été créées : une liste déjà remplie serait doublée au chargement.
     public List<PlateRule>? Rules { get; set; }
 
@@ -187,7 +197,8 @@ public sealed partial class Overlay
     {
         public IGameObject? Object;
         public int Index;
-        public string Name = string.Empty;
+        public string Name = string.Empty, Victim = string.Empty, CastTarget = string.Empty;
+        public float Distance = -1; // inconnue
         public uint Job;
         public int Level;
         public float Hp, MaxHp, Mp, MaxMp, Shield;
@@ -387,6 +398,7 @@ public sealed partial class Overlay
         var unit = new FrameUnit { Object = thing, Index = -1, Name = thing.Name.TextValue, IsTarget = id == Plugin.Targets.Target?.GameObjectId, Player = thing.ObjectKind == ObjectKind.Pc };
         var away = MathF.Max(0, new Vector2(player.Position.X - thing.Position.X, player.Position.Z - thing.Position.Z).Length() - player.HitboxRadius - thing.HitboxRadius);
         unit.Far = id != player.GameObjectId && away > config.Range;
+        if (id != player.GameObjectId) unit.Distance = away;
         if (thing is not IBattleChara chara)
         {
             ColorFrame(config, unit, rule => rule.Type switch
@@ -511,6 +523,7 @@ public sealed partial class Overlay
         {
             Index = -1, Name = enemy ? "Ennemi d'exemple" : plugin.Data.JobName(job), Job = enemy ? 0 : job, Level = player.Level, Player = !enemy, Hostile = enemy,
             MaxHp = enemy ? 8_400_000 : 210_000 - index * 9000, MaxMp = 10000, Mp = 10000 - index * 900, IsTarget = !enemy && index == 1, Shield = index == 0 && !enemy ? 0.12f : 0,
+            Distance = 12, Victim = "Sa cible", CastTarget = "Cible du sort",
             Cast = enemy || config is PartyFrameConfig && index == 2 ? ("Incantation", 0, (float)(ImGui.GetTime() % 3), 3, enemy) : null,
         };
         unit.Hp = MathF.Round(unit.MaxHp * life);
@@ -563,29 +576,20 @@ public sealed partial class Overlay
         var box = new Vector2(size.X - left - right, size.Y - mana);
         var origin = new Vector2(min.X + left, min.Y);
         var room = box.X;
-        if (config.ShowHealth && (unit.Dead || unit.MaxHp > 0))
+        var source = Source(unit);
+        if (config.ShowHealth && Fill(config.HealthShown, source) is { Length: > 0 } text)
         {
-            var percent = $"{MathF.Ceiling(life * 100):0} %";
-            var value = PlateNumber(unit.Hp);
-            var text = unit.Dead ? "Mort" : config.HealthFormat switch { 0 => $"{value}   {percent}", 1 => percent, 2 => value, _ => $"{value} / {PlateNumber(unit.MaxHp)}" };
             var wide = PlateText(config.Health, text, origin, box, 0, config.HealthAlign, 1, config.Health.Color).Width;
             // Sur la même ligne : le nom s'arrête avant la vie.
             if (config.HealthAlign != config.NameAlign && MathF.Abs(config.Health.Y - config.Name.Y) < config.Health.Points) room -= wide + pad;
         }
 
-        if (config.ShowName)
-        {
-            var name = unit.Name;
-            var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (unit.Player && words.Length > 1 && config.NameFormat == 1) name = words[0];
-            if (unit.Player && words.Length > 1 && config.NameFormat == 2) name = string.Join(" ", words.Select(w => w[..1] + "."));
-            if (config.ShowLevel && unit.Level > 0) name = $"Niv. {unit.Level} {name}";
-            PlateText(config.Name, name, origin, box, 0, config.NameAlign, 1, unit.NameColor, room);
-        }
+        if (config.ShowName) PlateText(config.Name, Fill(config.NameShown, source), origin, box, 0, config.NameAlign, 1, unit.NameColor, room);
+        DrawExtraTexts(config.Texts, source, min, size, origin, box, 0, scale, 1);
 
         DrawEffects(config.Buffs, unit.Buffs, min, size, scale, 1);
         DrawEffects(config.Debuffs, unit.Debuffs, min, size, scale, 1);
-        if (config.ShowCast && unit.Cast is { } cast) DrawFrameCast(config, cast, min, max, scale);
+        if (config.ShowCast && unit.Cast is { } cast) DrawFrameCast(config, cast, source, min, max, scale);
     }
 
     // Coin haut gauche d'un élément posé contre un cadre, ou dedans.
@@ -603,7 +607,7 @@ public sealed partial class Overlay
         };
     }
 
-    private void DrawFrameCast(UnitFrameConfig config, (string Name, uint Icon, float Now, float Total, bool Interruptible) cast, Vector2 min, Vector2 max, float scale)
+    private void DrawFrameCast(UnitFrameConfig config, (string Name, uint Icon, float Now, float Total, bool Interruptible) cast, in TagSource source, Vector2 min, Vector2 max, float scale)
     {
         var draw = ImGui.GetWindowDrawList();
         var pad = 5 * scale;
@@ -622,6 +626,6 @@ public sealed partial class Overlay
         draw.AddRectFilled(from, to, ImGui.GetColorU32(config.BackColor));
         PlateFill(config.Texture, from, to, Math.Clamp(cast.Now / cast.Total, 0, 1), cast.Interruptible ? config.InterruptColor : config.CastColor);
         if (config.Border) PlateBorder(from, to, config.BorderWidth * scale, config.BorderColor);
-        CastTexts(cast, from, size, pad, 1, config.ShowCastName ? config.Cast : null, config.CastNameAlign, config.ShowCastTime ? config.CastTime : null, config.CastTimeAlign);
+        CastTexts(source, config.CastTag ?? "[sort]", config.CastTimeTag ?? "[temps]", from, size, pad, 1, config.ShowCastName ? config.Cast : null, config.CastNameAlign, config.ShowCastTime ? config.CastTime : null, config.CastTimeAlign);
     }
 }

@@ -72,6 +72,22 @@ public sealed class NameplateConfig
     public int TargetBorderWidth { get; set; } = 2;
     public Vector4 TargetBorderColor { get; set; } = Vector4.One;
 
+    // Tags des textes. Nuls : ceux qui correspondent aux anciens formats.
+    public string? NameTag { get; set; }
+    public string? LevelTag { get; set; }
+    public string? PercentTag { get; set; }
+    public string? ValueTag { get; set; }
+    public string? DistanceTag { get; set; }
+    public string? VictimTag { get; set; }
+    public string? CastTag { get; set; }
+    public string? CastTimeTag { get; set; }
+    public string? CastTargetTag { get; set; }
+    [Newtonsoft.Json.JsonIgnore] public string LevelShown => LevelTag ?? (LevelWord ? "Niv. [niveau]" : "[niveau]");
+    [Newtonsoft.Json.JsonIgnore] public string PercentShown => PercentTag ?? (PercentDecimal ? "[pourcent:precis]" : "[pourcent]");
+    [Newtonsoft.Json.JsonIgnore] public string ValueShown => ValueTag ?? ValueFormat switch { 1 => "[valeur]", 2 => "[valeur:court] / [max:court]", 3 => "[valeur] / [max]", _ => "[valeur:court]" };
+    // Textes ajoutés.
+    public List<FrameText>? Texts { get; set; }
+
     // Textes. Nuls : pas encore créés, Ready les reprend des anciens réglages.
     public bool CutName { get; set; }
     public CdText? Level { get; set; }
@@ -215,6 +231,7 @@ public sealed partial class Overlay
     private sealed class Plate
     {
         public ulong Id;
+        public IGameObject? Object;
         public Vector2 Foot;
         public string Name = string.Empty, Victim = string.Empty, CastTarget = string.Empty;
         public int Level;
@@ -423,6 +440,7 @@ public sealed partial class Overlay
             var plate = new Plate
             {
                 Id = id,
+                Object = npc,
                 Foot = foot,
                 Name = npc.Name.TextValue,
                 Level = npc.Level,
@@ -440,10 +458,7 @@ public sealed partial class Overlay
             {
                 var (name, icon) = CastLook(new Cast((byte)npc.CastActionType, npc.CastActionId, 0, 0, 0));
                 plate.Cast = (name.Length > 0 ? name : "Incantation", icon, npc.CurrentCastTime, npc.TotalCastTime, npc.IsCastInterruptible);
-                if (config.ShowCastTarget) plate.CastTarget = Plugin.Objects.SearchById(npc.CastTargetObjectId)?.Name.TextValue ?? string.Empty;
             }
-
-            if (config.ShowVictim) plate.Victim = npc.TargetObject?.Name.TextValue ?? string.Empty;
 
             ReadEffects(config, plate, npc, player);
             // Aggro : 100 % d'inimitié ; à défaut de liste (ennemi hors groupe), celui qu'il vise.
@@ -579,7 +594,7 @@ public sealed partial class Overlay
     }
 
     // Place occupée, du haut des débuffs au bas de l'incantation : sert aux chevauchements.
-    private static void Measure(NameplateConfig config, Plate plate, float global)
+    private void Measure(NameplateConfig config, Plate plate, float global)
     {
         var scale = global * plate.Scale;
         var width = config.Width * scale;
@@ -589,7 +604,7 @@ public sealed partial class Overlay
         foreach (var (wanted, count) in new[] { (config.Debuffs, plate.Effects.Count), (config.Buffs, plate.Buffs.Count) })
         {
             if (wanted == null || count == 0) continue;
-            var high = wanted.Size * 4 / 3f * scale + 3 * scale;
+            var high = wanted.Size * (Config.Mask ? 1 : 4 / 3f) * scale + 3 * scale;
             if (wanted.Place == FramePlace.Above) top += high;
             if (wanted.Place == FramePlace.Below) low = (config.ShowCast ? (config.CastGap + config.CastHeight) * scale : 0) + high;
         }
@@ -648,26 +663,24 @@ public sealed partial class Overlay
 
         PlateBorder(min, max, plate.BorderWidth * global, plate.BorderColor);
 
+        var source = Source(plate);
         if (config.ShowPercent && config.Percent is { } percent)
-            PlateText(percent, (config.PercentDecimal ? (MathF.Ceiling(life * 1000) / 10).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',') : $"{MathF.Ceiling(life * 100):0}") + " %", min, size, pad, config.PercentAlign, plate.Scale, percent.Color);
+            PlateText(percent, Fill(config.PercentShown, source), min, size, pad, config.PercentAlign, plate.Scale, percent.Color);
         if (config.ShowValue && config.Value is { } value)
-        {
-            Func<float, string> number = config.ValueFormat is 1 or 3 ? WholeNumber : PlateNumber;
-            PlateText(value, config.ValueFormat >= 2 ? $"{number(plate.Hp)} / {number(plate.MaxHp)}" : number(plate.Hp), min, size, pad, config.ValueAlign, plate.Scale, value.Color);
-        }
+            PlateText(value, Fill(config.ValueShown, source), min, size, pad, config.ValueAlign, plate.Scale, value.Color);
 
         var top = min.Y;
         var line = Snap(config.Name.Points * plate.Scale + 2 * scale);
         if (config.ShowDistance)
-            PlateText(config.Distance, $"{plate.Distance:0} m", new Vector2(min.X, top - line), new Vector2(size.X, line), 0, config.DistanceAlign, plate.Scale, config.Distance.Color);
+            PlateText(config.Distance, Fill(config.DistanceTag ?? "[distance]", source), new Vector2(min.X, top - line), new Vector2(size.X, line), 0, config.DistanceAlign, plate.Scale, config.Distance.Color);
         if (config.ShowName)
         {
             top -= line;
             // Niveau puis nom, chacun son style, alignés ensemble.
-            var level = config.ShowLevel && plate.Level > 0 && config.Level != null ? (config.LevelWord ? "Niv. " : string.Empty) + plate.Level + " " : string.Empty;
+            var level = config.ShowLevel && plate.Level > 0 && config.Level != null ? Fill(config.LevelShown, source) + " " : string.Empty;
             var before = level.Length > 0 ? TextWidth(config.Level!, level, plate.Scale) : 0;
             float? room = config.CutName ? MathF.Max(0, size.X - before) : null;
-            var name = plate.Name;
+            var name = Fill(config.NameTag ?? "[nom]", source);
             var wide = before + MathF.Min(TextWidth(config.Name, name, plate.Scale), room ?? float.MaxValue);
             var left = min.X + Snap(config.NameAlign switch { Align.Start => 0, Align.Center => (size.X - wide) / 2, _ => size.X - wide });
             // Une condition qui colore le nom colore aussi le niveau. Le décalage du nom emmène le niveau.
@@ -691,11 +704,13 @@ public sealed partial class Overlay
             DrawEffects(wanted, list, side ? new Vector2(min.X, top) : min, side ? new Vector2(size.X, below - top) : size, global, plate.Scale);
         }
 
-        if (config.ShowCastTarget && plate.Cast != null && plate.CastTarget.Length > 0)
-            PlateText(config.CastTarget, plate.CastTarget, new Vector2(min.X, below), new Vector2(size.X, Snap((config.CastTarget.Points + 4) * scale)), 0, config.CastTargetAlign, plate.Scale, config.CastTarget.Color);
+        if (config.ShowCastTarget && plate.Cast != null && Fill(config.CastTargetTag ?? "[cible:sort]", source) is { Length: > 0 } aimed)
+            PlateText(config.CastTarget, aimed, new Vector2(min.X, below), new Vector2(size.X, Snap((config.CastTarget.Points + 4) * scale)), 0, config.CastTargetAlign, plate.Scale, config.CastTarget.Color);
         if (config.ShowCastTarget) below += Snap((config.CastTarget.Points + 4) * scale);
-        if (config.ShowVictim && plate.Victim.Length > 0)
-            PlateText(config.Victim, plate.Victim, new Vector2(min.X, below), new Vector2(size.X, Snap((config.Victim.Points + 4) * scale)), 0, config.VictimAlign, plate.Scale, config.Victim.Color);
+        if (config.ShowVictim && Fill(config.VictimTag ?? "[cible]", source) is { Length: > 0 } victim)
+            PlateText(config.Victim, victim, new Vector2(min.X, below), new Vector2(size.X, Snap((config.Victim.Points + 4) * scale)), 0, config.VictimAlign, plate.Scale, config.Victim.Color);
+        if (config.ShowVictim) below += Snap((config.Victim.Points + 4) * scale);
+        DrawExtraTexts(config.Texts, source, new Vector2(min.X, top), new Vector2(size.X, below - top), min, size, pad, global, plate.Scale);
 
         if (!config.ShowCast || plate.Cast is not { } cast) return;
         var castMin = new Vector2(min.X, max.Y + MathF.Round(config.CastGap * scale));
@@ -712,20 +727,20 @@ public sealed partial class Overlay
             if (config.Border) PlateBorder(at, at + new Vector2(side), config.BorderWidth * global, config.BorderColor);
         }
 
-        CastTexts(cast, castMin, castSize, pad, plate.Scale, config.ShowCastName ? config.Cast : null, config.CastNameAlign, config.ShowCastTime ? config.CastTime : null, config.CastTimeAlign);
+        CastTexts(source, config.CastTag ?? "[sort]", config.CastTimeTag ?? "[temps]", castMin, castSize, pad, plate.Scale, config.ShowCastName ? config.Cast : null, config.CastNameAlign, config.ShowCastTime ? config.CastTime : null, config.CastTimeAlign);
     }
 
     // Nom du sort et temps restant ; le nom s'arrête avant le temps quand ils sont sur la même ligne.
-    private void CastTexts((string Name, uint Icon, float Now, float Total, bool Interruptible) cast, Vector2 min, Vector2 size, float pad, float zoom, CdText? name, Align nameAlign, CdText? time, Align timeAlign)
+    private void CastTexts(in TagSource source, string nameTag, string timeTag, Vector2 min, Vector2 size, float pad, float zoom, CdText? name, Align nameAlign, CdText? time, Align timeAlign)
     {
         var room = size.X - pad * 2;
         if (time != null)
         {
-            var wide = PlateText(time, MathF.Max(0, cast.Total - cast.Now).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ','), min, size, pad, timeAlign, zoom, time.Color).Width;
+            var wide = PlateText(time, Fill(timeTag, source), min, size, pad, timeAlign, zoom, time.Color).Width;
             if (name != null && MathF.Abs(name.Y - time.Y) < time.Points) room -= wide + pad;
         }
 
-        if (name != null) PlateText(name, cast.Name, min, size, pad, nameAlign, zoom, name.Color, room);
+        if (name != null) PlateText(name, Fill(nameTag, source), min, size, pad, nameAlign, zoom, name.Color, room);
     }
 
     // Rangée d'effets posée contre un cadre ou une nameplate. Tout est arrondi depuis le cadre : rien ne tremble quand il bouge.
@@ -735,13 +750,15 @@ public sealed partial class Overlay
         var draw = ImGui.GetWindowDrawList();
         var scale = global * zoom;
         var gap = Snap(wanted.Gap * scale);
-        // Icônes d'effet du jeu : trois quarts de large.
-        var icon = new Vector2(Snap(wanted.Size * scale), Snap(wanted.Size * 4 / 3f * scale));
+        // Même habillage que les icônes de sorts : carrées, avec le cadre de l'interface. Sinon, la forme d'origine : trois quarts de large.
+        var icon = new Vector2(Snap(wanted.Size * scale), Snap(wanted.Size * (Config.Mask ? 1 : 4 / 3f) * scale));
+        var framed = Config.Mask && !wanted.Border;
         var inside = Spot(wanted.Place, wanted.Align, Vector2.Zero, size, new Vector2(list.Count * (icon.X + gap) - gap, icon.Y), 3 * scale) + new Vector2(wanted.X, wanted.Y) * global;
         var at = min + new Vector2(Snap(inside.X), Snap(inside.Y));
         foreach (var effect in list)
         {
-            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(effect.Icon)).GetWrapOrEmpty().Handle, at, at + icon, Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
+            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(effect.Icon)).GetWrapOrEmpty().Handle, at, at + icon, Config.Mask ? new Vector2(0.12f, 0.21f) : Vector2.Zero, Config.Mask ? new Vector2(0.88f, 0.79f) : Vector2.One, ImGui.GetColorU32(Vector4.One));
+            if (framed) DrawPart(at, icon, 0, 0);
             if (wanted.Border) PlateBorder(at, at + icon, wanted.BorderWidth * global, wanted.BorderColor);
             if (wanted.ShowTime && effect.Left > 0)
                 PlateText(wanted.Time, effect.Left >= 60 ? $"{MathF.Floor(effect.Left / 60):0}m" : $"{MathF.Ceiling(effect.Left):0}", at, icon, 0, Align.Center, zoom, effect.Left <= wanted.Low ? wanted.LowColor : wanted.Time.Color);

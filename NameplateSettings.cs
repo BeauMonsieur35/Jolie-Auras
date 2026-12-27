@@ -6,7 +6,6 @@ namespace JolieAuras;
 // Onglet « Nameplates ».
 public sealed partial class SettingsWindow
 {
-    private static readonly string[] PlateHealthFormats = { "Pourcentage et valeur", "Pourcentage", "Valeur", "Valeur / maximum" };
     private static readonly string[] PlateValueFormats = { "54,0k", "54 000", "54,0k / 100,0k", "54 000 / 100 000" };
     private static readonly string[] PlateRoles = { "Tous les jobs", "Tank", "Sauf tank", "Soigneur", "DPS" };
     private static readonly string[] PlateParts = { "Barre de vie", "Bordure", "Nom" };
@@ -142,7 +141,7 @@ public sealed partial class SettingsWindow
                     SubBegin();
                     var format = Math.Clamp(c.ValueFormat, 0, PlateValueFormats.Length - 1);
                     ImGui.SetNextItemWidth(260);
-                    if (ImGui.Combo("Affichage##platehp", ref format, PlateValueFormats, PlateValueFormats.Length)) { c.ValueFormat = format; changed = true; }
+                    if (ImGui.Combo("Affichage##platehp", ref format, PlateValueFormats, PlateValueFormats.Length)) { (c.ValueFormat, c.ValueTag) = (format, null); changed = true; }
                     SubEnd();
                     Text("hp", c.Value!);
                 }

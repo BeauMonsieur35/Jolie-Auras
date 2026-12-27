@@ -8,7 +8,6 @@ public sealed partial class SettingsWindow
     private static readonly string[] FrameTabs = { "Cadre", "Couleurs", "Textes", "Effets", "Incantation" };
     private static readonly string[] FramePlaces = { "Au-dessus", "En dessous", "À gauche", "À droite", "Dans le cadre" };
     private static readonly string[] FrameColors = { "Du job", "Du rôle", "Unie" };
-    private static readonly string[] NameFormats = { "Complet", "Prénom", "Initiales" };
     private static readonly string[] LongAligns = { "Gauche", "Centre", "Droite" };
 
     private static readonly (PlateRuleType Type, string Name)[] FrameConditions =
@@ -46,15 +45,14 @@ public sealed partial class SettingsWindow
 
                 Ui.EndCard();
                 Ui.SecondColumn();
-                Ui.Card("Textes");
-                TextRow("Nom du sort", c.ShowCastName, v => c.ShowCastName = v, c.Cast, 150, 0, c.CastNameAlign, v => c.CastNameAlign = v);
-                TextRow("Temps", c.ShowCastTime, v => c.ShowCastTime = v, c.CastTime, 150, 0, c.CastTimeAlign, v => c.CastTimeAlign = v);
-                Ui.EndCard();
+                TextCard("Nom du sort", c.ShowCastName, v => c.ShowCastName = v, TextTags.Casts, c.CastTag ?? "[sort]", v => c.CastTag = v, c.Cast, c.CastNameAlign, v => c.CastNameAlign = v);
+                TextCard("Temps du sort", c.ShowCastTime, v => c.ShowCastTime = v, TextTags.Casts, c.CastTimeTag ?? "[temps]", v => c.CastTimeTag = v, c.CastTime, c.CastTimeAlign, v => c.CastTimeAlign = v);
                 break;
         }
 
         Ui.Join();
         if (tab == 1) DrawFrameConditions(c);
+        if (tab == 2) ExtraTexts(c.Texts ??= new List<FrameText>());
     }
 
     private void FrameShape(UnitFrameConfig c, PartyFrameConfig? party)
@@ -127,14 +125,9 @@ public sealed partial class SettingsWindow
 
     private void FrameTexts(UnitFrameConfig c)
     {
-        Ui.Card("Textes");
-        TextRow("Nom", c.ShowName, v => c.ShowName = v, c.Name, 300, 0, c.NameAlign, v => c.NameAlign = v);
-        Pick("Format du nom", NameFormats, c.NameFormat, v => c.NameFormat = v, "Pour les joueurs.");
-        Tog("Niveau", c.ShowLevel, v => c.ShowLevel = v);
-        TextRow("Points de vie", c.ShowHealth, v => c.ShowHealth = v, c.Health, 300, 0, c.HealthAlign, v => c.HealthAlign = v);
-        Pick("Format de la vie", PlateHealthFormats, c.HealthFormat, v => c.HealthFormat = v);
-        Ui.EndCard();
+        TextCard("Nom", c.ShowName, v => c.ShowName = v, TextTags.Names, c.NameShown, v => c.NameTag = v, c.Name, c.NameAlign, v => c.NameAlign = v);
         Ui.SecondColumn();
+        TextCard("Points de vie", c.ShowHealth, v => c.ShowHealth = v, TextTags.Life, c.HealthShown, v => c.HealthTag = v, c.Health, c.HealthAlign, v => c.HealthAlign = v);
         if (TogCard("Icône du job", c.ShowJob, v => c.ShowJob = v))
         {
             Num("Taille", c.JobSize, 10, 100, v => c.JobSize = v);
@@ -168,7 +161,18 @@ public sealed partial class SettingsWindow
             Tog("Seulement les miens", e.OnlyMine, v => e.OnlyMine = v);
             if (!plate) Tog("À dissiper seulement", e.OnlyDispel, v => e.OnlyDispel = v);
             Tog("Cacher les permanents", e.HidePermanent, v => e.HidePermanent = v, "Postures, nourriture : effets sans durée ou de plus de dix minutes.");
-            TextRow("Temps", e.ShowTime, v => e.ShowTime = v, e.Time, 150);
+            Ui.Row("Temps");
+            var shown = e.ShowTime;
+            if (Ui.Switch(ref shown)) { e.ShowTime = shown; touched = true; }
+            Style(e.Time, 0);
+            Ui.EndRow();
+            if (e.ShowTime || Ui.Collecting)
+            {
+                Num("Temps, taille", e.Time.Points, 8, 80, v => e.Time.Points = v);
+                Num("Temps, décalage X", e.Time.X, -150, 150, v => e.Time.X = v);
+                Num("Temps, décalage Y", e.Time.Y, -150, 150, v => e.Time.Y = v);
+            }
+
             Num("Bientôt fini sous", e.Low, 0, 30, v => e.Low = v, format: "%d s");
             One("Couleur, bientôt fini", e.LowColor, v => e.LowColor = v);
         }

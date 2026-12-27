@@ -347,23 +347,25 @@ public sealed partial class SettingsWindow
                 break;
             case 3:
                 Ui.Split();
-                Ui.Card("Nom");
-                TextRow("Nom", c.ShowName, v => c.ShowName = v, c.Name, 150, 0, c.NameAlign, v => c.NameAlign = v);
-                Tog("Couper les longs noms", c.CutName, v => c.CutName = v, "Le nom ne dépasse pas la largeur de la barre.");
-                TextRow("Niveau", c.ShowLevel, v => c.ShowLevel = v, c.Level!, 150);
-                Tog("Écrire « Niv. »", c.LevelWord, v => c.LevelWord = v);
+                TextCard("Nom", c.ShowName, v => c.ShowName = v, TextTags.Names, c.NameTag ?? "[nom]", v => c.NameTag = v, c.Name, c.NameAlign, v => c.NameAlign = v, more: () =>
+                    Tog("Couper les longs noms", c.CutName, v => c.CutName = v, "Le nom ne dépasse pas la largeur de la barre."));
+                if (TogCard("Niveau", c.ShowLevel, v => c.ShowLevel = v, "Collé devant le nom : il le suit quand tu le déplaces."))
+                {
+                    Seg("Affichage", new[] { "Niv. 100", "100" }, c.LevelShown == "[niveau]" ? 1 : 0, v => c.LevelTag = v == 1 ? "[niveau]" : "Niv. [niveau]");
+                    Ui.Row("Police et couleur");
+                    Style(c.Level!, 0);
+                    Ui.EndRow();
+                    Num("Taille", c.Level!.Points, 8, 80, v => c.Level!.Points = v);
+                    Num("Décalage X", c.Level.X, -300, 300, v => c.Level!.X = v);
+                    Num("Décalage Y", c.Level.Y, -300, 300, v => c.Level!.Y = v);
+                }
+
                 Ui.EndCard();
-                Ui.Card("Autres textes");
-                TextRow("Distance", c.ShowDistance, v => c.ShowDistance = v, c.Distance, 150, 0, c.DistanceAlign, v => c.DistanceAlign = v);
-                TextRow("Cible de l'ennemi", c.ShowVictim, v => c.ShowVictim = v, c.Victim, 150, 0, c.VictimAlign, v => c.VictimAlign = v);
-                Ui.EndCard();
+                TextCard("Distance", c.ShowDistance, v => c.ShowDistance = v, TextTags.All, c.DistanceTag ?? "[distance]", v => c.DistanceTag = v, c.Distance, c.DistanceAlign, v => c.DistanceAlign = v);
                 Ui.SecondColumn();
-                Ui.Card("Points de vie");
-                TextRow("Pourcentage", c.ShowPercent, v => c.ShowPercent = v, c.Percent!, 150, 0, c.PercentAlign, v => c.PercentAlign = v);
-                Tog("Une décimale", c.PercentDecimal, v => c.PercentDecimal = v);
-                TextRow("Valeur", c.ShowValue, v => c.ShowValue = v, c.Value!, 150, 0, c.ValueAlign, v => c.ValueAlign = v);
-                Pick("Format de la valeur", PlateValueFormats, c.ValueFormat, v => c.ValueFormat = v);
-                Ui.EndCard();
+                TextCard("Vie, texte 1", c.ShowPercent, v => c.ShowPercent = v, TextTags.Life, c.PercentShown, v => c.PercentTag = v, c.Percent!, c.PercentAlign, v => c.PercentAlign = v);
+                TextCard("Vie, texte 2", c.ShowValue, v => c.ShowValue = v, TextTags.Life, c.ValueShown, v => c.ValueTag = v, c.Value!, c.ValueAlign, v => c.ValueAlign = v);
+                TextCard("Cible de l'ennemi", c.ShowVictim, v => c.ShowVictim = v, TextTags.All, c.VictimTag ?? "[cible]", v => c.VictimTag = v, c.Victim, c.VictimAlign, v => c.VictimAlign = v);
                 if (TogCard("Quête ou marque", c.ShowMarker, v => c.ShowMarker = v, "Icône de quête ou de marque, avant le nom."))
                 {
                     Num("Taille", c.MarkerSize, 8, 100, v => c.MarkerSize = v);
@@ -373,6 +375,7 @@ public sealed partial class SettingsWindow
 
                 Ui.EndCard();
                 Ui.Join();
+                ExtraTexts(c.Texts ??= new List<FrameText>());
                 break;
             case 4:
                 Ui.Split();
@@ -395,11 +398,9 @@ public sealed partial class SettingsWindow
 
                 Ui.EndCard();
                 Ui.SecondColumn();
-                Ui.Card("Textes");
-                TextRow("Nom du sort", c.ShowCastName, v => c.ShowCastName = v, c.Cast, 150, 0, c.CastNameAlign, v => c.CastNameAlign = v);
-                TextRow("Temps", c.ShowCastTime, v => c.ShowCastTime = v, c.CastTime!, 150, 0, c.CastTimeAlign, v => c.CastTimeAlign = v);
-                TextRow("Cible du sort", c.ShowCastTarget, v => c.ShowCastTarget = v, c.CastTarget, 150, 0, c.CastTargetAlign, v => c.CastTargetAlign = v);
-                Ui.EndCard();
+                TextCard("Nom du sort", c.ShowCastName, v => c.ShowCastName = v, TextTags.Casts, c.CastTag ?? "[sort]", v => c.CastTag = v, c.Cast, c.CastNameAlign, v => c.CastNameAlign = v);
+                TextCard("Temps du sort", c.ShowCastTime, v => c.ShowCastTime = v, TextTags.Casts, c.CastTimeTag ?? "[temps]", v => c.CastTimeTag = v, c.CastTime!, c.CastTimeAlign, v => c.CastTimeAlign = v);
+                TextCard("Cible du sort", c.ShowCastTarget, v => c.ShowCastTarget = v, TextTags.Casts, c.CastTargetTag ?? "[cible:sort]", v => c.CastTargetTag = v, c.CastTarget, c.CastTargetAlign, v => c.CastTargetAlign = v);
                 if (TogCard("Icône du sort", c.ShowCastIcon, v => c.ShowCastIcon = v))
                 {
                     Num("Taille", c.CastIconSize, 8, 150, v => c.CastIconSize = v);

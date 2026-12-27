@@ -16,7 +16,7 @@ public sealed class GrayIcons : IDisposable
         try
         {
             var path = Plugin.Textures.GetIconPath(new GameIconLookup(iconId));
-            var file = Plugin.DataManager.GetFile<Lumina.Data.Files.TexFile>(path);
+            var file = Read(Modded(path));
             if (file != null)
             {
                 // Pixels au format B, G, R, A ; on travaille sur une copie.
@@ -41,16 +41,34 @@ public sealed class GrayIcons : IDisposable
 
     // Cadres du jeu blanchis : l'original est orange, une couleur posée dessus serait faussée (du bleu donnerait du vert sombre).
     private IDalamudTextureWrap? whiteFrame;
-    private bool whiteTried;
+    private readonly List<IDalamudTextureWrap> oldFrames = new();
+    private string whiteFrom = string.Empty;
+    private DateTime whiteAt;
+
+    // Fichier du mod d'interface (FrostUI par exemple) quand il en remplace un, sinon celui du jeu.
+    private static string Modded(string path)
+    {
+        try { return Plugin.Substitutions.GetSubstitutedPath(path) is { Length: > 0 } other ? other : path; }
+        catch { return path; }
+    }
+
+    private static Lumina.Data.Files.TexFile? Read(string path) =>
+        Path.IsPathRooted(path) ? Plugin.DataManager.GameData.GetFileFromDisk<Lumina.Data.Files.TexFile>(path) : Plugin.DataManager.GetFile<Lumina.Data.Files.TexFile>(path);
 
     public IDalamudTextureWrap? WhiteFrame()
     {
-        if (whiteTried) return whiteFrame;
-        whiteTried = true;
+        // Relu de temps en temps : le mod peut être chargé après nous, ou changé en cours de jeu.
+        if ((DateTime.UtcNow - whiteAt).TotalSeconds < 3) return whiteFrame;
+        whiteAt = DateTime.UtcNow;
+        var path = Modded("ui/uld/icona_frame_hr1.tex");
+        if (path == whiteFrom) return whiteFrame;
+        whiteFrom = path;
         try
         {
-            var file = Plugin.DataManager.GetFile<Lumina.Data.Files.TexFile>("ui/uld/icona_frame_hr1.tex");
-            if (file == null) return null;
+            var file = Read(path);
+            if (file == null) return whiteFrame;
+            // L'ancien sert peut-être encore à l'image en cours : il n'est libéré qu'à la fin.
+            if (whiteFrame != null) oldFrames.Add(whiteFrame);
             var pixels = (byte[])file.ImageData.Clone();
             for (var i = 0; i + 3 < pixels.Length; i += 4)
                 pixels[i] = pixels[i + 1] = pixels[i + 2] = Math.Max(pixels[i], Math.Max(pixels[i + 1], pixels[i + 2]));
@@ -69,5 +87,6 @@ public sealed class GrayIcons : IDisposable
         foreach (var texture in cache.Values) texture?.Dispose();
         cache.Clear();
         whiteFrame?.Dispose();
+        foreach (var old in oldFrames) old.Dispose();
     }
 }
