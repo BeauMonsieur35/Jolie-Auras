@@ -35,15 +35,15 @@ public sealed partial class SettingsWindow
         new("Interface", "Carte et quêtes", NoTabs, _ => DrawMapPage()),
         new("Interface", "Curseur", NoTabs, _ => DrawCursorPage(), () => Config.CursorRing, v => Config.CursorRing = v),
         new("Interface", "Barres du jeu", NoTabs, _ => DrawGameBarsPage()),
-        new("Interface", "Frost UI", NoTabs, _ => FrostInstaller.Draw()),
+        new("Interface", "Nameplates", new[] { "Barre", "Couleurs", "Distance", "Textes", "Effets", "Incantation" }, DrawPlatePage, () => Config.Nameplates.Enabled, v => Config.Nameplates.Enabled = v),
         new("Interface", "Général", NoTabs, _ => DrawGeneralPage()),
         new("Interface", "Profils", NoTabs, _ => DrawProfilePage()),
-        new("Expérimental", "Nameplates", new[] { "Barre", "Couleurs", "Distance", "Textes", "Effets", "Incantation" }, DrawPlatePage, () => Config.Nameplates.Enabled, v => Config.Nameplates.Enabled = v),
         new("Expérimental", "Joueur", FrameTabs, t => DrawFramePage(Config.PlayerFrame, t), () => Config.PlayerFrame.Enabled, v => Config.PlayerFrame.Enabled = v),
         new("Expérimental", "Groupe", FrameTabs, t => DrawFramePage(Config.PartyFrames, t), () => Config.PartyFrames.Enabled, v => Config.PartyFrames.Enabled = v),
         new("Expérimental", "Cible", FrameTabs, t => DrawFramePage(Config.TargetFrame, t), () => Config.TargetFrame.Enabled, v => Config.TargetFrame.Enabled = v),
         new("Expérimental", "Cible de la cible", FrameTabs, t => DrawFramePage(Config.TargetTargetFrame, t), () => Config.TargetTargetFrame.Enabled, v => Config.TargetTargetFrame.Enabled = v),
         new("Expérimental", "Focalisation", FrameTabs, t => DrawFramePage(Config.FocusFrame, t), () => Config.FocusFrame.Enabled, v => Config.FocusFrame.Enabled = v),
+        new("Expérimental", "Frost UI", NoTabs, _ => FrostInstaller.Draw()),
     };
 
     private int TabOf(PageInfo info) => Math.Clamp(pageTabs.GetValueOrDefault(info.Name), 0, Math.Max(0, info.Tabs.Length - 1));

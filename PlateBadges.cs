@@ -14,7 +14,10 @@ namespace JolieAuras;
 // Badges d'une nameplate : quête, ALÉA, bestiaire.
 public sealed partial class Overlay
 {
-    private const uint FateIcon = 60093, EmptyFateIcon = 61580, HuntIcon = 21;
+    private const uint FateIcon = 60093, HuntIcon = 21;
+
+    // Badges d'ALÉA sans sigle : le jeu en a deux séries identiques, une par taille.
+    private static bool PlainFate(uint icon) => icon is 61530 or 61538 or 61580 or 61588;
 
     private readonly Dictionary<nint, (int Marker, int Name)> gameBadges = new();
     private readonly HashSet<uint> hunted = new();
@@ -80,9 +83,9 @@ public sealed partial class Overlay
         foreach (var icon in new[] { (uint)Math.Max(0, (int)raw->NamePlateIconId), (uint)Math.Max(0, game.Marker), (uint)Math.Max(0, game.Name) })
         {
             if (icon == 0 || badges.Contains(icon)) continue;
-            if (icon is FateIcon or EmptyFateIcon or (>= 60500 and < 60600) or (>= 60720 and < 60740))
+            if (PlainFate(icon) || icon is FateIcon or (>= 60500 and < 60600) or (>= 60720 and < 60740))
             {
-                if (fate is 0 or EmptyFateIcon) fate = icon;
+                if (fate == 0 || PlainFate(fate)) fate = icon;
                 continue;
             }
 
