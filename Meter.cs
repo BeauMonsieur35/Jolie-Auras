@@ -293,6 +293,8 @@ public sealed class MeterClient : IDisposable
     public static event Action<MeterHit>? Hit;
     // Toute action lancée (lanceur, identifiant) : sert au suivi des boucliers.
     public static event Action<uint, uint>? ActionUsed;
+    // Soin annoncé par le jeu, avant qu'il s'ajoute aux PV : lanceur, action, cible, montant, critique.
+    public static event Action<uint, uint, uint, uint, bool>? HealSeen;
     // Tout le groupe est à terre : le combat recommence.
     public static event Action? Wiped;
 
@@ -361,6 +363,23 @@ public sealed class MeterClient : IDisposable
         try
         {
             if (header->ActionType == 1) ActionUsed?.Invoke(casterId, header->ActionId);
+            if (header->ActionType == 1 && HealSeen != null)
+                for (var t = 0; t < header->NumTargets && t < 32; t++)
+                {
+                    uint healed = 0;
+                    bool critical = false, hurt = false;
+                    foreach (var effect in effects[t].Effects)
+                    {
+                        if (effect.Type is 3 or 5 or 6) hurt = true;
+                        // 0x80 : l'effet revient au lanceur, pas à cette cible.
+                        if (effect.Type != 4 || (effect.Param4 & 0x80) != 0) continue;
+                        healed += (uint)(effect.Value + ((effect.Param4 & 0x40) != 0 ? effect.Param3 << 16 : 0));
+                        critical |= (effect.Param1 & 0x20) != 0;
+                    }
+
+                    if (healed > 0 && !hurt) HealSeen.Invoke(casterId, header->ActionId, targets[t].ObjectId, healed, critical);
+                }
+
             var damageOk = header->ActionType is 1 or 2; // dégâts : actions et objets seulement ; les soins passent quel que soit le type (ex. Kardia)
             // Attaque d'un ennemi sur un joueur : le combat suivant a commencé.
             if (ended && casterId >> 28 == 4 && header->ActionType == 1)

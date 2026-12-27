@@ -123,6 +123,19 @@ public sealed partial class SettingsWindow
         One("Fond", c.BackColor, v => c.BackColor = v);
         One("Bouclier", c.ShieldColor, v => c.ShieldColor = v);
         Ui.EndCard();
+
+        if (c != Config.PlayerFrame && c != Config.PartyFrames) return;
+        if (TogCard("Prédiction de soins", c.ShowHeals, v => c.ShowHeals = v, "Soins en cours d'incantation, au bout de la vie. Le montant est estimé d'après les derniers lancers du même sort : rien ne s'affiche au premier."))
+        {
+            One("Mes soins", c.MyHealColor, v => c.MyHealColor = v);
+            Ui.Row("Soins des autres");
+            var others = c.OthersHeals;
+            if (Ui.Switch(ref others)) { c.OthersHeals = others; touched = true; }
+            Tint(c.OtherHealColor, v => c.OtherHealColor = v);
+            Ui.EndRow();
+        }
+
+        Ui.EndCard();
     }
 
     private void FrameTexts(UnitFrameConfig c)

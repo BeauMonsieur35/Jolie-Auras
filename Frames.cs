@@ -64,6 +64,11 @@ public class UnitFrameConfig
     public Vector4 DpsColor { get; set; } = new(0.68f, 0.26f, 0.26f, 1f);
     public Vector4 BackColor { get; set; } = new(0x3B / 255f, 0x3B / 255f, 0x3F / 255f, 0.9f);
     public Vector4 ShieldColor { get; set; } = new(1, 1, 1, 0.35f);
+    // Prédiction de soins : cadres Joueur et Groupe seulement.
+    public bool ShowHeals { get; set; } = true;
+    public Vector4 MyHealColor { get; set; } = new(0.45f, 1f, 0.55f, 0.6f);
+    public bool OthersHeals { get; set; } = true;
+    public Vector4 OtherHealColor { get; set; } = new(0.45f, 0.78f, 1f, 0.5f);
     public bool Border { get; set; } = true;
     public int BorderWidth { get; set; } = 1;
     public Vector4 BorderColor { get; set; } = new(0, 0, 0, 1);
@@ -209,7 +214,7 @@ public sealed partial class Overlay
         public float Distance = -1; // inconnue
         public uint Job;
         public int Level;
-        public float Hp, MaxHp, Mp, MaxMp, Shield;
+        public float Hp, MaxHp, Mp, MaxMp, Shield, MyHeal, OtherHeal;
         public bool Dead, Hostile, IsTarget, Far, Player;
         public Vector4 Color, BorderColor, NameColor;
         public float BorderWidth;
@@ -243,6 +248,7 @@ public sealed partial class Overlay
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
         var party = Config.PartyFrames;
+        ReadHeals(player);
         if (party.Enabled && FrameWanted(party))
         {
             var units = ReadParty(party, player);
@@ -425,6 +431,7 @@ public sealed partial class Overlay
 
         (unit.Job, unit.Level, unit.Hp, unit.MaxHp, unit.Mp, unit.MaxMp) = (chara.ClassJob.RowId, chara.Level, chara.CurrentHp, chara.MaxHp, chara.CurrentMp, chara.MaxMp);
         unit.Shield = chara.ShieldPercentage / 100f;
+        if (config.ShowHeals && (config == Config.PlayerFrame || config == Config.PartyFrames)) (unit.MyHeal, unit.OtherHeal) = comingHeals.GetValueOrDefault(thing.EntityId);
         unit.Dead = chara.IsDead || (unit.MaxHp > 0 && unit.Hp <= 0);
         // Attaquable (action 7 : attaque automatique).
         unit.Hostile = !unit.Player && ActionManager.CanUseActionOnTarget(7, (GameObjectStruct*)thing.Address);
@@ -539,6 +546,7 @@ public sealed partial class Overlay
             Cast = enemy || config is PartyFrameConfig && index == 2 ? ("Incantation", 0, (float)(ImGui.GetTime() % 3), 3, enemy) : null,
         };
         unit.Hp = MathF.Round(unit.MaxHp * life);
+        if (config.ShowHeals && config == Config.PartyFrames) (unit.MyHeal, unit.OtherHeal) = (index is 0 or 2 ? unit.MaxHp * 0.14f : 0, index is 2 or 3 ? unit.MaxHp * 0.08f : 0);
         Add(config.Buffs, unit.Buffs, enemy ? new[] { (1202u, 12f) } : index % 3 == 0 ? new[] { (158u, 14f), (297u, 22f) } : new[] { (158u, 4f) });
         Add(config.Debuffs, unit.Debuffs, enemy ? new[] { (1200u, 18f), (1201u, 4f) } : index == 2 ? new[] { (18u, 9f) } : Array.Empty<(uint, float)>());
         ColorFrame(config, unit, rule => index == 2 && rule.Type == PlateRuleType.Dispellable);
@@ -565,6 +573,7 @@ public sealed partial class Overlay
         var life = unit.MaxHp > 0 ? Math.Clamp(unit.Hp / unit.MaxHp, 0, 1) : unit.Object is IBattleChara || unit.Far ? 0 : 1;
         draw.AddRectFilled(min, max, ImGui.GetColorU32(config.BackColor));
         PlateFill(config.Texture, min, low, life, unit.Color);
+        life = DrawHeals(config, unit, min, low, life);
         if (unit.Shield > 0 && !unit.Dead)
         {
             var from = MathF.Min(life, 1 - MathF.Min(1, unit.Shield));

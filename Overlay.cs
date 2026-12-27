@@ -43,6 +43,7 @@ public sealed partial class Overlay
         damageNumbers = new DamageNumbers(plugin);
         cooldownBook = new CooldownBook(plugin);
         MeterClient.ActionUsed += OnLastCast;
+        MeterClient.HealSeen += OnHealSeen;
         StartNameplates();
     }
 
@@ -55,6 +56,7 @@ public sealed partial class Overlay
         damageNumbers.Dispose();
         cooldownBook.Dispose();
         MeterClient.ActionUsed -= OnLastCast;
+        MeterClient.HealSeen -= OnHealSeen;
         StopNameplates();
         MouseOver(nint.Zero);
     }
