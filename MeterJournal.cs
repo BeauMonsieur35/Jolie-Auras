@@ -71,12 +71,12 @@ public sealed partial class MeterWindow
 
     private static string Pct(double value) => value.ToString("0.0", CultureInfo.InvariantCulture) + "%";
 
-    // Abréviation du job d'un joueur : celle d'IINACT si elle la donne, sinon celle lue dans le journal d'ACT.
+    // Abréviation anglaise du job d'un joueur (les couleurs sont rangées ainsi) : celle d'IINACT si elle la donne, sinon celle lue dans le journal d'ACT.
     private string JobOf(LogPlayer player)
     {
         var known = client.Current?.Combatants.FirstOrDefault(c => c.Name == player.Name);
         if (known != null && known.Job.Length > 0) return known.Job.ToUpperInvariant();
-        if (player.Job != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(player.Job, out var row))
+        if (player.Job != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>(Dalamud.Game.ClientLanguage.English).TryGetRow(player.Job, out var row))
             return row.Abbreviation.ExtractText().ToUpperInvariant();
         return "";
     }
@@ -265,7 +265,7 @@ public sealed partial class MeterWindow
     // Détail d'un joueur : une barre par compétence avec ses colonnes, puis une ligne de total.
     private void DrawJournalSkills(LogPlayer player, double seconds, float scale)
     {
-        if (!ImGui.BeginChild("##journalskills", Vector2.Zero, false)) { ImGui.EndChild(); return; }
+        if (!ImGui.BeginChild("##journalskills", Vector2.Zero, false, ImGuiWindowFlags.HorizontalScrollbar)) { ImGui.EndChild(); return; }
         var mode = journalMode;
         seconds = Math.Max(1, seconds);
         var skills = ActBook.Calibrated(player, mode, journalTotals).OrderByDescending(s => Rank(s, mode)).ThenByDescending(s => s.Amount).ToList();
@@ -329,8 +329,16 @@ public sealed partial class MeterWindow
         {
             var wide = Math.Max(ImGui.CalcTextSize(headers[k]).X, ImGui.CalcTextSize(totalCells[k]).X);
             foreach (var c in cellRows.Concat(avoidedRows)) wide = Math.Max(wide, ImGui.CalcTextSize(c[k]).X);
-            widths[k] = wide + 18 * scale;
+            widths[k] = wide;
         }
+
+        // Fenêtre étroite : les colonnes se resserrent d'abord ; si ça ne suffit pas, le tableau défile sur le côté. Rien ne se chevauche.
+        var rowHeight = MathF.Max(Math.Max(Config.MeterRowHeight, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
+        var longest = skills.Concat(avoided).Select(s => ImGui.CalcTextSize(s.Name).X).Append(ImGui.CalcTextSize("Compétence").X).Max();
+        var nameSpace = rowHeight + 8 * scale + Math.Min(longest, ImGui.GetFontSize() * 10);
+        var gap = Math.Clamp((fullWidth - nameSpace - widths.Sum()) / widths.Length, 9 * scale, 18 * scale);
+        for (var k = 0; k < widths.Length; k++) widths[k] += gap;
+        fullWidth = Math.Max(fullWidth, nameSpace + widths.Sum());
 
         float ColumnEnd(int k)
         {
@@ -346,10 +354,10 @@ public sealed partial class MeterWindow
             headDraw.AddText(head + new Vector2(ColumnEnd(k) - ImGui.CalcTextSize(headers[k]).X, 0), ImGui.GetColorU32(Ui.Muted), headers[k]);
         ImGui.Dummy(new Vector2(fullWidth, ImGui.GetTextLineHeight() + 2 * scale));
 
-        if (ImGui.BeginChild("##journalrows", Vector2.Zero, false))
+        if (ImGui.BeginChild("##journalrows", new Vector2(fullWidth + ImGui.GetStyle().ScrollbarSize, 0), false))
         {
             var draw = ImGui.GetWindowDrawList();
-            var height = MathF.Max(Math.Max(Config.MeterRowHeight, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
+            var height = rowHeight;
             var color = JobColorOf(player);
             var textColor = Config.MeterTextColor;
 
@@ -368,7 +376,10 @@ public sealed partial class MeterWindow
                     nameX = iconAt.X + side + 3 * scale;
                 }
 
+                // Nom trop long : coupé avant la première colonne, jamais sous les chiffres.
+                draw.PushClipRect(at, new Vector2(at.X + ColumnEnd(0) - ImGui.CalcTextSize(cells[0]).X - 4 * scale, at.Y + height), true);
                 Outlined(draw, new Vector2(nameX, textY), name, textColor, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
+                draw.PopClipRect();
                 for (var k = 0; k < cells.Length; k++)
                     Outlined(draw, new Vector2(at.X + ColumnEnd(k) - ImGui.CalcTextSize(cells[k]).X, textY), cells[k], textColor, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
                 draw.PopClipRect();

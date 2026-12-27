@@ -164,7 +164,8 @@ public sealed partial class SettingsWindow
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(Config.Profiles.Count <= 1 ? "Il faut garder au moins un profil." : "Ctrl + clic pour supprimer ce profil");
         if (Ui.PlaceButton("Dupliquer"))
         {
-            var copy = new Profile { Name = $"{current.Name} (copie)", Groups = Group.CopyAll(current.Groups), Bars = TrackerBar.CopyAll(current.Bars) };
+            var copy = Share.Copy(current);
+            copy.Name = $"{current.Name} (copie)";
             Config.Profiles.Add(copy);
             plugin.Assign(copy);
         }
@@ -185,7 +186,82 @@ public sealed partial class SettingsWindow
         if (Config.DefaultProfile == current.Key) users.Add("Tous ceux sans choix");
         foreach (var user in users) ImGui.TextUnformatted(user);
         Ui.EndCard();
+        DrawShareCard(current);
         Ui.Join();
+    }
+
+    private string shareNote = string.Empty;
+    private bool shareFailed;
+    // Réglages reçus avec le dernier profil importé, et ceux d'avant pour pouvoir revenir.
+    private Newtonsoft.Json.Linq.JObject? sharedSettings, settingsBefore;
+
+    // Partage par copier-coller. L'import ajoute toujours un profil : il n'écrase rien.
+    private void DrawShareCard(Profile current)
+    {
+        Ui.Card("Partager", "Le texte copié contient tes groupes, tes barres et les réglages des autres pages. Il ne contient ni tes personnages ni tes combats. Le nom du profil y figure.");
+        Ui.Row("Mon profil", "Copie le profil actif : il n'y a plus qu'à coller le texte où tu veux.");
+        if (Ui.PlaceButton("Exporter"))
+        {
+            ImGui.SetClipboardText(Share.Export(Config, current));
+            (shareNote, shareFailed) = ($"« {current.Name} » est copié : colle-le dans un message.", false);
+        }
+
+        Ui.EndRow();
+        Ui.Row("Profil reçu", "Copie d'abord le texte reçu en entier. Un nouveau profil est créé, les tiens restent dans la liste.");
+        if (Ui.PlaceButton("Importer")) ImportProfile();
+        Ui.EndRow();
+        if (sharedSettings != null)
+        {
+            Ui.Row("Ses autres réglages", "Remplace aussi tes réglages des autres pages : incantation, GCD, nameplates, journal, textes flottants... Les barres du jeu ne changent pas.");
+            if (Ui.PlaceButton("Appliquer"))
+            {
+                settingsBefore ??= Share.Settings(Config);
+                Share.Apply(Config, sharedSettings);
+                sharedSettings = null;
+                touched = true;
+                (shareNote, shareFailed) = ("Les autres réglages sont appliqués.", false);
+            }
+
+            Ui.EndRow();
+        }
+
+        if (settingsBefore != null)
+        {
+            Ui.Row("Mes réglages d'avant", "Remet tes réglages des autres pages. Possible jusqu'à la fermeture du jeu.");
+            if (Ui.PlaceButton("Remettre"))
+            {
+                Share.Apply(Config, settingsBefore);
+                settingsBefore = null;
+                touched = true;
+                (shareNote, shareFailed) = ("Tes réglages d'avant sont remis.", false);
+            }
+
+            Ui.EndRow();
+        }
+
+        if (shareNote.Length > 0) Ui.Note(shareNote, shareFailed ? new Vector4(1f, 0.6f, 0.3f, 1) : null);
+        Ui.EndCard();
+    }
+
+    private void ImportProfile()
+    {
+        if (Share.Read(ImGui.GetClipboardText()) is not { } read)
+        {
+            (shareNote, shareFailed) = ("Le texte copié n'est pas un profil JolieAuras complet.", true);
+            return;
+        }
+
+        var profile = read.Profile;
+        var name = profile.Name.Trim();
+        if (name.Length == 0) name = "Profil importé";
+        if (name.Length > 30) name = name[..30];
+        var unique = name;
+        for (var i = 2; Config.Profiles.Any(p => p.Name == unique); i++) unique = $"{name} ({i})";
+        profile.Name = unique;
+        Config.Profiles.Add(profile);
+        plugin.Assign(profile);
+        sharedSettings = read.Settings;
+        (shareNote, shareFailed) = ($"« {unique} » est importé et actif. Tes profils sont toujours dans la liste.", false);
     }
 
     private void DeleteProfile(Profile current)
