@@ -366,8 +366,12 @@ public sealed partial class SettingsWindow
                 TextCard("Vie, texte 1", c.ShowPercent, v => c.ShowPercent = v, TextTags.Life, c.PercentShown, v => c.PercentTag = v, c.Percent!, c.PercentAlign, v => c.PercentAlign = v);
                 TextCard("Vie, texte 2", c.ShowValue, v => c.ShowValue = v, TextTags.Life, c.ValueShown, v => c.ValueTag = v, c.Value!, c.ValueAlign, v => c.ValueAlign = v);
                 TextCard("Cible de l'ennemi", c.ShowVictim, v => c.ShowVictim = v, TextTags.All, c.VictimTag ?? "[cible]", v => c.VictimTag = v, c.Victim, c.VictimAlign, v => c.VictimAlign = v);
-                if (TogCard("Quête ou marque", c.ShowMarker, v => c.ShowMarker = v, "Icône de quête ou de marque, avant le nom."))
+                if (TogCard("Badges", c.ShowMarker, v => c.ShowMarker = v, "Petites icônes qui montrent que l'ennemi sert à quelque chose."))
                 {
+                    Tog("Quête", c.MarkerQuest, v => c.MarkerQuest = v, "Et les autres icônes que le jeu met sur l'ennemi.");
+                    Tog("ALÉA", c.MarkerFate, v => c.MarkerFate = v);
+                    Tog("Bestiaire", c.MarkerHunt, v => c.MarkerHunt = v, "Ennemi qu'il te reste à vaincre : page en cours de ta classe ou de ta grande compagnie.");
+                    Seg("Place", new[] { "Devant le nom", "Au-dessus" }, c.MarkerAbove ? 1 : 0, v => c.MarkerAbove = v == 1);
                     Num("Taille", c.MarkerSize, 8, 100, v => c.MarkerSize = v);
                     Num("Décalage X", c.MarkerX, -200, 200, v => c.MarkerX = v);
                     Num("Décalage Y", c.MarkerY, -200, 200, v => c.MarkerY = v);
@@ -446,7 +450,7 @@ public sealed partial class SettingsWindow
             var rule = rules[i];
             Ui.Row("##regle" + i);
             if (Ui.Order() is { } move) edit = (i, move);
-            Choice(PlateRoles, (int)rule.Role, v => rule.Role = (PlateRole)v, em * 6.6f, "role");
+            Ui.List(PlateWho(rule), () => { if (PlateWhoList(rule)) touched = true; }, em * 8.6f, "role");
             Choice(PlateParts, (int)rule.Part, v => rule.Part = (PlatePart)v, em * 6.4f, "partie");
             if (rule.Type is PlateRuleType.Threat or PlateRuleType.HealthBelow or PlateRuleType.MyEffectEnding)
             {
@@ -463,7 +467,7 @@ public sealed partial class SettingsWindow
                 rule.Value = rule.Type switch { PlateRuleType.Threat => 80, PlateRuleType.MyEffectEnding => 5, _ => 30 };
             }, em * 11.5f, "type");
             if (rule.Type is PlateRuleType.MyEffect or PlateRuleType.MyEffectMissing or PlateRuleType.MyEffectEnding or PlateRuleType.AnyEffect)
-                Ui.List(rule.Id == 0 ? "N'importe lequel" : Overlay.StatusName(rule.Id), () => { if (PlateEffectList(rule, "N'importe lequel")) touched = true; }, em * 7.5f, "effet");
+                Ui.List(rule.Id == 0 ? "N'importe lequel" : Overlay.StatusName(rule.Id), () => { if (PlateEffectList(rule, "N'importe lequel")) touched = true; }, em * 10.5f, "effet");
             if (rule.Type == PlateRuleType.NameContains)
             {
                 var text = rule.Text;

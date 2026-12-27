@@ -203,6 +203,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public CooldownBook Cooldowns => overlay.Cooldowns;
     public string MeterStatus => overlay.MeterStatus;
+    internal (System.Numerics.Vector2 Min, System.Numerics.Vector2 Max, float Name) PreviewPlate(System.Numerics.Vector2 foot, bool target, bool fighting, float fit) => overlay.PreviewPlate(foot, target, fighting, fit);
 
     private void Open() => Settings.IsOpen = true;
 

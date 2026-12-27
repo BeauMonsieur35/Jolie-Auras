@@ -127,7 +127,7 @@ public sealed partial class SettingsWindow
                 {
                     SubBegin();
                     Check("Niveau", c.ShowLevel, v => c.ShowLevel = v);
-                    Check("Icône de quête ou de marque", c.ShowMarker, v => c.ShowMarker = v);
+                    Check("Badges de quête, d'ALÉA et de bestiaire", c.ShowMarker, v => c.ShowMarker = v);
                     var align = c.NameAlign;
                     if (AlignPick("Place du nom##plate", ref align)) { c.NameAlign = align; changed = true; }
                     SubEnd();
@@ -250,9 +250,8 @@ public sealed partial class SettingsWindow
             ImGui.SetNextItemWidth(130);
             if (ImGui.Combo("##partie", ref part, PlateParts, PlateParts.Length)) { rule.Part = (PlatePart)part; changed = true; }
             ImGui.SameLine();
-            var role = (int)rule.Role;
             ImGui.SetNextItemWidth(140);
-            if (ImGui.Combo("##role", ref role, PlateRoles, PlateRoles.Length)) { rule.Role = (PlateRole)role; changed = true; }
+            if (ImGui.BeginCombo("##role", PlateWho(rule), ImGuiComboFlags.HeightLarge)) { changed |= PlateWhoList(rule); ImGui.EndCombo(); }
             ImGui.SameLine();
             if (ImGui.ArrowButton("##haut", ImGuiDir.Up) && i > 0) edit = (i, -1);
             ImGui.SameLine(0, 2);
@@ -276,6 +275,25 @@ public sealed partial class SettingsWindow
         return changed;
     }
 
+    // Pour qui vaut la condition : un rôle ou un job.
+    private string PlateWho(PlateRule rule) => rule.Job != 0 ? plugin.Data.JobName(rule.Job) : PlateRoles[Math.Clamp((int)rule.Role, 0, PlateRoles.Length - 1)];
+
+    private bool PlateWhoList(PlateRule rule)
+    {
+        var changed = false;
+        for (var i = 0; i < PlateRoles.Length; i++)
+            if (ImGui.Selectable(PlateRoles[i], rule.Job == 0 && (int)rule.Role == i)) { (rule.Role, rule.Job) = ((PlateRole)i, 0); changed = true; }
+        var category = string.Empty;
+        foreach (var job in plugin.Data.Jobs())
+        {
+            if (job.Category is "Artisanat" or "Récolte") continue;
+            if (category != job.Category) { category = job.Category; ImGui.Spacing(); ImGui.TextColored(Ui.Gold, category); }
+            if (ImGui.Selectable($"{job.Name}##job{job.Id}", rule.Job == job.Id)) { (rule.Role, rule.Job) = (PlateRole.All, job.Id); changed = true; }
+        }
+
+        return changed;
+    }
+
     private bool PlateEffectPick(PlateRule rule)
     {
         const string any = "N'importe quel débuff";
@@ -294,10 +312,22 @@ public sealed partial class SettingsWindow
         var changed = false;
         if (castSearch.Length == 0 && ImGui.Selectable(any, rule.Id == 0)) { rule.Id = 0; changed = true; }
         var job = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
-        foreach (var result in (buffs ? plugin.Data.SearchStatuses(Kind.Buff, castSearch, job, castSearch.Length > 1) : Array.Empty<SearchResult>()).Concat(plugin.Data.SearchStatuses(Kind.Debuff, castSearch, job, castSearch.Length > 1)).DistinctBy(r => r.Name).ToList())
+        if (rule.Job != 0 && !buffs) job = rule.Job;
+        // « Mon effet » : seulement ce que les joueurs posent. « N'importe qui » : aussi les effets des monstres.
+        IEnumerable<SearchResult> Find(Kind kind) => rule.Type == PlateRuleType.AnyEffect
+            ? plugin.Data.SearchStatuses(kind, castSearch, job, castSearch.Length > 1)
+            : plugin.Data.SearchOwnStatuses(kind, castSearch, job);
+        foreach (var result in (buffs ? Find(Kind.Buff) : Array.Empty<SearchResult>()).Concat(Find(Kind.Debuff)).DistinctBy(r => r.Name).ToList())
         {
             if (!ImGui.Selectable($"{result.Name}##{result.Id}", result.Id == rule.Id)) continue;
             rule.Id = result.Id;
+            // Débuff d'un seul job : la condition ne vaut que pour lui.
+            if (!buffs && rule is { Job: 0, Role: PlateRole.All, Type: not PlateRuleType.AnyEffect })
+            {
+                var owners = plugin.Data.Jobs().Where(j => j.Category is not ("Artisanat" or "Récolte") && plugin.Data.JobStatuses(j.Id).Any(s => s.Id == result.Id)).Take(2).ToList();
+                if (owners.Count == 1) rule.Job = owners[0].Id;
+            }
+
             changed = true;
         }
 

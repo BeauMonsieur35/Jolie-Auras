@@ -20,9 +20,9 @@ public sealed unsafe class Hotbars : IDisposable
     private const int InventoryKey = 100;
     private const string InventoryAddon = "_BagWidget";
 
-    // Cadres du jeu remplacés par ceux de JolieAuras : groupe, cible (en un ou plusieurs morceaux) et focalisation.
+    // Cadres du jeu remplacés par ceux de JolieAuras : groupe, cible (en un ou plusieurs morceaux) focalisation, et barre de PV et de PM.
     private const int FrameKey = 101;
-    private static readonly string[] FrameAddons = { "_PartyList", "_TargetInfo", "_TargetInfoMainTarget", "_TargetInfoBuffDebuff", "_TargetInfoCastBar", "_FocusTargetInfo" };
+    private static readonly string[] FrameAddons = { "_PartyList", "_TargetInfo", "_TargetInfoMainTarget", "_TargetInfoBuffDebuff", "_TargetInfoCastBar", "_FocusTargetInfo", "_ParameterWidget" };
 
     public Hotbars() => Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, FrameAddons, KeepHidden);
 
@@ -57,7 +57,10 @@ public sealed unsafe class Hotbars : IDisposable
         Apply(InventoryKey, Find(InventoryAddon), config.InventoryMode, editing, combat);
         for (var i = 0; i < FrameAddons.Length; i++)
         {
-            UnitFrameConfig frame = i == 0 ? config.PartyFrames : i == FrameAddons.Length - 1 ? config.FocusFrame : config.TargetFrame;
+            UnitFrameConfig frame = FrameAddons[i] switch
+            {
+                "_PartyList" => config.PartyFrames, "_FocusTargetInfo" => config.FocusFrame, "_ParameterWidget" => config.PlayerFrame, _ => config.TargetFrame,
+            };
             Apply(FrameKey + i, Find(FrameAddons[i]), frame.Enabled && frame.HideGame ? BarMode.Never : BarMode.Normal, editing, combat);
         }
     }

@@ -98,9 +98,11 @@ public sealed partial class SettingsWindow
         if (party != null) Tog("Hors groupe", party.ShowSolo, v => party.ShowSolo = v, "S'affiche aussi quand je suis seul.");
         Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
         if (c != Config.TargetTargetFrame)
-            Tog("Cacher celui du jeu", c.HideGame, v => c.HideGame = v, c == Config.TargetFrame ? "Avec ses effets, son incantation et la cible de la cible." : string.Empty);
+            Tog("Cacher celui du jeu", c.HideGame, v => c.HideGame = v, c == Config.PlayerFrame ? "La barre de PV et de PM." : c == Config.TargetFrame ? "Avec ses effets, son incantation et la cible de la cible." : string.Empty);
         Ui.EndCard();
 
+        // On n'est jamais loin de soi-même.
+        if (c == Config.PlayerFrame && !Ui.Collecting) return;
         Ui.Card("Distance");
         Num("Ma portée", c.Range, 3, 50, v => c.Range = v, format: "%d m");
         Num("Hors de portée", c.RangeAlpha, 10, 100, v => c.RangeAlpha = v, "Opacité du cadre quand il est trop loin.", "%d %%");
@@ -183,7 +185,7 @@ public sealed partial class SettingsWindow
     private void DrawFrameConditions(UnitFrameConfig c)
     {
         var rules = c.AllRules;
-        if (Ui.CardButton("Conditions", "+ Condition", "Pour chaque partie du cadre, la première condition vraie donne sa couleur.\nLe rôle est celui de la personne affichée.")) { rules.Add(new PlateRule { Type = PlateRuleType.MyEffect }); touched = true; }
+        if (Ui.CardButton("Conditions", "+ Condition", "Pour chaque partie du cadre, la première condition vraie donne sa couleur.\nLe rôle ou le job est celui de la personne affichée ; sur un ennemi, c'est le mien.")) { rules.Add(new PlateRule { Type = PlateRuleType.MyEffect }); touched = true; }
         (int, int)? edit = null;
         var em = ImGui.GetFontSize();
         var names = FrameConditions.Select(f => f.Name).ToArray();
@@ -192,7 +194,7 @@ public sealed partial class SettingsWindow
             var rule = rules[i];
             Ui.Row("##regle" + i);
             if (Ui.Order() is { } move) edit = (i, move);
-            Choice(PlateRoles, (int)rule.Role, v => rule.Role = (PlateRole)v, em * 6.6f, "role");
+            Ui.List(PlateWho(rule), () => { if (PlateWhoList(rule)) touched = true; }, em * 8.6f, "role");
             Choice(PlateParts, (int)rule.Part, v => rule.Part = (PlatePart)v, em * 6.4f, "partie");
             if (rule.Type is PlateRuleType.HealthBelow or PlateRuleType.MyEffectEnding)
             {
@@ -209,7 +211,7 @@ public sealed partial class SettingsWindow
                 rule.Value = rule.Type == PlateRuleType.MyEffectEnding ? 5 : 30;
             }, em * 11.5f, "type");
             if (rule.Type is PlateRuleType.MyEffect or PlateRuleType.MyEffectMissing or PlateRuleType.MyEffectEnding or PlateRuleType.AnyEffect)
-                Ui.List(rule.Id == 0 ? "N'importe lequel" : Overlay.StatusName(rule.Id), () => { if (PlateEffectList(rule, "N'importe lequel", true)) touched = true; }, em * 7.5f, "effet");
+                Ui.List(rule.Id == 0 ? "N'importe lequel" : Overlay.StatusName(rule.Id), () => { if (PlateEffectList(rule, "N'importe lequel", true)) touched = true; }, em * 10.5f, "effet");
             if (rule.Type == PlateRuleType.NameContains)
             {
                 var text = rule.Text;

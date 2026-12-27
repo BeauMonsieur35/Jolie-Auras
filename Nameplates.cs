@@ -34,6 +34,8 @@ public sealed class PlateRule
 {
     public PlateRuleType Type { get; set; }
     public PlateRole Role { get; set; }
+    // Un seul job (0 : selon le rôle).
+    public uint Job { get; set; }
     public PlatePart Part { get; set; }
     // Pourcentage ou secondes, selon la condition.
     public float Value { get; set; } = 30;
@@ -41,6 +43,11 @@ public sealed class PlateRule
     public uint Id { get; set; }
     public string Text { get; set; } = string.Empty;
     public Vector4 Color { get; set; } = new(0.9f, 0.5f, 0.12f, 1f);
+
+    public bool Fits(byte role, uint job) => Job != 0 ? GameData.SameJob(Job, job) : Role switch
+    {
+        PlateRole.Tank => role == 1, PlateRole.NotTank => role != 1, PlateRole.Healer => role == 4, PlateRole.Dps => role is 2 or 3, _ => true,
+    };
 }
 
 // Nameplates des ennemis.
@@ -110,6 +117,11 @@ public sealed class NameplateConfig
     public CdText Victim { get; set; } = new() { Font = Fonts.Expressway, Points = 14 };
     // Icône de quête ou de marque (taille 0 : pas encore calculée).
     public int MarkerSize { get; set; }
+    public bool MarkerQuest { get; set; } = true;
+    public bool MarkerFate { get; set; } = true;
+    public bool MarkerHunt { get; set; } = true;
+    // Au-dessus de la nameplate au lieu de devant le nom.
+    public bool MarkerAbove { get; set; }
     public int MarkerX { get; set; }
     public int MarkerY { get; set; }
 
@@ -235,7 +247,7 @@ public sealed partial class Overlay
         public Vector2 Foot;
         public string Name = string.Empty, Victim = string.Empty, CastTarget = string.Empty;
         public int Level;
-        public uint Marker;
+        public List<uint> Badges = new();
         public float Hp, MaxHp, Shield, Distance, Alpha = 1, Scale = 1, Lift;
         public bool IsTarget, InCombat;
         public Vector4 Color, BorderColor, NameColor;
@@ -322,7 +334,7 @@ public sealed partial class Overlay
         }
     }
 
-    private void DrawNameplates(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers)
+    private void DrawNameplates(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers, ref nint hovered)
     {
         var config = Config.Nameplates;
         plateOwners.Clear();
@@ -332,8 +344,8 @@ public sealed partial class Overlay
         var time = ImGui.GetTime();
         platesAt = time;
         var plates = ReadPlates(config, player, time);
-        // Réglages ouverts sans ennemi autour : un exemple, pour voir ce qu'on change.
-        if (plates.Count == 0 && !Config.Locked) plates.Add(SamplePlate(config, player));
+        // Ancien design des réglages : l'exemple est à l'écran. Le nouveau a son aperçu à côté de la fenêtre.
+        if (plates.Count == 0 && !Config.Locked && Config.OldSettings) plates.Add(SamplePlate(config, player.Level, true, true));
 
         var scale = ImGuiHelpers.GlobalScale;
         foreach (var plate in plates) Measure(config, plate, scale);
@@ -349,6 +361,7 @@ public sealed partial class Overlay
         if (ImGui.Begin("##jolienameplates", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
             // Les plus lointaines d'abord, la cible en dernier : elle passe devant.
+            var mouse = ImGui.GetMousePos();
             foreach (var plate in plates.OrderBy(p => p.IsTarget).ThenByDescending(p => p.Distance))
             {
                 var up = new Vector2(0, plate.Lift);
@@ -357,6 +370,8 @@ public sealed partial class Overlay
                 ImGui.PushStyleVar(ImGuiStyleVar.Alpha, plate.Alpha);
                 DrawPlate(config, plate, scale);
                 ImGui.PopStyleVar();
+                // La dernière dessinée est devant.
+                if (plate.Object is { } npc && mouse.X >= min.X && mouse.X <= max.X && mouse.Y >= min.Y && mouse.Y <= max.Y) hovered = npc.Address;
             }
         }
 
@@ -375,6 +390,12 @@ public sealed partial class Overlay
         if (state != null)
             for (var i = 0; i < Math.Min(state->Hater.HaterCount, state->Hater.Haters.Length); i++)
                 threat[state->Hater.Haters[i].EntityId] = state->Hater.Haters[i].Enmity;
+
+        if (config.ShowMarker)
+        {
+            ReadGameBadges();
+            if (config.MarkerHunt) ReadHunted(player, time);
+        }
 
         var target = Plugin.Targets.Target?.GameObjectId ?? 0;
         var focus = Plugin.Targets.FocusTarget?.GameObjectId ?? 0;
@@ -444,7 +465,7 @@ public sealed partial class Overlay
                 Foot = foot,
                 Name = npc.Name.TextValue,
                 Level = npc.Level,
-                Marker = raw->NamePlateIconId,
+                Badges = BadgesOf(config, npc),
                 Hp = npc.CurrentHp,
                 MaxHp = MathF.Max(1, npc.MaxHp),
                 Shield = npc.ShieldPercentage / 100f,
@@ -483,7 +504,7 @@ public sealed partial class Overlay
                 PlateRuleType.OutOfCombat => !fighting,
                 PlateRuleType.NameContains => rule.Text.Trim().Length > 0 && GameData.Found(plate.Name, rule.Text),
                 _ => false,
-            }, role);
+            }, role, player.ClassJob.RowId);
             plates.Add(plate);
         }
 
@@ -491,7 +512,7 @@ public sealed partial class Overlay
     }
 
     // Couleurs de base, puis première règle vraie pour chaque partie.
-    private static void ColorPlate(NameplateConfig config, Plate plate, Func<PlateRule, bool> holds, byte role)
+    private static void ColorPlate(NameplateConfig config, Plate plate, Func<PlateRule, bool> holds, byte role, uint job)
     {
         plate.Color = plate.InCombat ? config.Color : config.IdleColor;
         plate.NameColor = config.Name.Color;
@@ -503,8 +524,7 @@ public sealed partial class Overlay
         foreach (var rule in config.AllRules)
         {
             if (rule.Part switch { PlatePart.Health => bar, PlatePart.Border => border, _ => name }) continue;
-            var mine = rule.Role switch { PlateRole.Tank => role == 1, PlateRole.NotTank => role != 1, PlateRole.Healer => role == 4, PlateRole.Dps => role is 2 or 3, _ => true };
-            if (!mine || !holds(rule)) continue;
+            if (!rule.Fits(role, job) || !holds(rule)) continue;
             switch (rule.Part)
             {
                 case PlatePart.Health: plate.Color = rule.Color; bar = true; break;
@@ -577,19 +597,22 @@ public sealed partial class Overlay
         return length > 1 && BGCollisionModule.RaycastMaterialFilter(eye, way / length, out _, length - 0.5f);
     }
 
-    private static Plate SamplePlate(NameplateConfig config, IBattleChara player)
+    private static Plate SamplePlate(NameplateConfig config, int level, bool target, bool fighting)
     {
         var viewport = ImGui.GetMainViewport();
         var plate = new Plate
         {
             Foot = viewport.Pos + new Vector2(viewport.Size.X / 2, viewport.Size.Y * 0.3f),
-            Name = "Ennemi d'exemple", Victim = "Ma cible", CastTarget = "Cible du sort", Distance = 12, Level = player.Level, Hp = 54000, MaxHp = 100000, IsTarget = true, InCombat = true, Scale = config.TargetScale / 100f,
-            Cast = ("Incantation", 0, (float)(ImGui.GetTime() % 3), 3, true),
+            Name = "Ennemi d'exemple", Victim = "Ma cible", CastTarget = "Cible du sort", Distance = 12, Level = level, Hp = 54000, MaxHp = 100000, IsTarget = target, InCombat = fighting, Scale = target ? config.TargetScale / 100f : 1,
+            Cast = !fighting ? null : ("Incantation", 0, (float)(ImGui.GetTime() % 3), 3, true),
         };
+        if (config.MarkerQuest) plate.Badges.Add(71201);
+        if (config.MarkerFate) plate.Badges.Add(60501);
+        if (config.MarkerHunt) plate.Badges.Add(HuntIcon);
         foreach (var (id, left, buff) in new[] { (1200u, 18f, false), (1201u, 4f, false), (49u, 25f, true) })
             if ((buff ? config.Buffs.Show : config.Debuffs?.Show == true) && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(id, out var row) && row.Icon != 0)
                 (buff ? plate.Buffs : plate.Effects).Add(new PlateEffect(row.Icon, left, true));
-        ColorPlate(config, plate, _ => false, 0);
+        ColorPlate(config, plate, _ => false, 0, 0);
         return plate;
     }
 
@@ -609,6 +632,7 @@ public sealed partial class Overlay
             if (wanted.Place == FramePlace.Below) low = (config.ShowCast ? (config.CastGap + config.CastHeight) * scale : 0) + high;
         }
 
+        if (config.ShowMarker && config.MarkerAbove && plate.Badges.Count > 0) top += (config.MarkerSize + 2) * scale;
         plate.Foot += new Vector2(config.OffsetX, -config.OffsetY) * global;
         plate.Min = new Vector2(plate.Foot.X - width / 2, plate.Foot.Y - top);
         plate.Max = new Vector2(plate.Foot.X + width / 2, plate.Foot.Y + low);
@@ -673,6 +697,8 @@ public sealed partial class Overlay
         var line = Snap(config.Name.Points * plate.Scale + 2 * scale);
         if (config.ShowDistance)
             PlateText(config.Distance, Fill(config.DistanceTag ?? "[distance]", source), new Vector2(min.X, top - line), new Vector2(size.X, line), 0, config.DistanceAlign, plate.Scale, config.Distance.Color);
+        // Nom caché : les badges se mettent quand même sur sa ligne.
+        var nameLeft = new Vector2(min.X, top - line);
         if (config.ShowName)
         {
             top -= line;
@@ -686,14 +712,14 @@ public sealed partial class Overlay
             // Une condition qui colore le nom colore aussi le niveau. Le décalage du nom emmène le niveau.
             if (level.Length > 0) PlateText(config.Level!, level, new Vector2(left + config.Name.X, top + config.Name.Y), new Vector2(before, line), 0, Align.Start, plate.Scale, plate.NameColor != config.Name.Color ? plate.NameColor : config.Level!.Color);
             PlateText(config.Name, name, new Vector2(left + Snap(before), top), new Vector2(wide - before, line), 0, Align.Start, plate.Scale, plate.NameColor, room);
-            if (config.ShowMarker && plate.Marker != 0)
-            {
-                // Icône de quête ou marque posée sur l'ennemi, avant son nom.
-                var side = Snap(config.MarkerSize * scale);
-                var at = new Vector2(left + config.Name.X - side + Snap(config.MarkerX * global - 2 * scale), top + config.Name.Y + Snap((line - side) / 2 + config.MarkerY * global));
-                draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(plate.Marker)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
-            }
+            nameLeft = new Vector2(left + config.Name.X, top + config.Name.Y);
         }
+
+        // Au-dessus : plus haut que les effets quand il y en a.
+        var roof = top;
+        foreach (var (wanted, list) in new[] { (config.Debuffs, plate.Effects), (config.Buffs, plate.Buffs) })
+            if (wanted is { Show: true, Place: FramePlace.Above } && list.Count > 0) roof = MathF.Min(roof, top - Snap(wanted.Size * (Config.Mask ? 1 : 4 / 3f) * scale) - Snap(3 * scale) + MathF.Min(0, Snap(wanted.Y * global)));
+        DrawBadges(config, plate.Badges, nameLeft, line, new Vector2(min.X + Snap(size.X / 2), roof), global, scale);
 
         // Au-dessus du nom, sous la place de l'incantation, ou de chaque côté de la barre.
         var below = max.Y + (config.ShowCast ? Snap(config.CastGap * scale) + MathF.Max(2, Snap(config.CastHeight * scale)) : 0);

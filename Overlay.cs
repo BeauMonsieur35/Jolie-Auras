@@ -168,8 +168,10 @@ public sealed partial class Overlay
         DrawFates(covers);
         DrawCursorRing(player, target);
         // En dernier : la fenêtre créée après les autres se range derrière elles.
-        DrawFrames(player, covers);
-        DrawNameplates(player, covers);
+        nint overFrame = nint.Zero, overPlate = nint.Zero;
+        DrawFrames(player, covers, ref overFrame);
+        DrawNameplates(player, covers, ref overPlate);
+        MouseOver(overFrame != nint.Zero || ImGui.GetIO().WantCaptureMouse ? overFrame : overPlate, overFrame == nint.Zero);
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);
 

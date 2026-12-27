@@ -41,7 +41,7 @@ public sealed class FrameEffects
     public Vector4 LowColor { get; set; } = new(1f, 0.45f, 0.38f, 1f);
 }
 
-// Cadre d'un joueur ou d'un ennemi : groupe, cible, cible de la cible, focalisation.
+// Cadre d'un joueur ou d'un ennemi : moi, groupe, cible, cible de la cible, focalisation.
 public class UnitFrameConfig
 {
     public bool Enabled { get; set; }
@@ -140,6 +140,14 @@ public class UnitFrameConfig
         Debuffs = new FrameEffects { OnlyMine = true, Size = 28, Max = 10, Y = 26 },
     };
 
+    // Mon personnage : sa mana, tous ses effets ; mon incantation a déjà sa propre barre.
+    public static UnitFrameConfig ForPlayer() => new()
+    {
+        Position = new Vector2(480, 640), ShowMana = true, ManaHealers = false, ShowCast = false,
+        Buffs = new FrameEffects { Place = FramePlace.Above, Max = 10 },
+        Debuffs = new FrameEffects { Size = 28, Max = 10, Y = 4 },
+    };
+
     // Cible de la cible et focalisation : plus petits, sans buffs.
     public static UnitFrameConfig Small(float x, float y) => new()
     {
@@ -209,7 +217,7 @@ public sealed partial class Overlay
         public (string Name, uint Icon, float Now, float Total, bool Interruptible)? Cast;
     }
 
-    private Vector2? partyDrag, targetDrag, targetTargetDrag, focusDrag;
+    private Vector2? playerDrag, partyDrag, targetDrag, targetTargetDrag, focusDrag;
     private nint frameHover; // dernier joueur donné au jeu comme « sous la souris »
 
     // Place de chaque membre, dans l'écran : sert aussi au cooldown tracker.
@@ -229,9 +237,9 @@ public sealed partial class Overlay
         }).ToList();
     }
 
-    private void DrawFrames(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers)
+    private void DrawFrames(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers, ref nint hovered)
     {
-        var hovered = nint.Zero;
+        var under = hovered;
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
         var party = Config.PartyFrames;
@@ -239,7 +247,7 @@ public sealed partial class Overlay
         {
             var units = ReadParty(party, player);
             var spots = PartySpots(units.Count);
-            DrawFrameList("groupe", party, units, spots, covers, ref hovered);
+            DrawFrameList("groupe", party, units, spots, covers, ref under);
             if (!Config.Locked && spots.Count > 0)
             {
                 var low = spots[0].Pos;
@@ -249,10 +257,11 @@ public sealed partial class Overlay
         }
 
         var target = Plugin.Targets.Target ?? Plugin.Targets.SoftTarget;
+        Single("joueur", Config.PlayerFrame, player, ref playerDrag);
         Single("cible", Config.TargetFrame, target, ref targetDrag);
         Single("cibledecible", Config.TargetTargetFrame, target?.TargetObject, ref targetTargetDrag);
         Single("focus", Config.FocusFrame, Plugin.Targets.FocusTarget, ref focusDrag);
-        MouseOver(hovered);
+        hovered = under;
 
         void Single(string id, UnitFrameConfig config, IGameObject? who, ref Vector2? drag)
         {
@@ -264,20 +273,23 @@ public sealed partial class Overlay
             else return;
             var at = new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
             var size = new Vector2(MathF.Round(config.Width * scale), MathF.Round(config.Height * scale));
-            DrawFrameList(id, config, new List<FrameUnit> { unit }, new() { (at, size) }, covers, ref hovered);
+            DrawFrameList(id, config, new List<FrameUnit> { unit }, new() { (at, size) }, covers, ref under);
             if (!Config.Locked) DragModule("cadre" + id, viewport.Pos + at, size, config.Position, ref drag, p => config.Position = p);
         }
     }
 
     private bool FrameWanted(UnitFrameConfig config) => !Config.Locked || !config.CombatOnly || Plugin.Condition[ConditionFlag.InCombat];
 
-    // Le jeu connaît le joueur survolé : les macros <mo> marchent sur les cadres.
-    private unsafe void MouseOver(nint now)
+    // Le jeu connaît la personne survolée : les macros <mo> et les plugins comme Redirect marchent sur les cadres et les nameplates.
+    // « weak » (nameplates) : ne remplace pas ce que l'interface du jeu a déjà sous la souris.
+    private unsafe void MouseOver(nint now, bool weak = false)
     {
-        if (now == frameHover) { if (now == nint.Zero) return; }
+        if (now == nint.Zero && frameHover == nint.Zero) return;
         var ui = UIModule.Instance();
         var pronouns = ui == null ? null : ui->GetPronounModule();
         if (pronouns == null) return;
+        var known = (nint)pronouns->UiMouseOverTarget;
+        if (weak && known != nint.Zero && known != frameHover) now = nint.Zero;
         if (now != nint.Zero) pronouns->UiMouseOverTarget = (GameObjectStruct*)now;
         // Seulement si c'est encore le nôtre : le jeu a pu en mettre un autre.
         else if ((nint)pronouns->UiMouseOverTarget == frameHover) pronouns->UiMouseOverTarget = null;
@@ -499,13 +511,13 @@ public sealed partial class Overlay
         unit.BorderColor = marked ? config.TargetBorderColor : config.BorderColor;
         unit.BorderWidth = marked ? config.TargetBorderWidth : config.Border ? config.BorderWidth : 0;
 
+        var me = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
         bool bar = false, border = false, name = false;
         foreach (var rule in config.AllRules)
         {
             if (rule.Part switch { PlatePart.Health => bar, PlatePart.Border => border, _ => name }) continue;
-            // Ici, le rôle est celui de la personne du cadre.
-            var fits = rule.Role switch { PlateRole.Tank => role == 1, PlateRole.NotTank => role != 1, PlateRole.Healer => role == 4, PlateRole.Dps => role is 2 or 3, _ => true };
-            if (!fits || !holds(rule)) continue;
+            // Ici, le rôle ou le job est celui de la personne du cadre ; sur un ennemi, c'est le mien.
+            if (!rule.Fits(unit.Hostile ? RoleOf(me) : role, unit.Hostile ? me : unit.Job) || !holds(rule)) continue;
             switch (rule.Part)
             {
                 case PlatePart.Health: unit.Color = rule.Color; bar = true; break;

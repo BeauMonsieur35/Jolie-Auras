@@ -38,6 +38,7 @@ public sealed partial class SettingsWindow
         new("Interface", "Général", NoTabs, _ => DrawGeneralPage()),
         new("Interface", "Profils", NoTabs, _ => DrawProfilePage()),
         new("Expérimental", "Nameplates", new[] { "Barre", "Couleurs", "Distance", "Textes", "Effets", "Incantation" }, DrawPlatePage, () => Config.Nameplates.Enabled, v => Config.Nameplates.Enabled = v),
+        new("Expérimental", "Joueur", FrameTabs, t => DrawFramePage(Config.PlayerFrame, t), () => Config.PlayerFrame.Enabled, v => Config.PlayerFrame.Enabled = v),
         new("Expérimental", "Groupe", FrameTabs, t => DrawFramePage(Config.PartyFrames, t), () => Config.PartyFrames.Enabled, v => Config.PartyFrames.Enabled = v),
         new("Expérimental", "Cible", FrameTabs, t => DrawFramePage(Config.TargetFrame, t), () => Config.TargetFrame.Enabled, v => Config.TargetFrame.Enabled = v),
         new("Expérimental", "Cible de la cible", FrameTabs, t => DrawFramePage(Config.TargetTargetFrame, t), () => Config.TargetTargetFrame.Enabled, v => Config.TargetTargetFrame.Enabled = v),
@@ -63,6 +64,7 @@ public sealed partial class SettingsWindow
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         var shown = ImGui.Begin("JolieAuras###jolieaurasettings3", ref IsOpen, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse);
         ImGui.PopStyleVar();
+        var (windowAt, windowSize) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
         if (shown)
         {
             var top = MathF.Round(46 * scale);
@@ -98,6 +100,7 @@ public sealed partial class SettingsWindow
         }
 
         ImGui.End();
+        if (shown && Pages[page].Name == "Nameplates" && settingSearch.Trim().Length == 0) DrawPlatePanel(windowAt, windowSize);
         ImGui.PopStyleVar();
         Ui.PopFields();
         Ui.PopStyle();

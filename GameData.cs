@@ -112,12 +112,26 @@ public sealed class GameData
             var ids = members.Select(r => r.RowId).ToHashSet();
             foreach (var id in ids) sameName[id] = ids;
             // Nom proposé : celui de la ligne connue la plus récente, sinon le plus court (la version de base).
-            var first = members.Where(r => preferred.Contains(r.RowId)).Concat(members.OrderBy(r => r.Name.ExtractText().Length).ThenBy(r => r.RowId)).First();
+            if (members.All(r => Junk(r))) continue;
+            members = members.OrderBy(r => Junk(r)).ToList();
+            var first = members.Where(r => !Junk(r) && preferred.Contains(r.RowId)).Concat(members.OrderBy(r => Junk(r)).ThenBy(r => r.Name.ExtractText().Length).ThenBy(r => r.RowId)).First();
             statuses.Add(new SearchResult(first.RowId, first.Icon, first.Name.ExtractText()));
             statusCategories[first.RowId] = members.Select(r => r.StatusCategory).ToHashSet();
             statusAliases[first.RowId] = members.Select(r => r.Name.ExtractText()).Distinct().ToList();
         }
     }
+
+    // Effets qui n'ont rien à faire dans les listes : ceux du JcJ (leurs icônes ont leur propre plage) et les restes jamais traduits du japonais.
+    private bool Junk(StatusRow row) =>
+        row.Icon is >= 214700 and < 215000
+        || row.ClassJobCategory.RowId is >= 121 and <= 125 // actions de rôle du JcJ
+        || (data.Language != ClientLanguage.Japanese && row.Name.ExtractText().Any(c => c is '●' or '○' or >= '\u2E80'));
+
+    private List<SearchResult>? everyJobStatus;
+
+    // Effets de n'importe quel job, sans ceux des monstres et des missions.
+    public List<SearchResult> AllJobStatuses() =>
+        everyJobStatus ??= Jobs().Where(j => j.Category is not ("Artisanat" or "Récolte")).SelectMany(j => JobStatuses(j.Id)).DistinctBy(s => s.Id).ToList();
 
     // Autres noms des effets regroupés (la recherche les trouve aussi).
     private readonly Dictionary<uint, List<string>> statusAliases = new();
@@ -210,6 +224,16 @@ public sealed class GameData
             .Where(r => Matches(kind, r))
             .Where(r => Found(r.Name, text) || (statusAliases.TryGetValue(r.Id, out var aliases) && aliases.Any(a => Found(a, text))))
             .Take(200);
+
+    // Même recherche, parmi les effets que les joueurs posent.
+    public IEnumerable<SearchResult> SearchOwnStatuses(Kind kind, string text, uint job) =>
+        (text.Length > 1 ? AllJobStatuses() : JobStatuses(job))
+            .Where(r => Matches(kind, r))
+            .Where(r => Found(r.Name, text) || (statusAliases.TryGetValue(r.Id, out var aliases) && aliases.Any(a => Found(a, text))));
+
+    // Le job, ou sa classe de départ (mage blanc : élémentaliste).
+    public static bool SameJob(uint wanted, uint job) =>
+        wanted == job || (job != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(wanted, out var row) && row.ClassJobParent.RowId == job);
 
     // Liste d'ajout d'une recharge : actions du job, non assignables, de rôle, puis (en cherchant) toutes les autres du jeu.
     public enum Shelf { Job, Extra, Role, Other }

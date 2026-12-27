@@ -248,7 +248,8 @@ public sealed class Config : IPluginConfiguration
     public CastBarConfig CastBar { get; set; } = new();
     public GcdBarConfig GcdBar { get; set; } = new();
     public NameplateConfig Nameplates { get; set; } = new();
-    // Cadres de groupe, de cible, de cible de la cible et de focalisation.
+    // Cadres du joueur, de groupe, de cible, de cible de la cible et de focalisation.
+    public UnitFrameConfig PlayerFrame { get; set; } = UnitFrameConfig.ForPlayer();
     public PartyFrameConfig PartyFrames { get; set; } = new();
     public UnitFrameConfig TargetFrame { get; set; } = UnitFrameConfig.ForTarget();
     public UnitFrameConfig TargetTargetFrame { get; set; } = UnitFrameConfig.Small(1240, 640);
