@@ -14,7 +14,7 @@ namespace JolieAuras;
 // Badges d'une nameplate : quête, ALÉA, bestiaire.
 public sealed partial class Overlay
 {
-    private const uint FateIcon = 60093, HuntIcon = 21;
+    private const uint FateIcon = 60093, EmptyFateIcon = 61580, HuntIcon = 21;
 
     private readonly Dictionary<nint, (int Marker, int Name)> gameBadges = new();
     private readonly HashSet<uint> hunted = new();
@@ -74,18 +74,25 @@ public sealed partial class Overlay
         if (!config.ShowMarker) return badges;
         var raw = (GameObjectStruct*)npc.Address;
         gameBadges.TryGetValue(npc.Address, out var game);
-        bool fate = false, other = false;
-        foreach (var icon in new[] { (int)raw->NamePlateIconId, game.Marker, game.Name })
+        // Un seul badge d'ALÉA : celui de la carte, avec son sigle ; sinon celui du jeu, puis le badge vide.
+        var fate = raw->FateId != 0 ? Plugin.Fates.FirstOrDefault(f => f.FateId == raw->FateId)?.MapIconId ?? 0 : 0;
+        var other = false;
+        foreach (var icon in new[] { (uint)Math.Max(0, (int)raw->NamePlateIconId), (uint)Math.Max(0, game.Marker), (uint)Math.Max(0, game.Name) })
         {
-            if (icon <= 0 || badges.Contains((uint)icon)) continue;
-            var isFate = icon is (int)FateIcon or (>= 60500 and < 60600) or (>= 60720 and < 60730);
-            if (isFate) fate = true;
-            else if (icon is < 71000 or >= 72000) other = true;
-            if (isFate ? config.MarkerFate : config.MarkerQuest) badges.Add((uint)icon);
+            if (icon == 0 || badges.Contains(icon)) continue;
+            if (icon is FateIcon or EmptyFateIcon or (>= 60500 and < 60600) or (>= 60720 and < 60740))
+            {
+                if (fate is 0 or EmptyFateIcon) fate = icon;
+                continue;
+            }
+
+            if (icon is < 71000 or >= 72000) other = true;
+            if (config.MarkerQuest) badges.Add(icon);
         }
 
-        // Le jeu ne donne rien pour l'ALÉA ou le bestiaire : on l'ajoute.
-        if (config.MarkerFate && !fate && raw->FateId != 0) badges.Add(Plugin.Fates.FirstOrDefault(f => f.FateId == raw->FateId)?.MapIconId is { } own and > 0 ? own : FateIcon);
+        if (fate == 0 && raw->FateId != 0) fate = FateIcon;
+        if (config.MarkerFate && fate != 0) badges.Add(fate);
+        // Le jeu ne donne rien pour le bestiaire : on l'ajoute.
         if (config.MarkerHunt && !other && hunted.Contains(npc.NameId)) badges.Add(HuntIcon);
         return badges;
     }
