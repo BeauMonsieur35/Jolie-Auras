@@ -248,6 +248,11 @@ public sealed class Config : IPluginConfiguration
     public CastBarConfig CastBar { get; set; } = new();
     public GcdBarConfig GcdBar { get; set; } = new();
     public NameplateConfig Nameplates { get; set; } = new();
+    // Cadres de groupe, de cible, de cible de la cible et de focalisation.
+    public PartyFrameConfig PartyFrames { get; set; } = new();
+    public UnitFrameConfig TargetFrame { get; set; } = UnitFrameConfig.ForTarget();
+    public UnitFrameConfig TargetTargetFrame { get; set; } = UnitFrameConfig.Small(1240, 640);
+    public UnitFrameConfig FocusFrame { get; set; } = UnitFrameConfig.Small(1240, 560);
     // Fenêtre qui liste les ALÉA de la zone.
     public bool FateList { get; set; }
     // Cadenas fermé : ni déplacement ni agrandissement. Taille du texte, réglée en tirant le coin de la fenêtre.

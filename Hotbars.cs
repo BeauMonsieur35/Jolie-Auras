@@ -1,5 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.Addon.Lifecycle;
+using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.ClientState.Conditions;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 
@@ -17,6 +19,20 @@ public sealed unsafe class Hotbars : IDisposable
 
     private const int InventoryKey = 100;
     private const string InventoryAddon = "_BagWidget";
+
+    // Cadres du jeu remplacés par ceux de JolieAuras : groupe, cible (en un ou plusieurs morceaux) et focalisation.
+    private const int FrameKey = 101;
+    private static readonly string[] FrameAddons = { "_PartyList", "_TargetInfo", "_TargetInfoMainTarget", "_TargetInfoBuffDebuff", "_TargetInfoCastBar", "_FocusTargetInfo" };
+
+    public Hotbars() => Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, FrameAddons, KeepHidden);
+
+    // Le jeu remet son opacité quand il les anime : cachés de nouveau juste avant d'être dessinés.
+    private void KeepHidden(AddonEvent type, AddonArgs args)
+    {
+        var at = Array.IndexOf(FrameAddons, args.AddonName);
+        var addon = (AtkUnitBase*)args.Addon.Address;
+        if (at >= 0 && original.ContainsKey(FrameKey + at) && addon != null && addon->RootNode != null) addon->RootNode->Color.A = 0;
+    }
 
     public void Update(Config config)
     {
@@ -39,6 +55,11 @@ public sealed unsafe class Hotbars : IDisposable
             Apply(i, Bar(i), config.Bars[i], editing, combat);
 
         Apply(InventoryKey, Find(InventoryAddon), config.InventoryMode, editing, combat);
+        for (var i = 0; i < FrameAddons.Length; i++)
+        {
+            UnitFrameConfig frame = i == 0 ? config.PartyFrames : i == FrameAddons.Length - 1 ? config.FocusFrame : config.TargetFrame;
+            Apply(FrameKey + i, Find(FrameAddons[i]), frame.Enabled && frame.HideGame ? BarMode.Never : BarMode.Normal, editing, combat);
+        }
     }
 
     private void Apply(int key, AtkUnitBase* addon, BarMode mode, bool editing, bool combat)
@@ -91,6 +112,13 @@ public sealed unsafe class Hotbars : IDisposable
 
     public void Dispose()
     {
+        Plugin.AddonLifecycle.UnregisterListener(KeepHidden);
+        for (var i = 0; i < FrameAddons.Length; i++)
+        {
+            var frame = Find(FrameAddons[i]);
+            if (frame != null && frame->RootNode != null) Restore(FrameKey + i, frame);
+        }
+
         for (var i = 0; i < 10; i++)
         {
             var bar = Bar(i);

@@ -49,6 +49,17 @@ public sealed partial class MeterWindow : IDisposable
         ["RDM"] = Hex(0xE87B7B), ["PCT"] = Hex(0xFC92E1), ["BLU"] = Hex(0x3366FF),
     };
 
+    private static readonly Dictionary<uint, Vector4?> JobColorIds = new();
+
+    // Couleur d'un job d'après son numéro (nulle : métier de récolte ou d'artisanat, allié sans job).
+    internal static Vector4? JobColorById(uint job)
+    {
+        if (JobColorIds.TryGetValue(job, out var known)) return known;
+        Vector4? found = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>(Dalamud.Game.ClientLanguage.English).TryGetRow(job, out var row)
+            && JobColors.TryGetValue(row.Abbreviation.ExtractText().ToUpperInvariant(), out var color) ? color : null;
+        return JobColorIds[job] = found;
+    }
+
     private static Vector4 Hex(uint rgb) => new(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1);
 
     private static string Short(float v) => v >= 1_000_000 ? (v / 1_000_000).ToString("0.00", CultureInfo.InvariantCulture) + "M"

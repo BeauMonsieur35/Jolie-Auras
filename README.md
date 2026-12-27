@@ -21,7 +21,7 @@ Commande : `/jolieauras` ou `/ja` pour ouvrir les réglages.
 ### Journal de combat
 
 **[IINACT](https://github.com/marzent/IINACT) est nécessaire au journal de combat.**
-Installe-le depuis `/xlplugins` : il est dans le dépôt officiel de Dalamud. JolieAuras s'y connecte tout seul.
+Il a son propre dépôt : ajoute `https://raw.githubusercontent.com/marzent/IINACT/main/repo.json` comme ci-dessus, puis installe-le depuis `/xlplugins`. Les réglages du journal ont un bouton pour ça. JolieAuras s'y connecte tout seul.
 
 ## Avertissement
 

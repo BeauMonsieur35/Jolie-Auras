@@ -1,0 +1,221 @@
+using Dalamud.Bindings.ImGui;
+
+namespace JolieAuras;
+
+// Pages « Expérimental » : cadres de groupe, de cible, de cible de la cible et de focalisation. Mêmes onglets que les nameplates.
+public sealed partial class SettingsWindow
+{
+    private static readonly string[] FrameTabs = { "Cadre", "Couleurs", "Textes", "Effets", "Incantation" };
+    private static readonly string[] FramePlaces = { "Au-dessus", "En dessous", "À gauche", "À droite", "Dans le cadre" };
+    private static readonly string[] FrameColors = { "Du job", "Du rôle", "Unie" };
+    private static readonly string[] NameFormats = { "Complet", "Prénom", "Initiales" };
+    private static readonly string[] LongAligns = { "Gauche", "Centre", "Droite" };
+
+    private static readonly (PlateRuleType Type, string Name)[] FrameConditions =
+    {
+        (PlateRuleType.Aggro, "A l'aggro"), (PlateRuleType.Dispellable, "Débuff à dissiper"), (PlateRuleType.Dead, "À terre"), (PlateRuleType.HealthBelow, "Vie sous (%)"),
+        (PlateRuleType.MyEffect, "Mon effet est posé"), (PlateRuleType.MyEffectMissing, "Mon effet est absent"), (PlateRuleType.MyEffectEnding, "Mon effet finit dans (s)"),
+        (PlateRuleType.AnyEffect, "Effet de n'importe qui"), (PlateRuleType.Casting, "Incante"), (PlateRuleType.Interruptible, "Incante, interruptible"),
+        (PlateRuleType.CastOnMe, "Son sort me vise"), (PlateRuleType.IsTarget, "Est ma cible"), (PlateRuleType.IsFocus, "Est ma focalisation"),
+        (PlateRuleType.OutOfRange, "Hors de portée"), (PlateRuleType.NameContains, "Son nom contient"),
+    };
+
+    private void DrawFramePage(UnitFrameConfig c, int tab)
+    {
+        var party = c as PartyFrameConfig;
+        Ui.Split();
+        switch (tab)
+        {
+            case 0: FrameShape(c, party); break;
+            case 1: FrameTints(c); break;
+            case 2: FrameTexts(c); break;
+            case 3:
+                FrameEffectCard("Débuffs", c.Debuffs, "Effets négatifs.");
+                Ui.SecondColumn();
+                FrameEffectCard("Buffs", c.Buffs, "Effets positifs.");
+                break;
+            default:
+                if (TogCard("Incantation", c.ShowCast, v => c.ShowCast = v))
+                {
+                    Num("Hauteur", c.CastHeight, 2, 60, v => c.CastHeight = v);
+                    Num("Écart", c.CastGap, 0, 200, v => c.CastGap = v);
+                    One("Couleur", c.CastColor, v => c.CastColor = v);
+                    One("Couleur, interruptible", c.InterruptColor, v => c.InterruptColor = v);
+                    Tog("Icône du sort", c.ShowCastIcon, v => c.ShowCastIcon = v);
+                }
+
+                Ui.EndCard();
+                Ui.SecondColumn();
+                Ui.Card("Textes");
+                TextRow("Nom du sort", c.ShowCastName, v => c.ShowCastName = v, c.Cast, 150, 0, c.CastNameAlign, v => c.CastNameAlign = v);
+                TextRow("Temps", c.ShowCastTime, v => c.ShowCastTime = v, c.CastTime, 150, 0, c.CastTimeAlign, v => c.CastTimeAlign = v);
+                Ui.EndCard();
+                break;
+        }
+
+        Ui.Join();
+        if (tab == 1) DrawFrameConditions(c);
+    }
+
+    private void FrameShape(UnitFrameConfig c, PartyFrameConfig? party)
+    {
+        const string move = "Déverrouille pour le déplacer à la souris.";
+        if (party != null || c == Config.TargetFrame) Ui.Card("Cadre", move);
+        else if (Ui.CardButton("Cadre", "Copier la cible", move + "\nCopier la cible : reprend tous les réglages du cadre de cible, sauf sa place."))
+        {
+            c.CopyFrom(Config.TargetFrame);
+            touched = true;
+        }
+
+        Num("Largeur", c.Width, 40, 800, v => c.Width = v);
+        Num("Hauteur", c.Height, 4, 200, v => c.Height = v);
+        Num("Opacité", c.Alpha, 10, 100, v => c.Alpha = v, format: "%d %%");
+        Texture(c.Texture, v => c.Texture = v);
+        Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
+        if (c != Config.TargetFrame)
+            Edge("Bordure, ma cible", c.TargetBorder, v => c.TargetBorder = v, c.TargetBorderWidth, 8, v => c.TargetBorderWidth = v, c.TargetBorderColor, v => c.TargetBorderColor = v);
+        Ui.EndCard();
+
+        if (TogCard("Barre de mana", c.ShowMana, v => c.ShowMana = v, "En bas du cadre, pour les joueurs."))
+        {
+            Num("Hauteur", c.ManaHeight, 1, 60, v => c.ManaHeight = v);
+            One("Couleur", c.ManaColor, v => c.ManaColor = v);
+            Tog("Soigneurs seulement", c.ManaHealers, v => c.ManaHealers = v);
+        }
+
+        Ui.EndCard();
+        Ui.SecondColumn();
+        if (party != null)
+        {
+            Ui.Card("Disposition");
+            Seg("Aperçu", new[] { "Non", "Groupe", "8 joueurs" }, !party.Preview ? 0 : party.PreviewFull ? 2 : 1, v => { party.Preview = v > 0; if (v > 0) party.PreviewFull = v == 2; }, "Faux groupe, tant que les réglages sont déverrouillés.");
+            Seg("Sens", new[] { "En colonne", "En ligne" }, party.Horizontal ? 1 : 0, v => party.Horizontal = v == 1);
+            Num(party.Horizontal ? "Par ligne" : "Par colonne", party.PerLine, 1, 8, v => party.PerLine = v);
+            Num("Écart X", party.GapX, 0, 200, v => party.GapX = v);
+            Num("Écart Y", party.GapY, 0, 200, v => party.GapY = v);
+            Ui.EndCard();
+        }
+
+        Ui.Card("Quand l'afficher");
+        if (party != null) Tog("Hors groupe", party.ShowSolo, v => party.ShowSolo = v, "S'affiche aussi quand je suis seul.");
+        Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
+        if (c != Config.TargetTargetFrame)
+            Tog("Cacher celui du jeu", c.HideGame, v => c.HideGame = v, c == Config.TargetFrame ? "Avec ses effets, son incantation et la cible de la cible." : string.Empty);
+        Ui.EndCard();
+
+        Ui.Card("Distance");
+        Num("Ma portée", c.Range, 3, 50, v => c.Range = v, format: "%d m");
+        Num("Hors de portée", c.RangeAlpha, 10, 100, v => c.RangeAlpha = v, "Opacité du cadre quand il est trop loin.", "%d %%");
+        Ui.EndCard();
+    }
+
+    private void FrameTints(UnitFrameConfig c)
+    {
+        Ui.Card("Joueurs");
+        Seg("Couleur", FrameColors, (int)c.ColorMode, v => c.ColorMode = (FrameColor)v);
+        if (c.ColorMode == FrameColor.Role || Ui.Collecting)
+            Tints("Rôles", string.Empty, ("Tank", c.TankColor, v => c.TankColor = v), ("Soigneur", c.HealerColor, v => c.HealerColor = v), ("DPS", c.DpsColor, v => c.DpsColor = v));
+        One("Couleur unie", c.FriendColor, v => c.FriendColor = v, "Aussi celle des alliés sans job.");
+        Ui.EndCard();
+        Ui.SecondColumn();
+        Ui.Card("Autres couleurs");
+        if (c is not PartyFrameConfig) One("Ennemi", c.Color, v => c.Color = v);
+        One("Fond", c.BackColor, v => c.BackColor = v);
+        One("Bouclier", c.ShieldColor, v => c.ShieldColor = v);
+        Ui.EndCard();
+    }
+
+    private void FrameTexts(UnitFrameConfig c)
+    {
+        Ui.Card("Textes");
+        TextRow("Nom", c.ShowName, v => c.ShowName = v, c.Name, 300, 0, c.NameAlign, v => c.NameAlign = v);
+        Pick("Format du nom", NameFormats, c.NameFormat, v => c.NameFormat = v, "Pour les joueurs.");
+        Tog("Niveau", c.ShowLevel, v => c.ShowLevel = v);
+        TextRow("Points de vie", c.ShowHealth, v => c.ShowHealth = v, c.Health, 300, 0, c.HealthAlign, v => c.HealthAlign = v);
+        Pick("Format de la vie", PlateHealthFormats, c.HealthFormat, v => c.HealthFormat = v);
+        Ui.EndCard();
+        Ui.SecondColumn();
+        if (TogCard("Icône du job", c.ShowJob, v => c.ShowJob = v))
+        {
+            Num("Taille", c.JobSize, 10, 100, v => c.JobSize = v);
+            FramePlacing(c.JobPlace, v => c.JobPlace = v, c.JobAlign, v => c.JobAlign = v);
+            Num("Décalage X", c.JobX, -300, 300, v => c.JobX = v);
+            Num("Décalage Y", c.JobY, -300, 300, v => c.JobY = v);
+        }
+
+        Ui.EndCard();
+    }
+
+    private void FramePlacing(FramePlace place, Action<FramePlace> setPlace, Align align, Action<Align> setAlign)
+    {
+        Pick("Côté", FramePlaces, (int)place, v => setPlace((FramePlace)v));
+        // À gauche et à droite, toujours contre le cadre.
+        if (place is not (FramePlace.Left or FramePlace.Right) || Ui.Collecting)
+            Seg("Alignement", LongAligns, Math.Max(0, Array.IndexOf(CdAlignValues, align)), v => setAlign(CdAlignValues[v]));
+    }
+
+    private void FrameEffectCard(string title, FrameEffects e, string help, bool plate = false)
+    {
+        if (TogCard(title, e.Show, v => e.Show = v, help))
+        {
+            Num("Taille", e.Size, 10, 100, v => e.Size = v);
+            Num("Écart", e.Gap, 0, 30, v => e.Gap = v);
+            FramePlacing(e.Place, v => e.Place = v, e.Align, v => e.Align = v);
+            Num("Décalage X", e.X, -300, 300, v => e.X = v);
+            Num("Décalage Y", e.Y, -300, 300, v => e.Y = v);
+            Edge("Bordure", e.Border, v => e.Border = v, e.BorderWidth, 6, v => e.BorderWidth = v, e.BorderColor, v => e.BorderColor = v);
+            Num("Nombre maximum", e.Max, 1, 30, v => e.Max = v);
+            Tog("Seulement les miens", e.OnlyMine, v => e.OnlyMine = v);
+            if (!plate) Tog("À dissiper seulement", e.OnlyDispel, v => e.OnlyDispel = v);
+            Tog("Cacher les permanents", e.HidePermanent, v => e.HidePermanent = v, "Postures, nourriture : effets sans durée ou de plus de dix minutes.");
+            TextRow("Temps", e.ShowTime, v => e.ShowTime = v, e.Time, 150);
+            Num("Bientôt fini sous", e.Low, 0, 30, v => e.Low = v, format: "%d s");
+            One("Couleur, bientôt fini", e.LowColor, v => e.LowColor = v);
+        }
+
+        Ui.EndCard();
+    }
+
+    private void DrawFrameConditions(UnitFrameConfig c)
+    {
+        var rules = c.AllRules;
+        if (Ui.CardButton("Conditions", "+ Condition", "Pour chaque partie du cadre, la première condition vraie donne sa couleur.\nLe rôle est celui de la personne affichée.")) { rules.Add(new PlateRule { Type = PlateRuleType.MyEffect }); touched = true; }
+        (int, int)? edit = null;
+        var em = ImGui.GetFontSize();
+        var names = FrameConditions.Select(f => f.Name).ToArray();
+        for (var i = 0; i < rules.Count; i++)
+        {
+            var rule = rules[i];
+            Ui.Row("##regle" + i);
+            if (Ui.Order() is { } move) edit = (i, move);
+            Choice(PlateRoles, (int)rule.Role, v => rule.Role = (PlateRole)v, em * 6.6f, "role");
+            Choice(PlateParts, (int)rule.Part, v => rule.Part = (PlatePart)v, em * 6.4f, "partie");
+            if (rule.Type is PlateRuleType.HealthBelow or PlateRuleType.MyEffectEnding)
+            {
+                var value = (int)rule.Value;
+                var ending = rule.Type == PlateRuleType.MyEffectEnding;
+                if (Ui.Box(ref value, 1, ending ? 60 : 100, ending ? "%d s" : "%d %%")) { rule.Value = value; touched = true; }
+            }
+
+            Ui.FromLeft = true;
+            Tint(rule.Color, v => rule.Color = v);
+            Choice(names, Math.Max(0, Array.FindIndex(FrameConditions, f => f.Type == rule.Type)), v =>
+            {
+                rule.Type = FrameConditions[v].Type;
+                rule.Value = rule.Type == PlateRuleType.MyEffectEnding ? 5 : 30;
+            }, em * 11.5f, "type");
+            if (rule.Type is PlateRuleType.MyEffect or PlateRuleType.MyEffectMissing or PlateRuleType.MyEffectEnding or PlateRuleType.AnyEffect)
+                Ui.List(rule.Id == 0 ? "N'importe lequel" : Overlay.StatusName(rule.Id), () => { if (PlateEffectList(rule, "N'importe lequel", true)) touched = true; }, em * 7.5f, "effet");
+            if (rule.Type == PlateRuleType.NameContains)
+            {
+                var text = rule.Text;
+                if (Ui.Field(ref text, "Texte", 60, em * 7.5f)) { rule.Text = text; touched = true; }
+            }
+
+            Ui.EndRow();
+        }
+
+        Reorder(rules, edit);
+        Ui.EndCard();
+    }
+}

@@ -29,7 +29,6 @@ public sealed partial class SettingsWindow
         new("Affichage", "Cooldown tracker", NoTabs, _ => DrawTrackerPage(), () => Config.Cooldowns.Enabled, v => Config.Cooldowns.Enabled = v),
         new("Affichage", "Incantation", NoTabs, _ => DrawTimerPage(Config.CastBar), () => Config.CastBar.Enabled, v => Config.CastBar.Enabled = v),
         new("Affichage", "GCD", NoTabs, _ => DrawTimerPage(Config.GcdBar), () => Config.GcdBar.Enabled, v => Config.GcdBar.Enabled = v),
-        new("Affichage", "Nameplates", new[] { "Barre", "Couleurs", "Distance", "Textes", "Débuffs", "Incantation" }, DrawPlatePage, () => Config.Nameplates.Enabled, v => Config.Nameplates.Enabled = v),
         new("Combat", "Journal", NoTabs, _ => DrawMeterPage(), () => Config.MeterEnabled, v => Config.MeterEnabled = v),
         new("Combat", "Textes flottants", new[] { "Dégâts", "Soins", "Apparence", "Cacher du jeu" }, DrawFlyPage, () => Config.FlyEnabled, v => Config.FlyEnabled = v),
         new("Combat", "Rappels", NoTabs, _ => DrawReminderPage()),
@@ -38,6 +37,11 @@ public sealed partial class SettingsWindow
         new("Interface", "Barres du jeu", NoTabs, _ => DrawGameBarsPage()),
         new("Interface", "Général", NoTabs, _ => DrawGeneralPage()),
         new("Interface", "Profils", NoTabs, _ => DrawProfilePage()),
+        new("Expérimental", "Nameplates", new[] { "Barre", "Couleurs", "Distance", "Textes", "Effets", "Incantation" }, DrawPlatePage, () => Config.Nameplates.Enabled, v => Config.Nameplates.Enabled = v),
+        new("Expérimental", "Groupe", FrameTabs, t => DrawFramePage(Config.PartyFrames, t), () => Config.PartyFrames.Enabled, v => Config.PartyFrames.Enabled = v),
+        new("Expérimental", "Cible", FrameTabs, t => DrawFramePage(Config.TargetFrame, t), () => Config.TargetFrame.Enabled, v => Config.TargetFrame.Enabled = v),
+        new("Expérimental", "Cible de la cible", FrameTabs, t => DrawFramePage(Config.TargetTargetFrame, t), () => Config.TargetTargetFrame.Enabled, v => Config.TargetTargetFrame.Enabled = v),
+        new("Expérimental", "Focalisation", FrameTabs, t => DrawFramePage(Config.FocusFrame, t), () => Config.FocusFrame.Enabled, v => Config.FocusFrame.Enabled = v),
     };
 
     private int TabOf(PageInfo info) => Math.Clamp(pageTabs.GetValueOrDefault(info.Name), 0, Math.Max(0, info.Tabs.Length - 1));
@@ -152,7 +156,7 @@ public sealed partial class SettingsWindow
     private void DrawMenu(float scale)
     {
         var width = ImGui.GetContentRegionAvail().X;
-        var high = MathF.Round(ImGui.GetFontSize() * 1.75f);
+        var high = MathF.Round(ImGui.GetFontSize() * 1.6f);
         var draw = ImGui.GetWindowDrawList();
         var group = string.Empty;
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
@@ -162,12 +166,13 @@ public sealed partial class SettingsWindow
             if (info.Group != group)
             {
                 group = info.Group;
-                ImGui.Dummy(new Vector2(1, 12 * scale));
-                using (smallFont!.Available ? smallFont.Push() : null)
-                {
-                    draw.AddText(ImGui.GetCursorScreenPos() + new Vector2(14 * scale, 0), ImGui.GetColorU32(Ui.Muted), group);
-                    ImGui.Dummy(new Vector2(1, ImGui.GetFontSize() + 6 * scale));
-                }
+                // Titre de catégorie : majuscules blanches, soulignées d'un trait doré sur toute la largeur du menu.
+                ImGui.Dummy(new Vector2(1, (i == 0 ? 8 : 14) * scale));
+                var title = ImGui.GetCursorScreenPos() + new Vector2(14 * scale, 0);
+                var line = MathF.Round(title.Y + ImGui.GetFontSize() + 4 * scale);
+                draw.AddText(title, ImGui.GetColorU32(Vector4.One), group.ToUpperInvariant());
+                draw.AddRectFilled(new Vector2(title.X, line), new Vector2(title.X + width - 28 * scale, line + MathF.Max(1, MathF.Round(1.5f * scale))), ImGui.GetColorU32(Ui.Gold with { W = 0.75f }));
+                ImGui.Dummy(new Vector2(1, ImGui.GetFontSize() + 10 * scale));
             }
 
             var at = ImGui.GetCursorScreenPos();

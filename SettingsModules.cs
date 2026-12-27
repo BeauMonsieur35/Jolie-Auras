@@ -136,9 +136,9 @@ public sealed partial class SettingsWindow
         Ui.Split();
         Ui.Card("Emplacement");
         Seg("Aperçu", new[] { "Non", "Groupe", "8 joueurs" }, !c.Preview ? 0 : c.PreviewFull ? 2 : 1, v => { c.Preview = v > 0; if (v > 0) c.PreviewFull = v == 2; });
-        Tog("Ancrer à DelvUI", c.Anchored, v => c.Anchored = v, "Accroche les icônes aux cadres de groupe de DelvUI. Sinon : un bloc libre, à déplacer à la souris une fois déverrouillé.");
-        var found = c.Anchored && DelvAnchors.PartyFrames(4, ImGui.GetMainViewport().Size) != null;
-        if (c.Anchored && !found) Ui.Note("Cadres de groupe de DelvUI introuvables : le bloc libre est utilisé.", new Vector4(1f, 0.6f, 0.3f, 1));
+        Tog("Ancrer aux cadres", c.Anchored, v => c.Anchored = v, "Accroche les icônes aux cadres de groupe : ceux de JolieAuras s'ils sont activés, sinon ceux de DelvUI. Sinon : un bloc libre, à déplacer à la souris une fois déverrouillé.");
+        var found = c.Anchored && (Config.PartyFrames.Enabled || DelvAnchors.PartyFrames(4, ImGui.GetMainViewport().Size) != null);
+        if (c.Anchored && !found) Ui.Note("Cadres de groupe introuvables : le bloc libre est utilisé.", new Vector4(1f, 0.6f, 0.3f, 1));
         if (found || Ui.Collecting)
         {
             Num("Décalage X", c.OffsetX, -300, 300, v => c.OffsetX = v);
@@ -292,6 +292,7 @@ public sealed partial class SettingsWindow
     private void DrawPlatePage(int tab)
     {
         var c = Config.Nameplates;
+        c.Ready();
         switch (tab)
         {
             case 0:
@@ -299,9 +300,11 @@ public sealed partial class SettingsWindow
                 Ui.Card("Barre de vie");
                 Num("Largeur", c.Width, 40, 500, v => c.Width = v);
                 Num("Hauteur", c.Height, 2, 80, v => c.Height = v);
+                Num("Décalage X", c.OffsetX, -200, 200, v => c.OffsetX = v);
                 Num("Décalage Y", c.OffsetY, -200, 200, v => c.OffsetY = v);
                 One("Couleur", c.Color, v => c.Color = v, "Ennemi en combat. Les conditions de l'onglet « Couleurs » passent avant.");
                 One("Fond", c.BackColor, v => c.BackColor = v);
+                One("Bouclier", c.ShieldColor, v => c.ShieldColor = v);
                 Texture(c.Texture, v => c.Texture = v);
                 Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
                 Ui.EndCard();
@@ -344,38 +347,38 @@ public sealed partial class SettingsWindow
                 break;
             case 3:
                 Ui.Split();
-                Ui.Card("Textes");
+                Ui.Card("Nom");
                 TextRow("Nom", c.ShowName, v => c.ShowName = v, c.Name, 150, 0, c.NameAlign, v => c.NameAlign = v);
-                TextRow("Points de vie", c.ShowHealth, v => c.ShowHealth = v, c.Health, 150);
-                Pick("Format de la vie", PlateHealthFormats, c.HealthFormat, v => c.HealthFormat = v);
+                Tog("Couper les longs noms", c.CutName, v => c.CutName = v, "Le nom ne dépasse pas la largeur de la barre.");
+                TextRow("Niveau", c.ShowLevel, v => c.ShowLevel = v, c.Level!, 150);
+                Tog("Écrire « Niv. »", c.LevelWord, v => c.LevelWord = v);
+                Ui.EndCard();
+                Ui.Card("Autres textes");
+                TextRow("Distance", c.ShowDistance, v => c.ShowDistance = v, c.Distance, 150, 0, c.DistanceAlign, v => c.DistanceAlign = v);
+                TextRow("Cible de l'ennemi", c.ShowVictim, v => c.ShowVictim = v, c.Victim, 150, 0, c.VictimAlign, v => c.VictimAlign = v);
                 Ui.EndCard();
                 Ui.SecondColumn();
-                Ui.Card("À côté du nom");
-                Tog("Niveau", c.ShowLevel, v => c.ShowLevel = v);
-                Tog("Quête ou marque", c.ShowMarker, v => c.ShowMarker = v, "Icône de quête ou de marque.");
+                Ui.Card("Points de vie");
+                TextRow("Pourcentage", c.ShowPercent, v => c.ShowPercent = v, c.Percent!, 150, 0, c.PercentAlign, v => c.PercentAlign = v);
+                Tog("Une décimale", c.PercentDecimal, v => c.PercentDecimal = v);
+                TextRow("Valeur", c.ShowValue, v => c.ShowValue = v, c.Value!, 150, 0, c.ValueAlign, v => c.ValueAlign = v);
+                Pick("Format de la valeur", PlateValueFormats, c.ValueFormat, v => c.ValueFormat = v);
+                Ui.EndCard();
+                if (TogCard("Quête ou marque", c.ShowMarker, v => c.ShowMarker = v, "Icône de quête ou de marque, avant le nom."))
+                {
+                    Num("Taille", c.MarkerSize, 8, 100, v => c.MarkerSize = v);
+                    Num("Décalage X", c.MarkerX, -200, 200, v => c.MarkerX = v);
+                    Num("Décalage Y", c.MarkerY, -200, 200, v => c.MarkerY = v);
+                }
+
                 Ui.EndCard();
                 Ui.Join();
                 break;
             case 4:
                 Ui.Split();
-                if (TogCard("Débuffs", c.ShowEffects, v => c.ShowEffects = v))
-                {
-                    Num("Taille", c.EffectSize, 10, 100, v => c.EffectSize = v);
-                    Num("Écart", c.EffectGap, 0, 30, v => c.EffectGap = v);
-                    Num("Décalage X", c.EffectX, -200, 200, v => c.EffectX = v);
-                    Num("Décalage Y", c.EffectY, -200, 200, v => c.EffectY = v);
-                    Num("Nombre maximum", c.EffectMax, 1, 20, v => c.EffectMax = v);
-                    Tog("Seulement les miens", c.OnlyMine, v => c.OnlyMine = v);
-                }
-
-                Ui.EndCard();
+                FrameEffectCard("Débuffs", c.Debuffs!, "Effets négatifs.", true);
                 Ui.SecondColumn();
-                Ui.Card("Textes");
-                TextRow("Temps", c.ShowEffectTime, v => c.ShowEffectTime = v, c.EffectTime, 150);
-                Num("Bientôt fini sous", c.EffectLow, 0, 30, v => c.EffectLow = v, format: "%d s");
-                One("Couleur, bientôt fini", c.EffectLowColor, v => c.EffectLowColor = v);
-
-                Ui.EndCard();
+                FrameEffectCard("Buffs", c.Buffs, "Effets positifs de l'ennemi.", true);
                 Ui.Join();
                 break;
             default:
@@ -386,14 +389,25 @@ public sealed partial class SettingsWindow
                     Num("Écart", c.CastGap, 0, 40, v => c.CastGap = v);
                     One("Couleur", c.CastColor, v => c.CastColor = v);
                     One("Couleur, interruptible", c.InterruptColor, v => c.InterruptColor = v);
-                    Tog("Icône du sort", c.ShowCastIcon, v => c.ShowCastIcon = v);
+                    One("Fond", c.CastBack ?? c.BackColor, v => c.CastBack = v);
+                    Texture(c.CastTexture ?? string.Empty, v => c.CastTexture = v);
                 }
 
                 Ui.EndCard();
                 Ui.SecondColumn();
-                Ui.Card("Textes", "Le nom et le temps partagent le même style.");
-                TextRow("Nom du sort", c.ShowCastName, v => c.ShowCastName = v, c.Cast, 150);
-                TextRow("Temps", c.ShowCastTime, v => c.ShowCastTime = v, c.Cast, 150);
+                Ui.Card("Textes");
+                TextRow("Nom du sort", c.ShowCastName, v => c.ShowCastName = v, c.Cast, 150, 0, c.CastNameAlign, v => c.CastNameAlign = v);
+                TextRow("Temps", c.ShowCastTime, v => c.ShowCastTime = v, c.CastTime!, 150, 0, c.CastTimeAlign, v => c.CastTimeAlign = v);
+                TextRow("Cible du sort", c.ShowCastTarget, v => c.ShowCastTarget = v, c.CastTarget, 150, 0, c.CastTargetAlign, v => c.CastTargetAlign = v);
+                Ui.EndCard();
+                if (TogCard("Icône du sort", c.ShowCastIcon, v => c.ShowCastIcon = v))
+                {
+                    Num("Taille", c.CastIconSize, 8, 150, v => c.CastIconSize = v);
+                    Seg("Côté", new[] { "Gauche", "Droite" }, c.CastIconRight ? 1 : 0, v => c.CastIconRight = v == 1);
+                    Num("Décalage X", c.CastIconX, -200, 200, v => c.CastIconX = v);
+                    Num("Décalage Y", c.CastIconY, -200, 200, v => c.CastIconY = v);
+                }
+
                 Ui.EndCard();
                 Ui.Join();
                 break;
@@ -465,7 +479,7 @@ public sealed partial class SettingsWindow
     // --- Journal de combat.
     private void DrawMeterPage()
     {
-        Ui.Note(plugin.MeterStatus);
+        Iinact.Draw(plugin.MeterStatus);
         Ui.Split();
         Ui.Card("Lignes");
         Num("Hauteur", Config.MeterRowHeight, 12, 60, v => Config.MeterRowHeight = v);

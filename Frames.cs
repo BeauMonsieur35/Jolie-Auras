@@ -1,0 +1,627 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Enums;
+using Dalamud.Game.ClientState.Objects.Types;
+using Dalamud.Interface.Textures;
+using Dalamud.Interface.Utility;
+using FFXIVClientStructs.FFXIV.Client.Game.Group;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
+using Newtonsoft.Json;
+using ActionManager = FFXIVClientStructs.FFXIV.Client.Game.ActionManager;
+using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
+using UIModule = FFXIVClientStructs.FFXIV.Client.UI.UIModule;
+
+namespace JolieAuras;
+
+public enum FrameColor { Job, Role, Single }
+public enum FramePlace { Above, Below, Left, Right, Inside }
+
+// Une rangée d'effets (buffs ou débuffs) d'un cadre.
+public sealed class FrameEffects
+{
+    public bool Show { get; set; } = true;
+    public bool OnlyMine { get; set; }
+    public bool OnlyDispel { get; set; }
+    // Posture, nourriture : sans durée, ou de plus de dix minutes.
+    public bool HidePermanent { get; set; } = true;
+    public int Size { get; set; } = 24;
+    public int Gap { get; set; } = 2;
+    public int Max { get; set; } = 6;
+    public FramePlace Place { get; set; } = FramePlace.Below;
+    public Align Align { get; set; } = Align.Start;
+    public int X { get; set; }
+    public int Y { get; set; }
+    public bool Border { get; set; }
+    public int BorderWidth { get; set; } = 1;
+    public Vector4 BorderColor { get; set; } = new(0, 0, 0, 1);
+    public bool ShowTime { get; set; } = true;
+    public CdText Time { get; set; } = new() { Font = Fonts.Expressway, Points = 15 };
+    public int Low { get; set; } = 5;
+    public Vector4 LowColor { get; set; } = new(1f, 0.45f, 0.38f, 1f);
+}
+
+// Cadre d'un joueur ou d'un ennemi : groupe, cible, cible de la cible, focalisation.
+public class UnitFrameConfig
+{
+    public bool Enabled { get; set; }
+    // Cache le cadre du jeu qu'il remplace.
+    public bool HideGame { get; set; } = true;
+    public bool CombatOnly { get; set; }
+    public Vector2 Position { get; set; } = new(900, 640);
+    public int Alpha { get; set; } = 100;
+    public int Range { get; set; } = 30;
+    public int RangeAlpha { get; set; } = 100;
+
+    public int Width { get; set; } = 320;
+    public int Height { get; set; } = 32;
+    public string Texture { get; set; } = string.Empty;
+    public FrameColor ColorMode { get; set; }
+    public Vector4 Color { get; set; } = new(0.78f, 0.28f, 0.25f, 1f);
+    public Vector4 FriendColor { get; set; } = new(0.35f, 0.62f, 0.38f, 1f);
+    public Vector4 TankColor { get; set; } = new(0.25f, 0.42f, 0.78f, 1f);
+    public Vector4 HealerColor { get; set; } = new(0.28f, 0.62f, 0.34f, 1f);
+    public Vector4 DpsColor { get; set; } = new(0.68f, 0.26f, 0.26f, 1f);
+    public Vector4 BackColor { get; set; } = new(0x3B / 255f, 0x3B / 255f, 0x3F / 255f, 0.9f);
+    public Vector4 ShieldColor { get; set; } = new(1, 1, 1, 0.35f);
+    public bool Border { get; set; } = true;
+    public int BorderWidth { get; set; } = 1;
+    public Vector4 BorderColor { get; set; } = new(0, 0, 0, 1);
+    public bool TargetBorder { get; set; }
+    public int TargetBorderWidth { get; set; } = 2;
+    public Vector4 TargetBorderColor { get; set; } = Vector4.One;
+
+    public bool ShowMana { get; set; }
+    public bool ManaHealers { get; set; }
+    public int ManaHeight { get; set; } = 6;
+    public Vector4 ManaColor { get; set; } = new(0.78f, 0.42f, 0.66f, 1f);
+
+    public bool ShowJob { get; set; } = true;
+    public int JobSize { get; set; } = 26;
+    public FramePlace JobPlace { get; set; } = FramePlace.Inside;
+    public Align JobAlign { get; set; } = Align.Start;
+    public int JobX { get; set; }
+    public int JobY { get; set; }
+
+    public bool ShowName { get; set; } = true;
+    public bool ShowLevel { get; set; } = true;
+    // 0 : complet, 1 : prénom, 2 : initiales (joueurs seulement).
+    public int NameFormat { get; set; }
+    public Align NameAlign { get; set; } = Align.Start;
+    public CdText Name { get; set; } = new() { Font = Fonts.Expressway, Points = 20 };
+    public bool ShowHealth { get; set; } = true;
+    public int HealthFormat { get; set; }
+    public Align HealthAlign { get; set; } = Align.End;
+    public CdText Health { get; set; } = new() { Font = Fonts.Expressway, Points = 18 };
+
+    public FrameEffects Buffs { get; set; } = new();
+    public FrameEffects Debuffs { get; set; } = new();
+
+    public bool ShowCast { get; set; } = true;
+    public int CastHeight { get; set; } = 20;
+    public int CastGap { get; set; } = 3;
+    public Vector4 CastColor { get; set; } = new(0.55f, 0.55f, 0.58f, 1f);
+    public Vector4 InterruptColor { get; set; } = new(0.88f, 0.66f, 0.18f, 1f);
+    public bool ShowCastIcon { get; set; } = true;
+    public bool ShowCastName { get; set; } = true;
+    public bool ShowCastTime { get; set; } = true;
+    public Align CastNameAlign { get; set; } = Align.Start;
+    public CdText Cast { get; set; } = new() { Font = Fonts.Expressway, Points = 16 };
+    public Align CastTimeAlign { get; set; } = Align.End;
+    public CdText CastTime { get; set; } = new() { Font = Fonts.Expressway, Points = 16 };
+
+    // Nul tant qu'elles n'ont pas été créées : une liste déjà remplie serait doublée au chargement.
+    public List<PlateRule>? Rules { get; set; }
+
+    [JsonIgnore] public List<PlateRule> AllRules => Rules ??= StartRules();
+    protected virtual List<PlateRule> StartRules() => new();
+
+    // Reprend tous les réglages d'un autre cadre, sauf sa place et le fait d'être affiché.
+    public void CopyFrom(UnitFrameConfig other)
+    {
+        var (enabled, position) = (Enabled, Position);
+        JsonConvert.PopulateObject(JsonConvert.SerializeObject(other), this, new JsonSerializerSettings { ObjectCreationHandling = ObjectCreationHandling.Replace });
+        (Enabled, Position) = (enabled, position);
+    }
+
+    public static UnitFrameConfig ForTarget() => new()
+    {
+        Buffs = new FrameEffects { Place = FramePlace.Above, Max = 10 },
+        Debuffs = new FrameEffects { OnlyMine = true, Size = 28, Max = 10, Y = 26 },
+    };
+
+    // Cible de la cible et focalisation : plus petits, sans buffs.
+    public static UnitFrameConfig Small(float x, float y) => new()
+    {
+        Position = new Vector2(x, y), Width = 200, Height = 24, ShowLevel = false, HealthFormat = 1, JobSize = 22, CastHeight = 16,
+        Name = new CdText { Font = Fonts.Expressway, Points = 17 }, Health = new CdText { Font = Fonts.Expressway, Points = 16 }, Cast = new CdText { Font = Fonts.Expressway, Points = 14 }, CastTime = new CdText { Font = Fonts.Expressway, Points = 14 },
+        Buffs = new FrameEffects { Show = false, Place = FramePlace.Above },
+        Debuffs = new FrameEffects { OnlyMine = true, Size = 22, Y = 20 },
+    };
+}
+
+public sealed class PartyFrameConfig : UnitFrameConfig
+{
+    public PartyFrameConfig()
+    {
+        Position = new Vector2(60, 420);
+        Width = 200;
+        Height = 44;
+        RangeAlpha = 45;
+        TargetBorder = true;
+        ShowMana = true;
+        ManaHealers = true;
+        ShowLevel = false;
+        HealthFormat = 1;
+        ShowCast = false;
+        CastHeight = 14;
+        Cast.Points = 13;
+        Name.Points = 18;
+        Name.Y = -9;
+        Health.Points = 17;
+        Health.Y = -9;
+        Buffs = new FrameEffects { OnlyMine = true, Size = 16, Max = 5, Place = FramePlace.Inside, Align = Align.End, X = -3, Y = 9, Time = new CdText { Font = Fonts.Expressway, Points = 13 } };
+        Debuffs = new FrameEffects { Size = 26, Max = 5, Place = FramePlace.Right, X = 2 };
+    }
+
+    // Déverrouillé : faux groupe, à quatre ou à huit.
+    public bool Preview { get; set; }
+    public bool PreviewFull { get; set; }
+    public bool ShowSolo { get; set; }
+    public bool Horizontal { get; set; }
+    public int PerLine { get; set; } = 8;
+    public int GapX { get; set; } = 6;
+    public int GapY { get; set; } = 6;
+
+    protected override List<PlateRule> StartRules() => new()
+    {
+        new() { Type = PlateRuleType.Dispellable, Part = PlatePart.Border, Color = new Vector4(0.72f, 0.45f, 1f, 1f) },
+        new() { Type = PlateRuleType.Aggro, Role = PlateRole.NotTank, Part = PlatePart.Border, Color = new Vector4(0.92f, 0.25f, 0.2f, 1f) },
+    };
+}
+
+public sealed partial class Overlay
+{
+    // Tout ce qu'un cadre affiche à cet instant.
+    private sealed class FrameUnit
+    {
+        public IGameObject? Object;
+        public int Index;
+        public string Name = string.Empty;
+        public uint Job;
+        public int Level;
+        public float Hp, MaxHp, Mp, MaxMp, Shield;
+        public bool Dead, Hostile, IsTarget, Far, Player;
+        public Vector4 Color, BorderColor, NameColor;
+        public float BorderWidth;
+        public List<PlateEffect> Buffs = new(), Debuffs = new();
+        public (string Name, uint Icon, float Now, float Total, bool Interruptible)? Cast;
+    }
+
+    private Vector2? partyDrag, targetDrag, targetTargetDrag, focusDrag;
+    private nint frameHover; // dernier joueur donné au jeu comme « sous la souris »
+
+    // Place de chaque membre, dans l'écran : sert aussi au cooldown tracker.
+    private List<(Vector2 Pos, Vector2 Size)> PartySpots(int count)
+    {
+        var config = Config.PartyFrames;
+        var scale = ImGuiHelpers.GlobalScale;
+        var size = new Vector2(MathF.Round(config.Width * scale), MathF.Round(config.Height * scale));
+        var cast = config.ShowCast ? config.CastHeight + config.CastGap : 0;
+        var step = size + new Vector2(config.GapX, config.GapY + cast) * scale;
+        var line = Math.Max(1, config.PerLine);
+        var from = new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
+        return Enumerable.Range(0, count).Select(i =>
+        {
+            var place = config.Horizontal ? new Vector2(i % line, i / line) : new Vector2(i / line, i % line);
+            return (from + place * step, size);
+        }).ToList();
+    }
+
+    private void DrawFrames(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers)
+    {
+        var hovered = nint.Zero;
+        var scale = ImGuiHelpers.GlobalScale;
+        var viewport = ImGui.GetMainViewport();
+        var party = Config.PartyFrames;
+        if (party.Enabled && FrameWanted(party))
+        {
+            var units = ReadParty(party, player);
+            var spots = PartySpots(units.Count);
+            DrawFrameList("groupe", party, units, spots, covers, ref hovered);
+            if (!Config.Locked && spots.Count > 0)
+            {
+                var low = spots[0].Pos;
+                var high = new Vector2(spots.Max(s => s.Pos.X + s.Size.X), spots.Max(s => s.Pos.Y + s.Size.Y));
+                DragModule("cadregroupe", viewport.Pos + low, high - low, party.Position, ref partyDrag, p => party.Position = p);
+            }
+        }
+
+        var target = Plugin.Targets.Target ?? Plugin.Targets.SoftTarget;
+        Single("cible", Config.TargetFrame, target, ref targetDrag);
+        Single("cibledecible", Config.TargetTargetFrame, target?.TargetObject, ref targetTargetDrag);
+        Single("focus", Config.FocusFrame, Plugin.Targets.FocusTarget, ref focusDrag);
+        MouseOver(hovered);
+
+        void Single(string id, UnitFrameConfig config, IGameObject? who, ref Vector2? drag)
+        {
+            if (!config.Enabled || !FrameWanted(config)) return;
+            FrameUnit unit;
+            if (who != null && who.Address != nint.Zero) unit = ReadUnit(config, who, player, null);
+            // Réglages ouverts sans cible : un exemple, pour voir ce qu'on change.
+            else if (!Config.Locked) unit = SampleUnit(config, player, 0, player.ClassJob.RowId, true);
+            else return;
+            var at = new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
+            var size = new Vector2(MathF.Round(config.Width * scale), MathF.Round(config.Height * scale));
+            DrawFrameList(id, config, new List<FrameUnit> { unit }, new() { (at, size) }, covers, ref hovered);
+            if (!Config.Locked) DragModule("cadre" + id, viewport.Pos + at, size, config.Position, ref drag, p => config.Position = p);
+        }
+    }
+
+    private bool FrameWanted(UnitFrameConfig config) => !Config.Locked || !config.CombatOnly || Plugin.Condition[ConditionFlag.InCombat];
+
+    // Le jeu connaît le joueur survolé : les macros <mo> marchent sur les cadres.
+    private unsafe void MouseOver(nint now)
+    {
+        if (now == frameHover) { if (now == nint.Zero) return; }
+        var ui = UIModule.Instance();
+        var pronouns = ui == null ? null : ui->GetPronounModule();
+        if (pronouns == null) return;
+        if (now != nint.Zero) pronouns->UiMouseOverTarget = (GameObjectStruct*)now;
+        // Seulement si c'est encore le nôtre : le jeu a pu en mettre un autre.
+        else if ((nint)pronouns->UiMouseOverTarget == frameHover) pronouns->UiMouseOverTarget = null;
+        frameHover = now;
+    }
+
+    private void DrawFrameList(string id, UnitFrameConfig config, List<FrameUnit> units, List<(Vector2 Pos, Vector2 Size)> spots, List<(Vector2 Min, Vector2 Max)> covers, ref nint hovered)
+    {
+        var viewport = ImGui.GetMainViewport();
+        bool Covered(int i)
+        {
+            var min = viewport.Pos + spots[i].Pos;
+            var max = min + spots[i].Size;
+            return covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y);
+        }
+
+        ImGuiHelpers.ForceNextWindowMainViewport();
+        ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(viewport.Size, ImGuiCond.Always);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        if (ImGui.Begin("##joliecadre" + id, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus))
+            for (var i = 0; i < units.Count; i++)
+            {
+                if (Covered(i)) continue;
+                ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(config.Alpha, 10, 100) / 100f * (units[i].Far ? Math.Clamp(config.RangeAlpha, 10, 100) / 100f : 1));
+                DrawFrame(config, units[i], viewport.Pos + spots[i].Pos, spots[i].Size);
+                ImGui.PopStyleVar();
+            }
+
+        ImGui.End();
+        ImGui.PopStyleVar();
+        if (!Config.Locked) return;
+        for (var i = 0; i < units.Count; i++)
+            if (!Covered(i) && ClickFrame(id + i, units[i], viewport.Pos + spots[i].Pos, spots[i].Size) && units[i].Object is { } under) hovered = under.Address;
+    }
+
+    // Clic gauche : cibler. Clic droit : menu du jeu. Vrai quand la souris est dessus.
+    private unsafe bool ClickFrame(string id, FrameUnit unit, Vector2 at, Vector2 size)
+    {
+        ImGuiHelpers.ForceNextWindowMainViewport();
+        ImGui.SetNextWindowPos(at, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(size, ImGuiCond.Always);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
+        var over = false;
+        if (ImGui.Begin("##joliecadreclic" + id, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus))
+        {
+            ImGui.InvisibleButton("##clic", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight);
+            over = ImGui.IsItemHovered();
+            if (over && ImGui.IsMouseReleased(ImGuiMouseButton.Left) && ImGui.IsItemDeactivated() && unit.Object is { } who) Plugin.Targets.Target = who;
+            if (over && ImGui.IsMouseReleased(ImGuiMouseButton.Right) && ImGui.IsItemDeactivated())
+            {
+                var hud = AgentHUD.Instance();
+                if (hud != null && unit.Object is { } there) hud->OpenContextMenuFromTarget((GameObjectStruct*)there.Address);
+                else if (hud != null && unit.Index >= 0 && Plugin.GameGui.GetAddonByName("_PartyList") is { IsNull: false } list)
+                    hud->OpenContextMenuFromPartyAddon(((FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)list.Address)->Id, unit.Index);
+            }
+        }
+
+        ImGui.End();
+        ImGui.PopStyleVar(2);
+        return over;
+    }
+
+    private unsafe List<FrameUnit> ReadParty(PartyFrameConfig config, IBattleChara player)
+    {
+        var members = cooldownBook.Members();
+        if (!Config.Locked && (config.Preview || (members.Count <= 1 && !config.ShowSolo)))
+            return CooldownBook.PreviewJobs.Take(config.Preview && config.PreviewFull ? 8 : 4).Select((job, i) => SampleUnit(config, player, i, job, false)).ToList();
+        if (members.Count <= 1 && !config.ShowSolo) return new List<FrameUnit>();
+
+        // Joueurs visés par un ennemi en combat.
+        var chased = new HashSet<ulong>();
+        foreach (var thing in Plugin.Objects)
+            if (thing is IBattleNpc { BattleNpcKind: BattleNpcSubKind.Combatant, IsDead: false } npc && npc.StatusFlags.HasFlag(StatusFlags.InCombat)) chased.Add(npc.TargetObjectId);
+
+        var units = new List<FrameUnit>();
+        var group = GroupManager.Instance()->GetGroup(false);
+        for (var i = 0; i < members.Count; i++)
+        {
+            var member = members[i];
+            var there = member.Self ? player : Plugin.Objects.SearchByEntityId(member.Id);
+            if (there != null && there.Address != nint.Zero)
+            {
+                var unit = ReadUnit(config, there, player, chased);
+                unit.Index = i;
+                units.Add(unit);
+                continue;
+            }
+
+            // Trop loin pour être visible : seulement ce que donne la liste d'équipe.
+            var far = new FrameUnit { Index = i, Name = member.Name, Job = member.Job, Level = member.Level, Far = true, Player = true };
+            for (var k = 0; group != null && k < group->MemberCount; k++)
+            {
+                ref var known = ref group->PartyMembers[k];
+                if (known.EntityId != member.Id) continue;
+                (far.Hp, far.MaxHp, far.Mp, far.MaxMp) = (known.CurrentHP, known.MaxHP, known.CurrentMP, known.MaxMP);
+                far.Dead = far.MaxHp > 0 && far.Hp <= 0;
+            }
+
+            ColorFrame(config, far, rule => rule.Type switch
+            {
+                PlateRuleType.OutOfRange => true,
+                PlateRuleType.Dead => far.Dead,
+                PlateRuleType.HealthBelow => far.MaxHp > 0 && far.Hp / far.MaxHp * 100 <= rule.Value,
+                PlateRuleType.NameContains => rule.Text.Trim().Length > 0 && GameData.Found(far.Name, rule.Text),
+                _ => false,
+            });
+            units.Add(far);
+        }
+
+        return units;
+    }
+
+    private unsafe FrameUnit ReadUnit(UnitFrameConfig config, IGameObject thing, IBattleChara player, HashSet<ulong>? chased)
+    {
+        var id = thing.GameObjectId;
+        var unit = new FrameUnit { Object = thing, Index = -1, Name = thing.Name.TextValue, IsTarget = id == Plugin.Targets.Target?.GameObjectId, Player = thing.ObjectKind == ObjectKind.Pc };
+        var away = MathF.Max(0, new Vector2(player.Position.X - thing.Position.X, player.Position.Z - thing.Position.Z).Length() - player.HitboxRadius - thing.HitboxRadius);
+        unit.Far = id != player.GameObjectId && away > config.Range;
+        if (thing is not IBattleChara chara)
+        {
+            ColorFrame(config, unit, rule => rule.Type switch
+            {
+                PlateRuleType.IsTarget => unit.IsTarget,
+                PlateRuleType.OutOfRange => unit.Far,
+                PlateRuleType.NameContains => rule.Text.Trim().Length > 0 && GameData.Found(unit.Name, rule.Text),
+                _ => false,
+            });
+            return unit;
+        }
+
+        (unit.Job, unit.Level, unit.Hp, unit.MaxHp, unit.Mp, unit.MaxMp) = (chara.ClassJob.RowId, chara.Level, chara.CurrentHp, chara.MaxHp, chara.CurrentMp, chara.MaxMp);
+        unit.Shield = chara.ShieldPercentage / 100f;
+        unit.Dead = chara.IsDead || (unit.MaxHp > 0 && unit.Hp <= 0);
+        // Attaquable (action 7 : attaque automatique).
+        unit.Hostile = !unit.Player && ActionManager.CanUseActionOnTarget(7, (GameObjectStruct*)thing.Address);
+        if (chara.IsCasting && chara.TotalCastTime > 0)
+        {
+            var (name, icon) = CastLook(new Cast((byte)chara.CastActionType, chara.CastActionId, 0, 0, 0));
+            unit.Cast = (name.Length > 0 ? name : "Incantation", icon, chara.CurrentCastTime, chara.TotalCastTime, chara.IsCastInterruptible);
+        }
+
+        var dispel = false;
+        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>();
+        foreach (var status in chara.StatusList)
+        {
+            if (status.StatusId == 0 || !sheet.TryGetRow(status.StatusId, out var row) || row.Icon == 0) continue;
+            var harmful = row.StatusCategory == 2;
+            if (harmful && row.CanDispel) dispel = true;
+            var wanted = harmful ? config.Debuffs : config.Buffs;
+            if (!wanted.Show) continue;
+            var mine = FromMe(status.SourceId, player);
+            var left = MathF.Abs(status.RemainingTime);
+            if ((wanted.OnlyMine && !mine) || (wanted.OnlyDispel && !row.CanDispel)) continue;
+            if (wanted.HidePermanent && (left is <= 0 or > 600 || row.IsPermanent || row.IsFcBuff)) continue;
+            var stacks = row.MaxStacks > 1 ? Math.Clamp((int)status.Param, 1, row.MaxStacks) - 1 : 0;
+            (harmful ? unit.Debuffs : unit.Buffs).Add(new PlateEffect(row.Icon + (uint)stacks, left, mine));
+        }
+
+        unit.Buffs = Sort(unit.Buffs, config.Buffs.Max);
+        unit.Debuffs = Sort(unit.Debuffs, config.Debuffs.Max);
+        ColorFrame(config, unit, rule => rule.Type switch
+        {
+            PlateRuleType.Aggro => chased != null ? chased.Contains(id) : unit.Hostile && chara.TargetObjectId == player.GameObjectId,
+            PlateRuleType.MyEffect => FrameEffectLeft(chara, player, rule.Id, true, unit.Hostile) != null,
+            PlateRuleType.MyEffectMissing => FrameEffectLeft(chara, player, rule.Id, true, unit.Hostile) == null,
+            PlateRuleType.MyEffectEnding => FrameEffectLeft(chara, player, rule.Id, true, unit.Hostile) is { } left && left > 0 && left <= rule.Value,
+            PlateRuleType.AnyEffect => FrameEffectLeft(chara, player, rule.Id, false, unit.Hostile) != null,
+            PlateRuleType.HealthBelow => unit.MaxHp > 0 && unit.Hp / unit.MaxHp * 100 <= rule.Value,
+            PlateRuleType.Casting => unit.Cast != null,
+            PlateRuleType.Interruptible => unit.Cast is { Interruptible: true },
+            PlateRuleType.CastOnMe => unit.Cast != null && chara.CastTargetObjectId == player.GameObjectId,
+            PlateRuleType.IsTarget => unit.IsTarget,
+            PlateRuleType.IsFocus => id == Plugin.Targets.FocusTarget?.GameObjectId,
+            PlateRuleType.OutOfRange => unit.Far,
+            PlateRuleType.NameContains => rule.Text.Trim().Length > 0 && GameData.Found(unit.Name, rule.Text),
+            PlateRuleType.Dispellable => dispel,
+            PlateRuleType.Dead => unit.Dead,
+            _ => false,
+        });
+        return unit;
+
+        // Les miens d'abord, puis ceux qui finissent le plus tôt ; sans durée, à la fin.
+        static List<PlateEffect> Sort(List<PlateEffect> list, int most) =>
+            list.OrderByDescending(e => e.Mine).ThenBy(e => e.Left <= 0).ThenBy(e => e.Left).Take(Math.Clamp(most, 1, 30)).ToList();
+    }
+
+    // Temps restant de l'effet cherché, ou nul s'il est absent (id 0 : n'importe quel débuff d'un ennemi, n'importe quel buff d'un allié).
+    private static float? FrameEffectLeft(IBattleChara who, IBattleChara player, uint id, bool mine, bool hostile)
+    {
+        var name = id != 0 ? StatusName(id) : string.Empty;
+        float? best = null;
+        foreach (var status in who.StatusList)
+        {
+            if (status.StatusId == 0 || (mine && !FromMe(status.SourceId, player))) continue;
+            var left = MathF.Abs(status.RemainingTime);
+            if (id == 0 ? Harmful(status.StatusId) != hostile || left <= 0 : status.StatusId != id && (name.Length == 0 || StatusName(status.StatusId) != name)) continue;
+            if (best == null || left < best) best = left;
+        }
+
+        return best;
+    }
+
+    private static byte RoleOf(uint job) => job != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(job, out var row) ? row.Role : (byte)0;
+
+    private static void ColorFrame(UnitFrameConfig config, FrameUnit unit, Func<PlateRule, bool> holds)
+    {
+        var role = unit.Hostile ? (byte)0 : RoleOf(unit.Job);
+        unit.Color = unit.Hostile ? config.Color : role == 0 && !unit.Player ? config.FriendColor : config.ColorMode switch
+        {
+            FrameColor.Job => MeterWindow.JobColorById(unit.Job) ?? config.FriendColor,
+            FrameColor.Role => role switch { 1 => config.TankColor, 4 => config.HealerColor, 2 or 3 => config.DpsColor, _ => config.FriendColor },
+            _ => config.FriendColor,
+        };
+        unit.NameColor = config.Name.Color;
+        var marked = unit.IsTarget && config.TargetBorder;
+        unit.BorderColor = marked ? config.TargetBorderColor : config.BorderColor;
+        unit.BorderWidth = marked ? config.TargetBorderWidth : config.Border ? config.BorderWidth : 0;
+
+        bool bar = false, border = false, name = false;
+        foreach (var rule in config.AllRules)
+        {
+            if (rule.Part switch { PlatePart.Health => bar, PlatePart.Border => border, _ => name }) continue;
+            // Ici, le rôle est celui de la personne du cadre.
+            var fits = rule.Role switch { PlateRole.Tank => role == 1, PlateRole.NotTank => role != 1, PlateRole.Healer => role == 4, PlateRole.Dps => role is 2 or 3, _ => true };
+            if (!fits || !holds(rule)) continue;
+            switch (rule.Part)
+            {
+                case PlatePart.Health: unit.Color = rule.Color; bar = true; break;
+                case PlatePart.Border: unit.BorderColor = rule.Color; unit.BorderWidth = MathF.Max(MathF.Max(unit.BorderWidth, config.BorderWidth), 2); border = true; break;
+                default: unit.NameColor = rule.Color; name = true; break;
+            }
+        }
+    }
+
+    // Exemple pendant les réglages : un joueur du faux groupe, ou un ennemi.
+    private FrameUnit SampleUnit(UnitFrameConfig config, IBattleChara player, int index, uint job, bool enemy)
+    {
+        var life = enemy ? 0.54f : new[] { 0.82f, 1f, 0.46f, 0.91f, 0.67f, 1f, 0.28f, 0.75f }[index % 8];
+        var unit = new FrameUnit
+        {
+            Index = -1, Name = enemy ? "Ennemi d'exemple" : plugin.Data.JobName(job), Job = enemy ? 0 : job, Level = player.Level, Player = !enemy, Hostile = enemy,
+            MaxHp = enemy ? 8_400_000 : 210_000 - index * 9000, MaxMp = 10000, Mp = 10000 - index * 900, IsTarget = !enemy && index == 1, Shield = index == 0 && !enemy ? 0.12f : 0,
+            Cast = enemy || config is PartyFrameConfig && index == 2 ? ("Incantation", 0, (float)(ImGui.GetTime() % 3), 3, enemy) : null,
+        };
+        unit.Hp = MathF.Round(unit.MaxHp * life);
+        Add(config.Buffs, unit.Buffs, enemy ? new[] { (1202u, 12f) } : index % 3 == 0 ? new[] { (158u, 14f), (297u, 22f) } : new[] { (158u, 4f) });
+        Add(config.Debuffs, unit.Debuffs, enemy ? new[] { (1200u, 18f), (1201u, 4f) } : index == 2 ? new[] { (18u, 9f) } : Array.Empty<(uint, float)>());
+        ColorFrame(config, unit, rule => index == 2 && rule.Type == PlateRuleType.Dispellable);
+        return unit;
+
+        static void Add(FrameEffects wanted, List<PlateEffect> list, (uint Id, float Left)[] effects)
+        {
+            if (!wanted.Show) return;
+            foreach (var (id, left) in effects)
+                if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(id, out var row) && row.Icon != 0) list.Add(new PlateEffect(row.Icon, left, true));
+        }
+    }
+
+    private void DrawFrame(UnitFrameConfig config, FrameUnit unit, Vector2 min, Vector2 size)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var scale = ImGuiHelpers.GlobalScale;
+        var max = min + size;
+        var pad = 6 * scale;
+
+        // Mana en bas du cadre, prise sur la hauteur de la vie.
+        var mana = config.ShowMana && unit.MaxMp > 0 && !unit.Hostile && (!config.ManaHealers || RoleOf(unit.Job) == 4) ? MathF.Min(size.Y / 2, MathF.Round(config.ManaHeight * scale)) : 0;
+        var low = new Vector2(max.X, max.Y - mana);
+        var life = unit.MaxHp > 0 ? Math.Clamp(unit.Hp / unit.MaxHp, 0, 1) : unit.Object is IBattleChara || unit.Far ? 0 : 1;
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(config.BackColor));
+        PlateFill(config.Texture, min, low, life, unit.Color);
+        if (unit.Shield > 0 && !unit.Dead)
+        {
+            var from = MathF.Min(life, 1 - MathF.Min(1, unit.Shield));
+            draw.AddRectFilled(new Vector2(min.X + size.X * from, min.Y), new Vector2(min.X + size.X * MathF.Min(1, from + unit.Shield), low.Y), ImGui.GetColorU32(config.ShieldColor));
+        }
+
+        if (mana > 0) PlateFill(config.Texture, new Vector2(min.X, low.Y), max, Math.Clamp(unit.Mp / unit.MaxMp, 0, 1), config.ManaColor);
+        PlateBorder(min, max, unit.BorderWidth * scale, unit.BorderColor);
+
+        float left = pad, right = pad;
+        if (config.ShowJob && unit.Job != 0 && !unit.Hostile)
+        {
+            var side = MathF.Round(config.JobSize * scale);
+            var at = Spot(config.JobPlace, config.JobAlign, min, size, new Vector2(side), 3 * scale) + new Vector2(config.JobX, config.JobY) * scale;
+            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(62100 + unit.Job)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
+            // Icône dans le cadre : les textes commencent après elle.
+            if (config.JobPlace == FramePlace.Inside && config.JobAlign == Align.Start) left += side + config.JobX * scale;
+            if (config.JobPlace == FramePlace.Inside && config.JobAlign == Align.End) right += side - config.JobX * scale;
+        }
+
+        var box = new Vector2(size.X - left - right, size.Y - mana);
+        var origin = new Vector2(min.X + left, min.Y);
+        var room = box.X;
+        if (config.ShowHealth && (unit.Dead || unit.MaxHp > 0))
+        {
+            var percent = $"{MathF.Ceiling(life * 100):0} %";
+            var value = PlateNumber(unit.Hp);
+            var text = unit.Dead ? "Mort" : config.HealthFormat switch { 0 => $"{value}   {percent}", 1 => percent, 2 => value, _ => $"{value} / {PlateNumber(unit.MaxHp)}" };
+            var wide = PlateText(config.Health, text, origin, box, 0, config.HealthAlign, 1, config.Health.Color).Width;
+            // Sur la même ligne : le nom s'arrête avant la vie.
+            if (config.HealthAlign != config.NameAlign && MathF.Abs(config.Health.Y - config.Name.Y) < config.Health.Points) room -= wide + pad;
+        }
+
+        if (config.ShowName)
+        {
+            var name = unit.Name;
+            var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (unit.Player && words.Length > 1 && config.NameFormat == 1) name = words[0];
+            if (unit.Player && words.Length > 1 && config.NameFormat == 2) name = string.Join(" ", words.Select(w => w[..1] + "."));
+            if (config.ShowLevel && unit.Level > 0) name = $"Niv. {unit.Level} {name}";
+            PlateText(config.Name, name, origin, box, 0, config.NameAlign, 1, unit.NameColor, room);
+        }
+
+        DrawEffects(config.Buffs, unit.Buffs, min, size, scale, 1);
+        DrawEffects(config.Debuffs, unit.Debuffs, min, size, scale, 1);
+        if (config.ShowCast && unit.Cast is { } cast) DrawFrameCast(config, cast, min, max, scale);
+    }
+
+    // Coin haut gauche d'un élément posé contre un cadre, ou dedans.
+    private static Vector2 Spot(FramePlace place, Align align, Vector2 min, Vector2 size, Vector2 item, float gap)
+    {
+        var across = align switch { Align.Start => 0, Align.Center => (size.X - item.X) / 2, _ => size.X - item.X };
+        var middle = min.Y + (size.Y - item.Y) / 2;
+        return place switch
+        {
+            FramePlace.Above => new Vector2(min.X + across, min.Y - gap - item.Y),
+            FramePlace.Below => new Vector2(min.X + across, min.Y + size.Y + gap),
+            FramePlace.Left => new Vector2(min.X - gap - item.X, middle),
+            FramePlace.Right => new Vector2(min.X + size.X + gap, middle),
+            _ => new Vector2(min.X + across + (align == Align.Start ? gap : align == Align.End ? -gap : 0), middle),
+        };
+    }
+
+    private void DrawFrameCast(UnitFrameConfig config, (string Name, uint Icon, float Now, float Total, bool Interruptible) cast, Vector2 min, Vector2 max, float scale)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var pad = 5 * scale;
+        var from = new Vector2(min.X, max.Y + MathF.Round(config.CastGap * scale));
+        var size = new Vector2(max.X - min.X, MathF.Max(2, MathF.Round(config.CastHeight * scale)));
+        if (config.ShowCastIcon && cast.Icon != 0)
+        {
+            var side = new Vector2(size.Y);
+            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(cast.Icon)).GetWrapOrEmpty().Handle, from, from + side, new Vector2(0.07f), new Vector2(0.93f), ImGui.GetColorU32(Vector4.One));
+            if (config.Border) PlateBorder(from, from + side, config.BorderWidth * scale, config.BorderColor);
+            from.X += side.X + 3 * scale;
+            size.X -= side.X + 3 * scale;
+        }
+
+        var to = from + size;
+        draw.AddRectFilled(from, to, ImGui.GetColorU32(config.BackColor));
+        PlateFill(config.Texture, from, to, Math.Clamp(cast.Now / cast.Total, 0, 1), cast.Interruptible ? config.InterruptColor : config.CastColor);
+        if (config.Border) PlateBorder(from, to, config.BorderWidth * scale, config.BorderColor);
+        CastTexts(cast, from, size, pad, 1, config.ShowCastName ? config.Cast : null, config.CastNameAlign, config.ShowCastTime ? config.CastTime : null, config.CastTimeAlign);
+    }
+}

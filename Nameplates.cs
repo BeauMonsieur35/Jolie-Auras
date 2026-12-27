@@ -22,6 +22,8 @@ public enum PlateRuleType
 {
     Aggro, NoAggro, Threat, OtherTank, MyEffect, MyEffectMissing, MyEffectEnding, AnyEffect, HealthBelow,
     Casting, Interruptible, CastOnMe, IsTarget, IsFocus, OutOfRange, OutOfCombat, NameContains,
+    // Cadres de groupe et de cible seulement.
+    Dispellable, Dead,
 }
 
 public enum PlateRole { All, Tank, NotTank, Healer, Dps }
@@ -46,6 +48,7 @@ public sealed class NameplateConfig
 {
     public bool Enabled { get; set; }
     public bool OnlyInCombat { get; set; }
+    public int OffsetX { get; set; }
     public int OffsetY { get; set; }
     // Écarte vers le haut celles qui se chevauchent.
     public bool Stack { get; set; } = true;
@@ -58,6 +61,7 @@ public sealed class NameplateConfig
     public Vector4 Color { get; set; } = new(0.78f, 0.28f, 0.25f, 1f);
     public Vector4 IdleColor { get; set; } = new(0.83f, 0.69f, 0.24f, 1f);
     public Vector4 BackColor { get; set; } = new(0x3B / 255f, 0x3B / 255f, 0x3F / 255f, 0.9f);
+    public Vector4 ShieldColor { get; set; } = new(1, 1, 1, 0.35f);
     public bool Border { get; set; } = true;
     public int BorderWidth { get; set; } = 1;
     public Vector4 BorderColor { get; set; } = new(0, 0, 0, 1);
@@ -68,7 +72,76 @@ public sealed class NameplateConfig
     public int TargetBorderWidth { get; set; } = 2;
     public Vector4 TargetBorderColor { get; set; } = Vector4.One;
 
-    // Textes.
+    // Textes. Nuls : pas encore créés, Ready les reprend des anciens réglages.
+    public bool CutName { get; set; }
+    public CdText? Level { get; set; }
+    public bool LevelWord { get; set; } = true;
+    public bool ShowPercent { get; set; }
+    public CdText? Percent { get; set; }
+    public Align PercentAlign { get; set; } = Align.Start;
+    public bool PercentDecimal { get; set; }
+    public bool ShowValue { get; set; }
+    public CdText? Value { get; set; }
+    public Align ValueAlign { get; set; } = Align.End;
+    // 0 : 54,0k, 1 : 54 000, 2 : 54,0k / 100,0k, 3 : 54 000 / 100 000.
+    public int ValueFormat { get; set; }
+    public bool ShowDistance { get; set; }
+    public Align DistanceAlign { get; set; } = Align.End;
+    public CdText Distance { get; set; } = new() { Font = Fonts.Expressway, Points = 14 };
+    // Nom de celui que l'ennemi vise, sous la nameplate.
+    public bool ShowVictim { get; set; }
+    public Align VictimAlign { get; set; } = Align.Center;
+    public CdText Victim { get; set; } = new() { Font = Fonts.Expressway, Points = 14 };
+    // Icône de quête ou de marque (taille 0 : pas encore calculée).
+    public int MarkerSize { get; set; }
+    public int MarkerX { get; set; }
+    public int MarkerY { get; set; }
+
+    // Effets de l'ennemi (les réglages « Effect… » plus bas sont les anciens).
+    public FrameEffects? Debuffs { get; set; }
+    public FrameEffects Buffs { get; set; } = new() { Show = false, Place = FramePlace.Right };
+
+    // Incantation : chaque texte a son style.
+    public string? CastTexture { get; set; }
+    public Vector4? CastBack { get; set; }
+    public Align CastNameAlign { get; set; } = Align.Start;
+    public CdText? CastTime { get; set; }
+    public Align CastTimeAlign { get; set; } = Align.End;
+    public bool ShowCastTarget { get; set; }
+    public Align CastTargetAlign { get; set; } = Align.Center;
+    public CdText CastTarget { get; set; } = new() { Font = Fonts.Expressway, Points = 14 };
+    public int CastIconSize { get; set; }
+    public bool CastIconRight { get; set; }
+    public int CastIconX { get; set; }
+    public int CastIconY { get; set; }
+
+    // Réglages ajoutés après coup : au premier passage, ils donnent exactement le même affichage que les anciens.
+    public void Ready()
+    {
+        Level ??= Name.Copy();
+        if (Percent == null || Value == null)
+        {
+            Percent = Health.Copy();
+            Value = Health.Copy();
+            (Percent.X, Percent.Y, Value.X, Value.Y) = (Health.X, Health.Y, Health.X, Health.Y);
+            ShowPercent = ShowHealth && HealthFormat <= 1;
+            ShowValue = ShowHealth && HealthFormat != 1;
+            ValueFormat = HealthFormat == 3 ? 2 : 0;
+            if (HealthFormat != 0) PercentAlign = ValueAlign = Align.Center;
+        }
+
+        if (MarkerSize <= 0) MarkerSize = Math.Clamp((int)MathF.Round((Name.Points + 2) * 1.4f), 8, 100);
+        Debuffs ??= new FrameEffects
+        {
+            Show = ShowEffects, OnlyMine = OnlyMine, HidePermanent = false, Size = EffectSize, Gap = EffectGap, Max = EffectMax, X = EffectX, Y = EffectY,
+            Place = FramePlace.Above, Align = Align.Center, ShowTime = ShowEffectTime, Time = EffectTime, Low = EffectLow, LowColor = EffectLowColor,
+        };
+        CastTexture ??= Texture;
+        CastBack ??= BackColor;
+        if (CastTime == null) { CastTime = Cast.Copy(); (CastTime.X, CastTime.Y) = (Cast.X, Cast.Y); }
+        if (CastIconSize <= 0) CastIconSize = Math.Clamp(Height + CastGap + CastHeight, 8, 150);
+    }
+
     public bool ShowName { get; set; } = true;
     public bool ShowLevel { get; set; } = true;
     public bool ShowMarker { get; set; } = true;
@@ -117,7 +190,8 @@ public sealed class NameplateConfig
     // Nul tant qu'elles n'ont pas été créées : une liste déjà remplie serait doublée au chargement.
     public List<PlateRule>? Rules { get; set; }
 
-    public List<PlateRule> AllRules => Rules ??= new List<PlateRule>
+    // Jamais enregistrée : relue en plus de Rules, elle doublerait les conditions à chaque chargement.
+    [Newtonsoft.Json.JsonIgnore] public List<PlateRule> AllRules => Rules ??= new List<PlateRule>
     {
         new() { Type = PlateRuleType.Aggro, Role = PlateRole.NotTank, Color = new Vector4(0.88f, 0.48f, 0.12f, 1f) },
         new() { Type = PlateRuleType.NoAggro, Role = PlateRole.Tank, Color = new Vector4(0.72f, 0.32f, 0.85f, 1f) },
@@ -132,6 +206,7 @@ public sealed partial class Overlay
         public double Seen, WallAt = -1, AttackAt = -1;
         public bool Wall, Attackable;
         public float Alpha, Lift;
+        public Vector2 Corner; // coin dessiné à l'image précédente
     }
 
     private readonly record struct PlateEffect(uint Icon, float Left, bool Mine);
@@ -141,14 +216,14 @@ public sealed partial class Overlay
     {
         public ulong Id;
         public Vector2 Foot;
-        public string Name = string.Empty;
+        public string Name = string.Empty, Victim = string.Empty, CastTarget = string.Empty;
         public int Level;
         public uint Marker;
         public float Hp, MaxHp, Shield, Distance, Alpha = 1, Scale = 1, Lift;
         public bool IsTarget, InCombat;
         public Vector4 Color, BorderColor, NameColor;
         public float BorderWidth;
-        public List<PlateEffect> Effects = new();
+        public List<PlateEffect> Effects = new(), Buffs = new();
         public (string Name, uint Icon, float Now, float Total, bool Interruptible)? Cast;
         public Vector2 Min, Max;
     }
@@ -236,6 +311,7 @@ public sealed partial class Overlay
         plateOwners.Clear();
         if (!config.Enabled) { plateMemory.Clear(); return; }
 
+        config.Ready();
         var time = ImGui.GetTime();
         platesAt = time;
         var plates = ReadPlates(config, player, time);
@@ -364,7 +440,10 @@ public sealed partial class Overlay
             {
                 var (name, icon) = CastLook(new Cast((byte)npc.CastActionType, npc.CastActionId, 0, 0, 0));
                 plate.Cast = (name.Length > 0 ? name : "Incantation", icon, npc.CurrentCastTime, npc.TotalCastTime, npc.IsCastInterruptible);
+                if (config.ShowCastTarget) plate.CastTarget = Plugin.Objects.SearchById(npc.CastTargetObjectId)?.Name.TextValue ?? string.Empty;
             }
+
+            if (config.ShowVictim) plate.Victim = npc.TargetObject?.Name.TextValue ?? string.Empty;
 
             ReadEffects(config, plate, npc, player);
             // Aggro : 100 % d'inimitié ; à défaut de liste (ennemi hors groupe), celui qu'il vise.
@@ -446,20 +525,28 @@ public sealed partial class Overlay
 
     private static void ReadEffects(NameplateConfig config, Plate plate, IBattleChara npc, IBattleChara player)
     {
-        if (!config.ShowEffects) return;
+        if (config.Debuffs is not { } debuffs || (!debuffs.Show && !config.Buffs.Show)) return;
         var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>();
         foreach (var status in npc.StatusList)
         {
-            if (status.StatusId == 0 || !sheet.TryGetRow(status.StatusId, out var row) || row.StatusCategory != 2 || row.Icon == 0) continue;
+            if (status.StatusId == 0 || !sheet.TryGetRow(status.StatusId, out var row) || row.Icon == 0) continue;
+            var harmful = row.StatusCategory == 2;
+            var wanted = harmful ? debuffs : config.Buffs;
+            if (!wanted.Show) continue;
             var mine = FromMe(status.SourceId, player);
-            if (config.OnlyMine && !mine) continue;
+            var left = MathF.Abs(status.RemainingTime);
+            if ((wanted.OnlyMine && !mine) || (wanted.HidePermanent && (left is <= 0 or > 600 || row.IsPermanent))) continue;
             // Effet à charges : l'icône du jeu qui porte leur nombre.
             var stacks = row.MaxStacks > 1 ? Math.Clamp((int)status.Param, 1, row.MaxStacks) - 1 : 0;
-            plate.Effects.Add(new PlateEffect(row.Icon + (uint)stacks, MathF.Abs(status.RemainingTime), mine));
+            (harmful ? plate.Effects : plate.Buffs).Add(new PlateEffect(row.Icon + (uint)stacks, left, mine));
         }
 
+        plate.Effects = Sort(plate.Effects, debuffs.Max);
+        plate.Buffs = Sort(plate.Buffs, config.Buffs.Max);
+
         // Les miens d'abord, puis ceux qui finissent le plus tôt ; sans durée, à la fin.
-        plate.Effects = plate.Effects.OrderByDescending(e => e.Mine).ThenBy(e => e.Left <= 0).ThenBy(e => e.Left).Take(Math.Clamp(config.EffectMax, 1, 20)).ToList();
+        static List<PlateEffect> Sort(List<PlateEffect> list, int most) =>
+            list.OrderByDescending(e => e.Mine).ThenBy(e => e.Left <= 0).ThenBy(e => e.Left).Take(Math.Clamp(most, 1, 30)).ToList();
     }
 
     // Vrai quand le décor se trouve entre la caméra et ce point.
@@ -481,12 +568,12 @@ public sealed partial class Overlay
         var plate = new Plate
         {
             Foot = viewport.Pos + new Vector2(viewport.Size.X / 2, viewport.Size.Y * 0.3f),
-            Name = "Ennemi d'exemple", Level = player.Level, Hp = 54000, MaxHp = 100000, IsTarget = true, InCombat = true, Scale = config.TargetScale / 100f,
+            Name = "Ennemi d'exemple", Victim = "Ma cible", CastTarget = "Cible du sort", Distance = 12, Level = player.Level, Hp = 54000, MaxHp = 100000, IsTarget = true, InCombat = true, Scale = config.TargetScale / 100f,
             Cast = ("Incantation", 0, (float)(ImGui.GetTime() % 3), 3, true),
         };
-        if (config.ShowEffects)
-            foreach (var (id, left) in new[] { (1200u, 18f), (1201u, 4f) })
-                if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(id, out var row) && row.Icon != 0) plate.Effects.Add(new PlateEffect(row.Icon, left, true));
+        foreach (var (id, left, buff) in new[] { (1200u, 18f, false), (1201u, 4f, false), (49u, 25f, true) })
+            if ((buff ? config.Buffs.Show : config.Debuffs?.Show == true) && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(id, out var row) && row.Icon != 0)
+                (buff ? plate.Buffs : plate.Effects).Add(new PlateEffect(row.Icon, left, true));
         ColorPlate(config, plate, _ => false, 0);
         return plate;
     }
@@ -498,9 +585,16 @@ public sealed partial class Overlay
         var width = config.Width * scale;
         var top = config.Height * scale;
         if (config.ShowName) top += config.Name.Points * plate.Scale + 2 * scale;
-        if (plate.Effects.Count > 0) top += config.EffectSize * 4 / 3f * scale + 3 * scale;
         var low = config.ShowCast && plate.Cast != null ? (config.CastGap + config.CastHeight) * scale : 0;
-        plate.Foot.Y -= config.OffsetY * global;
+        foreach (var (wanted, count) in new[] { (config.Debuffs, plate.Effects.Count), (config.Buffs, plate.Buffs.Count) })
+        {
+            if (wanted == null || count == 0) continue;
+            var high = wanted.Size * 4 / 3f * scale + 3 * scale;
+            if (wanted.Place == FramePlace.Above) top += high;
+            if (wanted.Place == FramePlace.Below) low = (config.ShowCast ? (config.CastGap + config.CastHeight) * scale : 0) + high;
+        }
+
+        plate.Foot += new Vector2(config.OffsetX, -config.OffsetY) * global;
         plate.Min = new Vector2(plate.Foot.X - width / 2, plate.Foot.Y - top);
         plate.Max = new Vector2(plate.Foot.X + width / 2, plate.Foot.Y + low);
     }
@@ -511,7 +605,8 @@ public sealed partial class Overlay
         var step = Math.Clamp(ImGui.GetIO().DeltaTime * 12, 0, 1);
         var placed = new List<(Vector2 Min, Vector2 Max)>();
         // La cible garde sa place, puis les plus proches ; les autres montent.
-        foreach (var plate in plates.OrderByDescending(p => p.IsTarget).ThenBy(p => p.Distance))
+        // Celle qui est montée le reste tant qu'elle n'est pas nettement plus proche (1 m) : deux ennemis côte à côte n'échangent pas sans arrêt.
+        foreach (var plate in plates.OrderByDescending(p => p.IsTarget).ThenBy(p => p.Distance + (plateMemory.TryGetValue(p.Id, out var known) && known.Lift > 1 ? 1 : 0)))
         {
             var lift = 0f;
             for (var tries = 0; tries < 12; tries++)
@@ -535,7 +630,9 @@ public sealed partial class Overlay
         var draw = ImGui.GetWindowDrawList();
         var scale = global * plate.Scale;
         var size = new Vector2(MathF.Round(config.Width * scale), MathF.Max(2, MathF.Round(config.Height * scale)));
-        var min = new Vector2(MathF.Round(plate.Foot.X - size.X / 2), MathF.Round(plate.Foot.Y - plate.Lift - size.Y));
+        var min = new Vector2(plate.Foot.X - size.X / 2, plate.Foot.Y - plate.Lift - size.Y);
+        if (plateMemory.TryGetValue(plate.Id, out var memory)) min = memory.Corner = new Vector2(Steady(memory.Corner.X, min.X), Steady(memory.Corner.Y, min.Y));
+        else min = new Vector2(Snap(min.X), Snap(min.Y));
         var max = min + size;
         var pad = 4 * scale;
 
@@ -546,75 +643,126 @@ public sealed partial class Overlay
         if (plate.Shield > 0)
         {
             var from = MathF.Min(life, 1 - MathF.Min(1, plate.Shield));
-            draw.AddRectFilled(new Vector2(min.X + size.X * from, min.Y), new Vector2(min.X + size.X * MathF.Min(1, from + plate.Shield), max.Y), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.35f)));
+            draw.AddRectFilled(new Vector2(min.X + size.X * from, min.Y), new Vector2(min.X + size.X * MathF.Min(1, from + plate.Shield), max.Y), ImGui.GetColorU32(config.ShieldColor));
         }
 
         PlateBorder(min, max, plate.BorderWidth * global, plate.BorderColor);
 
-        if (config.ShowHealth)
+        if (config.ShowPercent && config.Percent is { } percent)
+            PlateText(percent, (config.PercentDecimal ? (MathF.Ceiling(life * 1000) / 10).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',') : $"{MathF.Ceiling(life * 100):0}") + " %", min, size, pad, config.PercentAlign, plate.Scale, percent.Color);
+        if (config.ShowValue && config.Value is { } value)
         {
-            var percent = $"{MathF.Ceiling(life * 100):0} %";
-            var value = PlateNumber(plate.Hp);
-            if (config.HealthFormat == 0)
-            {
-                PlateText(config.Health, percent, min, size, pad, Align.Start, plate.Scale, config.Health.Color);
-                PlateText(config.Health, value, min, size, pad, Align.End, plate.Scale, config.Health.Color);
-            }
-            else PlateText(config.Health, config.HealthFormat switch { 1 => percent, 2 => value, _ => $"{value} / {PlateNumber(plate.MaxHp)}" }, min, size, pad, Align.Center, plate.Scale, config.Health.Color);
+            Func<float, string> number = config.ValueFormat is 1 or 3 ? WholeNumber : PlateNumber;
+            PlateText(value, config.ValueFormat >= 2 ? $"{number(plate.Hp)} / {number(plate.MaxHp)}" : number(plate.Hp), min, size, pad, config.ValueAlign, plate.Scale, value.Color);
         }
 
         var top = min.Y;
+        var line = Snap(config.Name.Points * plate.Scale + 2 * scale);
+        if (config.ShowDistance)
+            PlateText(config.Distance, $"{plate.Distance:0} m", new Vector2(min.X, top - line), new Vector2(size.X, line), 0, config.DistanceAlign, plate.Scale, config.Distance.Color);
         if (config.ShowName)
         {
-            var text = config.ShowLevel && plate.Level > 0 ? $"Niv. {plate.Level} {plate.Name}" : plate.Name;
-            var line = config.Name.Points * plate.Scale + 2 * scale;
             top -= line;
-            var (left, wide) = PlateText(config.Name, text, new Vector2(min.X, top), new Vector2(size.X, line), 0, config.NameAlign, plate.Scale, plate.NameColor);
+            // Niveau puis nom, chacun son style, alignés ensemble.
+            var level = config.ShowLevel && plate.Level > 0 && config.Level != null ? (config.LevelWord ? "Niv. " : string.Empty) + plate.Level + " " : string.Empty;
+            var before = level.Length > 0 ? TextWidth(config.Level!, level, plate.Scale) : 0;
+            float? room = config.CutName ? MathF.Max(0, size.X - before) : null;
+            var name = plate.Name;
+            var wide = before + MathF.Min(TextWidth(config.Name, name, plate.Scale), room ?? float.MaxValue);
+            var left = min.X + Snap(config.NameAlign switch { Align.Start => 0, Align.Center => (size.X - wide) / 2, _ => size.X - wide });
+            // Une condition qui colore le nom colore aussi le niveau. Le décalage du nom emmène le niveau.
+            if (level.Length > 0) PlateText(config.Level!, level, new Vector2(left + config.Name.X, top + config.Name.Y), new Vector2(before, line), 0, Align.Start, plate.Scale, plate.NameColor != config.Name.Color ? plate.NameColor : config.Level!.Color);
+            PlateText(config.Name, name, new Vector2(left + Snap(before), top), new Vector2(wide - before, line), 0, Align.Start, plate.Scale, plate.NameColor, room);
             if (config.ShowMarker && plate.Marker != 0)
             {
                 // Icône de quête ou marque posée sur l'ennemi, avant son nom.
-                var side = line * 1.4f;
-                var at = new Vector2(left - side - 2 * scale, top + (line - side) / 2 + config.Name.Y);
+                var side = Snap(config.MarkerSize * scale);
+                var at = new Vector2(left + config.Name.X - side + Snap(config.MarkerX * global - 2 * scale), top + config.Name.Y + Snap((line - side) / 2 + config.MarkerY * global));
                 draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(plate.Marker)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
             }
         }
 
-        if (plate.Effects.Count > 0)
+        // Au-dessus du nom, sous la place de l'incantation, ou de chaque côté de la barre.
+        var below = max.Y + (config.ShowCast ? Snap(config.CastGap * scale) + MathF.Max(2, Snap(config.CastHeight * scale)) : 0);
+        foreach (var (wanted, list) in new[] { (config.Debuffs, plate.Effects), (config.Buffs, plate.Buffs) })
         {
-            var gap = config.EffectGap * scale;
-            // Icônes d'effet du jeu : trois quarts de large.
-            var icon = new Vector2(config.EffectSize * scale, config.EffectSize * 4 / 3f * scale);
-            var at = new Vector2((min.X + max.X - icon.X * plate.Effects.Count - gap * (plate.Effects.Count - 1)) / 2 + config.EffectX * global, top - icon.Y - 3 * scale + config.EffectY * global);
-            foreach (var effect in plate.Effects)
-            {
-                draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(effect.Icon)).GetWrapOrEmpty().Handle, at, at + icon, Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
-                if (config.ShowEffectTime && effect.Left > 0)
-                    PlateText(config.EffectTime, effect.Left >= 60 ? $"{MathF.Floor(effect.Left / 60):0}m" : $"{MathF.Ceiling(effect.Left):0}", at, icon, 0, Align.Center, plate.Scale,
-                        effect.Left <= config.EffectLow ? config.EffectLowColor : config.EffectTime.Color);
-                at.X += icon.X + gap;
-            }
+            if (wanted == null) continue;
+            var side = wanted.Place is FramePlace.Above or FramePlace.Below;
+            DrawEffects(wanted, list, side ? new Vector2(min.X, top) : min, side ? new Vector2(size.X, below - top) : size, global, plate.Scale);
         }
+
+        if (config.ShowCastTarget && plate.Cast != null && plate.CastTarget.Length > 0)
+            PlateText(config.CastTarget, plate.CastTarget, new Vector2(min.X, below), new Vector2(size.X, Snap((config.CastTarget.Points + 4) * scale)), 0, config.CastTargetAlign, plate.Scale, config.CastTarget.Color);
+        if (config.ShowCastTarget) below += Snap((config.CastTarget.Points + 4) * scale);
+        if (config.ShowVictim && plate.Victim.Length > 0)
+            PlateText(config.Victim, plate.Victim, new Vector2(min.X, below), new Vector2(size.X, Snap((config.Victim.Points + 4) * scale)), 0, config.VictimAlign, plate.Scale, config.Victim.Color);
 
         if (!config.ShowCast || plate.Cast is not { } cast) return;
         var castMin = new Vector2(min.X, max.Y + MathF.Round(config.CastGap * scale));
         var castSize = new Vector2(size.X, MathF.Max(2, MathF.Round(config.CastHeight * scale)));
         var castMax = castMin + castSize;
-        draw.AddRectFilled(castMin, castMax, ImGui.GetColorU32(config.BackColor));
-        PlateFill(config.Texture, castMin, castMax, Math.Clamp(cast.Now / cast.Total, 0, 1), cast.Interruptible ? config.InterruptColor : config.CastColor);
+        draw.AddRectFilled(castMin, castMax, ImGui.GetColorU32(config.CastBack ?? config.BackColor));
+        PlateFill(config.CastTexture ?? config.Texture, castMin, castMax, Math.Clamp(cast.Now / cast.Total, 0, 1), cast.Interruptible ? config.InterruptColor : config.CastColor);
         if (config.Border) PlateBorder(castMin, castMax, config.BorderWidth * global, config.BorderColor);
         if (config.ShowCastIcon && cast.Icon != 0)
         {
-            var side = castSize.Y + size.Y + castMin.Y - max.Y;
-            var at = new Vector2(min.X - side - 3 * scale, min.Y);
+            var side = Snap(config.CastIconSize * scale);
+            var at = new Vector2(config.CastIconRight ? max.X + Snap(3 * scale) : min.X - side - Snap(3 * scale), min.Y) + new Vector2(Snap(config.CastIconX * global), Snap(config.CastIconY * global));
             draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(cast.Icon)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), new Vector2(0.07f), new Vector2(0.93f), ImGui.GetColorU32(Vector4.One));
             if (config.Border) PlateBorder(at, at + new Vector2(side), config.BorderWidth * global, config.BorderColor);
         }
 
-        var room = castSize.X - pad * 2;
-        if (config.ShowCastTime)
-            room -= PlateText(config.Cast, MathF.Max(0, cast.Total - cast.Now).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ','), castMin, castSize, pad, Align.End, plate.Scale, config.Cast.Color).Width + pad;
-        if (config.ShowCastName) PlateText(config.Cast, cast.Name, castMin, castSize, pad, Align.Start, plate.Scale, config.Cast.Color, room);
+        CastTexts(cast, castMin, castSize, pad, plate.Scale, config.ShowCastName ? config.Cast : null, config.CastNameAlign, config.ShowCastTime ? config.CastTime : null, config.CastTimeAlign);
     }
+
+    // Nom du sort et temps restant ; le nom s'arrête avant le temps quand ils sont sur la même ligne.
+    private void CastTexts((string Name, uint Icon, float Now, float Total, bool Interruptible) cast, Vector2 min, Vector2 size, float pad, float zoom, CdText? name, Align nameAlign, CdText? time, Align timeAlign)
+    {
+        var room = size.X - pad * 2;
+        if (time != null)
+        {
+            var wide = PlateText(time, MathF.Max(0, cast.Total - cast.Now).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ','), min, size, pad, timeAlign, zoom, time.Color).Width;
+            if (name != null && MathF.Abs(name.Y - time.Y) < time.Points) room -= wide + pad;
+        }
+
+        if (name != null) PlateText(name, cast.Name, min, size, pad, nameAlign, zoom, name.Color, room);
+    }
+
+    // Rangée d'effets posée contre un cadre ou une nameplate. Tout est arrondi depuis le cadre : rien ne tremble quand il bouge.
+    private void DrawEffects(FrameEffects wanted, List<PlateEffect> list, Vector2 min, Vector2 size, float global, float zoom)
+    {
+        if (!wanted.Show || list.Count == 0) return;
+        var draw = ImGui.GetWindowDrawList();
+        var scale = global * zoom;
+        var gap = Snap(wanted.Gap * scale);
+        // Icônes d'effet du jeu : trois quarts de large.
+        var icon = new Vector2(Snap(wanted.Size * scale), Snap(wanted.Size * 4 / 3f * scale));
+        var inside = Spot(wanted.Place, wanted.Align, Vector2.Zero, size, new Vector2(list.Count * (icon.X + gap) - gap, icon.Y), 3 * scale) + new Vector2(wanted.X, wanted.Y) * global;
+        var at = min + new Vector2(Snap(inside.X), Snap(inside.Y));
+        foreach (var effect in list)
+        {
+            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(effect.Icon)).GetWrapOrEmpty().Handle, at, at + icon, Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
+            if (wanted.Border) PlateBorder(at, at + icon, wanted.BorderWidth * global, wanted.BorderColor);
+            if (wanted.ShowTime && effect.Left > 0)
+                PlateText(wanted.Time, effect.Left >= 60 ? $"{MathF.Floor(effect.Left / 60):0}m" : $"{MathF.Ceiling(effect.Left):0}", at, icon, 0, Align.Center, zoom, effect.Left <= wanted.Low ? wanted.LowColor : wanted.Time.Color);
+            at.X += icon.X + gap;
+        }
+    }
+
+    private static readonly System.Globalization.NumberFormatInfo Spaced = new() { NumberGroupSeparator = " " };
+    private static string WholeNumber(float value) => value.ToString("#,0", Spaced);
+
+    private float TextWidth(CdText style, string text, float zoom)
+    {
+        using var font = fonts.Push(style.Font, GameFontFamily.Axis, Math.Clamp(style.Points * zoom, 8, 120), Config.ExpresswayPath);
+        return ImGui.CalcTextSize(text).X;
+    }
+
+    // Pixel entier le plus proche. MathF.Round va au nombre pair pour les demis : 10,5 et 11,5 donneraient un écart différent.
+    private static float Snap(float value) => MathF.Floor(value + 0.5f);
+
+    // Pixel gardé tant que la place voulue n'en est pas vraiment sortie : le léger balancement de l'ennemi ne fait pas trembler la nameplate.
+    private static float Steady(float before, float wanted) => MathF.Abs(wanted - before) < 0.8f ? before : Snap(wanted);
 
     private static void PlateFill(string name, Vector2 min, Vector2 max, float part, Vector4 color)
     {
@@ -640,8 +788,9 @@ public sealed partial class Overlay
         using var font = fonts.Push(style.Font, GameFontFamily.Axis, Math.Clamp(style.Points * zoom, 8, 120), Config.ExpresswayPath);
         if (room is { } most) text = Shorten(text, MathF.Max(0, most));
         var wide = ImGui.CalcTextSize(text);
-        var place = min + new Vector2(align switch { Align.Start => pad, Align.Center => (box.X - wide.X) / 2, _ => box.X - pad - wide.X }, (box.Y - wide.Y) / 2) + new Vector2(style.X, style.Y);
-        place = new Vector2(MathF.Round(place.X), MathF.Round(place.Y));
+        // Arrondi compté depuis le cadre, jamais depuis l'écran : sinon le texte saute d'un pixel par rapport à la barre quand elle bouge.
+        var inside = new Vector2(align switch { Align.Start => pad, Align.Center => (box.X - wide.X) / 2, _ => box.X - pad - wide.X }, (box.Y - wide.Y) / 2) + new Vector2(style.X, style.Y);
+        var place = min + new Vector2(Snap(inside.X), Snap(inside.Y));
         Outlined(place, text, style.OutlineColor, style.Outline ? style.OutlineWidth : 0, color);
         return (place.X, wide.X);
     }

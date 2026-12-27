@@ -7,6 +7,7 @@ namespace JolieAuras;
 public sealed partial class SettingsWindow
 {
     private static readonly string[] PlateHealthFormats = { "Pourcentage et valeur", "Pourcentage", "Valeur", "Valeur / maximum" };
+    private static readonly string[] PlateValueFormats = { "54,0k", "54 000", "54,0k / 100,0k", "54 000 / 100 000" };
     private static readonly string[] PlateRoles = { "Tous les jobs", "Tank", "Sauf tank", "Soigneur", "DPS" };
     private static readonly string[] PlateParts = { "Barre de vie", "Bordure", "Nom" };
     // Même ordre que PlateRuleType.
@@ -20,6 +21,7 @@ public sealed partial class SettingsWindow
     private void DrawNameplateTab()
     {
         var c = Config.Nameplates;
+        c.Ready();
         var changed = false;
 
         bool Check(string label, bool value, Action<bool> set)
@@ -133,14 +135,16 @@ public sealed partial class SettingsWindow
                     Text("name", c.Name);
                 }
 
-                if (Check("Points de vie", c.ShowHealth, v => c.ShowHealth = v))
+                if (c.ShowName && c.ShowLevel) Text("level", c.Level!);
+                if (Check("Pourcentage de vie", c.ShowPercent, v => c.ShowPercent = v)) Text("percent", c.Percent!);
+                if (Check("Valeur de la vie", c.ShowValue, v => c.ShowValue = v))
                 {
                     SubBegin();
-                    var format = Math.Clamp(c.HealthFormat, 0, PlateHealthFormats.Length - 1);
+                    var format = Math.Clamp(c.ValueFormat, 0, PlateValueFormats.Length - 1);
                     ImGui.SetNextItemWidth(260);
-                    if (ImGui.Combo("Affichage##platehp", ref format, PlateHealthFormats, PlateHealthFormats.Length)) { c.HealthFormat = format; changed = true; }
+                    if (ImGui.Combo("Affichage##platehp", ref format, PlateValueFormats, PlateValueFormats.Length)) { c.ValueFormat = format; changed = true; }
                     SubEnd();
-                    Text("hp", c.Health);
+                    Text("hp", c.Value!);
                 }
 
                 ImGui.EndTabItem();
@@ -148,23 +152,24 @@ public sealed partial class SettingsWindow
 
             if (Ui.Tab("Débuffs"))
             {
-                if (Check("Afficher les débuffs", c.ShowEffects, v => c.ShowEffects = v))
+                var e = c.Debuffs!;
+                if (Check("Afficher les débuffs", e.Show, v => e.Show = v))
                 {
                     SubBegin();
-                    Check("Seulement les miens", c.OnlyMine, v => c.OnlyMine = v);
-                    Number("Taille", c.EffectSize, 10, 100, v => c.EffectSize = v);
-                    Number("Écart", c.EffectGap, 0, 30, v => c.EffectGap = v);
-                    Number("Nombre maximum", c.EffectMax, 1, 20, v => c.EffectMax = v);
-                    Number("Décalage X", c.EffectX, -200, 200, v => c.EffectX = v);
-                    Number("Décalage Y", c.EffectY, -200, 200, v => c.EffectY = v);
+                    Check("Seulement les miens", e.OnlyMine, v => e.OnlyMine = v);
+                    Number("Taille", e.Size, 10, 100, v => e.Size = v);
+                    Number("Écart", e.Gap, 0, 30, v => e.Gap = v);
+                    Number("Nombre maximum", e.Max, 1, 30, v => e.Max = v);
+                    Number("Décalage X", e.X, -300, 300, v => e.X = v);
+                    Number("Décalage Y", e.Y, -300, 300, v => e.Y = v);
                     SubEnd();
-                    if (Check("Temps restant", c.ShowEffectTime, v => c.ShowEffectTime = v))
+                    if (Check("Temps restant", e.ShowTime, v => e.ShowTime = v))
                     {
                         SubBegin();
-                        Number("Bientôt fini sous (s)", c.EffectLow, 0, 30, v => c.EffectLow = v);
-                        Tint("Couleur quand c'est bientôt fini", c.EffectLowColor, v => c.EffectLowColor = v);
+                        Number("Bientôt fini sous (s)", e.Low, 0, 30, v => e.Low = v);
+                        Tint("Couleur quand c'est bientôt fini", e.LowColor, v => e.LowColor = v);
                         SubEnd();
-                        Text("effect", c.EffectTime);
+                        Text("effect", e.Time);
                     }
                 }
 
@@ -185,7 +190,8 @@ public sealed partial class SettingsWindow
                     Check("Nom du sort", c.ShowCastName, v => c.ShowCastName = v);
                     Check("Temps restant##cast", c.ShowCastTime, v => c.ShowCastTime = v);
                     SubEnd();
-                    if (c.ShowCastName || c.ShowCastTime) Text("cast", c.Cast);
+                    if (c.ShowCastName) Text("cast", c.Cast);
+                    if (c.ShowCastTime) Text("casttime", c.CastTime!);
                 }
 
                 ImGui.EndTabItem();
@@ -281,7 +287,7 @@ public sealed partial class SettingsWindow
         return changed;
     }
 
-    private bool PlateEffectList(PlateRule rule, string any)
+    private bool PlateEffectList(PlateRule rule, string any, bool buffs = false)
     {
         if (ImGui.IsWindowAppearing()) { castSearch = ""; ImGui.SetKeyboardFocusHere(); }
         ImGui.SetNextItemWidth(-1);
@@ -289,7 +295,7 @@ public sealed partial class SettingsWindow
         var changed = false;
         if (castSearch.Length == 0 && ImGui.Selectable(any, rule.Id == 0)) { rule.Id = 0; changed = true; }
         var job = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
-        foreach (var result in plugin.Data.SearchStatuses(Kind.Debuff, castSearch, job, castSearch.Length > 1).DistinctBy(r => r.Name).ToList())
+        foreach (var result in (buffs ? plugin.Data.SearchStatuses(Kind.Buff, castSearch, job, castSearch.Length > 1) : Array.Empty<SearchResult>()).Concat(plugin.Data.SearchStatuses(Kind.Debuff, castSearch, job, castSearch.Length > 1)).DistinctBy(r => r.Name).ToList())
         {
             if (!ImGui.Selectable($"{result.Name}##{result.Id}", result.Id == rule.Id)) continue;
             rule.Id = result.Id;

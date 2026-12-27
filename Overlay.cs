@@ -56,6 +56,7 @@ public sealed partial class Overlay
         cooldownBook.Dispose();
         MeterClient.ActionUsed -= OnLastCast;
         StopNameplates();
+        MouseOver(nint.Zero);
     }
 
     private Config Config => plugin.Config;
@@ -79,7 +80,10 @@ public sealed partial class Overlay
             || Plugin.Condition[ConditionFlag.BetweenAreas51]
             // Intermission en défi ou raid : le jeu cache son interface de combat sans lancer de cinématique.
             || (Config.Locked && Plugin.Condition[ConditionFlag.BoundByDuty] && GameHudHidden()))
+        {
+            MouseOver(nint.Zero);
             return;
+        }
 
         // Fin de l'assombrissement un peu avant la fin de l'incantation, comme sur la barre du jeu.
         casting = player.IsCasting && player.TotalCastTime > 0
@@ -164,6 +168,7 @@ public sealed partial class Overlay
         DrawFates(covers);
         DrawCursorRing(player, target);
         // En dernier : la fenêtre créée après les autres se range derrière elles.
+        DrawFrames(player, covers);
         DrawNameplates(player, covers);
 
         if (dragEntry != null) HandleEntryDrag(shown, slots);

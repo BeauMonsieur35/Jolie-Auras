@@ -28,6 +28,9 @@ public sealed class CdText
     public int OutlineWidth { get; set; } = 1;
     public int X { get; set; }
     public int Y { get; set; }
+
+    // Même style, sans décalage : point de départ d'un texte séparé d'un autre.
+    public CdText Copy() => new() { Font = Font, Size = Size, Points = Points, Color = Color, Outline = Outline, OutlineColor = OutlineColor, OutlineWidth = OutlineWidth };
 }
 
 // Sort coché ou non, dans l'ordre choisi.
@@ -339,7 +342,7 @@ public sealed class CooldownBook : IDisposable
     }
 
     // Aperçu : un faux groupe dont les sorts tournent en boucle.
-    private static readonly uint[] PreviewJobs = { 19, 24, 38, 34, 21, 28, 35, 30 };
+    public static readonly uint[] PreviewJobs = { 19, 24, 38, 34, 21, 28, 35, 30 };
 
     public List<Member> PreviewMembers(uint first)
     {
@@ -379,8 +382,8 @@ public sealed partial class Overlay
         return at;
     }
 
-    // Les icônes recouvrent les barres de vie de DelvUI : leur fenêtre se place juste devant les siennes, donc toujours derrière les fenêtres ouvertes.
-    private static unsafe void AboveDelvUi()
+    // Les icônes recouvrent les cadres de groupe : leur fenêtre se place juste devant eux, donc toujours derrière les fenêtres ouvertes.
+    private static unsafe void AboveFrames(ReadOnlySpan<byte> frames)
     {
         var window = ImGuiP.GetCurrentWindow();
         ref var windows = ref ImGui.GetCurrentContext().Windows;
@@ -388,7 +391,7 @@ public sealed partial class Overlay
         for (var i = 0; i < windows.Size; i++)
         {
             var other = windows[i];
-            if (other.WasActive && System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpanFromNullTerminated(other.Name).IndexOf("DelvUI_"u8) >= 0) last = i;
+            if (other.WasActive && System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpanFromNullTerminated(other.Name).IndexOf(frames) >= 0) last = i;
         }
 
         if (last < 0 || ImGuiP.FindWindowDisplayIndex(window) > last) return;
@@ -421,7 +424,7 @@ public sealed partial class Overlay
 
         var viewport = ImGui.GetMainViewport();
         var scale = ImGuiHelpers.GlobalScale;
-        var frames = config.Anchored ? DelvAnchors.PartyFrames(members.Count, viewport.Size) : null;
+        var frames = !config.Anchored ? null : Config.PartyFrames.Enabled ? PartySpots(members.Count) : DelvAnchors.PartyFrames(members.Count, viewport.Size);
 
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);
@@ -429,7 +432,7 @@ public sealed partial class Overlay
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         if (ImGui.Begin("##joliecooldowns", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
-            if (frames != null) AboveDelvUi();
+            if (frames != null) AboveFrames(Config.PartyFrames.Enabled ? "##joliecadregroupe"u8 : "DelvUI_"u8);
             var icon = config.IconSize * scale;
             var step = (config.IconSize + config.Spacing) * scale;
             var perLine = Math.Max(1, config.PerLine);
