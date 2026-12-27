@@ -1,0 +1,7 @@
+Frost UI 7.56.0, par Sevii : https://github.com/Sevii77/frost_ui
+
+Les dossiers assets, raw et vectors du projet d'origine sont sous licence CC-BY-4.0, le reste sous licence Apache-2.0.
+Les deux licences sont jointes (LICENSE-CC-BY-4.0 et LICENSE-Apache-2.0).
+
+Modifications : images déjà fabriquées par Aetherment avec un seul style, fichier meta.json réécrit pour Penumbra.
+Ce pack n'est ni fait ni approuvé par Sevii.
