@@ -257,6 +257,7 @@ public sealed partial class Overlay
         public List<PlateEffect> Effects = new(), Buffs = new();
         public (string Name, uint Icon, float Now, float Total, bool Interruptible)? Cast;
         public Vector2 Min, Max;
+        public Vector2 ClickMin, ClickMax; // nom, barre et incantation
     }
 
     private readonly Dictionary<ulong, PlateMemory> plateMemory = new();
@@ -269,21 +270,30 @@ public sealed partial class Overlay
     {
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, "NamePlate", HideGamePlates);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, "NamePlate", ForgetGamePlates);
+        StartPlateClicks();
     }
 
     private void StopNameplates()
     {
+        plateHook?.Dispose();
+        plateNodes.Clear();
+        plateSpots.Clear();
         Plugin.AddonLifecycle.UnregisterListener(HideGamePlates);
         Plugin.AddonLifecycle.UnregisterListener(ForgetGamePlates);
         plateOwners.Clear();
         RestoreGamePlates();
     }
 
-    private void ForgetGamePlates(AddonEvent type, AddonArgs args) => Array.Clear(plateAlpha);
+    private void ForgetGamePlates(AddonEvent type, AddonArgs args)
+    {
+        Array.Clear(plateAlpha);
+        plateNodes.Clear();
+    }
 
     // La nameplate du jeu devient transparente, sans être retirée : elle garde son clic pour cibler.
     private unsafe void HideGamePlates(AddonEvent type, AddonArgs args)
     {
+        plateNodes.Clear();
         var addon = (AddonNamePlate*)args.Addon.Address;
         var ui = UIModule.Instance();
         if (addon == null || addon->NamePlateObjectArray == null || ui == null) return;
@@ -301,7 +311,11 @@ public sealed partial class Overlay
             {
                 var info = infos[i].Value;
                 if (info == null || info->GameObject == null || info->NamePlateIndex >= slots) continue;
-                if (plateOwners.Contains((nint)info->GameObject)) ours[info->NamePlateIndex] = true;
+                if (!plateOwners.Contains((nint)info->GameObject)) continue;
+                ours[info->NamePlateIndex] = true;
+                ref var slot = ref addon->NamePlateObjectArray[info->NamePlateIndex];
+                if (slot.NameplateCollision != null) plateNodes[(nint)slot.NameplateCollision] = (nint)info->GameObject;
+                if (slot.MarkerCollision != null) plateNodes[(nint)slot.MarkerCollision] = nint.Zero;
             }
         }
 
@@ -340,6 +354,7 @@ public sealed partial class Overlay
     {
         var config = Config.Nameplates;
         plateOwners.Clear();
+        plateSpots.Clear();
         if (!config.Enabled) { plateMemory.Clear(); return; }
 
         config.Ready();
@@ -362,8 +377,8 @@ public sealed partial class Overlay
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         if (ImGui.Begin("##jolienameplates", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
+            PlatesOverDelvUi();
             // Les plus lointaines d'abord, la cible en dernier : elle passe devant.
-            var mouse = ImGui.GetMousePos();
             foreach (var plate in plates.OrderBy(p => p.IsTarget).ThenByDescending(p => p.Distance))
             {
                 var up = new Vector2(0, plate.Lift);
@@ -373,12 +388,44 @@ public sealed partial class Overlay
                 DrawPlate(config, plate, scale);
                 ImGui.PopStyleVar();
                 // La dernière dessinée est devant.
-                if (plate.Object is { } npc && mouse.X >= min.X && mouse.X <= max.X && mouse.Y >= min.Y && mouse.Y <= max.Y) hovered = npc.Address;
+                if (plate.Object is { } npc) plateSpots.Add((npc.Address, npc.GameObjectId, plate.ClickMin - viewport.Pos, plate.ClickMax - viewport.Pos));
             }
         }
 
         ImGui.End();
         ImGui.PopStyleVar();
+        hovered = PlateUnder(ImGui.GetMousePos() - viewport.Pos).Address;
+        ClickPlates(time);
+    }
+
+    // Nos nameplates restent derrière nos autres modules, et tout ce que DelvUI affiche passe derrière elles.
+    private static unsafe void PlatesOverDelvUi()
+    {
+        var plates = ImGuiP.GetCurrentWindow();
+        ref var windows = ref ImGui.GetCurrentContext().Windows;
+        for (var i = 0; i < windows.Size; i++)
+        {
+            var other = windows[i];
+            if (other.Handle == plates.Handle) break;
+            if (other.RootWindow.Handle != other.Handle || !Named(other, "##jolie"u8)) continue;
+            ImGuiP.BringWindowToDisplayBehind(plates, other);
+            break;
+        }
+
+        // De l'arrière vers l'avant : DelvUI garde son propre ordre. Ses fenêtres de réglages ne bougent pas.
+        List<ImGuiWindowPtr>? moved = null;
+        for (var i = ImGuiP.FindWindowDisplayIndex(plates) + 1; i < windows.Size; i++)
+        {
+            var other = windows[i];
+            if (other.RootWindow.Handle == other.Handle && (other.Flags & ImGuiWindowFlags.NoBringToFrontOnFocus) != 0
+                && (Named(other, "DelvUI_HUD"u8) || (Named(other, "DelvUI_"u8) && Named(other, "Config_"u8)))) (moved ??= new()).Add(other);
+        }
+
+        if (moved == null) return;
+        foreach (var other in moved) ImGuiP.BringWindowToDisplayBehind(other, plates);
+
+        static bool Named(ImGuiWindowPtr window, ReadOnlySpan<byte> part) =>
+            System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpanFromNullTerminated(window.Name).IndexOf(part) >= 0;
     }
 
     private unsafe List<Plate> ReadPlates(NameplateConfig config, IBattleChara player, double time)
@@ -730,6 +777,9 @@ public sealed partial class Overlay
             PlateText(config.Name, name, new Vector2(left + Snap(before), top), new Vector2(wide - before, line), 0, Align.Start, plate.Scale, plate.NameColor, room);
             nameLeft = new Vector2(left + config.Name.X, top + config.Name.Y);
         }
+
+        (plate.ClickMin, plate.ClickMax) = (new Vector2(min.X, top), max);
+        if (config.ShowCast && plate.Cast != null) plate.ClickMax.Y += Snap(config.CastGap * scale) + MathF.Max(2, Snap(config.CastHeight * scale));
 
         // Au-dessus : plus haut que les effets quand il y en a.
         var roof = top;

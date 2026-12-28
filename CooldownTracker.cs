@@ -126,7 +126,7 @@ public sealed class CdConfig
 // Suit les recharges du groupe : le jeu ne les donne pas, on les calcule à partir des sorts vus.
 public sealed class CooldownBook : IDisposable
 {
-    public readonly record struct Member(uint Id, string Name, uint Job, int Level, bool Self);
+    public readonly record struct Member(uint Id, string Name, uint Job, int Level, bool Self, ulong Content = 0, bool Leader = false);
     // Active : durée d'effet restante ; Left/Total : recharge en cours ; Charges : charges prêtes (Max > 1 : à charges).
     public readonly record struct Reading(uint Action, float Active, float Left, float Total, int Charges, int Max)
     {
@@ -218,7 +218,7 @@ public sealed class CooldownBook : IDisposable
             for (var i = 0; i < list.GroupMemberCount && i < list.GroupMembers.Length; i++)
             {
                 ref var m = ref list.GroupMembers[i];
-                found.Add((i, new Member(m.EntityId, m.NameString, m.ClassJobId, m.Level, m.EntityId == self.EntityId)));
+                found.Add((i, new Member(m.EntityId, m.NameString, m.ClassJobId, m.Level, m.EntityId == self.EntityId, m.ContentId, m.IsPartyLeader)));
             }
         }
         else
@@ -229,22 +229,28 @@ public sealed class CooldownBook : IDisposable
             for (var i = 0; i < count; i++)
             {
                 ref var m = ref hud->PartyMembers[i];
-                if (m.EntityId is 0 or 0xE0000000) continue;
+                // Sur une autre carte, le jeu ne donne plus toujours son numéro : son identifiant de personnage suffit.
+                var absent = m.EntityId is 0 or 0xE0000000;
+                if (absent && m.ContentId == 0) continue;
+                var id = absent ? 0xF0000000 + (uint)i : m.EntityId;
                 var name = m.Name.ToString();
                 uint job = 0;
                 var level = 0;
-                if (Plugin.Objects.SearchById(m.EntityId) is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter there)
+                if (!absent && Plugin.Objects.SearchById(m.EntityId) is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter there)
                     (name, job, level) = (there.Name.TextValue, there.ClassJob.RowId, there.Level);
                 else
                     // Trop loin pour être visible : job et niveau de la liste d'équipe.
                     for (var k = 0; k < group->MemberCount; k++)
-                        if (group->PartyMembers[k].EntityId == m.EntityId) (job, level) = (group->PartyMembers[k].ClassJob, group->PartyMembers[k].Level);
-                found.Add((m.Index, new Member(m.EntityId, name, job, level, m.EntityId == self.EntityId)));
+                        if (absent ? group->PartyMembers[k].ContentId == m.ContentId : group->PartyMembers[k].EntityId == m.EntityId) (job, level) = (group->PartyMembers[k].ClassJob, group->PartyMembers[k].Level);
+                found.Add((m.Index, new Member(id, name, job, level, m.EntityId == self.EntityId, m.ContentId, Leads(group, m.ContentId))));
             }
         }
 
         if (found.Count <= 1) found = new() { (0, new Member(self.EntityId, self.Name.TextValue, self.ClassJob.RowId, self.Level, true)) };
         return members = found.OrderBy(f => f.Order).Select(f => f.Member).ToList();
+
+        static bool Leads(GroupManager.Group* group, ulong content) =>
+            content != 0 && group->MemberCount > 1 && group->PartyLeaderIndex < group->MemberCount && group->PartyMembers[(int)group->PartyLeaderIndex].ContentId == content;
     }
 
     private void OnAction(uint caster, uint action)

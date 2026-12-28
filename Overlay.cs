@@ -167,7 +167,7 @@ public sealed partial class Overlay
         DrawLastCast(player, covers, immersed);
         DrawCastBar(player, covers);
         DrawGcdBar(player, covers, immersed);
-        damageNumbers.Draw();
+        damageNumbers.Draw(covers);
         meter.Draw(covers);
         DrawRoleReminder(player, covers);
         DrawButton(covers);
@@ -202,7 +202,7 @@ public sealed partial class Overlay
         return addon != null && !addon->IsVisible;
     }
 
-    // Fenêtres du jeu qui peuvent recouvrir les groupes.
+    // Fenêtres du jeu toujours reconnues, même sans cadre de fenêtre.
     private static readonly string[] WindowNames =
     {
         "Inventory", "InventoryLarge", "InventoryExpansion", "InventoryBuddy", "InventoryRetainer", "InventoryRetainerLarge",
@@ -212,6 +212,7 @@ public sealed partial class Overlay
         "RetainerList", "Bank", "GoldSaucerInfo", "MiragePrismPrismBox", "Orchestrion", "Fashion",
     };
 
+    // Toutes les fenêtres ouvertes du jeu, menus compris : celles qui ont un cadre, et celles de la liste.
     private static unsafe List<(Vector2 Min, Vector2 Max)> GameWindows()
     {
         var result = new List<(Vector2 Min, Vector2 Max)>();
@@ -222,6 +223,21 @@ public sealed partial class Overlay
             if (addon == null || addon->RootNode == null || !addon->IsVisible) continue;
             var min = viewport + new Vector2(addon->X, addon->Y);
             result.Add((min, min + new Vector2(addon->RootNode->Width, addon->RootNode->Height) * addon->Scale));
+        }
+
+        var manager = FFXIVClientStructs.FFXIV.Client.UI.RaptureAtkUnitManager.Instance();
+        if (manager == null) return result;
+        ref var units = ref manager->AtkUnitManager.AllLoadedUnitsList;
+        for (var i = 0; i < Math.Min(units.Count, units.Entries.Length); i++)
+        {
+            var addon = units.Entries[i].Value;
+            if (addon == null || addon->RootNode == null || addon->WindowNode == null || !addon->IsVisible || addon->Scale <= 0 || !addon->WindowNode->IsVisible()) continue;
+            // Les éléments fixes de l'interface (cible, barres…) commencent par « _ ».
+            if (addon->Name[0] == (byte)'_') continue;
+            // Sans l'ombre autour du cadre.
+            var min = viewport + new Vector2(addon->X, addon->Y) + new Vector2(5 * addon->Scale);
+            var max = viewport + new Vector2(addon->X, addon->Y) + new Vector2(addon->RootNode->Width, addon->RootNode->Height - 8) * addon->Scale;
+            if (max.X > min.X && max.Y > min.Y) result.Add((min, max));
         }
 
         return result;

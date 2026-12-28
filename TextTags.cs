@@ -31,6 +31,8 @@ public static class TextTags
         ("Vie manquante", "[manque:court]"), ("Vie maximum", "[max:court]"),
     };
 
+    public static readonly (string Label, string Tag)[] Mana = { ("Mana : 10 000", "[mana]"), ("Mana : 10,0k", "[mana:court]"), ("Mana en %", "[mana:pourcent]") };
+
     public static readonly (string Label, string Tag)[] Levels = { ("Niv. 100", "Niv. [niveau]"), ("100", "[niveau]") };
 
     public static readonly (string Label, string Tag)[] Casts =

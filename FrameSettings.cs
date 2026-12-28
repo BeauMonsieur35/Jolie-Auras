@@ -74,10 +74,18 @@ public sealed partial class SettingsWindow
             Edge("Bordure, ma cible", c.TargetBorder, v => c.TargetBorder = v, c.TargetBorderWidth, 8, v => c.TargetBorderWidth = v, c.TargetBorderColor, v => c.TargetBorderColor = v);
         Ui.EndCard();
 
-        if (TogCard("Barre de mana", c.ShowMana, v => c.ShowMana = v, "En bas du cadre, pour les joueurs."))
+        if (TogCard("Barre de mana", c.ShowMana, v => c.ShowMana = v, "Pour les joueurs."))
         {
             Num("Hauteur", c.ManaHeight, 1, 60, v => c.ManaHeight = v);
             One("Couleur", c.ManaColor, v => c.ManaColor = v);
+            Tog("Détachée", c.ManaApart, v => c.ManaApart = v, "Sa propre barre, avec sa largeur et sa place.");
+            if (c.ManaApart || Ui.Collecting)
+            {
+                Num("Largeur", c.ManaWidth, 10, 800, v => c.ManaWidth = v);
+                Num("Décalage X", c.ManaX, -300, 300, v => c.ManaX = v);
+                Num("Décalage Y", c.ManaY, -300, 300, v => c.ManaY = v);
+            }
+
             Tog("Soigneurs seulement", c.ManaHealers, v => c.ManaHealers = v);
         }
 
@@ -89,6 +97,7 @@ public sealed partial class SettingsWindow
             Seg("Aperçu", new[] { "Non", "Groupe", "8 joueurs" }, !party.Preview ? 0 : party.PreviewFull ? 2 : 1, v => { party.Preview = v > 0; if (v > 0) party.PreviewFull = v == 2; }, "Faux groupe, tant que les réglages sont déverrouillés.");
             Seg("Sens", new[] { "En colonne", "En ligne" }, party.Horizontal ? 1 : 0, v => party.Horizontal = v == 1);
             Num(party.Horizontal ? "Par ligne" : "Par colonne", party.PerLine, 1, 8, v => party.PerLine = v);
+            Seg("S'étend vers", new[] { "La gauche", "La droite" }, party.Leftward ? 0 : 1, v => party.Leftward = v == 0);
             Num("Écart X", party.GapX, 0, 200, v => party.GapX = v);
             Num("Écart Y", party.GapY, 0, 200, v => party.GapY = v);
             Ui.EndCard();
@@ -106,6 +115,16 @@ public sealed partial class SettingsWindow
         Ui.Card("Distance");
         Num("Ma portée", c.Range, 3, 50, v => c.Range = v, format: "%d m");
         Num("Hors de portée", c.RangeAlpha, 10, 100, v => c.RangeAlpha = v, "Opacité du cadre quand il est trop loin.", "%d %%");
+        Num("Hors de portée, assombrir", c.RangeDark, 0, 100, v => c.RangeDark = v, "Assombrit la barre quand il est trop loin.", "%d %%");
+        if (party != null)
+        {
+            Ui.Row("Sur une autre carte");
+            var away = party.ShowAway;
+            if (Ui.Switch(ref away)) { party.ShowAway = away; touched = true; }
+            Tint(party.AwayColor, v => party.AwayColor = v);
+            Ui.EndRow();
+        }
+
         Ui.EndCard();
     }
 
@@ -141,10 +160,12 @@ public sealed partial class SettingsWindow
     private void FrameTexts(UnitFrameConfig c)
     {
         TextCard("Nom", c.ShowName, v => c.ShowName = v, TextTags.Names, c.NameShown, v => c.NameTag = v, c.Name, c.NameAlign, v => c.NameAlign = v);
+        TextCard("Mana", c.ShowManaText, v => c.ShowManaText = v, TextTags.Mana, c.ManaTag ?? "[mana]", v => c.ManaTag = v, c.ManaText, c.ManaAlign, v => c.ManaAlign = v, "Sur la barre de mana.");
         Ui.SecondColumn();
         TextCard("Points de vie", c.ShowHealth, v => c.ShowHealth = v, TextTags.Life, c.HealthShown, v => c.HealthTag = v, c.Health, c.HealthAlign, v => c.HealthAlign = v);
         if (TogCard("Icône du job", c.ShowJob, v => c.ShowJob = v))
         {
+            Tog("Sans son carré", c.JobBare, v => c.JobBare = v);
             Num("Taille", c.JobSize, 10, 100, v => c.JobSize = v);
             FramePlacing(c.JobPlace, v => c.JobPlace = v, c.JobAlign, v => c.JobAlign = v);
             Num("Décalage X", c.JobX, -300, 300, v => c.JobX = v);
@@ -152,6 +173,18 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
+        if (c is PartyFrameConfig party)
+        {
+            if (TogCard("Icône du chef de groupe", party.ShowLeader, v => party.ShowLeader = v))
+            {
+                Num("Taille", party.LeaderSize, 10, 100, v => party.LeaderSize = v);
+                FramePlacing(party.LeaderPlace, v => party.LeaderPlace = v, party.LeaderAlign, v => party.LeaderAlign = v);
+                Num("Décalage X", party.LeaderX, -300, 300, v => party.LeaderX = v);
+                Num("Décalage Y", party.LeaderY, -300, 300, v => party.LeaderY = v);
+            }
+
+            Ui.EndCard();
+        }
     }
 
     private void FramePlacing(FramePlace place, Action<FramePlace> setPlace, Align align, Action<Align> setAlign)

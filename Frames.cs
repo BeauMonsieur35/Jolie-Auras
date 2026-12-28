@@ -52,6 +52,7 @@ public class UnitFrameConfig
     public int Alpha { get; set; } = 100;
     public int Range { get; set; } = 30;
     public int RangeAlpha { get; set; } = 100;
+    public int RangeDark { get; set; }
 
     public int Width { get; set; } = 320;
     public int Height { get; set; } = 32;
@@ -80,8 +81,19 @@ public class UnitFrameConfig
     public bool ManaHealers { get; set; }
     public int ManaHeight { get; set; } = 6;
     public Vector4 ManaColor { get; set; } = new(0.78f, 0.42f, 0.66f, 1f);
+    // Détachée : sa propre barre, posée au milieu du bas du cadre puis décalée.
+    public bool ManaApart { get; set; }
+    public int ManaWidth { get; set; } = 200;
+    public int ManaX { get; set; }
+    public int ManaY { get; set; }
+    public bool ShowManaText { get; set; }
+    public string? ManaTag { get; set; }
+    public Align ManaAlign { get; set; } = Align.Center;
+    public CdText ManaText { get; set; } = new() { Font = Fonts.Expressway, Points = 16 };
 
     public bool ShowJob { get; set; } = true;
+    // Dessin du job seul, sans son carré.
+    public bool JobBare { get; set; }
     public int JobSize { get; set; } = 26;
     public FramePlace JobPlace { get; set; } = FramePlace.Inside;
     public Align JobAlign { get; set; } = Align.Start;
@@ -153,6 +165,36 @@ public class UnitFrameConfig
         Debuffs = new FrameEffects { Size = 28, Max = 10, Y = 4 },
     };
 
+    // Couleurs, bords et textes du style de départ des cadres Joueur et Groupe.
+    protected void Dress()
+    {
+        (Height, ColorMode, Border, BorderWidth) = (40, FrameColor.Job, true, 1);
+        BackColor = new Vector4(0.184f, 0.18f, 0.18f, 1f);
+        FriendColor = new Vector4(0.483f, 0.723f, 0.375f, 1f);
+        ShieldColor = new Vector4(1f, 0.597f, 0f, 0.664f);
+        ManaColor = new Vector4(0f, 0.635f, 0.988f, 1f);
+        (TargetBorder, TargetBorderWidth, ShowCast) = (true, 1, false);
+        // Icône de job à cheval sur le coin, nom et vie à cheval sur les bords.
+        (ShowJob, JobBare, JobSize, JobPlace, JobAlign, JobX) = (true, true, 30, FramePlace.Inside, Align.Start, -15);
+        (ShowName, NameTag, NameAlign) = (true, "[nom]", Align.End);
+        (ShowHealth, HealthAlign) = (true, Align.Start);
+    }
+
+    public static UnitFrameConfig StyledPlayer()
+    {
+        var frame = new UnitFrameConfig { Width = 300, ShowMana = false };
+        frame.Dress();
+        (frame.Height, frame.JobY, frame.TargetBorder) = (30, -12, false);
+        frame.Name = new CdText { Font = Fonts.Expressway, Points = 20, X = 1, Y = -15 };
+        frame.HealthTag = "[valeur:court] - [pourcent]";
+        frame.Health = new CdText { Font = Fonts.Expressway, Points = 20, X = -13, Y = 13 };
+        frame.Texts = new List<FrameText> { new() { Tag = "Lv [niveau]", Align = Align.Start, Style = new CdText { Font = Fonts.Expressway, Points = 20, X = -1, Y = -15 } } };
+        // Mes buffs au milieu de l'écran : le cadre est à gauche du centre.
+        frame.Buffs = new FrameEffects { Place = FramePlace.Above, Align = Align.Center, Size = 40, Gap = 2, Max = 10, X = 370, Y = -7, Border = true, Time = new CdText { Font = Fonts.Expressway, Points = 20 } };
+        frame.Debuffs = new FrameEffects { Place = FramePlace.Above, Align = Align.End, Size = 52, Gap = 3, Max = 10, Y = -82, Border = true, HidePermanent = false, Time = new CdText { Font = Fonts.Expressway, Points = 20 } };
+        return frame;
+    }
+
     // Cible de la cible et focalisation : plus petits, sans buffs.
     public static UnitFrameConfig Small(float x, float y) => new()
     {
@@ -187,12 +229,40 @@ public sealed class PartyFrameConfig : UnitFrameConfig
         Debuffs = new FrameEffects { Size = 26, Max = 5, Place = FramePlace.Right, X = 2 };
     }
 
+    public static PartyFrameConfig Styled()
+    {
+        var frame = new PartyFrameConfig { Width = 325, PerLine = 4, GapX = 9, GapY = 39, Leftward = true, Range = 30, RangeAlpha = 25, ShowMana = true, ManaHealers = false };
+        frame.Dress();
+        frame.JobY = -17;
+        (frame.ShowLeader, frame.LeaderSize, frame.LeaderX, frame.LeaderY) = (true, 24, 10, -20);
+        frame.Name = new CdText { Font = Fonts.Expressway, Points = 20, X = 1, Y = -20 };
+        frame.HealthTag = "[valeur:court]";
+        frame.Health = new CdText { Font = Fonts.Expressway, Points = 20, X = -11, Y = 17 };
+        (frame.ManaApart, frame.ManaWidth, frame.ManaHeight, frame.ManaX, frame.ManaY, frame.ShowManaText) = (true, 200, 10, 40, -5, true);
+        frame.Buffs = new FrameEffects { OnlyMine = true, Size = 24, Gap = 4, Max = 4, Place = FramePlace.Inside, Align = Align.Start, X = 32, Y = -22, Border = true, Time = new CdText { Font = Fonts.Expressway, Points = 16, Y = 9 } };
+        frame.Debuffs = new FrameEffects { HidePermanent = false, Size = 30, Gap = 4, Max = 4, Place = FramePlace.Inside, Align = Align.Start, X = 132, Y = 1, Border = true, Time = new CdText { Font = Fonts.Expressway, Points = 16, Y = 12 } };
+        return frame;
+    }
+
+    // Membre sur une autre carte ou un autre monde : cadre vide de cette couleur.
+    public bool ShowAway { get; set; } = true;
+    public Vector4 AwayColor { get; set; } = new(0.184f, 0.18f, 0.18f, 1f);
+    // Icône du chef de groupe.
+    public bool ShowLeader { get; set; }
+    public int LeaderSize { get; set; } = 24;
+    public FramePlace LeaderPlace { get; set; } = FramePlace.Inside;
+    public Align LeaderAlign { get; set; } = Align.Start;
+    public int LeaderX { get; set; }
+    public int LeaderY { get; set; }
+
     // Déverrouillé : faux groupe, à quatre ou à huit.
     public bool Preview { get; set; }
     public bool PreviewFull { get; set; }
     public bool ShowSolo { get; set; }
     public bool Horizontal { get; set; }
     public int PerLine { get; set; } = 8;
+    // Les colonnes s'ajoutent à gauche : la dernière reste en place.
+    public bool Leftward { get; set; }
     public int GapX { get; set; } = 6;
     public int GapY { get; set; } = 6;
 
@@ -215,7 +285,7 @@ public sealed partial class Overlay
         public uint Job;
         public int Level;
         public float Hp, MaxHp, Mp, MaxMp, Shield, MyHeal, OtherHeal;
-        public bool Dead, Hostile, IsTarget, Far, Player;
+        public bool Dead, Hostile, IsTarget, Far, Player, Away, Leader;
         public Vector4 Color, BorderColor, NameColor;
         public float BorderWidth;
         public List<PlateEffect> Buffs = new(), Debuffs = new();
@@ -235,11 +305,34 @@ public sealed partial class Overlay
         var step = size + new Vector2(config.GapX, config.GapY + cast) * scale;
         var line = Math.Max(1, config.PerLine);
         var from = new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
+        if (config.Leftward) from.X -= ((config.Horizontal ? Math.Min(count, line) : (count + line - 1) / line) - 1) * step.X;
         return Enumerable.Range(0, count).Select(i =>
         {
             var place = config.Horizontal ? new Vector2(i % line, i / line) : new Vector2(i / line, i % line);
             return (from + place * step, size);
         }).ToList();
+    }
+
+    // Une seule fois : style de départ des cadres Joueur et Groupe, à la place de ceux de DelvUI s'il est là.
+    // Un cadre déjà affiché garde ses réglages.
+    private void StyleFrames(Vector2 screen)
+    {
+        Config.FramesStyled = true;
+        if (!Config.PlayerFrame.Enabled)
+        {
+            Config.PlayerFrame.CopyFrom(UnitFrameConfig.StyledPlayer());
+            Config.PlayerFrame.Position = DelvAnchors.Find(1, screen)?.Pos ?? screen / 2 + new Vector2(-520, 265);
+        }
+
+        if (!Config.PartyFrames.Enabled)
+        {
+            Config.PartyFrames.CopyFrom(PartyFrameConfig.Styled());
+            var party = screen / 2 + new Vector2(-681, -170);
+            // Deux colonnes doivent tenir dans l'écran.
+            Config.PartyFrames.Position = DelvAnchors.PartyFrames(4, screen)?[0].Pos ?? party with { X = MathF.Max(party.X, 345) };
+        }
+
+        plugin.Save();
     }
 
     private void DrawFrames(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers, ref nint hovered)
@@ -248,6 +341,7 @@ public sealed partial class Overlay
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
         var party = Config.PartyFrames;
+        if (!Config.FramesStyled) StyleFrames(viewport.Size);
         ReadHeals(player);
         if (party.Enabled && FrameWanted(party))
         {
@@ -320,7 +414,7 @@ public sealed partial class Overlay
             for (var i = 0; i < units.Count; i++)
             {
                 if (Covered(i)) continue;
-                ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(config.Alpha, 10, 100) / 100f * (units[i].Far ? Math.Clamp(config.RangeAlpha, 10, 100) / 100f : 1));
+                ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(config.Alpha, 10, 100) / 100f * (units[i].Far && !Gone(config, units[i]) ? Math.Clamp(config.RangeAlpha, 10, 100) / 100f : 1));
                 DrawFrame(config, units[i], viewport.Pos + spots[i].Pos, spots[i].Size);
                 ImGui.PopStyleVar();
             }
@@ -381,19 +475,21 @@ public sealed partial class Overlay
             if (there != null && there.Address != nint.Zero)
             {
                 var unit = ReadUnit(config, there, player, chased);
-                unit.Index = i;
+                (unit.Index, unit.Leader) = (i, member.Leader);
                 units.Add(unit);
                 continue;
             }
 
             // Trop loin pour être visible : seulement ce que donne la liste d'équipe.
-            var far = new FrameUnit { Index = i, Name = member.Name, Job = member.Job, Level = member.Level, Far = true, Player = true };
+            var far = new FrameUnit { Index = i, Name = member.Name, Job = member.Job, Level = member.Level, Far = true, Player = true, Away = true, Leader = member.Leader };
             for (var k = 0; group != null && k < group->MemberCount; k++)
             {
                 ref var known = ref group->PartyMembers[k];
-                if (known.EntityId != member.Id) continue;
+                if (member.Content != 0 ? known.ContentId != member.Content : known.EntityId != member.Id) continue;
                 (far.Hp, far.MaxHp, far.Mp, far.MaxMp) = (known.CurrentHP, known.MaxHP, known.CurrentMP, known.MaxMP);
-                far.Dead = far.MaxHp > 0 && far.Hp <= 0;
+                // Même carte que moi : seulement trop loin. Sinon, il est ailleurs.
+                far.Away = known.TerritoryType != Plugin.ClientState.TerritoryType || far.MaxHp <= 0;
+                far.Dead = !far.Away && far.Hp <= 0;
             }
 
             ColorFrame(config, far, rule => rule.Type switch
@@ -546,6 +642,8 @@ public sealed partial class Overlay
             Cast = enemy || config is PartyFrameConfig && index == 2 ? ("Incantation", 0, (float)(ImGui.GetTime() % 3), 3, enemy) : null,
         };
         unit.Hp = MathF.Round(unit.MaxHp * life);
+        // Faux groupe : un chef, un membre ailleurs, et à huit un membre hors de portée.
+        if (!enemy && config is PartyFrameConfig { } party) (unit.Leader, unit.Away, unit.Far) = (index == 0, index == 3, index == 3 || index == 5);
         if (config.ShowHeals && config == Config.PartyFrames) (unit.MyHeal, unit.OtherHeal) = (index is 0 or 2 ? unit.MaxHp * 0.14f : 0, index is 2 or 3 ? unit.MaxHp * 0.08f : 0);
         Add(config.Buffs, unit.Buffs, enemy ? new[] { (1202u, 12f) } : index % 3 == 0 ? new[] { (158u, 14f), (297u, 22f) } : new[] { (158u, 4f) });
         Add(config.Debuffs, unit.Debuffs, enemy ? new[] { (1200u, 18f), (1201u, 4f) } : index == 2 ? new[] { (18u, 9f) } : Array.Empty<(uint, float)>());
@@ -560,44 +658,67 @@ public sealed partial class Overlay
         }
     }
 
+    private static bool Gone(UnitFrameConfig config, FrameUnit unit) => unit.Away && config is PartyFrameConfig { ShowAway: true };
+
     private void DrawFrame(UnitFrameConfig config, FrameUnit unit, Vector2 min, Vector2 size)
     {
+        var gone = Gone(config, unit);
         var draw = ImGui.GetWindowDrawList();
         var scale = ImGuiHelpers.GlobalScale;
         var max = min + size;
         var pad = 6 * scale;
 
         // Mana en bas du cadre, prise sur la hauteur de la vie.
-        var mana = config.ShowMana && unit.MaxMp > 0 && !unit.Hostile && (!config.ManaHealers || RoleOf(unit.Job) == 4) ? MathF.Min(size.Y / 2, MathF.Round(config.ManaHeight * scale)) : 0;
+        var hasMana = config.ShowMana && !gone && unit.MaxMp > 0 && !unit.Hostile && (!config.ManaHealers || RoleOf(unit.Job) == 4);
+        var mana = hasMana && !config.ManaApart ? MathF.Min(size.Y / 2, MathF.Round(config.ManaHeight * scale)) : 0;
         var low = new Vector2(max.X, max.Y - mana);
         var life = unit.MaxHp > 0 ? Math.Clamp(unit.Hp / unit.MaxHp, 0, 1) : unit.Object is IBattleChara || unit.Far ? 0 : 1;
-        draw.AddRectFilled(min, max, ImGui.GetColorU32(config.BackColor));
-        PlateFill(config.Texture, min, low, life, unit.Color);
-        life = DrawHeals(config, unit, min, low, life);
-        if (unit.Shield > 0 && !unit.Dead)
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(gone ? ((PartyFrameConfig)config).AwayColor : config.BackColor));
+        if (!gone) PlateFill(config.Texture, min, low, life, unit.Color);
+        if (!gone) life = DrawHeals(config, unit, min, low, life);
+        if (unit.Shield > 0 && !unit.Dead && !gone)
         {
             var from = MathF.Min(life, 1 - MathF.Min(1, unit.Shield));
             draw.AddRectFilled(new Vector2(min.X + size.X * from, min.Y), new Vector2(min.X + size.X * MathF.Min(1, from + unit.Shield), low.Y), ImGui.GetColorU32(config.ShieldColor));
         }
 
         if (mana > 0) PlateFill(config.Texture, new Vector2(min.X, low.Y), max, Math.Clamp(unit.Mp / unit.MaxMp, 0, 1), config.ManaColor);
+        if (unit.Far && !gone && config.RangeDark > 0) draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
         PlateBorder(min, max, unit.BorderWidth * scale, unit.BorderColor);
+        var (manaAt, manaSize) = (new Vector2(min.X, low.Y), new Vector2(size.X, mana));
+        if (hasMana && config.ManaApart)
+        {
+            manaSize = new Vector2(MathF.Round(config.ManaWidth * scale), MathF.Max(2, MathF.Round(config.ManaHeight * scale)));
+            manaAt = new Vector2(min.X + Snap((size.X - manaSize.X) / 2 + config.ManaX * scale), max.Y + Snap(config.ManaY * scale));
+            draw.AddRectFilled(manaAt, manaAt + manaSize, ImGui.GetColorU32(config.BackColor));
+            PlateFill(config.Texture, manaAt, manaAt + manaSize, Math.Clamp(unit.Mp / unit.MaxMp, 0, 1), config.ManaColor);
+            if (unit.Far && config.RangeDark > 0) draw.AddRectFilled(manaAt, manaAt + manaSize, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
+            if (config.Border) PlateBorder(manaAt, manaAt + manaSize, config.BorderWidth * scale, config.BorderColor);
+        }
 
         float left = pad, right = pad;
         if (config.ShowJob && unit.Job != 0 && !unit.Hostile)
         {
             var side = MathF.Round(config.JobSize * scale);
             var at = Spot(config.JobPlace, config.JobAlign, min, size, new Vector2(side), 3 * scale) + new Vector2(config.JobX, config.JobY) * scale;
-            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(62100 + unit.Job)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
+            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup((config.JobBare ? 62000u : 62100u) + unit.Job)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
             // Icône dans le cadre : les textes commencent après elle.
             if (config.JobPlace == FramePlace.Inside && config.JobAlign == Align.Start) left += side + config.JobX * scale;
             if (config.JobPlace == FramePlace.Inside && config.JobAlign == Align.End) right += side - config.JobX * scale;
         }
 
+        if (unit.Leader && config is PartyFrameConfig { ShowLeader: true } leads)
+        {
+            var side = MathF.Round(leads.LeaderSize * scale);
+            var at = Spot(leads.LeaderPlace, leads.LeaderAlign, min, size, new Vector2(side), 3 * scale) + new Vector2(leads.LeaderX, leads.LeaderY) * scale;
+            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(61521)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
+        }
+
         var box = new Vector2(size.X - left - right, size.Y - mana);
         var origin = new Vector2(min.X + left, min.Y);
         var room = box.X;
-        var source = Source(unit);
+        var source = gone ? Source(unit) with { Hp = 0, MaxHp = 0, Mp = 0, MaxMp = 0, Shield = 0, Dead = false } : Source(unit);
+        if (hasMana && config.ShowManaText) PlateText(config.ManaText, Fill(config.ManaTag ?? "[mana]", source), manaAt, manaSize, 4 * scale, config.ManaAlign, 1, config.ManaText.Color);
         if (config.ShowHealth && Fill(config.HealthShown, source) is { Length: > 0 } text)
         {
             var wide = PlateText(config.Health, text, origin, box, 0, config.HealthAlign, 1, config.Health.Color).Width;
@@ -608,6 +729,7 @@ public sealed partial class Overlay
         if (config.ShowName) PlateText(config.Name, Fill(config.NameShown, source), origin, box, 0, config.NameAlign, 1, unit.NameColor, room);
         DrawExtraTexts(config.Texts, source, min, size, origin, box, 0, scale, 1);
 
+        if (gone) return;
         DrawEffects(config.Buffs, unit.Buffs, min, size, scale, 1);
         DrawEffects(config.Debuffs, unit.Debuffs, min, size, scale, 1);
         if (config.ShowCast && unit.Cast is { } cast) DrawFrameCast(config, cast, source, min, max, scale);

@@ -251,6 +251,8 @@ public sealed class Config : IPluginConfiguration
     // Cadres du joueur, de groupe, de cible, de cible de la cible et de focalisation.
     public UnitFrameConfig PlayerFrame { get; set; } = UnitFrameConfig.ForPlayer();
     public PartyFrameConfig PartyFrames { get; set; } = new();
+    // Style de départ des cadres Joueur et Groupe déjà appliqué (une seule fois).
+    public bool FramesStyled { get; set; }
     public UnitFrameConfig TargetFrame { get; set; } = UnitFrameConfig.ForTarget();
     public UnitFrameConfig TargetTargetFrame { get; set; } = UnitFrameConfig.Small(1240, 640);
     public UnitFrameConfig FocusFrame { get; set; } = UnitFrameConfig.Small(1240, 560);

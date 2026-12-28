@@ -1609,7 +1609,7 @@ public sealed partial class SettingsWindow
         if (ImGui.Checkbox("Afficher le coût en mana", ref cost)) { Config.ShowCost = cost; changed = true; }
         var avoid = Config.AvoidWindows;
         if (ImGui.Checkbox("Masquer sous les fenêtres du jeu", ref avoid)) { Config.AvoidWindows = avoid; changed = true; }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Les groupes et les barres s'effacent tant qu'une fenêtre du jeu (inventaire, carte...) les recouvre.");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Tous les modules s'effacent tant qu'une fenêtre ou un menu du jeu (inventaire, carte...) les recouvre.");
         var immersion = Config.Immersion;
         if (ImGui.Checkbox("Immersion : cacher les icônes et les barres sur une monture", ref immersion)) { Config.Immersion = immersion; changed = true; }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Cache toutes les icônes et barres de JolieAuras, y compris celles accrochées à DelvUI. Les réglages restent visibles quand le plugin est déverrouillé.");

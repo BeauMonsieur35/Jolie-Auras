@@ -91,7 +91,8 @@ public sealed unsafe class JobPanel : IDisposable
     private const ushort WeaponSlot = 0, CrystalSlot = 13;
     private static readonly InventoryType[] Bags = { InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4 };
 
-    private int tries;
+    // Ce qui a déjà été demandé au jeu : un refus arrête tout, sans insister.
+    private bool weaponAsked, crystalAsked;
     private DateTime nextTry;
     private readonly Dictionary<uint, bool> armed = new();
     private DateTime armedUntil;
@@ -152,10 +153,12 @@ public sealed unsafe class JobPanel : IDisposable
         return ok;
     }
 
-    private static void Wear((InventoryType Bag, ushort Slot, int Score) from, ushort slot, string what)
+    // Faux quand le jeu refuse : sa réponse est immédiate, 0 veut dire accepté.
+    private static bool Wear((InventoryType Bag, ushort Slot, int Score) from, ushort slot, string what)
     {
         var result = InventoryManager.Instance()->MoveItemSlot(from.Bag, from.Slot, InventoryType.EquippedItems, slot, true);
         Plugin.Log.Information($"Panneau des jobs : {what} demandé depuis {from.Bag} {from.Slot}, réponse {result}");
+        return result == 0;
     }
 
     // L'arme d'abord, puis le cristal ; un seul objet à la fois, en laissant au jeu le temps de répondre.
@@ -166,15 +169,25 @@ public sealed unsafe class JobPanel : IDisposable
         var crystal = FindCrystal(job);
         // Pas encore de cristal (quête du job non faite) : la classe de base est le mieux possible.
         if (weaponWorn && current == job.Parent && crystal.Score < 0 && Worn(CrystalSlot) != job.Crystal) { Go(Step.Settle); return; }
-        if (elapsed > 6) { Stop($"{job.Name} : le jeu a refusé le changement"); return; }
+        if (elapsed > 4) { Stop($"{job.Name} : le jeu a refusé le changement"); return; }
         if (DateTime.UtcNow < nextTry) return;
         nextTry = DateTime.UtcNow.AddSeconds(0.8);
-        var crystalTurn = weaponWorn || tries++ % 2 == 1; // arme refusée : on essaie le cristal avant de la redemander
-        if (crystalTurn && crystal.Score >= 0) { Wear(crystal, CrystalSlot, "cristal"); return; }
-        if (weaponWorn) return;
-        var weapon = FindWeapon(job);
-        if (weapon.Score >= 0) Wear(weapon, WeaponSlot, "arme");
-        else Stop($"{job.Name} : aucune arme trouvée dans l'arsenal ou le sac");
+        // Chaque objet n'est demandé qu'une fois ; ensuite on attend seulement que le jeu l'affiche.
+        var ok = true;
+        if (!weaponWorn && !weaponAsked)
+        {
+            weaponAsked = true;
+            var weapon = FindWeapon(job);
+            if (weapon.Score < 0) { Stop($"{job.Name} : aucune arme trouvée dans l'arsenal ou le sac"); return; }
+            ok = Wear(weapon, WeaponSlot, "arme");
+        }
+        else if (weaponWorn && crystal.Score >= 0 && !crystalAsked)
+        {
+            crystalAsked = true;
+            ok = Wear(crystal, CrystalSlot, "cristal");
+        }
+
+        if (!ok) Stop($"{job.Name} : le jeu a refusé le changement");
     }
 
     private static int LevelOf(Job job)
@@ -190,7 +203,7 @@ public sealed unsafe class JobPanel : IDisposable
         if (c[ConditionFlag.InCombat]) return "Impossible en combat";
         if (c[ConditionFlag.Unconscious]) return "Impossible à terre";
         if (c[ConditionFlag.Casting]) return "Impossible pendant une incantation";
-        if (c[ConditionFlag.BetweenAreas] || c[ConditionFlag.Occupied]) return "Impossible pour le moment";
+        if (c[ConditionFlag.BetweenAreas] || c[ConditionFlag.Occupied] || c[ConditionFlag.OccupiedInEvent] || c[ConditionFlag.OccupiedInQuestEvent] || c[ConditionFlag.Crafting] || c[ConditionFlag.Gathering]) return "Impossible pour le moment";
         return null;
     }
 
@@ -228,7 +241,7 @@ public sealed unsafe class JobPanel : IDisposable
             // Aucune tenue enregistrée : on équipe l'arme et le cristal du job.
             if (!Armed(job)) { Note($"{job.Name} : aucune arme trouvée dans l'arsenal ou le sac"); return; }
             Note($"Passage en {job.Name}…");
-            tries = 0;
+            weaponAsked = crystalAsked = false;
             nextTry = DateTime.MinValue;
             Go(Step.Arms);
             return;
@@ -236,6 +249,7 @@ public sealed unsafe class JobPanel : IDisposable
 
         var result = RaptureGearsetModule.Instance()->EquipGearset(set, 0);
         Plugin.Log.Information($"Panneau des jobs : tenue {set + 1} demandée pour {job.Name}, réponse {result}");
+        if (result < 0) { Stop($"{job.Name} : le jeu a refusé le changement"); return; }
         Note($"Passage en {job.Name}…");
         Go(Step.Job);
     }
@@ -260,7 +274,7 @@ public sealed unsafe class JobPanel : IDisposable
             case Step.Job:
                 // Une tenue de classe de base (sans cristal) laisse sur la classe : c'est accepté aussi.
                 if (current == target.Id || (current == target.Parent && GearsetOf(target.Id) < 0)) Go(Step.Settle);
-                else if (elapsed > 4) Stop($"{target.Name} : le jeu a refusé le changement");
+                else if (elapsed > 2.5) Stop($"{target.Name} : le jeu a refusé le changement");
                 break;
 
             case Step.Settle:

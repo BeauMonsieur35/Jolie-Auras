@@ -105,7 +105,7 @@ public sealed partial class SettingsWindow
     {
         Ui.Split();
         Ui.Card("Icônes et barres");
-        Tog("Sous les fenêtres du jeu", Config.AvoidWindows, v => Config.AvoidWindows = v, "Les groupes et les barres s'effacent tant qu'une fenêtre du jeu (inventaire, carte...) les recouvre.");
+        Tog("Sous les fenêtres du jeu", Config.AvoidWindows, v => Config.AvoidWindows = v, "Tous les modules s'effacent tant qu'une fenêtre ou un menu du jeu (inventaire, carte...) les recouvre.");
         Tog("Cacher sur une monture", Config.Immersion, v => Config.Immersion = v, "Cache toutes les icônes et barres, y compris celles accrochées à DelvUI. Elles restent visibles une fois déverrouillé.");
         Ui.EndCard();
         Ui.Card("Alignement", "Visible quand l'affichage est déverrouillé.");

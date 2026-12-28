@@ -711,7 +711,7 @@ public sealed class DamageNumbers : IDisposable
         number.Start = DateTime.UtcNow;
     }
 
-    public void Draw()
+    public void Draw(List<(Vector2 Min, Vector2 Max)> covers)
     {
         if (!Config.FlyEnabled) return;
         WatchShields();
@@ -773,6 +773,10 @@ public sealed class DamageNumbers : IDisposable
             if (n.Position == Vector3.Zero) continue;
             if (!Plugin.GameGui.WorldToScreen(n.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at)) continue;
             var progress = (float)((DateTime.UtcNow - n.Start).TotalSeconds / duration);
+            // Caché sous une fenêtre du jeu.
+            var half = (n.Crit ? n.Heal || n.Shield ? healCritSize : critSize : n.Heal || n.Shield ? healSize : size) * new Vector2(1.5f, 1);
+            var center = at + new Vector2(Config.FlyOffsetX * scale, Config.FlyOffsetY * scale) + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale;
+            if (covers.Any(c => center.X - half.X < c.Max.X && center.X + half.X > c.Min.X && center.Y - half.Y < c.Max.Y && center.Y + half.Y > c.Min.Y)) continue;
             DrawNumber(draw, at + new Vector2(Config.FlyOffsetX * scale, Config.FlyOffsetY * scale) + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, n.Heal || n.Shield ? healSize : size, n.Heal || n.Shield ? healCritSize : critSize, n.Name, n.Heal, n.Shield, n.ShieldText);
         }
     }
