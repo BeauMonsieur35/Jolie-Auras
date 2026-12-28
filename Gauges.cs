@@ -15,6 +15,9 @@ public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit,
     // Une case par élément, chacune pleine ou vide de son côté, avec sa couleur de départ.
     public Func<IJobGauges, bool[]>? Cells { get; init; }
     public Vector4[]? CellColors { get; init; }
+    public string[]? CellNames { get; init; }
+    // Niveau où chaque case est débloquée.
+    public int[]? CellLevels { get; init; }
     // Dégradé proposé pour cette jauge, à la place d'une couleur unie.
     public Vector4[]? Gradient { get; init; }
 }
@@ -38,10 +41,18 @@ public static class Gauges
     public static float MaxFor(GaugeDef def, int level) => def.Id switch
     {
         "gnb.ammo" => level >= 88 ? 3 : 2,
-        // Tableaux débloqués : animal au niveau 30, arme au 50, paysage au 70.
-        "pct.canvas" => level >= 70 ? 3 : level >= 50 ? 2 : 1,
-        _ => def.Max,
+        _ => def.CellLevels is { } levels ? Math.Max(1, levels.Count(l => level >= l)) : def.Max,
     };
+
+    // Cases qui ont un nom, dans l'ordre choisi pour cette barre.
+    public static List<int> CellOrder(TrackerBar bar, GaugeDef def)
+    {
+        var all = Enumerable.Range(0, def.CellNames?.Length ?? 0).ToList();
+        return bar.CellOrder is { } order && order.Count == all.Count && all.All(order.Contains) ? order.ToList() : all;
+    }
+
+    public static Vector4 CellColor(TrackerBar bar, GaugeDef def, int cell) =>
+        cell < bar.SegmentColors.Count ? bar.SegmentColors[cell] : def.CellColors is { } colors && cell < colors.Length ? colors[cell] : bar.Color;
 
     public static readonly GaugeDef[] All =
     {
@@ -118,22 +129,42 @@ public static class Gauges
         Count("pct.canvas", PCT, "Tableaux peints", 3, g => Canvases(g).Count(painted => painted)) with
         {
             Cells = Canvases,
-            CellColors = new Vector4[] { new(0.70f, 0.78f, 0.25f, 1), new(0.85f, 0.32f, 0.27f, 1), new(0.58f, 0.42f, 0.90f, 1) },
+            CellNames = new[] { "Arme", "Animal", "Paysage" },
+            CellLevels = new[] { 50, 30, 70 },
+            CellColors = new Vector4[] { new(0.85f, 0.32f, 0.27f, 1), new(0.70f, 0.78f, 0.25f, 1), new(0.58f, 0.42f, 0.90f, 1) },
         },
     };
 
-    // Pictomancien : animal, arme, paysage.
+    // Pictomancien : marteau, animal, paysage.
     private static bool[] Canvases(IJobGauges gauges)
     {
         var gauge = gauges.Get<PCTGauge>();
-        return new[] { gauge.CreatureMotifDrawn, gauge.WeaponMotifDrawn, gauge.LandscapeMotifDrawn };
+        return new[] { gauge.WeaponMotifDrawn, gauge.CreatureMotifDrawn, gauge.LandscapeMotifDrawn };
     }
 
-    // Jauge choisie pour une barre : à charges, une case par charge ; une couleur par case si chacune a la sienne.
-    public static void Choose(TrackerBar bar, GaugeDef def)
+    // Barre créée avec l'ancien ordre (animal, marteau, paysage) : ses couleurs de départ suivent le nouveau.
+    public static void SortCanvases(TrackerBar bar)
     {
-        var had = Find(bar.GaugeId)?.CellColors != null;
+        if (bar.GaugeId != "pct.canvas" || bar.SegmentColors.Count < 3 || Find(bar.GaugeId)?.CellColors is not { } colors) return;
+        if (bar.SegmentColors[0] == colors[1] && bar.SegmentColors[1] == colors[0]) (bar.SegmentColors[0], bar.SegmentColors[1]) = (colors[0], colors[1]);
+    }
+
+    // Jauge choisie pour une barre : à charges, une case par charge ; une couleur par case si chacune a la sienne. Rien : la mana.
+    public static void Choose(TrackerBar bar, GaugeDef? def)
+    {
+        var before = bar.Source == BarSource.Gauge ? Find(bar.GaugeId) : null;
+        var had = before?.CellColors != null;
+        if (def == null)
+        {
+            bar.Source = BarSource.Mana;
+            if (before?.Unit == GaugeUnit.Count) bar.Segmented = false;
+            if (had) (bar.SegmentColorsOn, bar.SegmentColors) = (false, new List<Vector4>());
+            return;
+        }
+
+        bar.Source = BarSource.Gauge;
         bar.GaugeId = def.Id;
+        bar.CellOrder = null;
         bar.Segmented = def.Unit == GaugeUnit.Count;
         bar.Gradient = def.Gradient != null;
         if (bar.Segmented) bar.SegmentCount = (int)def.Max;

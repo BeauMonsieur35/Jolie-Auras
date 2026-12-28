@@ -55,6 +55,7 @@ public sealed class Plugin : IDalamudPlugin
     public Plugin()
     {
         Config = LoadConfig();
+        foreach (var bar in Config.Profiles.SelectMany(p => p.Bars)) Gauges.SortCanvases(bar);
         messages = new GameMessages(() => Config);
         JobTints.Settings = Config;
         // Journal de combat : activé de base seulement si IINACT est installé (une seule fois, ensuite c'est le choix de la case).

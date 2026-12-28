@@ -6,7 +6,6 @@ namespace JolieAuras;
 // Page « Barres » : barres de suivi des jobs.
 public sealed partial class SettingsWindow
 {
-    private static readonly string[] ShortSources = { "Action, buff ou débuff", "Ma mana", "Mes points de vie", "Jauge de mon job" };
     private static readonly string[] BarRuleTypes = { "Si inférieur ou égal à", "Effet présent", "Si supérieur ou égal à" };
 
     internal string BarName(TrackerBar b)
@@ -49,11 +48,17 @@ public sealed partial class SettingsWindow
                 foreach (var b in bars)
                     if (ImGui.Selectable($"{BarName(b)}###{b.Key}", b.Key == bar.Key)) selectedBar = b.Key;
             }, em * 14, "barre");
-        if (Ui.PlaceButton("+ Barre"))
+        if (Ui.PlaceButton("+ Barre")) ImGui.OpenPopup("ajouter");
+        if (ImGui.BeginPopup("ajouter"))
         {
-            var created = new TrackerBar { JobId = job };
-            later = () => plugin.Bars.Add(created);
-            selectedBar = created.Key;
+            BarChoices(null, job, def =>
+            {
+                var created = new TrackerBar { JobId = job };
+                Gauges.Choose(created, def);
+                later = () => plugin.Bars.Add(created);
+                selectedBar = created.Key;
+            });
+            ImGui.EndPopup();
         }
 
         Ui.EndRow();
@@ -106,8 +111,17 @@ public sealed partial class SettingsWindow
     {
         Ui.Split();
         Ui.Card("Suivi");
-        Pick("Suivre", ShortSources, (int)bar.Source, v => bar.Source = (BarSource)v);
-        if (bar.Source == BarSource.Action)
+        Ui.Row("Suivre");
+        // Les anciennes barres (action, effet, points de vie) gardent ce qu'elles suivent.
+        Ui.List(bar.Source switch
+        {
+            BarSource.Mana => "Mana",
+            BarSource.Gauge => Gauges.Find(bar.GaugeId)?.Label ?? "Choisir",
+            BarSource.Health => "Points de vie",
+            _ => bar.Id != 0 ? "Action ou effet" : "Choisir",
+        }, () => BarChoices(bar, bar.JobId, def => { Gauges.Choose(bar, def); touched = true; }));
+        Ui.EndRow();
+        if (bar.Source == BarSource.Action && bar.Id != 0)
         {
             var kind = bar.Kind switch { Kind.Cooldown => "Recharge", Kind.Buff => "Buff sur moi", _ => "Débuff sur la cible" };
             Ui.Row(bar.Id != 0 ? kind : "Action ou effet");
@@ -116,7 +130,6 @@ public sealed partial class SettingsWindow
             if (bar.Kind != Kind.Cooldown) Num("Durée maximale", bar.MaxDuration, 0, 120, v => bar.MaxDuration = v, "De l'effet, pour savoir quand la barre est pleine. 0 : automatique.", "%d s");
         }
 
-        if (bar.Source == BarSource.Gauge) DrawGaugePick(bar);
         Ui.EndCard();
 
         DrawBarAnchor(bar);
@@ -129,12 +142,14 @@ public sealed partial class SettingsWindow
         DrawBarTexts(bar);
         Ui.SecondColumn();
         Ui.Card("Barre", "Déverrouille pour déplacer la barre à la souris.");
+        var named = NamedCells(bar);
         Num("Largeur", (int)bar.Width, 60, 600, v => bar.Width = v);
         Num("Hauteur", (int)bar.Height, 2, 80, v => bar.Height = v);
         Num("Échelle", bar.Scale, 50, 300, v => bar.Scale = v, "Agrandit la barre, l'icône, la bordure et les séparations. Le texte garde sa taille.", "%d %%");
         var blend = bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.Gradient != null;
         if (blend) Seg("Style de couleur", new[] { "Unie", "Dégradé" }, bar.Gradient ? 1 : 0, v => bar.Gradient = v == 1, "Dégradé : du rouge au violet, dans l'ordre de l'arc-en-ciel.");
-        if (!blend || !bar.Gradient) One("Couleur", bar.Color, v => bar.Color = v);
+        if (named != null) DrawNamedCells(bar, named);
+        else if (!blend || !bar.Gradient) One("Couleur", bar.Color, v => bar.Color = v);
         if (bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId) is { Alt: not null } two)
             One($"Couleur {two.AltLabel}", bar.AltColor, v => bar.AltColor = v);
         One("Fond", bar.BackColor, v => bar.BackColor = v);
@@ -148,24 +163,12 @@ public sealed partial class SettingsWindow
         Ui.Join();
     }
 
-    private void DrawGaugePick(TrackerBar bar)
+    // Ce qu'une barre peut suivre : la mana, puis les jauges du job (pour « tous les jobs », celles de ton job actuel).
+    private void BarChoices(TrackerBar? bar, uint barJob, Action<GaugeDef?> choose)
     {
-        // Seules les jauges du job de la barre (ou, pour « tous les jobs », de ton job actuel) sont proposées.
-        var job = bar.JobId != 0 ? bar.JobId : Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
-        var available = Gauges.For(job).ToList();
-        if (available.Count == 0) { Ui.Note(job == 0 ? "Choisis un job (ou connecte-toi) pour voir ses jauges." : "Ce job n'a pas de jauge proposée."); return; }
-        var current = Gauges.Find(bar.GaugeId);
-        Ui.Row("Jauge");
-        Ui.List(current != null && current.Job == job ? current.Label : "Choisir", () =>
-        {
-            foreach (var def in available)
-            {
-                if (!ImGui.Selectable(def.Label, def.Id == bar.GaugeId)) continue;
-                Gauges.Choose(bar, def);
-                touched = true;
-            }
-        });
-        Ui.EndRow();
+        if (ImGui.Selectable("Mana", bar?.Source == BarSource.Mana)) choose(null);
+        foreach (var def in Gauges.For(barJob != 0 ? barJob : Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0))
+            if (ImGui.Selectable($"{def.Label}###{def.Id}", bar?.Source == BarSource.Gauge && bar.GaugeId == def.Id)) choose(def);
     }
 
     // Collée à un groupe d'icônes ou à une autre barre.
@@ -214,6 +217,16 @@ public sealed partial class SettingsWindow
     {
         var dark = bar.Source == BarSource.Mana && (bar.JobId == 32 || bar.JobId == 0 && Plugin.Objects.LocalPlayer?.ClassJob.RowId == 32);
         Ui.Card("Segments");
+        // Cases qui ont un nom : leur nombre et leurs couleurs ne dépendent pas des segments.
+        if (NamedCells(bar) != null)
+        {
+            Seg("Cases", new[] { "Séparées", "Fusionnées" }, bar.SegmentMerged ? 1 : 0, v => bar.SegmentMerged = v == 1, "Fusionnées : un trait noir entre les cases.");
+            var space = bar.SegmentGap;
+            if (!bar.SegmentMerged && Ui.Number("Écart", ref space, 0, 10)) { bar.SegmentGap = space; touched = true; }
+            Ui.EndCard();
+            return;
+        }
+
         if (dark) Tog("Segments de 3000 PM", bar.DrkSegments, v => { bar.DrkSegments = v; if (v) bar.PartialDim = true; }, "Chevalier noir.");
         Tog("Une case par part", bar.Segmented, v => bar.Segmented = v);
         var cells = bar.Segmented || dark && bar.DrkSegments;
@@ -235,6 +248,30 @@ public sealed partial class SettingsWindow
         if (cells || bar.Split && bar.SplitCount > 1)
             TogTint("Part en cours", bar.PartialDim, v => bar.PartialDim = v, bar.PartialColor, v => bar.PartialColor = v, "Couleur, souvent plus transparente, de la part qui se remplit.");
         Ui.EndCard();
+    }
+
+    private static GaugeDef? NamedCells(TrackerBar bar) => bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId) is { CellNames: not null } def ? def : null;
+
+    // Une ligne par case : son nom, sa couleur, et les flèches pour changer sa place (la première est à gauche).
+    private void DrawNamedCells(TrackerBar bar, GaugeDef def)
+    {
+        while (bar.SegmentColors.Count < def.CellNames!.Length) bar.SegmentColors.Add(Gauges.CellColor(bar, def, bar.SegmentColors.Count));
+        var order = Gauges.CellOrder(bar, def);
+        (int, int)? edit = null;
+        for (var i = 0; i < order.Count; i++)
+        {
+            var cell = order[i];
+            ImGui.PushID("case" + cell);
+            Ui.Row(def.CellNames[cell], i == 0 ? "Les flèches changent l'ordre : la première ligne est la case de gauche." : string.Empty);
+            if (Ui.Order(false) is { } move) edit = (i, move);
+            Tint(bar.SegmentColors[cell], v => bar.SegmentColors[cell] = v);
+            Ui.EndRow();
+            ImGui.PopID();
+        }
+
+        if (edit == null) return;
+        Reorder(order, edit);
+        bar.CellOrder = order;
     }
 
     private void DrawCellColors(TrackerBar bar, bool dark)

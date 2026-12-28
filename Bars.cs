@@ -108,6 +108,8 @@ public sealed class TrackerBar
     public bool Gradient { get; set; }
     public List<Vector4> SegmentColors { get; set; } = new();
     public List<Vector4> SegmentAltColors { get; set; } = new();
+    // Ordre des cases qui ont un nom (Tableaux peints), de gauche à droite ; rien : l'ordre de base.
+    public List<int>? CellOrder { get; set; }
 
     // Segmentation d'une barre continue : de simples traits, sans couper le remplissage.
     public bool Split { get; set; }
@@ -164,7 +166,7 @@ public sealed class TrackerBar
         ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
         Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, LucidPreview = b.LucidPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, DarkArtsColorOn = b.DarkArtsColorOn, DarkArtsColor = b.DarkArtsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
-        DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor, SegmentColorsOn = b.SegmentColorsOn, Gradient = b.Gradient, SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(),
+        DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor, SegmentColorsOn = b.SegmentColorsOn, Gradient = b.Gradient, CellOrder = b.CellOrder?.ToList(), SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(),
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor, PartialDim = b.PartialDim, PartialColor = b.PartialColor,
         MaxDuration = b.MaxDuration, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
         Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, UseValue = r.UseValue, Value = r.Value, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
@@ -325,6 +327,7 @@ public sealed class BarsOverlay : IDisposable
         var idle = false;
         float gaugeMax = 0;
         bool[]? painted = null; // état de chaque case, quand elles sont indépendantes
+        var paintedColors = Array.Empty<Vector4>();
         float overFraction = 0;
         var progSegment = -1;
         float progPart = 0;
@@ -421,6 +424,14 @@ public sealed class BarsOverlay : IDisposable
                 try { altState = def.Alt?.Invoke(Plugin.JobGauges) ?? false; } catch { altState = false; }
                 gaugeMax = Gauges.MaxFor(def, player.Level);
                 try { painted = def.Cells?.Invoke(Plugin.JobGauges); } catch { painted = null; }
+                if (painted is { } states)
+                {
+                    // Dans l'ordre choisi, sans les cases pas encore débloquées.
+                    var cells = Gauges.CellOrder(bar, def).Where(c => def.CellLevels is not { } levels || player.Level >= levels[c]).ToList();
+                    painted = cells.Select(c => states[c]).ToArray();
+                    paintedColors = cells.Select(c => Gauges.CellColor(bar, def, c)).ToArray();
+                }
+
                 // Sage, Bile de vipère (Addersgall) : une charge toutes les 20 s, le compteur monte de 0 à 20 000 ms.
                 if (def.Id == "sge.addersgall" && bar.PolyProgress && value < gaugeMax)
                 {
@@ -638,7 +649,7 @@ public sealed class BarsOverlay : IDisposable
             // Dégradé : étalé sur toute la largeur, il se découvre en se remplissant. Une condition vraie garde sa couleur unie.
             var blend = bar.Gradient && bar.Source == BarSource.Gauge && fillColor == bar.Color ? Gauges.Find(bar.GaugeId)?.Gradient : null;
 
-            if (bar.Segmented || drk)
+            if (bar.Segmented || drk || painted != null)
             {
                 // Une case par part, toutes de même largeur sur la largeur réelle ; la dernière case pleine peut être partielle.
                 var dynamic = bar.Source == BarSource.Gauge && gaugeMax > 0 && Gauges.Find(bar.GaugeId)?.Unit == GaugeUnit.Count;
@@ -662,11 +673,12 @@ public sealed class BarsOverlay : IDisposable
                     if (part > 0)
                     {
                         var cellColor = bar.PartialDim && part < 0.999f && !darkArts ? ImGui.GetColorU32(bar.PartialColor) : full;
-                        if (bar.SegmentColorsOn)
+                        if (i < paintedColors.Length) cellColor = ImGui.GetColorU32(paintedColors[i]);
+                        else if (bar.SegmentColorsOn)
                         {
                             cellColor = ImGui.GetColorU32(i < bar.SegmentColors.Count ? bar.SegmentColors[i] : bar.Color);
                         }
-                        if (blend != null && !bar.SegmentColorsOn) Blend(draw, blend, cellTexture, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), left.X, inner);
+                        if (blend != null && !bar.SegmentColorsOn && !(bar.PartialDim && part < 0.999f)) Blend(draw, blend, cellTexture, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), left.X, inner);
                         else if (cellTexture != null) draw.AddImage(cellTexture.Handle, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), Vector2.Zero, new Vector2(part, 1), cellColor);
                         else draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), cellColor);
                     }
