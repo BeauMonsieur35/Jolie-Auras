@@ -929,7 +929,7 @@ public sealed partial class Overlay
     }
 
     private static readonly System.Globalization.NumberFormatInfo Spaced = new() { NumberGroupSeparator = " " };
-    private static string WholeNumber(float value) => value.ToString("#,0", Spaced);
+    internal static string WholeNumber(float value) => value.ToString("#,0", Spaced);
 
     private float TextWidth(CdText style, string text, float zoom)
     {
@@ -969,7 +969,7 @@ public sealed partial class Overlay
     }
 
     private static string PlateNumber(float value) => (value >= 1_000_000 ? (value / 1_000_000).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "M"
-        : value >= 10_000 ? (value / 1000).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "k" : value.ToString("0", System.Globalization.CultureInfo.InvariantCulture)).Replace('.', ',');
+        : value >= 10_000 ? (value / 1000).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "k" : WholeNumber(value)).Replace('.', ',');
 
     // Texte dans un cadre, au milieu de sa hauteur ; donne son bord gauche et sa largeur.
     private (float Left, float Width) PlateText(CdText style, string text, Vector2 min, Vector2 box, float pad, Align align, float zoom, Vector4 color, float? room = null)

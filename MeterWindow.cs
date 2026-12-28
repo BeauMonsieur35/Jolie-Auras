@@ -41,7 +41,7 @@ public sealed partial class MeterWindow : IDisposable
 
     private static string Short(float v) => v >= 1_000_000 ? (v / 1_000_000).ToString("0.00", CultureInfo.InvariantCulture) + "M"
         : v >= 10_000 ? (v / 1000).ToString("0.0", CultureInfo.InvariantCulture) + "k"
-        : v.ToString("0", CultureInfo.InvariantCulture);
+        : Overlay.WholeNumber(v);
 
     public void Draw(List<(Vector2 Min, Vector2 Max)> covers)
     {

@@ -576,9 +576,9 @@ public sealed class BarsOverlay : IDisposable
                 .Replace("[valeur:court]", Short(curValue))
                 .Replace("[max:court]", Short(maxValue))
                 .Replace("[manque:court]", Short(Math.Max(0, maxValue - curValue)))
-                .Replace("[valeur]", $"{curValue:0}")
-                .Replace("[max]", $"{maxValue:0}")
-                .Replace("[manque]", $"{Math.Max(0, maxValue - curValue):0}");
+                .Replace("[valeur]", Overlay.WholeNumber(curValue))
+                .Replace("[max]", Overlay.WholeNumber(maxValue))
+                .Replace("[manque]", Overlay.WholeNumber(Math.Max(0, maxValue - curValue)));
             label = text;
         }
 
