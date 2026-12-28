@@ -17,6 +17,9 @@ public sealed class BossBarConfig
     public bool Fall { get; set; }
     public int IconSize { get; set; } = 50;
     public MechanicStyle IconStyle { get; set; }
+    // Barres : la même icône au début de chaque barre, à sa hauteur.
+    public bool BarIcons { get; set; } = true;
+    [Newtonsoft.Json.JsonIgnore] public bool Icons => Fall || BarIcons;
     public int FallHeight { get; set; } = 500;
     public Vector4 ColumnColor { get; set; } = new(1f, 0.99f, 0.96f, 0.75f);
     public bool NamesLeft { get; set; }
@@ -211,7 +214,7 @@ public sealed partial class Overlay
             const int turn = 72;
             rows = names.Select((n, i) => (n.Item1, (float)((n.Item3 - ImGui.GetTime() % turn + turn) % turn), n.Item2, i)).Where(r => r.Item2 <= horizon).OrderBy(r => r.Item2).ToList();
         }
-        else rows = bossRun?.Upcoming(Clock, horizon).Where(u => !c.BossOnly || u.Entry.Boss).Select(u => (BossName(u.Entry), (float)u.Left, c.Fall ? Mechanics.Of(u.Entry) : Mechanic.Other, u.Entry.GetHashCode())).ToList() ?? new();
+        else rows = bossRun?.Upcoming(Clock, horizon).Where(u => !c.BossOnly || u.Entry.Boss).Select(u => (BossName(u.Entry), (float)u.Left, c.Icons ? Mechanics.Of(u.Entry) : Mechanic.Other, u.Entry.GetHashCode())).ToList() ?? new();
         if (!c.Fall && rows.Count > c.Rows) rows.RemoveRange(c.Rows, rows.Count - c.Rows);
 
         var viewport = ImGui.GetMainViewport();
@@ -238,22 +241,32 @@ public sealed partial class Overlay
             if (c.Fall) DrawFall(c, at, rows);
             else for (var i = 0; i < rows.Count; i++)
             {
-                var (name, left, _, _) = rows[i];
+                var (name, left, kind, _) = rows[i];
                 var min = at + new Vector2(0, MathF.Round((c.Upward ? c.Rows - 1 - i : i) * (c.Height + c.Gap) * scale));
                 var max = min + size;
                 var part = Math.Clamp(left / Math.Max(1, c.Ahead), 0, 1);
+                if (c.BarIcons)
+                {
+                    // Prise dans la largeur : la barre garde sa taille et sa place.
+                    var side = min + new Vector2(size.Y);
+                    BossIcon(c, kind, min, side, 0);
+                    if (c.Border) PlateBorder(min, side, c.BorderWidth * scale, c.BorderColor);
+                    min.X = side.X + MathF.Round(2 * scale);
+                }
+
+                var box = max - min;
                 ImGui.GetWindowDrawList().AddRectFilled(min, max, ImGui.GetColorU32(c.BackColor));
                 PlateFill(c.Texture, min, max, c.Drain ? part : 1 - part, left <= c.Soon ? c.SoonColor : c.Color);
                 if (c.Border) PlateBorder(min, max, c.BorderWidth * scale, c.BorderColor);
                 var pad = 6 * scale;
-                var room = size.X - 2 * pad;
+                var room = box.X - 2 * pad;
                 if (c.ShowTime)
                 {
-                    var wide = PlateText(c.Time, BossTime(left), min, size, pad, c.TimeAlign, 1, c.Time.Color).Width;
+                    var wide = PlateText(c.Time, BossTime(left), min, box, pad, c.TimeAlign, 1, c.Time.Color).Width;
                     if (c.TimeAlign != c.NameAlign) room -= wide + pad;
                 }
 
-                if (c.ShowName) PlateText(c.Name, name, min, size, pad, c.NameAlign, 1, c.Name.Color, room);
+                if (c.ShowName) PlateText(c.Name, name, min, box, pad, c.NameAlign, 1, c.Name.Color, room);
             }
 
             ImGui.PopStyleVar();
@@ -275,13 +288,16 @@ public sealed partial class SettingsWindow
     private void DrawBossPage()
     {
         var c = Config.BossBars;
+        void Look() =>
+            Pick("Style des icônes", new[] { "Couleurs", "Doré", "Plein", "Rétro" }, (int)c.IconStyle, v => c.IconStyle = (MechanicStyle)v,
+                "Couleurs et Plein : la couleur dit quoi faire.\nRouge : ça fait mal. Doré : change de place. Turquoise : avec les autres. Violet : on te déplace. Bleu : réagis vite.");
+
         Ui.Split();
         Ui.Card("Affichage", "Barres : une barre par capacité.\nChute : des icônes descendent, et le sort part quand elles touchent la ligne du bas.\nDéverrouille pour déplacer à la souris.");
         Seg("Style", new[] { "Barres", "Chute" }, c.Fall ? 1 : 0, v => c.Fall = v == 1);
         if (c.Fall)
         {
-            Pick("Icônes", new[] { "Couleurs", "Doré", "Plein", "Rétro" }, (int)c.IconStyle, v => c.IconStyle = (MechanicStyle)v,
-                "Couleurs et Plein : la couleur dit quoi faire.\nRouge : ça fait mal. Doré : change de place. Turquoise : avec les autres. Violet : on te déplace. Bleu : réagis vite.");
+            Look();
             Num("Taille des icônes", c.IconSize, 24, 96, v => c.IconSize = v);
             Num("Hauteur", c.FallHeight, 150, 1200, v => c.FallHeight = v);
         }
@@ -289,6 +305,8 @@ public sealed partial class SettingsWindow
         {
             Num("Largeur", c.Width, 50, 1000, v => c.Width = v);
             Num("Hauteur", c.Height, 4, 100, v => c.Height = v);
+            Tog("Icône", c.BarIcons, v => c.BarIcons = v, "Au début de chaque barre, à sa hauteur : tank buster, zone, se regrouper...");
+            if (c.BarIcons || Ui.Collecting) Look();
         }
 
         Num("Opacité", c.Alpha, 10, 100, v => c.Alpha = v, format: "%d %%");
@@ -321,7 +339,7 @@ public sealed partial class SettingsWindow
         }
 
         Tog("Boss seulement", c.BossOnly, v => c.BossOnly = v, "Sans les capacités des renforts qui apparaissent pendant le combat.");
-        if (c.Fall) Tog("Apprendre de mes combats", c.Learn, v => c.Learn = v, "Regarde qui est touché par chaque sort et corrige les icônes : tank buster, dégâts sur tout le monde, se regrouper, s'écarter, repoussée, prison, coup mortel.\nIl faut IINACT et un groupe d'au moins quatre personnes.");
+        if (c.Icons) Tog("Apprendre de mes combats", c.Learn, v => c.Learn = v, "Regarde qui est touché par chaque sort et corrige les icônes : tank buster, dégâts sur tout le monde, se regrouper, s'écarter, repoussée, prison, coup mortel.\nIl faut IINACT et un groupe d'au moins quatre personnes.");
         Ui.EndCard();
 
         Ui.Card("Textes");

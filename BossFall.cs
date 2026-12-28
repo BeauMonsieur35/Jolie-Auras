@@ -77,13 +77,22 @@ public sealed partial class Overlay
 {
     private static Vector2 FallSize(BossBarConfig c) => new Vector2(c.IconSize + 14, c.FallHeight) * ImGuiHelpers.GlobalScale;
 
-    // Colonne où les icônes descendent : arrivées sur la ligne du bas, le sort part.
-    private void DrawFall(BossBarConfig c, Vector2 at, List<(string Name, float Left, Mechanic Kind, int Key)> rows)
+    // Icône du type de mécanique, dans le style choisi : la même en chute et en barres.
+    private static void BossIcon(BossBarConfig c, Mechanic kind, Vector2 min, Vector2 max, float corner)
     {
         IDalamudTextureWrap? icons = null;
         try { icons = Plugin.Textures.GetFromManifestResource(typeof(Overlay).Assembly, "JolieAuras.TexturesCartes.mecaniques.png").GetWrapOrDefault(); }
         catch { /* sans images : des carrés unis */ }
 
+        var draw = ImGui.GetWindowDrawList();
+        float tile = (int)kind, tiles = Enum.GetValues<Mechanic>().Length, row = (int)c.IconStyle, looks = Enum.GetValues<MechanicStyle>().Length;
+        if (icons != null) draw.AddImageRounded(icons.Handle, min, max, new Vector2((tile + 0.005f) / tiles, (row + 0.005f) / looks), new Vector2((tile + 0.995f) / tiles, (row + 0.995f) / looks), ImGui.GetColorU32(Vector4.One), corner);
+        else draw.AddRectFilled(min, max, ImGui.GetColorU32(c.Color), corner);
+    }
+
+    // Colonne où les icônes descendent : arrivées sur la ligne du bas, le sort part.
+    private void DrawFall(BossBarConfig c, Vector2 at, List<(string Name, float Left, Mechanic Kind, int Key)> rows)
+    {
         var scale = ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetWindowDrawList();
         var size = FallSize(c);
@@ -124,9 +133,7 @@ public sealed partial class Overlay
                 var max = min + new Vector2(icon, icon);
                 if (left <= c.Soon) draw.AddRectFilled(min - new Vector2(4 * scale), max + new Vector2(4 * scale), ImGui.GetColorU32(c.SoonColor), 7 * scale);
                 draw.AddRectFilled(min - Vector2.One, max + Vector2.One, ImGui.GetColorU32(new Vector4(0, 0, 0, 1)), 5 * scale);
-                float tile = (int)kind, tiles = Enum.GetValues<Mechanic>().Length, row = (int)c.IconStyle, looks = Enum.GetValues<MechanicStyle>().Length;
-                if (icons != null) draw.AddImageRounded(icons.Handle, min, max, new Vector2((tile + 0.005f) / tiles, (row + 0.005f) / looks), new Vector2((tile + 0.995f) / tiles, (row + 0.995f) / looks), ImGui.GetColorU32(Vector4.One), 4 * scale);
-                else draw.AddRectFilled(min, max, ImGui.GetColorU32(c.Color), 4 * scale);
+                BossIcon(c, kind, min, max, 4 * scale);
 
                 // Celui de gauche a son nom à gauche, celui de droite à droite ; au milieu, pas la place.
                 var leftward = last.Count == 1 ? c.NamesLeft : place == 0;
