@@ -50,6 +50,8 @@ public sealed class FrameShared
     public bool HoverBorder { get; set; } = true;
     public int HoverBorderWidth { get; set; } = 2;
     public Vector4 HoverBorderColor { get; set; } = new(1f, 0.82f, 0.35f, 0.9f);
+    // La touche pressée vise la personne du cadre survolé.
+    public bool HoverCast { get; set; }
     // Effet que je peux dissiper, quand je suis soigneur.
     public bool Purge { get; set; } = true;
     public PurgeMark PurgeOn { get; set; }
@@ -681,6 +683,7 @@ public sealed partial class Overlay
     // « weak » (nameplates) : ne remplace pas ce que l'interface du jeu a déjà sous la souris.
     private unsafe void MouseOver(nint now, bool weak = false)
     {
+        SetCastOver(weak ? nint.Zero : now);
         if (now == nint.Zero && frameHover == nint.Zero) return;
         var ui = UIModule.Instance();
         var pronouns = ui == null ? null : ui->GetPronounModule();

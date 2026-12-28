@@ -46,6 +46,7 @@ public sealed partial class Overlay
         StartBoss();
         MeterClient.HealSeen += OnHealSeen;
         StartNameplates();
+        StartHoverCast();
     }
 
     public void Dispose()
@@ -60,6 +61,7 @@ public sealed partial class Overlay
         StopBoss();
         MeterClient.HealSeen -= OnHealSeen;
         StopNameplates();
+        castHook?.Dispose();
         MouseOver(nint.Zero);
     }
 

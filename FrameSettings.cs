@@ -219,6 +219,8 @@ public sealed partial class SettingsWindow
         Ui.Card("Barres");
         Tog("Barre fluide", c.Smooth, v => c.Smooth = v, "La vie et la mana glissent vers leur nouvelle valeur.");
         Edge("Bordure au survol", c.HoverBorder, v => c.HoverBorder = v, c.HoverBorderWidth, 8, v => c.HoverBorderWidth = v, c.HoverBorderColor, v => c.HoverBorderColor = v);
+        Tog("Action au survol", c.HoverCast, v => c.HoverCast = v, "L'action que tu lances part sur la personne du cadre sous ta souris, sans changer de cible.\nSi elle ne peut pas la viser, elle part comme d'habitude.\nLes macros <mo> et Redirect marchent toujours, même sans cette option.");
+        if (c.HoverCast && !Ui.Collecting && Overlay.RedirectOn) Ui.Note("Attention : Redirect est activé, ses réglages prennent le dessus.", new(1f, 0.75f, 0.35f, 1f));
         Ui.EndCard();
         if (TogCard("Effet à purger", c.Purge, v => c.Purge = v, "Un allié a un débuff que je peux dissiper. Seulement quand je suis soigneur."))
         {
