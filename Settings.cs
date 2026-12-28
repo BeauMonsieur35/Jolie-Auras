@@ -25,7 +25,7 @@ public sealed partial class SettingsWindow
     private PageInfo[] Pages => pageList ??= new PageInfo[]
     {
         new("Affichage", "Icônes", new[] { "Groupe", "Conditions", "Toutes les icônes" }, DrawIconPage),
-        new("Affichage", "Barres", new[] { "Barre", "Couleurs" }, DrawBarPage),
+        new("Affichage", "Jauges de job", new[] { "Jauge", "Couleurs" }, DrawBarPage),
         new("Affichage", "Cooldown tracker", NoTabs, _ => DrawTrackerPage(), () => Config.Cooldowns.Enabled, v => Config.Cooldowns.Enabled = v),
         new("Affichage", "Incantation", new[] { "Joueur", "Cible" }, t => DrawTimerPage(CastOf(t)), () => CastOf(CastTab).Enabled, v => CastOf(CastTab).Enabled = v),
         new("Affichage", "GCD", NoTabs, _ => DrawTimerPage(Config.GcdBar), () => Config.GcdBar.Enabled, v => Config.GcdBar.Enabled = v),

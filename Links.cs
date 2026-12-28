@@ -201,7 +201,7 @@ public sealed partial class Overlay
     {
         var list = new List<(string, string)> { (JobIcons, "Icônes du job en cours") };
         foreach (var group in plugin.Groups.Where(g => ForJob(g, MyJob))) list.Add((IdOf(group), "Icônes : " + group.Name));
-        foreach (var bar in plugin.Bars.Where(b => b.Enabled && (b.JobId == 0 || b.JobId == MyJob))) list.Add((IdOf(bar), "Barre : " + plugin.Settings.BarName(bar)));
+        foreach (var bar in plugin.Bars.Where(b => b.Enabled && (b.JobId == 0 || b.JobId == MyJob))) list.Add((IdOf(bar), "Jauge : " + plugin.Settings.BarName(bar)));
         foreach (var (id, name, of) in FramePieces) if (of(Config).Enabled) list.Add((id, name));
         if (Config.PartyFrames.Enabled) list.Add(("cadregroupe", "Groupe"));
         if (Config.AllianceOne.Enabled) list.Add(("cadrealliance1", "Alliance 1"));

@@ -3,7 +3,7 @@ using Dalamud.Bindings.ImGui;
 
 namespace JolieAuras;
 
-// Page « Barres » : barres de suivi des jobs.
+// Page « Jauges de job » : mana et jauges des jobs, en barre ou en formes.
 public sealed partial class SettingsWindow
 {
     private static readonly string[] BarRuleTypes = { "Si inférieur ou égal à", "Effet présent", "Si supérieur ou égal à" };
@@ -14,7 +14,7 @@ public sealed partial class SettingsWindow
             : b.Source == BarSource.Mana ? "Mana"
             : b.Source == BarSource.Health ? "Points de vie"
             : b.Source == BarSource.Gauge ? Gauges.Find(b.GaugeId)?.Label ?? "Jauge"
-            : b.Id != 0 ? plugin.Data.EntryName(new Entry { Kind = b.Kind, Id = b.Id }) : "Barre vide";
+            : b.Id != 0 ? plugin.Data.EntryName(new Entry { Kind = b.Kind, Id = b.Id }) : "Jauge vide";
         return b.Enabled ? title : $"{title} (désactivée)";
     }
 
@@ -36,7 +36,7 @@ public sealed partial class SettingsWindow
         Ui.Row("##barre");
         if (bar != null)
         {
-            if (Ui.PlaceButton("Gérer la barre")) ImGui.OpenPopup("gerer");
+            if (Ui.PlaceButton("Gérer la jauge")) ImGui.OpenPopup("gerer");
             ManageBar(bar);
         }
 
@@ -48,7 +48,7 @@ public sealed partial class SettingsWindow
                 foreach (var b in bars)
                     if (ImGui.Selectable($"{BarName(b)}###{b.Key}", b.Key == bar.Key)) selectedBar = b.Key;
             }, em * 14, "barre");
-        if (Ui.PlaceButton("+ Barre")) ImGui.OpenPopup("ajouter");
+        if (Ui.PlaceButton("+ Jauge")) ImGui.OpenPopup("ajouter");
         if (ImGui.BeginPopup("ajouter"))
         {
             BarChoices(null, job, def =>
@@ -62,7 +62,7 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndRow();
-        if (bar == null) { Ui.Note("Aucune barre pour ce job."); return; }
+        if (bar == null) { Ui.Note("Aucune jauge pour ce job."); return; }
         Ui.Gap();
         ImGui.PushID(bar.Key.ToString());
         if (tab == 0) DrawBarShape(bar);
@@ -75,19 +75,19 @@ public sealed partial class SettingsWindow
         if (!ImGui.BeginPopup("gerer")) return;
         var name = bar.Name;
         ImGui.SetNextItemWidth(ImGui.GetFontSize() * 13);
-        if (ImGui.InputTextWithHint("##nom", "Nom de la barre", ref name, 40)) { bar.Name = name; touched = true; }
+        if (ImGui.InputTextWithHint("##nom", "Nom de la jauge", ref name, 40)) { bar.Name = name; touched = true; }
         if (ImGui.IsItemDeactivated() && ImGui.IsKeyPressed(ImGuiKey.Enter)) ImGui.CloseCurrentPopup();
         if (ImGui.MenuItem(bar.Enabled ? "Désactiver" : "Activer")) { bar.Enabled = !bar.Enabled; touched = true; }
         if (ImGui.MenuItem("Dupliquer"))
         {
             var copy = TrackerBar.CopyAll(new[] { bar })[0];
-            copy.Position = bar.Position + new Vector2(0, bar.Height + 6);
+            copy.Position = bar.Position + new Vector2(0, (bar.AsShapes ? bar.ShapeSize : bar.Height) + 6);
             later = () => plugin.Bars.Add(copy);
             selectedBar = copy.Key;
         }
 
-        if (ImGui.MenuItem("Copier son style aux autres barres du job")) CopyBarStyle(bar);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Taille, bordure, fond, texture et texte. Jamais la couleur, ni ce que la barre suit.");
+        if (ImGui.MenuItem("Copier son style aux autres jauges du job")) CopyBarStyle(bar);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Taille, forme, bordure, fond, texture et texte. Jamais la couleur, ni ce que la jauge suit.");
         if (ImGui.MenuItem("Supprimer (Maj + clic)") && ImGui.GetIO().KeyShift) { later = () => plugin.Bars.Remove(bar); selectedBar = null; }
         ImGui.EndPopup();
     }
@@ -96,11 +96,14 @@ public sealed partial class SettingsWindow
     {
         foreach (var other in plugin.Bars.Where(b => b.JobId == bar.JobId && b != bar))
         {
-            other.Width = bar.Width; other.Height = bar.Height; other.Scale = bar.Scale;
+            other.Width = bar.Width; other.Height = bar.Height;
+            (other.Shape, other.ShapeSize, other.ShapeGap) = (bar.Shape, bar.ShapeSize, bar.ShapeGap);
+            // Barre et formes ont chacune leur échelle et leur taille de texte.
+            if (other.AsShapes == bar.AsShapes) (other.Scale, other.TextSize) = (bar.Scale, bar.TextSize);
             other.Border = bar.Border; other.BorderWidth = bar.BorderWidth; other.BorderColor = bar.BorderColor;
             other.BackColor = bar.BackColor; other.Texture = bar.Texture;
             other.SegmentMerged = bar.SegmentMerged; other.SegmentGap = bar.SegmentGap;
-            other.TextSize = bar.TextSize; other.TextFont = bar.TextFont;
+            other.TextFont = bar.TextFont;
             other.TextOutline = bar.TextOutline; other.TextOutlineColor = bar.TextOutlineColor; other.TextOutlineWidth = bar.TextOutlineWidth;
         }
 
@@ -141,11 +144,28 @@ public sealed partial class SettingsWindow
         Ui.EndCard();
         DrawBarTexts(bar);
         Ui.SecondColumn();
-        Ui.Card("Barre", "Déverrouille pour déplacer la barre à la souris.");
+        Ui.Card("Affichage", "Déverrouille pour déplacer la jauge à la souris.");
         var named = NamedCells(bar);
-        Num("Largeur", (int)bar.Width, 60, 600, v => bar.Width = v);
-        Num("Hauteur", (int)bar.Height, 2, 80, v => bar.Height = v);
-        Num("Échelle", bar.Scale, 50, 300, v => bar.Scale = v, "Agrandit la barre, l'icône, la bordure et les séparations. Le texte garde sa taille.", "%d %%");
+        Seg("Style", new[] { "Barre", "Formes" }, bar.AsShapes ? 1 : 0, v => bar.SwitchTo(v == 1), "Chacun garde sa taille, sa place et ses textes quand tu passes de l'un à l'autre.");
+        if (bar.AsShapes)
+        {
+            Ui.Row("Forme");
+            var shape = bar.Shape;
+            if (Ui.ShapeChoice(ref shape)) { bar.Shape = shape; touched = true; }
+            Ui.EndRow();
+            Num("Taille", bar.ShapeSize, 8, 100, v => bar.ShapeSize = v);
+            var single = bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.Unit == GaugeUnit.Count;
+            if (!single && !(bar.DrkSegments && DarkMana(bar)))
+                Num("Nombre de formes", bar.ShapeCount, 1, 30, v => bar.ShapeCount = v, "La jauge est partagée entre elles : chacune se remplit de bas en haut.");
+            if (BarsOverlay.CountOf(bar) > 1) Num("Écart", bar.ShapeGap, 0, 60, v => bar.ShapeGap = v);
+        }
+        else
+        {
+            Num("Largeur", (int)bar.Width, 60, 600, v => bar.Width = v);
+            Num("Hauteur", (int)bar.Height, 2, 80, v => bar.Height = v);
+            Num("Échelle", bar.Scale, 50, 300, v => bar.Scale = v, "Agrandit la barre, l'icône, la bordure et les séparations. Le texte garde sa taille.", "%d %%");
+        }
+
         var blend = bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.Gradient != null;
         if (blend) Seg("Style de couleur", new[] { "Unie", "Dégradé" }, bar.Gradient ? 1 : 0, v => bar.Gradient = v == 1, "Dégradé : du rouge au violet, dans l'ordre de l'arc-en-ciel.");
         if (named != null) DrawNamedCells(bar, named);
@@ -156,10 +176,11 @@ public sealed partial class SettingsWindow
         Texture(bar.Texture, v => bar.Texture = v);
         Edge("Bordure", bar.Border, v => bar.Border = v, bar.BorderWidth, 6, v => bar.BorderWidth = v, bar.BorderColor, v => bar.BorderColor = v);
         Seg("Remplissage", new[] { "Se remplit", "Se vide" }, bar.Reverse ? 0 : 1, v => bar.Reverse = v == 0);
-        Tog("Barre fluide", bar.Smooth, v => bar.Smooth = v);
+        Tog(bar.AsShapes ? "Remplissage fluide" : "Barre fluide", bar.Smooth, v => bar.Smooth = v);
         Tog("Icône", bar.ShowIcon, v => bar.ShowIcon = v);
         Ui.EndCard();
-        DrawBarSegments(bar);
+        if (bar.AsShapes) DrawShapeParts(bar);
+        else DrawBarSegments(bar);
         Ui.Join();
     }
 
@@ -189,7 +210,7 @@ public sealed partial class SettingsWindow
         // Collée à une autre barre : les barres forment un bloc qui bouge avec la barre de départ.
         if (bar.FollowGroup == null)
         {
-            Ui.Row("Autre barre");
+            Ui.Row("Autre jauge");
             Ui.List(parent != null ? BarName(parent) : "Non", () =>
             {
                 if (ImGui.Selectable("Non", parent == null)) { bar.FollowBar = null; bar.FollowOffset = Vector2.Zero; touched = true; }
@@ -212,10 +233,30 @@ public sealed partial class SettingsWindow
         Ui.EndCard();
     }
 
+    private static bool DarkMana(TrackerBar bar) => bar.Source == BarSource.Mana && (bar.JobId == 32 || bar.JobId == 0 && Plugin.Objects.LocalPlayer?.ClassJob.RowId == 32);
+
+    // Couleurs des formes, une à une.
+    private void DrawShapeParts(TrackerBar bar)
+    {
+        if (NamedCells(bar) != null) return;
+        var dark = DarkMana(bar);
+        var several = BarsOverlay.CountOf(bar) > 1;
+        Ui.Card("Formes");
+        if (dark) Tog("Une forme pour 3000 PM", bar.DrkSegments, v => { bar.DrkSegments = v; if (v) bar.PartialDim = true; }, "Chevalier noir.");
+        if (several)
+        {
+            Tog("Une couleur par forme", bar.SegmentColorsOn, v => bar.SegmentColorsOn = v);
+            if (bar.SegmentColorsOn) DrawCellColors(bar, dark);
+        }
+
+        TogTint("Part en cours", bar.PartialDim, v => bar.PartialDim = v, bar.PartialColor, v => bar.PartialColor = v, "Couleur, souvent plus transparente, de la forme qui se remplit.");
+        Ui.EndCard();
+    }
+
     // Segments : barre continue avec traits, ou une case par part.
     private void DrawBarSegments(TrackerBar bar)
     {
-        var dark = bar.Source == BarSource.Mana && (bar.JobId == 32 || bar.JobId == 0 && Plugin.Objects.LocalPlayer?.ClassJob.RowId == 32);
+        var dark = DarkMana(bar);
         Ui.Card("Segments");
         // Cases qui ont un nom : leur nombre et leurs couleurs ne dépendent pas des segments.
         if (NamedCells(bar) != null)
@@ -279,14 +320,15 @@ public sealed partial class SettingsWindow
         var gauge = bar.Source == BarSource.Gauge ? Gauges.Find(bar.GaugeId) : null;
         var cells = dark && bar.DrkSegments ? 3
             : gauge?.Unit == GaugeUnit.Count ? (int)Gauges.MaxFor(gauge, Plugin.Objects.LocalPlayer?.Level ?? 100)
-            : bar.SegmentCount;
+            : bar.AsShapes ? bar.ShapeCount : bar.SegmentCount;
         cells = Math.Clamp(cells, 1, 30);
         while (bar.SegmentColors.Count < cells) bar.SegmentColors.Add(bar.Color);
         while (bar.SegmentAltColors.Count < cells) bar.SegmentAltColors.Add(bar.AltColor);
         for (var from = 0; from < cells; from += 5)
         {
             var to = Math.Min(from + 5, cells);
-            Tints(to - from > 1 ? $"Cases {from + 1} à {to}" : $"Case {to}", string.Empty,
+            var word = bar.AsShapes ? "Forme" : "Case";
+            Tints(to - from > 1 ? $"{word}s {from + 1} à {to}" : $"{word} {to}", string.Empty,
                 Enumerable.Range(from, to - from).Select(i => (string.Empty, bar.SegmentColors[i], (Action<Vector4>)(v => bar.SegmentColors[i] = v))).ToArray());
         }
     }
@@ -307,8 +349,10 @@ public sealed partial class SettingsWindow
             Tog("Rêve lucide", bar.LucidPreview, v => bar.LucidPreview = v, "La mana qu'il va encore rendre, en transparence.");
             if (job == 32) TogTint("Art ténébreux", bar.DarkArtsColorOn, v => bar.DarkArtsColorOn = v, bar.DarkArtsColor, v => bar.DarkArtsColor = v, "Autre couleur tant qu'il est actif.");
             if (job == 25)
-            {
                 TogTint("Cœurs ombraux", bar.HeartsColorOn, v => bar.HeartsColorOn = v, bar.HeartsColor, v => bar.HeartsColor = v, "Autre couleur quand j'en ai.");
+            // Un repère n'a de sens que sur une barre.
+            if (job == 25 && !bar.AsShapes)
+            {
                 TogTint("Repère de mana", bar.ManaMark, v => bar.ManaMark = v, bar.ManaMarkColor, v => bar.ManaMarkColor = v);
                 if (bar.ManaMark)
                 {
@@ -355,7 +399,7 @@ public sealed partial class SettingsWindow
     // Règles de couleur : sous un seuil, au-dessus, ou quand un effet est présent. La première vraie s'applique.
     private void DrawBarRules(TrackerBar bar)
     {
-        if (Ui.CardButton("Conditions", "+ Condition", "La première condition vraie change la couleur de la barre.")) { bar.Rules.Add(new ColorRule()); touched = true; }
+        if (Ui.CardButton("Conditions", "+ Condition", "La première condition vraie change la couleur de la jauge.")) { bar.Rules.Add(new ColorRule()); touched = true; }
         (int, int)? edit = null;
         var em = ImGui.GetFontSize();
         for (var i = 0; i < bar.Rules.Count; i++)

@@ -478,6 +478,35 @@ internal static partial class Ui
         return changed;
     }
 
+    // Choix d'une forme de jauge : un bouton dessiné par forme, son nom au survol.
+    public static bool ShapeChoice(ref int index)
+    {
+        var width = MathF.Max(Em * 5, rowRight - FillLeft);
+        var count = Shapes.Names.Length;
+        var each = MathF.Floor((width - 2 * (count - 1)) / count);
+        var high = ImGui.GetFrameHeight();
+        Take(width, high);
+        var at = ImGui.GetCursorScreenPos();
+        var changed = false;
+        ImGui.PushID("forme");
+        for (var i = 0; i < count; i++)
+        {
+            var corner = at + new Vector2(i * (each + 2), 0);
+            ImGui.SetCursorScreenPos(corner);
+            var on = i == index;
+            ImGui.PushStyleColor(ImGuiCol.Button, on ? new Vector4(0.29f, 0.29f, 0.29f, 1f) : new Vector4(0.155f, 0.155f, 0.155f, 1f));
+            if (ImGui.Button("##" + i, new Vector2(each, high)) && !on) { index = i; changed = true; }
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Shapes.Names[i]);
+            var side = MathF.Round(MathF.Min(each, high) * 0.72f);
+            var tint = on ? Gold : Muted;
+            Shapes.Fill(ImGui.GetWindowDrawList(), i, corner + new Vector2(MathF.Round((each - side) / 2), MathF.Round((high - side) / 2)), side, _ => tint);
+        }
+
+        ImGui.PopID();
+        return changed;
+    }
+
     // --- Lignes toutes faites.
     public static bool Toggle(string label, ref bool on, string help = "")
     {

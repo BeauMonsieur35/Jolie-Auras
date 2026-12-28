@@ -42,6 +42,40 @@ public sealed class TrackerBar
     // Jauge de job suivie (voir Gauges.cs), quand la source est une jauge.
     public string GaugeId { get; set; } = string.Empty;
 
+    // Affichage en formes (losange, rond…) au lieu d'une barre : forme (voir Shapes.Names), taille, écart, nombre.
+    public bool AsShapes { get; set; }
+    public int Shape { get; set; }
+    public int ShapeSize { get; set; } = 28;
+    public int ShapeGap { get; set; } = 6;
+    public int ShapeCount { get; set; } = 1;
+    // Place et textes de l'affichage qui n'est pas montré. Rien : jamais utilisé.
+    public BarPlace? Hidden { get; set; }
+
+    // Passe d'un affichage à l'autre : chacun retrouve sa place et ses textes.
+    public void SwitchTo(bool shapes)
+    {
+        if (shapes == AsShapes) return;
+        var mine = BarPlace.Of(this);
+        if (Hidden != null) Hidden.Apply(this);
+        else if (shapes)
+        {
+            // Première fois : au même centre que la barre, sans texte s'il y a plusieurs formes.
+            ShapeCount = Segmented ? SegmentCount : Split ? SplitCount : 1;
+            var count = BarsOverlay.CountOf(this);
+            var scale = ImGuiHelpers.GlobalScale;
+            var bar = new Vector2(Width, Height) * scale * Math.Max(10, Scale) / 100f;
+            Position += (bar - new Vector2(count * ShapeSize + (count - 1) * ShapeGap, ShapeSize) * scale) / 2;
+            Position = new Vector2(MathF.Round(Position.X), MathF.Round(Position.Y));
+            Scale = 100;
+            ShowName = false;
+            ShowTime &= count == 1;
+            (TimeAlign, TimeX, TimeY) = (0, 0, 0);
+        }
+
+        Hidden = mine;
+        AsShapes = shapes;
+    }
+
     public Vector2 Position { get; set; } = new(600, 300);
     public float Width { get; set; } = 220;
     public float Height { get; set; } = 22;
@@ -168,6 +202,7 @@ public sealed class TrackerBar
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
         DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor, SegmentColorsOn = b.SegmentColorsOn, Gradient = b.Gradient, CellOrder = b.CellOrder?.ToList(), SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(),
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor, PartialDim = b.PartialDim, PartialColor = b.PartialColor,
+        AsShapes = b.AsShapes, Shape = b.Shape, ShapeSize = b.ShapeSize, ShapeGap = b.ShapeGap, ShapeCount = b.ShapeCount, Hidden = b.Hidden == null ? null : b.Hidden with { },
         MaxDuration = b.MaxDuration, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
         Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, UseValue = r.UseValue, Value = r.Value, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
         NameAlign = b.NameAlign, NameX = b.NameX, NameY = b.NameY, TimeAlign = b.TimeAlign, TimeX = b.TimeX, TimeY = b.TimeY, TimeColor = b.TimeColor, TextFont = b.TextFont, TextOutline = b.TextOutline, TextOutlineColor = b.TextOutlineColor, TextOutlineWidth = b.TextOutlineWidth,
@@ -280,22 +315,39 @@ public sealed class BarsOverlay : IDisposable
         }
     }
 
+    // Chevalier noir : la mana en trois parts de 3000 PM.
+    private static bool DarkMana(TrackerBar bar) => bar.DrkSegments && bar.Source == BarSource.Mana && Plugin.Objects.LocalPlayer?.ClassJob.RowId == 32;
+
+    // Nombre de formes : une par charge quand la jauge en a, sinon celui choisi.
+    public static int CountOf(TrackerBar bar) =>
+        DarkMana(bar) ? 3
+        : bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId) is { Unit: GaugeUnit.Count } def ? Math.Clamp((int)Gauges.MaxFor(def, Plugin.Objects.LocalPlayer?.Level ?? 100), 1, 30)
+        : Math.Clamp(bar.ShapeCount, 1, 30);
+
     // Place d'une barre : sa position libre, collée à un groupe d'icônes (même largeur), ou collée à une autre barre (en bloc).
     private (Vector2 Origin, Vector2 Size, float Scale, float Height, bool Following) Place(TrackerBar bar, Func<Guid, (Vector2 Pos, Vector2 Size)?> groupBox, HashSet<Guid> seen)
     {
         var scale = ImGuiHelpers.GlobalScale * Math.Max(10, bar.Scale) / 100f;
-        var height = bar.Height * scale;
+        var height = (bar.AsShapes ? Math.Max(4, bar.ShapeSize) : bar.Height) * scale;
         var size = new Vector2(bar.Width * scale + (bar.ShowIcon ? height : 0), height);
+        if (bar.AsShapes)
+        {
+            height = MathF.Round(height);
+            var count = CountOf(bar);
+            size = new Vector2(count * height + (count - 1) * MathF.Round(bar.ShapeGap * scale) + (bar.ShowIcon ? height : 0), height);
+        }
+
         var origin = ImGui.GetMainViewport().Pos + bar.Position;
         var following = false;
 
         if (bar.FollowGroup is { } followKey && groupBox(followKey) is { } box)
         {
             following = true;
-            size.X = box.Size.X;
+            // Une barre prend la largeur du groupe ; les formes gardent leur taille, au milieu.
+            if (!bar.AsShapes) size.X = box.Size.X;
             var gapPx = bar.FollowGap * ImGuiHelpers.GlobalScale;
             var y = bar.FollowAbove ? box.Pos.Y - height - gapPx : box.Pos.Y + box.Size.Y + gapPx;
-            origin = ImGui.GetMainViewport().Pos + new Vector2(box.Pos.X, y) + bar.FollowOffset;
+            origin = ImGui.GetMainViewport().Pos + new Vector2(box.Pos.X + (box.Size.X - size.X) / 2, y) + bar.FollowOffset;
         }
         else if (bar.FollowBar is { } parentKey && seen.Add(bar.Key)
                  && plugin.Bars.FirstOrDefault(b => b.Key == parentKey) is { } parent)
@@ -649,7 +701,8 @@ public sealed class BarsOverlay : IDisposable
             // Dégradé : étalé sur toute la largeur, il se découvre en se remplissant. Une condition vraie garde sa couleur unie.
             var blend = bar.Gradient && bar.Source == BarSource.Gauge && fillColor == bar.Color ? Gauges.Find(bar.GaugeId)?.Gradient : null;
 
-            if (bar.Segmented || drk || painted != null)
+            if (bar.AsShapes) DrawShapes();
+            else if (bar.Segmented || drk || painted != null)
             {
                 // Une case par part, toutes de même largeur sur la largeur réelle ; la dernière case pleine peut être partielle.
                 var dynamic = bar.Source == BarSource.Gauge && gaugeMax > 0 && Gauges.Find(bar.GaugeId)?.Unit == GaugeUnit.Count;
@@ -760,7 +813,7 @@ public sealed class BarsOverlay : IDisposable
 
             // Prévisualisation pendant l'incantation : la part que le sort va dépenser (au bout du remplissage) et celle qu'il
             // va rendre (au-delà), dans la couleur de la barre, plus transparente. La vraie valeur la remplace dès qu'elle arrive.
-            if (costFraction > 0 || gainFraction > 0)
+            if (!bar.AsShapes && (costFraction > 0 || gainFraction > 0))
             {
                 var ghost = ImGui.GetColorU32(fillColor with { W = fillColor.W * Math.Clamp(bar.PreviewOpacity, 5, 90) / 100f });
                 if (costFraction > 0)
@@ -780,7 +833,7 @@ public sealed class BarsOverlay : IDisposable
             }
 
             // Mage noir : petit repère sur la barre de mana à la valeur choisie (ex. 2400 PM, de quoi lancer Désespoir/Flare…).
-            if (bar.Source == BarSource.Mana && bar.ManaMark && player.ClassJob.RowId == 25 && maxValue > 0 && bar.ManaMarkValue < maxValue)
+            if (!bar.AsShapes && bar.Source == BarSource.Mana && bar.ManaMark && player.ClassJob.RowId == 25 && maxValue > 0 && bar.ManaMarkValue < maxValue)
             {
                 var markX = MathF.Round(left.X + inner * bar.ManaMarkValue / maxValue);
                 var markWidth = MathF.Max(1, MathF.Round(bar.ManaMarkWidth * scale));
@@ -790,11 +843,73 @@ public sealed class BarsOverlay : IDisposable
             }
 
             // Par segments : chaque case a sa propre bordure ; sinon une bordure autour de la barre.
-            if (bar.Border && bar.BorderWidth > 0 && (!(bar.Segmented || drk) || bar.SegmentMerged))
+            if (!bar.AsShapes && bar.Border && bar.BorderWidth > 0 && (!(bar.Segmented || drk) || bar.SegmentMerged))
             {
                 // Bordure à l'intérieur de la barre, sur des pixels entiers : elle ne déborde plus sur la barre voisine.
                 var edge = MathF.Max(1, MathF.Round(bar.BorderWidth * scale));
                 draw.AddRect(new Vector2(MathF.Round(origin.X), MathF.Round(origin.Y)) + new Vector2(edge / 2 - 0.5f), new Vector2(MathF.Round(end.X), MathF.Round(end.Y)) - new Vector2(edge / 2 - 0.5f), ImGui.GetColorU32(bar.BorderColor), 0, ImDrawFlags.None, edge);
+            }
+
+            // Une forme par part : elle se remplit de bas en haut, avec les mêmes couleurs que les cases.
+            void DrawShapes()
+            {
+                var count = CountOf(bar);
+                var gap = MathF.Round(bar.ShapeGap * scale);
+                var border = bar.Border && bar.BorderWidth > 0 ? MathF.Max(1, bar.BorderWidth * scale) : 0;
+                // Bordure et bords adoucis à l'intérieur du carré de la forme.
+                var inset = border / 2 + 0.5f;
+                var side = height - inset * 2;
+                if (side < 1) return;
+                var wrap = bar.Texture.Length > 0 ? BarTexture(bar.Texture) : null;
+                for (var i = 0; i < count; i++)
+                {
+                    var box = new Vector2(left.X + i * (height + gap), left.Y);
+                    var min = box + new Vector2(inset);
+
+                    // Tranche de la forme, de bas en haut (0 à 1).
+                    void Slice(float from, float to, Func<float, Vector4> color, bool textured = true, bool banded = false)
+                    {
+                        (from, to) = (Math.Clamp(from, 0, 1), Math.Clamp(to, 0, 1));
+                        if (to <= from) return;
+                        var top = to >= 1 ? box.Y : min.Y + side * (1 - to);
+                        var bottom = from <= 0 ? box.Y + height : min.Y + side * (1 - from);
+                        draw.PushClipRect(new Vector2(box.X, top), new Vector2(box.X + height, bottom), true);
+                        // Une ou deux formes pour tout un dégradé : des colonnes de 2 pixels, sinon ses couleurs se mélangent.
+                        if (banded && count <= 2)
+                            for (var x = box.X; x < box.X + height; x += 2)
+                            {
+                                var tint = color(x + 1);
+                                draw.PushClipRect(new Vector2(x, top), new Vector2(x + 2, bottom), true);
+                                Shapes.Fill(draw, bar.Shape, min, side, _ => tint, wrap);
+                                draw.PopClipRect();
+                            }
+                        else Shapes.Fill(draw, bar.Shape, min, side, color, textured ? wrap : null);
+                        draw.PopClipRect();
+                    }
+
+                    Slice(0, 1, _ => backColor, false);
+                    var part = painted != null && i < painted.Length ? painted[i] != bar.Reverse ? 1 : 0 : Math.Clamp(fraction * count - i, 0, 1);
+                    var current = bar.PartialDim && part < 0.999f && !darkArts;
+                    var cellColor = i < paintedColors.Length ? paintedColors[i]
+                        : bar.SegmentColorsOn ? i < bar.SegmentColors.Count ? bar.SegmentColors[i] : bar.Color
+                        : current ? bar.PartialColor : fillColor;
+                    if (blend != null && !bar.SegmentColorsOn && !current) Slice(0, part, x => BlendAt(blend, (x - left.X) / inner), true, true);
+                    else Slice(0, part, _ => cellColor);
+
+                    if (i == progSegment && progPart > 0) Slice(0, progPart, _ => fillColor with { W = fillColor.W * Math.Clamp(bar.PolyProgressOpacity, 5, 90) / 100f });
+                    Slice(0, overFraction * count - i, _ => bar.OverflowColor, false);
+
+                    // Sort en cours : ce qu'il va dépenser et rendre, en transparence.
+                    var ghost = fillColor with { W = fillColor.W * Math.Clamp(bar.PreviewOpacity, 5, 90) / 100f };
+                    if (costFraction > 0)
+                    {
+                        Slice((fraction - costFraction) * count - i, fraction * count - i, _ => backColor, false);
+                        Slice((fraction - costFraction) * count - i, fraction * count - i, _ => ghost, false);
+                    }
+
+                    if (gainFraction > 0) Slice(fraction * count - i, (fraction + gainFraction) * count - i, _ => ghost, false);
+                    if (border > 0) Shapes.Edge(draw, bar.Shape, min, side, bar.BorderColor, border);
+                }
             }
 
             TextLayer.Add(() =>
@@ -860,16 +975,19 @@ public sealed class BarsOverlay : IDisposable
         ImGui.PopStyleVar(2);
     }
 
+    // Couleur d'un dégradé à une place de 0 à 1.
+    private static Vector4 BlendAt(Vector4[] colors, float at)
+    {
+        var place = Math.Clamp(at, 0, 1) * (colors.Length - 1);
+        var index = Math.Min((int)place, colors.Length - 2);
+        return Vector4.Lerp(colors[index], colors[index + 1], place - index);
+    }
+
     // Remplissage en dégradé entre deux coins ; « start » et « width » : la barre entière, pour que chaque couleur garde sa place.
     private static void Blend(ImDrawListPtr draw, Vector4[] colors, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? texture, Vector2 min, Vector2 max, float start, float width)
     {
         if (width <= 0) return;
-        Vector4 At(float x)
-        {
-            var place = Math.Clamp((x - start) / width, 0, 1) * (colors.Length - 1);
-            var index = Math.Min((int)place, colors.Length - 2);
-            return Vector4.Lerp(colors[index], colors[index + 1], place - index);
-        }
+        Vector4 At(float x) => BlendAt(colors, (x - start) / width);
 
         if (texture != null)
         {
