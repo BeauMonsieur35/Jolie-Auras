@@ -48,7 +48,8 @@ public sealed partial class GameData
 
     private State ReadPaint(uint step, uint entry, IBattleChara player, IBattleChara? target)
     {
-        var state = ReadCooldown(step, true, false, player, target);
+        // Le jeu fait briller l'Imagi, le marteau et le prisme dès qu'ils sont prêts, donc presque tout le temps : pas ici.
+        var state = ReadCooldown(step, true, false, player, target) with { Highlighted = false };
         var muse = MuseOf(CanvasOf(entry));
         if (step == muse || state.Unavailable) return state;
         // À peindre : le parchemin (Picto Animal, Arme, Paysage), bien différent de l'icône de l'Imagi.
