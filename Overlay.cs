@@ -71,6 +71,13 @@ public sealed partial class Overlay
 
     public void Draw()
     {
+        tips.Clear();
+        DrawAll();
+        CutTips();
+    }
+
+    private void DrawAll()
+    {
         var player = Plugin.Objects.LocalPlayer;
         if (player == null
             || Plugin.Condition[ConditionFlag.WatchingCutscene]
@@ -226,6 +233,7 @@ public sealed partial class Overlay
     private static unsafe List<(Vector2 Min, Vector2 Max)> GameWindows()
     {
         var result = new List<(Vector2 Min, Vector2 Max)>();
+        tips.Clear();
         var viewport = ImGui.GetMainViewport().Pos;
         foreach (var name in WindowNames)
         {
@@ -247,7 +255,8 @@ public sealed partial class Overlay
             // Sans l'ombre autour du cadre.
             var min = viewport + new Vector2(addon->X, addon->Y) + new Vector2(5 * addon->Scale);
             var max = viewport + new Vector2(addon->X, addon->Y) + new Vector2(addon->RootNode->Width, addon->RootNode->Height - 8) * addon->Scale;
-            if (max.X > min.X && max.Y > min.Y) result.Add((min, max));
+            // Info-bulle : elle passe devant les modules au lieu de les cacher.
+            if (max.X > min.X && max.Y > min.Y) (IsTip(addon->Name) ? tips : result).Add((min, max));
         }
 
         return result;

@@ -12,6 +12,8 @@ public sealed class Link
     // Entre les deux bords, puis décalage sur l'autre axe (centres alignés à 0).
     public int Gap { get; set; }
     public int Shift { get; set; }
+    // À côté des icônes du job : décalage compté depuis le haut des icônes (faux : ancien calcul, à convertir).
+    public bool FromTop { get; set; }
 }
 
 public sealed partial class Overlay
@@ -67,6 +69,7 @@ public sealed partial class Overlay
             (group.Vertical, group.Align, group.Collapse) = (source.Vertical, source.Align, source.Collapse);
             var size = BoxSize(group, Math.Max(group.Entries.Count, 1));
             (group.Position, group.AutoPlace) = (new Vector2(Snap(from.X + (box.X - size.X) / 2), Snap(from.Y)), false);
+            groupSizes[group.Key] = size; // déjà centré : ne pas le recentrer une deuxième fois
             moved++;
         }
 
@@ -109,9 +112,15 @@ public sealed partial class Overlay
         _ => new Vector2(pos.X + size.X + gap, pos.Y + (size.Y - mine.Y) / 2 + shift),
     };
 
+    // Ce que l'élément suit. À gauche ou à droite des icônes du job : leur bord du haut seulement,
+    // sinon un job avec une rangée de plus ferait descendre les cadres.
+    private static (Vector2 Pos, Vector2 Size) Edge(Link link, (Vector2 Pos, Vector2 Size) to) =>
+        link.To == JobIcons && (link.Side is Side.Left or Side.Right) ? (to.Pos, to.Size with { Y = 0 }) : to;
+
     // Écart et décalage qui gardent l'élément où il est.
     private static void Measure(Link link, (Vector2 Pos, Vector2 Size) to, (Vector2 Pos, Vector2 Size) mine)
     {
+        to = Edge(link, to);
         var from = Beside(to.Pos, to.Size, mine.Size, link.Side, 0, 0);
         var away = mine.Pos - from;
         var upright = link.Side is Side.Above or Side.Below;
@@ -234,7 +243,7 @@ public sealed partial class Overlay
     {
         linkPlaces.Remove(id);
         if (to == null) { Config.Links?.Remove(id); return; }
-        var link = new Link { To = to };
+        var link = new Link { To = to, FromTop = true };
         if (PieceOf(id) is { } mine && PieceOf(to) is { } other)
         {
             var (a, b) = (mine.Box, other.Box);
@@ -265,6 +274,13 @@ public sealed partial class Overlay
             if (Real(link.To) == id || PieceOf(id) is not { Move: { } move } mine) return;
             // Absent sur ce job : reste où il est.
             if (PieceOf(link.To) is not { } to) { linkPlaces.Remove(id); return; }
+            // Ancien calcul (centres alignés) : converti une fois, sans rien bouger sur ce job.
+            if (!link.FromTop)
+            {
+                if (Edge(link, to.Box).Size.Y != to.Box.Size.Y) link.Shift += (int)MathF.Round(to.Box.Size.Y / 2);
+                link.FromTop = linkChanged = true;
+            }
+
             // Tiré à la souris : l'écart change, il reste attaché.
             if (linkPlaces.TryGetValue(id, out var last) && Vector2.Distance(last, mine.Place) > 0.01f)
             {
@@ -272,7 +288,8 @@ public sealed partial class Overlay
                 linkChanged = true;
             }
 
-            var spot = Beside(to.Box.Pos, to.Box.Size, mine.Box.Size, link.Side, link.Gap, link.Shift);
+            var edge = Edge(link, to.Box);
+            var spot = Beside(edge.Pos, edge.Size, mine.Box.Size, link.Side, link.Gap, link.Shift);
             var away = new Vector2(Snap(spot.X), Snap(spot.Y)) - mine.Box.Pos;
             if (away.Length() > 0.01f) move(mine.Place + away);
             linkPlaces[id] = PieceOf(id)?.Place ?? mine.Place;
@@ -328,7 +345,7 @@ public sealed partial class SettingsWindow
         if (link != null)
         {
             var upright = link.Side is Side.Above or Side.Below;
-            Pick("Côté", new[] { "Au-dessus", "En dessous", "À gauche", "À droite" }, (int)link.Side, v => { link.Side = (Side)v; link.Shift = 0; link.Gap = Math.Clamp(link.Gap, 0, 100); });
+            Pick("Côté", new[] { "Au-dessus", "En dessous", "À gauche", "À droite" }, (int)link.Side, v => { link.Side = (Side)v; link.Shift = 0; link.FromTop = false; link.Gap = Math.Clamp(link.Gap, 0, 100); });
             Num(upright ? "Écart Y" : "Écart X", link.Gap, -200, 1000, v => link.Gap = v);
             Num(upright ? "Décalage X" : "Décalage Y", upright ? link.Shift : -link.Shift, -1000, 1000, v => link.Shift = upright ? v : -v);
         }

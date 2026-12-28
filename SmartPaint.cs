@@ -43,10 +43,23 @@ public sealed partial class GameData
 
     internal static bool IsPainting(uint step) => step is 34689 or 34690 or 34691;
 
-    private State ReadPaint(uint step, IBattleChara player, IBattleChara? target)
+    // L'action qui se sert du tableau : c'est elle qui a une recharge.
+    internal static uint MuseOf(Canvas canvas) => canvas switch { Canvas.Creature => 35347, Canvas.Weapon => 35348, Canvas.Landscape => 35349, _ => 0 };
+
+    private State ReadPaint(uint step, uint entry, IBattleChara player, IBattleChara? target)
     {
         var state = ReadCooldown(step, true, false, player, target);
+        var muse = MuseOf(CanvasOf(entry));
+        if (step == muse || state.Unavailable) return state;
+        return WithMuse(state, ReadCooldown(muse, false, false, player, target), IsPainting(step), Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]);
+    }
+
+    // Autre chose à faire que l'Imagi (peindre, marteau, prisme) : l'icône reste claire, comme un bouton disponible,
+    // avec le compteur de l'Imagi par-dessus. Sans durée, pas de balayage sombre.
+    internal static State WithMuse(State state, State muse, bool painting, bool inCombat)
+    {
+        state = state with { Active = true, Remaining = muse.Remaining, Duration = 0 };
         // Peindre est instantané hors combat : l'icône brille. En combat il y a une incantation : jamais.
-        return IsPainting(step) ? state with { Highlighted = !state.Unavailable && !Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat] } : state;
+        return painting ? state with { Highlighted = !inCombat, HasCharges = muse.HasCharges, Charges = muse.Charges } : state;
     }
 }
