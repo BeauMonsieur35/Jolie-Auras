@@ -51,6 +51,8 @@ public sealed partial class GameData
         var state = ReadCooldown(step, true, false, player, target);
         var muse = MuseOf(CanvasOf(entry));
         if (step == muse || state.Unavailable) return state;
+        // À peindre : le parchemin (Picto Animal, Arme, Paysage), bien différent de l'icône de l'Imagi.
+        if (IsPainting(step) && data.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(step, out var motif)) state = state with { IconId = motif.Icon };
         return WithMuse(state, ReadCooldown(muse, false, false, player, target), IsPainting(step), Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]);
     }
 
