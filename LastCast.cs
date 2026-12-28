@@ -83,9 +83,11 @@ public sealed partial class Overlay
             var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(row.Icon)).GetWrapOrEmpty();
             var white = ImGui.GetColorU32(Vector4.One);
             // Même habillage que les autres icônes.
-            if (Config.Mask) ImGui.GetWindowDrawList().AddImage(texture.Handle, at, at + size, new Vector2(0.04f), new Vector2(0.96f), white);
+            if (Config.IconBorder) IconPicture(ImGui.GetWindowDrawList(), texture.Handle, at, size, true, white);
+            else if (Config.Mask) ImGui.GetWindowDrawList().AddImage(texture.Handle, at, at + size, new Vector2(0.04f), new Vector2(0.96f), white);
             else ImGui.GetWindowDrawList().AddImage(texture.Handle, at, at + size, Vector2.Zero, Vector2.One, white);
-            if (Config.Mask) DrawPart(at, size, 0, 0);
+            if (Config.IconBorder) IconEdge(at, size);
+            else if (Config.Mask) DrawPart(at, size, 0, 0);
 
             if (config.ShowName)
             {

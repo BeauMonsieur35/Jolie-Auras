@@ -184,6 +184,10 @@ public sealed class Config : IPluginConfiguration
     public int Version { get; set; } = 1;
     public bool Locked { get; set; }
     public bool Mask { get; set; } = true;
+    // Icônes d'action : bordure unie à la place du cadre du jeu.
+    public bool IconBorder { get; set; }
+    public int IconBorderWidth { get; set; } = 2;
+    public Vector4 IconBorderColor { get; set; } = new(0, 0, 0, 1);
     public bool ShowGrid { get; set; } = true;
     public bool SnapToGrid { get; set; } = true;
     public int GridSize { get; set; } = 60;

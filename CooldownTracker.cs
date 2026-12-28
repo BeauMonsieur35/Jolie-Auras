@@ -559,12 +559,14 @@ public sealed partial class Overlay
         if (cooling && config.GrayCooling && gray.Get(row.Icon) is { } grey) texture = grey;
         var shade = cooling && !config.Sweep && !config.GrayCooling ? 0.35f : 1f;
         var color = ImGui.GetColorU32(new Vector4(shade, shade, shade, cooling ? config.CoolingAlpha / 100f : 1f));
-        if (Config.Mask) draw.AddImage(texture.Handle, at, at + size, new Vector2(0.04f), new Vector2(0.96f), color);
+        if (Config.IconBorder) IconPicture(draw, texture.Handle, at, size, true, color);
+        else if (Config.Mask) draw.AddImage(texture.Handle, at, at + size, new Vector2(0.04f), new Vector2(0.96f), color);
         else draw.AddImage(texture.Handle, at, at + size, Vector2.Zero, Vector2.One, color);
 
         // Pendant l'effet, l'icône reste claire : c'est la durée qui compte.
         if (config.Sweep && !active && read.Left > 0 && read.Total > 0) DrawSweep(at, size, Math.Clamp(1 - read.Left / read.Total, 0, 1));
-        if (Config.Mask) DrawPart(at, size, 0, 0);
+        if (Config.IconBorder) IconEdge(at, size, cooling ? config.CoolingAlpha / 100f : 1f);
+        else if (Config.Mask) DrawPart(at, size, 0, 0);
         if (active && config.Glow)
         {
             var step = (int)(ImGui.GetTime() * Config.HighlightSpeed) % 8;

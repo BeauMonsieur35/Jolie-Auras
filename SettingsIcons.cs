@@ -542,6 +542,7 @@ public sealed partial class SettingsWindow
 
         Ui.Card("Apparence et animations");
         Tog("Masque", c.Mask, v => c.Mask = v, "Pour le style d'interface modifiée.");
+        Edge("Bordure", c.IconBorder, v => c.IconBorder = v, c.IconBorderWidth, 6, v => c.IconBorderWidth = v, c.IconBorderColor, v => c.IconBorderColor = v, "Bordure unie, à la place du cadre du jeu.\nAussi pour le Cooldown tracker et le dernier sort utilisé.");
         Tog("Apparition en fondu", c.FadeIn, v => c.FadeIn = v);
         Tog("Apparition en zoom", c.ZoomIn, v => c.ZoomIn = v);
         Ui.Row("Flash", "À l'utilisation d'une action.");

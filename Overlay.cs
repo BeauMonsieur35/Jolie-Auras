@@ -806,7 +806,9 @@ public sealed partial class Overlay
         var color = ImGui.GetColorU32(tint);
 
         var cooldown = slot.Entry.Kind == Kind.Cooldown && !tracking;
-        if (Config.Mask)
+        var bordered = Config.IconBorder && !stylish;
+        if (bordered) IconPicture(draw, texture.Handle, at, size, cooldown, color);
+        else if (Config.Mask)
         {
             // Même découpe carrée pour tous ; les icônes d'effet sont recadrées sur leur centre.
             var uv0 = cooldown ? new Vector2(0.04f, 0.04f) : new Vector2(0.12f, 0.21f);
@@ -855,6 +857,7 @@ public sealed partial class Overlay
 
         // Stylish Draw : le cadre de carte remplace celui du jeu.
         if (stylish) DrawCardFrame(draw, at, size, fullWidth, alpha);
+        else if (bordered) IconEdge(at, size, alpha);
         else if (Config.Mask) DrawPart(at, size, 0, 0);
         // Pour une action qui coûte de la mana, la portée se lit sur le coût (en rouge), pas par une croix.
         var costShown = (look.Cost != 0 ? look.Cost == 1 : slot.Entry.CostMode == 0 ? Config.ShowCost : slot.Entry.CostMode == 1) && !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Unavailable
@@ -1383,6 +1386,16 @@ public sealed partial class Overlay
         draw.AddImage(texture.Handle, min, max, uv0, uv1, ImGui.GetColorU32(tint ?? Vector4.One));
         draw.PopClipRect();
     }
+
+    // Avec la bordure unie : image carrée, sans les coins arrondis du jeu, posée sur les mêmes pixels que la bordure.
+    private static void IconPicture(ImDrawListPtr draw, ImTextureID texture, Vector2 at, Vector2 size, bool action, uint color)
+    {
+        var (from, to) = (new Vector2(Snap(at.X), Snap(at.Y)), new Vector2(Snap(at.X + size.X), Snap(at.Y + size.Y)));
+        draw.AddImage(texture, from, to, action ? new Vector2(0.07f) : new Vector2(0.12f, 0.21f), action ? new Vector2(0.93f) : new Vector2(0.88f, 0.79f), color);
+    }
+
+    private void IconEdge(Vector2 at, Vector2 size, float alpha = 1) =>
+        PlateBorder(at, at + size, Config.IconBorderWidth * ImGuiHelpers.GlobalScale, Config.IconBorderColor with { W = Config.IconBorderColor.W * alpha });
 
     // Balayage en horloge : la partie sombre est ce qu'il reste à attendre.
     private static void DrawSweep(Vector2 at, Vector2 size, float progress)
