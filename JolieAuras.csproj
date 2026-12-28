@@ -9,6 +9,8 @@
     <EmbeddedResource Include="TexturesBarres\*.png" />
     <EmbeddedResource Include="images\icon.png" />
     <EmbeddedResource Include="Timelines\cactbot.zip" />
+    <EmbeddedResource Include="Timelines\types.txt" />
+    <EmbeddedResource Include="TexturesCartes\mecaniques.png" />
     <EmbeddedResource Include="TexturesCartes\art_dos.png" />
   </ItemGroup>
 </Project>

@@ -13,6 +13,12 @@ public sealed class BossBarConfig
 {
     public bool Enabled { get; set; }
     public Vector2 Position { get; set; } = new(500, 250);
+    // Icônes qui descendent dans une colonne, à la place des barres.
+    public bool Fall { get; set; }
+    public int IconSize { get; set; } = 50;
+    public int FallHeight { get; set; } = 500;
+    public Vector4 ColumnColor { get; set; } = new(1f, 0.99f, 0.96f, 0.75f);
+    public bool NamesLeft { get; set; }
     public int Width { get; set; } = 280;
     public int Height { get; set; } = 26;
     public int Alpha { get; set; } = 100;
@@ -131,23 +137,25 @@ public sealed partial class Overlay
         return char.ToUpper(name.Local[0]) + name.Local[1..] + entry.Name[name.English.Length..];
     }
 
-    private static Vector2 BossSize(BossBarConfig c, int rows) => new Vector2(c.Width, rows * c.Height + (rows - 1) * c.Gap) * ImGuiHelpers.GlobalScale;
+    private static Vector2 BossSize(BossBarConfig c, int rows) => c.Fall ? FallSize(c) : new Vector2(c.Width, rows * c.Height + (rows - 1) * c.Gap) * ImGuiHelpers.GlobalScale;
 
     private void DrawBoss(List<(Vector2 Min, Vector2 Max)> covers)
     {
         var c = Config.BossBars;
         if (!c.Enabled) return;
         FollowBoss();
-        List<(string Name, float Left)> rows;
+        List<(string Name, float Left, Mechanic Kind, int Key)> rows;
+        // Chute : un peu plus loin, pour savoir d'avance lesquelles seront côte à côte.
+        var horizon = c.Fall ? c.Ahead + 6 : c.Ahead;
         if (!Config.Locked)
         {
             // Déverrouillé : un exemple qui défile.
-            var names = new[] { "Coup au tank", "Dégâts de zone", "Regroupement", "Dispersion", "Charge", "Rayon", "Explosion", "Tornade" };
-            var turn = names.Length * 7;
-            rows = names.Select((n, i) => (n, (float)((i * 7 + 3 - ImGui.GetTime() % turn + turn) % turn))).Where(r => r.Item2 <= c.Ahead).OrderBy(r => r.Item2).ToList();
+            var names = new[] { ("Tank buster", Mechanic.Tank, 3), ("Dégâts de zone", Mechanic.All, 9), ("Explosion", Mechanic.Zone, 15), ("Se regrouper", Mechanic.Stack, 21), ("Souffle", Mechanic.Zone, 27), ("Poison", Mechanic.Puddle, 27), ("Regard", Mechanic.Look, 34), ("S'écarter", Mechanic.Spread, 41), ("Charge", Mechanic.Push, 48) };
+            const int turn = 54;
+            rows = names.Select((n, i) => (n.Item1, (float)((n.Item3 - ImGui.GetTime() % turn + turn) % turn), n.Item2, i)).Where(r => r.Item2 <= horizon).OrderBy(r => r.Item2).ToList();
         }
-        else rows = bossRun?.Upcoming(Clock, c.Ahead).Where(u => !c.BossOnly || u.Entry.Boss).Select(u => (BossName(u.Entry), (float)u.Left)).ToList() ?? new();
-        if (rows.Count > c.Rows) rows.RemoveRange(c.Rows, rows.Count - c.Rows);
+        else rows = bossRun?.Upcoming(Clock, horizon).Where(u => !c.BossOnly || u.Entry.Boss).Select(u => (BossName(u.Entry), (float)u.Left, c.Fall ? Mechanics.Of(u.Entry) : Mechanic.Other, u.Entry.GetHashCode())).ToList() ?? new();
+        if (!c.Fall && rows.Count > c.Rows) rows.RemoveRange(c.Rows, rows.Count - c.Rows);
 
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
@@ -162,9 +170,10 @@ public sealed partial class Overlay
         {
             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(c.Alpha, 10, 100) / 100f);
             var size = new Vector2(MathF.Round(c.Width * scale), MathF.Round(c.Height * scale));
-            for (var i = 0; i < rows.Count; i++)
+            if (c.Fall) DrawFall(c, at, rows);
+            else for (var i = 0; i < rows.Count; i++)
             {
-                var (name, left) = rows[i];
+                var (name, left, _, _) = rows[i];
                 var min = at + new Vector2(0, MathF.Round((c.Upward ? c.Rows - 1 - i : i) * (c.Height + c.Gap) * scale));
                 var max = min + size;
                 var part = Math.Clamp(left / Math.Max(1, c.Ahead), 0, 1);
@@ -175,8 +184,7 @@ public sealed partial class Overlay
                 var room = size.X - 2 * pad;
                 if (c.ShowTime)
                 {
-                    var time = left <= 0 ? "0" : left < 10 ? left.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',') : MathF.Ceiling(left).ToString("0", CultureInfo.InvariantCulture);
-                    var wide = PlateText(c.Time, time, min, size, pad, c.TimeAlign, 1, c.Time.Color).Width;
+                    var wide = PlateText(c.Time, BossTime(left), min, size, pad, c.TimeAlign, 1, c.Time.Color).Width;
                     if (c.TimeAlign != c.NameAlign) room -= wide + pad;
                 }
 
@@ -201,18 +209,33 @@ public sealed partial class SettingsWindow
     {
         var c = Config.BossBars;
         Ui.Split();
-        Ui.Card("Barres", "Déverrouille pour les déplacer à la souris.");
-        Num("Largeur", c.Width, 50, 1000, v => c.Width = v);
-        Num("Hauteur", c.Height, 4, 100, v => c.Height = v);
+        Ui.Card("Affichage", "Barres : une barre par capacité.\nChute : des icônes descendent, et le sort part quand elles touchent la ligne du bas.\nDéverrouille pour déplacer à la souris.");
+        Seg("Style", new[] { "Barres", "Chute" }, c.Fall ? 1 : 0, v => c.Fall = v == 1);
+        if (c.Fall)
+        {
+            Num("Taille des icônes", c.IconSize, 24, 96, v => c.IconSize = v);
+            Num("Hauteur", c.FallHeight, 150, 1200, v => c.FallHeight = v);
+        }
+        else
+        {
+            Num("Largeur", c.Width, 50, 1000, v => c.Width = v);
+            Num("Hauteur", c.Height, 4, 100, v => c.Height = v);
+        }
+
         Num("Opacité", c.Alpha, 10, 100, v => c.Alpha = v, format: "%d %%");
-        One("Couleur", c.Color, v => c.Color = v);
-        One("Fond", c.BackColor, v => c.BackColor = v);
-        Texture(c.Texture, v => c.Texture = v);
+        if (c.Fall) One("Colonne", c.ColumnColor, v => c.ColumnColor = v);
+        else
+        {
+            One("Couleur", c.Color, v => c.Color = v);
+            One("Fond", c.BackColor, v => c.BackColor = v);
+            Texture(c.Texture, v => c.Texture = v);
+        }
+
         Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
-        Seg("Remplissage", new[] { "Se remplit", "Se vide" }, c.Drain ? 1 : 0, v => c.Drain = v == 1);
+        if (!c.Fall) Seg("Remplissage", new[] { "Se remplit", "Se vide" }, c.Drain ? 1 : 0, v => c.Drain = v == 1);
         Ui.EndCard();
 
-        Ui.Card("Bientôt", "Les barres changent de couleur juste avant la capacité.");
+        Ui.Card("Bientôt", "La couleur change juste avant la capacité.");
         Num("Durée", c.Soon, 0, 15, v => c.Soon = v, format: "%d s");
         One("Couleur", c.SoonColor, v => c.SoonColor = v);
         Ui.EndCard();
@@ -221,15 +244,28 @@ public sealed partial class SettingsWindow
         Ui.SecondColumn();
         Ui.Card("Capacités", plugin.Display.BossState() + "\nRien ne s'affiche contre les monstres hors boss.");
         Num("À l'avance", c.Ahead, 5, 60, v => c.Ahead = v, format: "%d s");
-        Num("Nombre de barres", c.Rows, 1, 12, v => c.Rows = v);
-        Num("Écart", c.Gap, 0, 40, v => c.Gap = v);
-        Seg("La prochaine", new[] { "En haut", "En bas" }, c.Upward ? 1 : 0, v => c.Upward = v == 1);
+        if (!c.Fall)
+        {
+            Num("Nombre de barres", c.Rows, 1, 12, v => c.Rows = v);
+            Num("Écart", c.Gap, 0, 40, v => c.Gap = v);
+            Seg("La prochaine", new[] { "En haut", "En bas" }, c.Upward ? 1 : 0, v => c.Upward = v == 1);
+        }
+
         Tog("Boss seulement", c.BossOnly, v => c.BossOnly = v, "Sans les capacités des renforts qui apparaissent pendant le combat.");
         Ui.EndCard();
 
         Ui.Card("Textes");
-        TextRow("Nom du sort", c.ShowName, v => c.ShowName = v, c.Name, 300, 0, c.NameAlign, v => c.NameAlign = v);
-        TextRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time, 300, 0, c.TimeAlign, v => c.TimeAlign = v);
+        if (c.Fall)
+        {
+            Seg("Place", new[] { "À gauche", "À droite" }, c.NamesLeft ? 0 : 1, v => c.NamesLeft = v == 0);
+            TextRow("Nom du sort", c.ShowName, v => c.ShowName = v, c.Name, 300, 0);
+            TextRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time, 300, 0);
+        }
+        else
+        {
+            TextRow("Nom du sort", c.ShowName, v => c.ShowName = v, c.Name, 300, 0, c.NameAlign, v => c.NameAlign = v);
+            TextRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time, 300, 0, c.TimeAlign, v => c.TimeAlign = v);
+        }
         Ui.EndCard();
         Ui.Join();
     }
