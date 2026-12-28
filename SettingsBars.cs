@@ -135,7 +135,7 @@ public sealed partial class SettingsWindow
         Num("Échelle", bar.Scale, 50, 300, v => bar.Scale = v, "Agrandit la barre, l'icône, la bordure et les séparations. Le texte garde sa taille.", "%d %%");
         One("Couleur", bar.Color, v => bar.Color = v);
         if (bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId) is { Alt: not null } two)
-            One($"Couleur, {two.AltLabel}", bar.AltColor, v => bar.AltColor = v);
+            One($"Couleur {two.AltLabel}", bar.AltColor, v => bar.AltColor = v);
         One("Fond", bar.BackColor, v => bar.BackColor = v);
         Texture(bar.Texture, v => bar.Texture = v);
         Edge("Bordure", bar.Border, v => bar.Border = v, bar.BorderWidth, 6, v => bar.BorderWidth = v, bar.BorderColor, v => bar.BorderColor = v);

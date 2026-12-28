@@ -15,7 +15,7 @@ public sealed partial class SettingsWindow
         (PlateRuleType.FromFront, "Je suis face à lui"), (PlateRuleType.FromFlank, "Je suis sur son flanc"), (PlateRuleType.FromBack, "Je suis dans son dos"),
         (PlateRuleType.MyEffect, "Mon débuff est posé"), (PlateRuleType.MyEffectMissing, "Mon débuff est absent"), (PlateRuleType.MyEffectEnding, "Mon débuff finit dans (s)"),
         (PlateRuleType.AnyEffect, "Débuff posé par n'importe qui"), (PlateRuleType.HealthBelow, "Vie sous (%)"), (PlateRuleType.Casting, "Il incante"),
-        (PlateRuleType.Interruptible, "Il incante, interruptible"), (PlateRuleType.CastOnMe, "Son sort me vise"), (PlateRuleType.IsTarget, "C'est ma cible"),
+        (PlateRuleType.Interruptible, "Son sort est interruptible"), (PlateRuleType.CastOnMe, "Son sort me vise"), (PlateRuleType.IsTarget, "C'est ma cible"),
         (PlateRuleType.IsFocus, "C'est ma focalisation"), (PlateRuleType.OutOfRange, "Hors de portée"), (PlateRuleType.OutOfCombat, "Pas encore en combat"), (PlateRuleType.NameContains, "Son nom contient"),
     };
 

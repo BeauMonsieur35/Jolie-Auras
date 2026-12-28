@@ -185,9 +185,9 @@ public sealed partial class SettingsWindow
         Tog("Surbrillance", c.Glow, v => c.Glow = v);
         if (c.Glow || Ui.Collecting)
         {
-            One("Couleur, défensifs", c.GlowDefense, v => c.GlowDefense = v);
-            One("Couleur, offensifs", c.GlowOffense, v => c.GlowOffense = v);
-            One("Couleur, autres", c.GlowColor, v => c.GlowColor = v);
+            One("Défensifs", c.GlowDefense, v => c.GlowDefense = v);
+            One("Offensifs", c.GlowOffense, v => c.GlowOffense = v);
+            One("Autres", c.GlowColor, v => c.GlowColor = v);
         }
 
         TextRow("Temps", c.ShowDuration, v => c.ShowDuration = v, c.Effect(Config));
@@ -375,8 +375,8 @@ public sealed partial class SettingsWindow
                 Ui.EndCard();
                 TextCard("Distance", c.ShowDistance, v => c.ShowDistance = v, TextTags.All, c.DistanceTag ?? "[distance]", v => c.DistanceTag = v, c.Distance, c.DistanceAlign, v => c.DistanceAlign = v);
                 Ui.SecondColumn();
-                TextCard("Vie, texte 1", c.ShowPercent, v => c.ShowPercent = v, TextTags.Life, c.PercentShown, v => c.PercentTag = v, c.Percent!, c.PercentAlign, v => c.PercentAlign = v);
-                TextCard("Vie, texte 2", c.ShowValue, v => c.ShowValue = v, TextTags.Life, c.ValueShown, v => c.ValueTag = v, c.Value!, c.ValueAlign, v => c.ValueAlign = v);
+                TextCard("Texte de vie 1", c.ShowPercent, v => c.ShowPercent = v, TextTags.Life, c.PercentShown, v => c.PercentTag = v, c.Percent!, c.PercentAlign, v => c.PercentAlign = v);
+                TextCard("Texte de vie 2", c.ShowValue, v => c.ShowValue = v, TextTags.Life, c.ValueShown, v => c.ValueTag = v, c.Value!, c.ValueAlign, v => c.ValueAlign = v);
                 TextCard("Cible de l'ennemi", c.ShowVictim, v => c.ShowVictim = v, TextTags.All, c.VictimTag ?? "[cible]", v => c.VictimTag = v, c.Victim, c.VictimAlign, v => c.VictimAlign = v);
                 if (TogCard("Badges", c.ShowMarker, v => c.ShowMarker = v, "Petites icônes qui montrent que l'ennemi sert à quelque chose."))
                 {
@@ -407,7 +407,7 @@ public sealed partial class SettingsWindow
                     Num("Hauteur", c.CastHeight, 2, 60, v => c.CastHeight = v);
                     Num("Écart", c.CastGap, 0, 40, v => c.CastGap = v);
                     One("Couleur", c.CastColor, v => c.CastColor = v);
-                    One("Couleur, interruptible", c.InterruptColor, v => c.InterruptColor = v);
+                    One("Interruptible", c.InterruptColor, v => c.InterruptColor = v);
                     One("Fond", c.CastBack ?? c.BackColor, v => c.CastBack = v);
                     Texture(c.CastTexture ?? string.Empty, v => c.CastTexture = v);
                 }
@@ -528,7 +528,7 @@ public sealed partial class SettingsWindow
         MeterText("Temps", string.Empty, Config.MeterShowTime, v => Config.MeterShowTime = v,
             new TextLook { Font = Config.MeterTimeFont, Size = Config.MeterTimeSize, Color = Config.MeterTimeColor, Outline = Config.MeterTimeOutline, OutlineWidth = Config.MeterTimeOutlineWidth, OutlineColor = Config.MeterTimeOutlineColor },
             l => { Config.MeterTimeFont = l.Font; Config.MeterTimeSize = l.Size; Config.MeterTimeColor = l.Color; Config.MeterTimeOutline = l.Outline; Config.MeterTimeOutlineWidth = l.OutlineWidth; Config.MeterTimeOutlineColor = l.OutlineColor; });
-        One("Temps, combat fini", Config.MeterTimeEndedColor, v => Config.MeterTimeEndedColor = v);
+        One("Temps combat fini", Config.MeterTimeEndedColor, v => Config.MeterTimeEndedColor = v);
         Tog("Menus comme les barres", Config.MeterMenuLikeBars, v =>
         {
             Config.MeterMenuLikeBars = v;
@@ -634,7 +634,7 @@ public sealed partial class SettingsWindow
                 Ui.EndCard();
                 Ui.SecondColumn();
                 Ui.Card("Autres textes");
-                Tog("Esquive, raté...", Config.FlyHideGameMiss, v => Config.FlyHideGameMiss = v, "« Esquive », « Raté », « Renvoi », « Interrompu »...");
+                Tog("Esquive et raté", Config.FlyHideGameMiss, v => Config.FlyHideGameMiss = v, "« Esquive », « Raté », « Renvoi », « Interrompu »...");
                 Tog("Buffs et débuffs", Config.FlyHideGameStatus, v => Config.FlyHideGameStatus = v);
                 Tog("Expérience", Config.FlyHideGameExp, v => Config.FlyHideGameExp = v);
                 Tog("Gains de PM", Config.FlyHideGameResource, v => Config.FlyHideGameResource = v);

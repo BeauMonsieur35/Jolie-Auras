@@ -334,6 +334,16 @@ public sealed partial class SettingsWindow
         touched = true;
     }
 
+    // Temps qui change de couleur juste avant la fin d'un effet.
+    private void EndingRow(int seconds, Action<int> set, Vector4 color, Action<Vector4> setColor)
+    {
+        Ui.Row("Bientôt fini sous");
+        Ui.NoSwitch();
+        Tint(color, setColor);
+        if (Ui.Box(ref seconds, 0, 30, "%d s")) { set(seconds); touched = true; }
+        Ui.EndRow();
+    }
+
     // Une couleur qui s'active.
     private void TogTint(string label, bool on, Action<bool> set, Vector4 color, Action<Vector4> setColor, string help = "")
     {

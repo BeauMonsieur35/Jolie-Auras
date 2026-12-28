@@ -497,7 +497,7 @@ public sealed partial class SettingsWindow
 
         Ui.EndRow();
         One("Mana manquante", c.CostLackColor, v => c.CostLackColor = v, "Couleur du coût, aussi quand la cible est hors de portée.");
-        One("Mana manquante, contour", c.CostLackOutlineColor, v => c.CostLackOutlineColor = v);
+        One("Contour mana manquante", c.CostLackOutlineColor, v => c.CostLackOutlineColor = v);
         Tog("Temps longs en minutes", c.LongInMinutes, v => c.LongInMinutes = v);
         Ui.EndCard();
 

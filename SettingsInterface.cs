@@ -124,15 +124,15 @@ public sealed partial class SettingsWindow
             Edge("Contour du texte", Config.TipOutline, v => Config.TipOutline = v, Config.TipOutlineWidth, 4, v => Config.TipOutlineWidth = v, Config.TipOutlineColor, v => Config.TipOutlineColor = v);
             Ui.Note("Couleurs des termes :");
             void Term(string text, Vector4 color) => ImGui.TextColored(color, text);
-            Term("Dégâts, puissance", TooltipText.Damage);
+            Term("Dégâts et puissance", TooltipText.Damage);
             ImGui.SameLine();
-            Term("Soins, PV", TooltipText.Heal);
+            Term("Soins et PV", TooltipText.Heal);
             ImGui.SameLine();
-            Term("Mana, PM", TooltipText.Mana);
-            Term("Durées, recharge", TooltipText.Time);
+            Term("Mana et PM", TooltipText.Mana);
+            Term("Durées et recharge", TooltipText.Time);
             ImGui.SameLine();
-            Term("Effets, bonus", TooltipText.Effect);
-            Term("Conditions, combo", TooltipText.Condition);
+            Term("Effets et bonus", TooltipText.Effect);
+            Term("Conditions et combo", TooltipText.Condition);
             ImGui.SameLine();
             Term("Nombres", TooltipText.Number);
         }

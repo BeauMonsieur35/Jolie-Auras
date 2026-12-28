@@ -86,7 +86,7 @@ public sealed class AuraBlock
 
 public sealed partial class Overlay
 {
-    private sealed record Aura(uint Id, uint Icon, string Name, float Left, float Total, bool Mine, Vector4 Color, uint Source, bool Off);
+    private sealed record Aura(uint Id, uint Icon, string Name, float Left, float Total, bool Mine, Vector4 Color, uint Source, bool Off, int Order = 0);
     private sealed record AuraSheet(string Name, string Description, uint Icon, bool Harmful, bool Dispel, bool Lasting, bool Off, int Stacks);
 
     internal static readonly string[] AuraNames = { "Mes buffs", "Mes débuffs", "Buffs de la cible", "Débuffs de la cible" };
@@ -103,6 +103,9 @@ public sealed partial class Overlay
     private double auraOwnersAt;
     // Durée complète : le jeu ne donne que le temps restant, la plus longue vue est gardée.
     private readonly Dictionary<(ulong Who, uint Id, uint Source), float> auraTotals = new();
+    // Ordre d'arrivée des effets affichés : chacun garde sa place jusqu'à sa fin, même s'il est posé de nouveau.
+    private Dictionary<(ulong Who, uint Id, uint Source), int> auraOrder = new(), auraOrderNow = new();
+    private int auraArrivals;
     private readonly Vector2?[] auraDrags = new Vector2?[4];
     // Effets vus depuis le lancement, le plus récent en dernier : proposés dans la liste à cacher.
     internal readonly List<uint> SeenAuras = new();
@@ -188,7 +191,9 @@ public sealed partial class Overlay
             var (mine, job) = AuraOwner(status.SourceId, player);
             if (c.OnlyMine && !mine) continue;
             var stacks = info.Stacks > 1 ? Math.Clamp((int)status.Param, 1, info.Stacks) - 1 : 0;
-            lists[at].Add(new Aura(status.StatusId, info.Icon + (uint)stacks, info.Name, info.Lasting ? 0 : left, total, mine, AuraColor(c, info, friend, mine, job), status.SourceId, info.Off && !info.Harmful && first == 0));
+            if (!auraOrder.TryGetValue(key, out var order)) order = ++auraArrivals;
+            auraOrderNow[key] = order;
+            lists[at].Add(new Aura(status.StatusId, info.Icon + (uint)stacks, info.Name, info.Lasting ? 0 : left, total, mine, AuraColor(c, info, friend, mine, job), status.SourceId, info.Off && !info.Harmful && first == 0, order));
         }
     }
 
@@ -200,6 +205,9 @@ public sealed partial class Overlay
         var lists = new List<Aura>[] { new(), new(), new(), new() };
         ReadAuras(player, player, 0, lists);
         if (target != null && target.Address != nint.Zero) ReadAuras(target, player, 2, lists);
+        // Un effet terminé est oublié : s'il revient, il arrive après les autres.
+        (auraOrder, auraOrderNow) = (auraOrderNow, auraOrder);
+        auraOrderNow.Clear();
         for (var i = 0; i < 4; i++)
         {
             var c = all.Block(i);
@@ -268,8 +276,7 @@ public sealed partial class Overlay
         var size = AuraSize(c);
         var at = viewport.Pos + new Vector2(Snap(c.Position.X), Snap(c.Position.Y));
         if (list.Count == 0 && Config.Locked) return;
-        // Les miens d'abord, puis ceux qui finissent le plus tôt ; sans durée, à la fin.
-        var shown = list.OrderByDescending(e => e.Mine).ThenBy(e => e.Left <= 0).ThenBy(e => e.Left).ThenBy(e => e.Id).Take(Math.Clamp(c.Max, 1, 60)).ToList();
+        var shown = SortAuras(list, c.Max);
         var spots = AuraSpots(c, shown, at, size);
         var (low, high) = (at, at + size);
         if (spots.Count > 0) (low, high) = (spots.Aggregate(spots[0].At, (v, s) => Vector2.Min(v, s.At)), spots.Aggregate(spots[0].At, (v, s) => Vector2.Max(v, s.At + s.Size)));
@@ -311,6 +318,10 @@ public sealed partial class Overlay
         }
     }
 
+    // Les miens passent toujours avant ceux des autres, puis dans l'ordre d'arrivée ; sans durée, à la fin.
+    private static List<Aura> SortAuras(List<Aura> list, int most) =>
+        list.OrderByDescending(e => e.Mine).ThenBy(e => e.Left <= 0).ThenBy(e => e.Order).Take(Math.Clamp(most, 1, 60)).ToList();
+
     private static List<(Vector2 At, Vector2 Size)> AuraSpots(AuraBlock c, List<Aura> list, Vector2 at, Vector2 size)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -332,10 +343,14 @@ public sealed partial class Overlay
             var tall = high;
             var x = at.X + Snap(c.Align switch { Align.Start => 0, Align.Center => (size.X - wide) / 2, _ => size.X - wide });
             var top = c.Upward ? at.Y + size.Y - tall - row * (tall + gap) : at.Y + row * (tall + gap);
+            // À droite, le premier est tout à droite et les suivants se rangent vers la gauche.
+            var leftward = c.Align == Align.End;
+            if (leftward) x += wide;
             foreach (var side in line)
             {
+                if (leftward) x -= side;
                 spots.Add((new Vector2(x, top + Snap((tall - side) / 2)), new Vector2(side)));
-                x += side + gap;
+                x += leftward ? -gap : side + gap;
             }
 
             from += line.Count;
@@ -449,7 +464,7 @@ public sealed partial class SettingsWindow
             else
             {
                 Num("Taille", c.Size, 10, 120, v => c.Size = v);
-                Tog("Les miens, plus grands", c.MineBigger, v => c.MineBigger = v);
+                Tog("Agrandir les miens", c.MineBigger, v => c.MineBigger = v);
                 if (c.MineBigger || Ui.Collecting) Num("Taille des autres", c.OtherSize, 10, 120, v => c.OtherSize = v);
                 Num("Par ligne", c.PerRow, 1, 30, v => c.PerRow = v);
                 Seg("Alignement", LongAligns, Math.Max(0, Array.IndexOf(CdAlignValues, c.Align)), v => c.Align = CdAlignValues[v]);
@@ -485,8 +500,7 @@ public sealed partial class SettingsWindow
             Ui.Card("Textes");
             if (c.Bars) TextRow("Nom", c.ShowName, v => c.ShowName = v, c.Name, 300, 0);
             TextRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time, 150, 0);
-            Num("Bientôt fini sous", c.Low, 0, 30, v => c.Low = v, format: "%d s");
-            One("Couleur, bientôt fini", c.LowColor, v => c.LowColor = v);
+            EndingRow(c.Low, v => c.Low = v, c.LowColor, v => c.LowColor = v);
             Ui.EndCard();
         }
 

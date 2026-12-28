@@ -26,7 +26,7 @@ public static class TextTags
 
     public static readonly (string Label, string Tag)[] Life =
     {
-        ("Vie en %", "[pourcent]"), ("Vie en %, une décimale", "[pourcent:precis]"), ("Vie : 54,0k", "[valeur:court]"), ("Vie : 54 000", "[valeur]"),
+        ("Vie en %", "[pourcent]"), ("Vie en % avec décimale", "[pourcent:precis]"), ("Vie : 54,0k", "[valeur:court]"), ("Vie : 54 000", "[valeur]"),
         ("Vie : 54,0k   54 %", "[valeur:court]   [pourcent]"), ("Vie : 54,0k / 100,0k", "[valeur:court] / [max:court]"), ("Vie : 54 000 / 100 000", "[valeur] / [max]"),
         ("Vie manquante", "[manque:court]"), ("Vie maximum", "[max:court]"),
     };

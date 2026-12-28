@@ -10,9 +10,9 @@ public sealed partial class SettingsWindow
     private static readonly (FramePlace Place, string Name)[] FramePlaces =
     {
         (FramePlace.Above, "Au-dessus"), (FramePlace.Below, "En dessous"),
-        (FramePlace.LeftTop, "À gauche, en haut"), (FramePlace.Left, "À gauche, au milieu"), (FramePlace.LeftBottom, "À gauche, en bas"),
-        (FramePlace.RightTop, "À droite, en haut"), (FramePlace.Right, "À droite, au milieu"), (FramePlace.RightBottom, "À droite, en bas"),
-        (FramePlace.InsideTop, "Dedans, en haut"), (FramePlace.Inside, "Dedans, au milieu"), (FramePlace.InsideBottom, "Dedans, en bas"),
+        (FramePlace.LeftTop, "À gauche en haut"), (FramePlace.Left, "À gauche au milieu"), (FramePlace.LeftBottom, "À gauche en bas"),
+        (FramePlace.RightTop, "À droite en haut"), (FramePlace.Right, "À droite au milieu"), (FramePlace.RightBottom, "À droite en bas"),
+        (FramePlace.InsideTop, "Dedans en haut"), (FramePlace.Inside, "Dedans au milieu"), (FramePlace.InsideBottom, "Dedans en bas"),
     };
     private static readonly string[] FramePlaceNames = FramePlaces.Select(p => p.Name).ToArray();
     private static readonly string[] FrameColors = { "Du job", "Du rôle", "Unie", "Noir" };
@@ -22,7 +22,7 @@ public sealed partial class SettingsWindow
     {
         (PlateRuleType.Aggro, "A l'aggro"), (PlateRuleType.Dispellable, "Débuff à dissiper"), (PlateRuleType.Dead, "À terre"), (PlateRuleType.HealthBelow, "Vie sous (%)"),
         (PlateRuleType.MyEffect, "Mon effet est posé"), (PlateRuleType.MyEffectMissing, "Mon effet est absent"), (PlateRuleType.MyEffectEnding, "Mon effet finit dans (s)"),
-        (PlateRuleType.AnyEffect, "Effet de n'importe qui"), (PlateRuleType.Casting, "Incante"), (PlateRuleType.Interruptible, "Incante, interruptible"),
+        (PlateRuleType.AnyEffect, "Effet de n'importe qui"), (PlateRuleType.Casting, "Incante"), (PlateRuleType.Interruptible, "Sort interruptible"),
         (PlateRuleType.CastOnMe, "Son sort me vise"), (PlateRuleType.IsTarget, "Est ma cible"), (PlateRuleType.IsFocus, "Est ma focalisation"),
         (PlateRuleType.OutOfRange, "Hors de portée"), (PlateRuleType.NameContains, "Son nom contient"),
     };
@@ -47,7 +47,7 @@ public sealed partial class SettingsWindow
                     Num("Hauteur", c.CastHeight, 2, 60, v => c.CastHeight = v);
                     Num("Écart", c.CastGap, 0, 200, v => c.CastGap = v);
                     One("Couleur", c.CastColor, v => c.CastColor = v);
-                    One("Couleur, interruptible", c.InterruptColor, v => c.InterruptColor = v);
+                    One("Interruptible", c.InterruptColor, v => c.InterruptColor = v);
                     Tog("Icône du sort", c.ShowCastIcon, v => c.ShowCastIcon = v);
                 }
 
@@ -85,7 +85,7 @@ public sealed partial class SettingsWindow
         Texture(c.Texture, v => c.Texture = v);
         Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
         if (c != Config.TargetFrame && c != Config.PlayerFrame)
-            Edge("Bordure, ma cible", c.TargetBorder, v => c.TargetBorder = v, c.TargetBorderWidth, 8, v => c.TargetBorderWidth = v, c.TargetBorderColor, v => c.TargetBorderColor = v);
+            Edge("Bordure de ma cible", c.TargetBorder, v => c.TargetBorder = v, c.TargetBorderWidth, 8, v => c.TargetBorderWidth = v, c.TargetBorderColor, v => c.TargetBorderColor = v);
         Ui.EndCard();
 
         if (TogCard("Barre de mana", c.ShowMana, v => c.ShowMana = v, "Pour les joueurs."))
@@ -133,7 +133,7 @@ public sealed partial class SettingsWindow
         Ui.Card("Distance");
         Num("Ma portée", c.Range, 3, 50, v => c.Range = v, format: "%d m");
         Num("Hors de portée", c.RangeAlpha, 10, 100, v => c.RangeAlpha = v, "Opacité du cadre quand il est trop loin.", "%d %%");
-        Num("Hors de portée, assombrir", c.RangeDark, 0, 100, v => c.RangeDark = v, "Assombrit la barre quand il est trop loin.", "%d %%");
+        Num("Assombrir hors de portée", c.RangeDark, 0, 100, v => c.RangeDark = v, "Assombrit la barre quand il est trop loin.", "%d %%");
         if (party != null)
         {
             Ui.Row("Sur une autre carte");
@@ -212,7 +212,7 @@ public sealed partial class SettingsWindow
         Ui.Split();
         Ui.Card("Barres");
         Tog("Barre fluide", c.Smooth, v => c.Smooth = v, "La vie et la mana glissent vers leur nouvelle valeur.");
-        Edge("Bordure, au survol", c.HoverBorder, v => c.HoverBorder = v, c.HoverBorderWidth, 8, v => c.HoverBorderWidth = v, c.HoverBorderColor, v => c.HoverBorderColor = v);
+        Edge("Bordure au survol", c.HoverBorder, v => c.HoverBorder = v, c.HoverBorderWidth, 8, v => c.HoverBorderWidth = v, c.HoverBorderColor, v => c.HoverBorderColor = v);
         Ui.EndCard();
         if (TogCard("Effet à purger", c.Purge, v => c.Purge = v, "Un allié a un débuff que je peux dissiper. Seulement quand je suis soigneur."))
         {
@@ -324,13 +324,12 @@ public sealed partial class SettingsWindow
             Ui.EndRow();
             if (e.ShowTime || Ui.Collecting)
             {
-                Num("Temps, taille", e.Time.Points, 8, 80, v => e.Time.Points = v);
-                Num("Temps, décalage X", e.Time.X, -150, 150, v => e.Time.X = v);
-                Num("Temps, décalage Y", -e.Time.Y, -150, 150, v => e.Time.Y = -v);
+                Num("Taille du temps", e.Time.Points, 8, 80, v => e.Time.Points = v);
+                Num("Décalage X du temps", e.Time.X, -150, 150, v => e.Time.X = v);
+                Num("Décalage Y du temps", -e.Time.Y, -150, 150, v => e.Time.Y = -v);
             }
 
-            Num("Bientôt fini sous", e.Low, 0, 30, v => e.Low = v, format: "%d s");
-            One("Couleur, bientôt fini", e.LowColor, v => e.LowColor = v);
+            EndingRow(e.Low, v => e.Low = v, e.LowColor, v => e.LowColor = v);
         }
 
         Ui.EndCard();
