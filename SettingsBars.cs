@@ -121,7 +121,6 @@ public sealed partial class SettingsWindow
         Ui.EndCard();
 
         DrawBarAnchor(bar);
-        if (bar.FollowGroup == null && bar.FollowBar == null) LinkCard(Overlay.IdOf(bar));
         Ui.Card("Quand l'afficher");
         Tog("Affichée", bar.Enabled, v => bar.Enabled = v);
         if (bar.Source is BarSource.Action or BarSource.Gauge)
@@ -160,10 +159,7 @@ public sealed partial class SettingsWindow
             foreach (var def in available)
             {
                 if (!ImGui.Selectable(def.Label, def.Id == bar.GaugeId)) continue;
-                bar.GaugeId = def.Id;
-                // Une jauge à charges se montre d'abord en cases, une case par charge.
-                bar.Segmented = def.Unit == GaugeUnit.Count;
-                if (bar.Segmented) bar.SegmentCount = (int)def.Max;
+                Gauges.Choose(bar, def);
                 touched = true;
             }
         });

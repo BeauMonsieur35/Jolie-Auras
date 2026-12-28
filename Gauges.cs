@@ -10,7 +10,12 @@ public enum GaugeUnit { Count, Gauge, Seconds }
 
 // Une ressource propre à un job : son identifiant (enregistré), son nom, le job, son maximum et sa lecture.
 // Alt : la jauge a un deuxième état (ex. Glace ombrale au lieu de Feu astral), dessiné avec la deuxième couleur de la barre.
-public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit, float Max, Func<IJobGauges, float> Read, Func<IJobGauges, bool>? Alt = null, string AltLabel = "");
+public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit, float Max, Func<IJobGauges, float> Read, Func<IJobGauges, bool>? Alt = null, string AltLabel = "")
+{
+    // Une case par élément, chacune pleine ou vide de son côté, avec sa couleur de départ.
+    public Func<IJobGauges, bool[]>? Cells { get; init; }
+    public Vector4[]? CellColors { get; init; }
+}
 
 public static class Gauges
 {
@@ -31,6 +36,8 @@ public static class Gauges
     public static float MaxFor(GaugeDef def, int level) => def.Id switch
     {
         "gnb.ammo" => level >= 88 ? 3 : 2,
+        // Tableaux débloqués : animal au niveau 30, arme au 50, paysage au 70.
+        "pct.canvas" => level >= 70 ? 3 : level >= 50 ? 2 : 1,
         _ => def.Max,
     };
 
@@ -102,7 +109,30 @@ public static class Gauges
         Count("rdm.stacks", RDM, "Piles de mana", 3, g => g.Get<RDMGauge>().ManaStacks),
         Gauge("pct.palette", PCT, "Palette", g => g.Get<PCTGauge>().PalleteGauge),
         Count("pct.paint", PCT, "Peinture blanche", 5, g => g.Get<PCTGauge>().Paint),
+        Count("pct.canvas", PCT, "Tableaux peints", 3, g => Canvases(g).Count(painted => painted)) with
+        {
+            Cells = Canvases,
+            CellColors = new Vector4[] { new(0.70f, 0.78f, 0.25f, 1), new(0.85f, 0.32f, 0.27f, 1), new(0.58f, 0.42f, 0.90f, 1) },
+        },
     };
+
+    // Pictomancien : animal, arme, paysage.
+    private static bool[] Canvases(IJobGauges gauges)
+    {
+        var gauge = gauges.Get<PCTGauge>();
+        return new[] { gauge.CreatureMotifDrawn, gauge.WeaponMotifDrawn, gauge.LandscapeMotifDrawn };
+    }
+
+    // Jauge choisie pour une barre : à charges, une case par charge ; une couleur par case si chacune a la sienne.
+    public static void Choose(TrackerBar bar, GaugeDef def)
+    {
+        var had = Find(bar.GaugeId)?.CellColors != null;
+        bar.GaugeId = def.Id;
+        bar.Segmented = def.Unit == GaugeUnit.Count;
+        if (bar.Segmented) bar.SegmentCount = (int)def.Max;
+        if (def.CellColors is { } colors) (bar.SegmentColorsOn, bar.SegmentColors) = (true, colors.ToList());
+        else if (had) (bar.SegmentColorsOn, bar.SegmentColors) = (false, new List<Vector4>());
+    }
 
     private static HashSet<uint>? earthlyIds, giantIds;
 

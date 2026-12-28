@@ -681,18 +681,7 @@ public sealed partial class SettingsWindow
                     foreach (var def in available)
                     {
                         if (!ImGui.Selectable(def.Label, def.Id == bar.GaugeId)) continue;
-                        bar.GaugeId = def.Id;
-                        // Une jauge à charges se montre d'abord en cases, une case par charge.
-                        if (def.Unit == GaugeUnit.Count)
-                        {
-                            bar.Segmented = true;
-                            bar.SegmentCount = (int)def.Max;
-                        }
-                        else
-                        {
-                            bar.Segmented = false;
-                        }
-
+                        Gauges.Choose(bar, def);
                         changed = true;
                     }
 

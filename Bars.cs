@@ -322,6 +322,7 @@ public sealed class BarsOverlay : IDisposable
         string time = string.Empty;
         var idle = false;
         float gaugeMax = 0;
+        bool[]? painted = null; // état de chaque case, quand elles sont indépendantes
         float overFraction = 0;
         var progSegment = -1;
         float progPart = 0;
@@ -417,6 +418,7 @@ public sealed class BarsOverlay : IDisposable
 
                 try { altState = def.Alt?.Invoke(Plugin.JobGauges) ?? false; } catch { altState = false; }
                 gaugeMax = Gauges.MaxFor(def, player.Level);
+                try { painted = def.Cells?.Invoke(Plugin.JobGauges); } catch { painted = null; }
                 // Sage, Bile de vipère (Addersgall) : une charge toutes les 20 s, le compteur monte de 0 à 20 000 ms.
                 if (def.Id == "sge.addersgall" && bar.PolyProgress && value < gaugeMax)
                 {
@@ -651,7 +653,7 @@ public sealed class BarsOverlay : IDisposable
                     var x = Start(i);
                     var cell = MathF.Max(1, Start(i + 1) - gap - x);
                     draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell, end.Y), empty);
-                    var part = Math.Clamp(fraction * count - i, 0, 1);
+                    var part = painted != null && i < painted.Length ? painted[i] != bar.Reverse ? 1 : 0 : Math.Clamp(fraction * count - i, 0, 1);
                     if (part > 0)
                     {
                         var cellColor = bar.PartialDim && part < 0.999f && !darkArts ? ImGui.GetColorU32(bar.PartialColor) : full;
