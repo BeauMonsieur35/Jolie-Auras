@@ -1,0 +1,52 @@
+using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.Types;
+
+namespace JolieAuras;
+
+// Peinture intelligente (Pictomancien) : une seule icône pour peindre un tableau, puis pour s'en servir.
+public enum Canvas { None, Creature, Weapon, Landscape }
+
+public sealed partial class GameData
+{
+    private const uint HammerTime = 3680;
+    private static readonly HashSet<uint> Starstruck = new() { 3681, 4118 };
+
+    // Tableau de cette action : celle qui peint (Picto) ou celle qui s'en sert (Imagi), versions du moment comprises.
+    public static Canvas CanvasOf(uint id) => id switch
+    {
+        34689 or 35347 or (>= 34664 and <= 34667) or (>= 34670 and <= 34673) => Canvas.Creature,
+        34690 or 35348 or 34668 or 34674 => Canvas.Weapon,
+        34691 or 35349 or 34669 or 34675 => Canvas.Landscape,
+        _ => Canvas.None,
+    };
+
+    public static bool CanPaint(Entry entry) => entry.Kind == Kind.Cooldown && !entry.IsItem && CanvasOf(entry.Id) != Canvas.None;
+
+    // Étape du moment, en action de base : le jeu choisit ensuite la version (Pompon, Ailes...) selon le niveau. 0 : option éteinte.
+    public static uint PaintStep(Entry entry, IBattleChara player)
+    {
+        if (!entry.SmartPaint || !CanPaint(entry) || player.ClassJob.RowId != 42) return 0;
+        var gauge = Plugin.JobGauges.Get<PCTGauge>();
+        bool Has(Func<uint, bool> wanted) => player.StatusList.Any(s => wanted(s.StatusId));
+        return PaintStep(CanvasOf(entry.Id), gauge.CreatureMotifDrawn, gauge.WeaponMotifDrawn, gauge.LandscapeMotifDrawn, Has(s => s == HammerTime), Has(Starstruck.Contains));
+    }
+
+    internal static uint PaintStep(Canvas canvas, bool creature, bool weapon, bool landscape, bool hammer, bool star) => canvas switch
+    {
+        Canvas.Creature => creature ? 35347u : 34689u,
+        // Le marteau sorti passe avant tout : ses trois coups se suivent.
+        Canvas.Weapon => hammer ? 34678u : weapon ? 35348u : 34690u,
+        // Prisme d'étoiles, donné par Imagi Ciel.
+        Canvas.Landscape => star ? 34681u : landscape ? 35349u : 34691u,
+        _ => 0,
+    };
+
+    internal static bool IsPainting(uint step) => step is 34689 or 34690 or 34691;
+
+    private State ReadPaint(uint step, IBattleChara player, IBattleChara? target)
+    {
+        var state = ReadCooldown(step, true, false, player, target);
+        // Peindre est instantané hors combat : l'icône brille. En combat il y a une incantation : jamais.
+        return IsPainting(step) ? state with { Highlighted = !state.Unavailable && !Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat] } : state;
+    }
+}

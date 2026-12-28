@@ -103,7 +103,7 @@ public sealed partial class SettingsWindow
             }, em * 14, "groupe");
         if (Ui.PlaceButton("+ Groupe"))
         {
-            var created = new Group { Name = NewGroupName(group?.JobId ?? job), JobId = group?.JobId ?? job };
+            var created = Group.Create(NewGroupName(group?.JobId ?? job), group?.JobId ?? job, plugin.Groups);
             later = () => plugin.Groups.Add(created);
             selectedGroup = created.Key;
             selectedEntry = null;
@@ -126,7 +126,7 @@ public sealed partial class SettingsWindow
                 var copy = Group.CopyAll(new[] { group }).First();
                 copy.Name = $"{group.Name} (copie)";
                 copy.Parent = null;
-                copy.Position = group.Position + new Vector2(30, 30);
+                (copy.Position, copy.AutoPlace) = (group.Position + new Vector2(30, 30), false);
                 plugin.Groups.Add(copy);
             };
         // Le premier groupe du job est celui que suivent les éléments attachés aux « Icônes du job en cours ».
@@ -226,6 +226,8 @@ public sealed partial class SettingsWindow
 
         if (action)
         {
+            if (GameData.CanPaint(e))
+                Tog("Peinture intelligente", e.SmartPaint, v => e.SmartPaint = v, "Tableau vide : l'icône montre l'action qui peint, et brille hors combat, quand c'est instantané.\nTableau peint : elle passe à l'action qui s'en sert, puis à la suite (combo du marteau, Prisme d'étoiles).");
             var area = plugin.Data.HasMonkArea(e);
             Tog(area ? "Variante de zone" : "Suivre le combo", e.FollowCombo, v => e.FollowCombo = v, area ? "Après un coup de zone." : string.Empty);
             if (e.FollowCombo && !area)
@@ -557,13 +559,32 @@ public sealed partial class SettingsWindow
         Ui.Join();
     }
 
+    // Copie de la disposition : vers ce job (0 = tous), et nombre de jobs changés par le dernier clic.
+    private bool copyPlace;
+    private uint placeTarget;
+    private int? placed;
+
     private void DrawCopyCard()
     {
         if (copySource == 0) copySource = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
-        if (!Ui.Fold("Copier d'un job à l'autre", string.Empty, "Copie tous les groupes d'un job vers un autre.")) return;
+        if (!Ui.Fold("Copier d'un job à l'autre", string.Empty, "Icônes : copie tous les groupes d'un job vers un autre.\nDisposition : la première barre des autres jobs prend la même place, la même taille d'icônes, le même nombre par ligne, le même espace et le même alignement. Leurs icônes et leurs autres barres ne changent pas.")) return;
+        Seg("Copier", new[] { "Icônes", "Disposition" }, copyPlace ? 1 : 0, v => (copyPlace, placed) = (v == 1, null));
         Ui.Row("Depuis");
-        Ui.List(plugin.Data.JobName(copySource), () => JobList(copySource, false, 0, id => copySource = id));
+        Ui.List(plugin.Data.JobName(copySource), () => JobList(copySource, false, 0, id => (copySource, placed) = (id, null)));
         Ui.EndRow();
+        if (copyPlace)
+        {
+            Ui.Row("Vers");
+            Ui.List(placeTarget == 0 ? "Tous les jobs" : plugin.Data.JobName(placeTarget), () => JobList(placeTarget, true, copySource, id => (placeTarget, placed) = (id, null)));
+            Ui.EndRow();
+            Ui.Row((placed switch { null => " ", 0 => "Aucune barre à changer", 1 => "1 job changé", _ => $"{placed} jobs changés" }) + "###nombre");
+            if (copySource != 0 && placeTarget != copySource && plugin.Groups.Any(g => g.JobId == copySource && g.Enabled) && Ui.PlaceButton("Copier"))
+                later = () => placed = plugin.Display.CopyLayout(copySource, placeTarget);
+            Ui.EndRow();
+            Ui.EndCard();
+            return;
+        }
+
         Ui.Row("Vers");
         Ui.List(copyTarget == 0 ? "Choisir" : plugin.Data.JobName(copyTarget), () => JobList(copyTarget, false, copySource, id => copyTarget = id));
         Ui.EndRow();

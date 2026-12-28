@@ -231,7 +231,7 @@ public sealed partial class SettingsWindow
             ImGui.TextDisabled("Aucun groupe pour ce job.");
             if (ImGui.Button("Créer un groupe"))
             {
-                var first = new Group { Name = NewGroupName(job), JobId = job };
+                var first = Group.Create(NewGroupName(job), job, plugin.Groups);
                 plugin.Groups.Add(first);
                 selectedGroup = first.Key;
                 plugin.Save();
@@ -346,7 +346,7 @@ public sealed partial class SettingsWindow
                     var copy = Group.CopyAll(new[] { group }).First();
                     copy.Name = $"{group.Name} (copie)";
                     copy.Parent = null;
-                    copy.Position = group.Position + new Vector2(30, 30);
+                    (copy.Position, copy.AutoPlace) = (group.Position + new Vector2(30, 30), false);
                     plugin.Groups.Add(copy);
                 };
             }
@@ -371,7 +371,7 @@ public sealed partial class SettingsWindow
         ImGui.SameLine();
         if (ImGui.Button("+##nouveau", new Vector2(iconSide)))
         {
-            var created = new Group { Name = NewGroupName(group.JobId), JobId = group.JobId };
+            var created = Group.Create(NewGroupName(group.JobId), group.JobId, plugin.Groups);
             later = () => plugin.Groups.Add(created);
             selectedGroup = created.Key;
             selectedEntry = null;
@@ -1171,7 +1171,7 @@ public sealed partial class SettingsWindow
             var created = new Profile
             {
                 Name = $"Profil {Config.Profiles.Count + 1}",
-                Groups = new List<Group> { new() { Name = job == 0 ? "Groupe 1" : plugin.Data.JobAbbreviation(job), JobId = job } },
+                Groups = new List<Group> { Group.Create(job == 0 ? "Groupe 1" : plugin.Data.JobAbbreviation(job), job) },
             };
             Config.Profiles.Add(created);
             plugin.Assign(created);

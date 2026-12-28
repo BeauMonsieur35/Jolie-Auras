@@ -12,7 +12,7 @@ namespace JolieAuras;
 public readonly record struct State(bool Active, float Remaining, int Charges, uint IconId, string Name, bool Highlighted = false, bool OutOfRange = false, float Duration = 0, bool Unavailable = false, bool HasCharges = false, uint Id = 0, bool Unusable = false, float GcdRemaining = 0, float GcdDuration = 0, int MpCost = 0, bool LackMp = false, bool CastBlocked = false);
 public readonly record struct SearchResult(uint Id, uint IconId, string Name);
 
-public sealed class GameData
+public sealed partial class GameData
 {
     private readonly IDataManager data;
     private readonly List<SearchResult> actions = new();
@@ -437,6 +437,7 @@ public sealed class GameData
         if (entry.Kind != Kind.Cooldown) return ReadStatus(entry, player, target);
 
         EnsureLineage(player);
+        if (PaintStep(entry, player) is > 0 and var step) return ReadPaint(step, player, target);
         var first = ReadCooldown(OnSecondCombo(entry) ? entry.SecondCombo : entry.Id, entry.FollowCombo, entry.NoAuto, player, target);
         if (entry.ComboDim) first = DimUnlessCombo(first);
         if (entry.Alternate == 0) return first;

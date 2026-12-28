@@ -194,7 +194,7 @@ public sealed partial class SettingsWindow
         if (Ui.PlaceButton("Nouveau"))
         {
             var job = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
-            var created = new Profile { Name = $"Profil {Config.Profiles.Count + 1}", Groups = new List<Group> { new() { Name = job == 0 ? "Groupe 1" : plugin.Data.JobAbbreviation(job), JobId = job } } };
+            var created = new Profile { Name = $"Profil {Config.Profiles.Count + 1}", Groups = new List<Group> { Group.Create(job == 0 ? "Groupe 1" : plugin.Data.JobAbbreviation(job), job) } };
             Config.Profiles.Add(created);
             plugin.Assign(created);
         }

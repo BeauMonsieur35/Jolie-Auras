@@ -103,7 +103,7 @@ public sealed class Plugin : IDalamudPlugin
         if (config.Profiles.Count == 0)
         {
             // Les groupes déjà créés passent dans un profil « Défaut » ; sinon un seul groupe vide.
-            var groups = config.Groups.Count > 0 ? config.Groups : new List<Group> { new() { Name = "Groupe 1" } };
+            var groups = config.Groups.Count > 0 ? config.Groups : new List<Group> { Group.Create("Groupe 1", 0) };
             var profile = new Profile { Name = "Défaut", Groups = groups };
             config.Profiles.Add(profile);
             config.DefaultProfile = profile.Key;

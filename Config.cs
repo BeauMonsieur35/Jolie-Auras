@@ -25,6 +25,8 @@ public sealed class Entry
     // Coché : le jeu ne change pas cette action tout seul (Suppuration ne devient pas Aspiration d'énergie).
     public bool NoAuto { get; set; }
     public bool ComboDim { get; set; }
+    // Pictomancien : peindre, puis se servir du tableau, sur la même icône.
+    public bool SmartPaint { get; set; }
     // Action de remplacement : affichée quand l'action principale n'est pas utilisable (0 = aucune).
     public uint Alternate { get; set; }
     // Surbrillance : quand l'action est utilisable, et/ou quand un effet choisi est présent (0 = aucun ; sur moi, ou sur la cible).
@@ -97,6 +99,8 @@ public sealed class Group
     public Guid Key { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "Groupe";
     public Vector2 Position { get; set; } = new(500, 400);
+    // Premier groupe d'un job, pas encore déplacé : il reste au milieu, sous le personnage, quel que soit l'écran et le nombre d'icônes.
+    public bool AutoPlace { get; set; }
     public bool Vertical { get; set; }
     public float IconSize { get; set; } = 56;
     public float Spacing { get; set; } = 4;
@@ -119,6 +123,13 @@ public sealed class Group
     public Side DelvSide { get; set; } = Side.Above;
     public Vector2 DelvOffset { get; set; }
 
+    // Nouveau groupe vide ; le premier du job a sa place de départ.
+    public static Group Create(string name, uint job, List<Group>? others = null) => new()
+    {
+        Name = name, JobId = job,
+        AutoPlace = others == null || !others.Any(g => g.JobId == job || (g.JobId == 0 && g.Entries.Count > 0)),
+    };
+
     // Copie des groupes (nouvelles clés), éventuellement pour un autre job.
     public static List<Group> CopyAll(IEnumerable<Group> source, uint? job = null)
     {
@@ -130,6 +141,7 @@ public sealed class Group
             {
                 Name = g.Name,
                 Position = g.Position,
+                AutoPlace = g.AutoPlace,
                 Vertical = g.Vertical,
                 IconSize = g.IconSize,
                 Spacing = g.Spacing,
@@ -146,7 +158,7 @@ public sealed class Group
                 DelvAnchor = g.DelvAnchor,
                 DelvSide = g.DelvSide,
                 DelvOffset = g.DelvOffset,
-                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, HideLocked = e.HideLocked, FollowCombo = e.FollowCombo, SecondCombo = e.SecondCombo, NoAuto = e.NoAuto, ComboDim = e.ComboDim, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor, CustomText = e.CustomText, CustomTextPlace = e.CustomTextPlace, CustomTextFont = e.CustomTextFont, CustomTextColor = e.CustomTextColor, CustomTextOutline = e.CustomTextOutline, CustomTextOutlineColor = e.CustomTextOutlineColor, CustomTextOutlineWidth = e.CustomTextOutlineWidth, CustomTextSize = e.CustomTextSize, CustomTextX = e.CustomTextX, CustomTextY = e.CustomTextY, StylishDraw = e.StylishDraw, TrackSweep = e.TrackSweep, ExtraTracks = e.ExtraTracks.Select(t => new TrackedEffect { Id = t.Id, OnTarget = t.OnTarget }).ToList(), TrackShowIcon = e.TrackShowIcon, GlowWhenMissing = e.GlowWhenMissing, GlowMissingColor = e.GlowMissingColor, CostMode = e.CostMode, Rules = e.Rules.Select(r => r.Clone()).ToList(), RulesVersion = e.RulesVersion }).ToList(),
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, HideLocked = e.HideLocked, FollowCombo = e.FollowCombo, SecondCombo = e.SecondCombo, NoAuto = e.NoAuto, ComboDim = e.ComboDim, SmartPaint = e.SmartPaint, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor, CustomText = e.CustomText, CustomTextPlace = e.CustomTextPlace, CustomTextFont = e.CustomTextFont, CustomTextColor = e.CustomTextColor, CustomTextOutline = e.CustomTextOutline, CustomTextOutlineColor = e.CustomTextOutlineColor, CustomTextOutlineWidth = e.CustomTextOutlineWidth, CustomTextSize = e.CustomTextSize, CustomTextX = e.CustomTextX, CustomTextY = e.CustomTextY, StylishDraw = e.StylishDraw, TrackSweep = e.TrackSweep, ExtraTracks = e.ExtraTracks.Select(t => new TrackedEffect { Id = t.Id, OnTarget = t.OnTarget }).ToList(), TrackShowIcon = e.TrackShowIcon, GlowWhenMissing = e.GlowWhenMissing, GlowMissingColor = e.GlowMissingColor, CostMode = e.CostMode, Rules = e.Rules.Select(r => r.Clone()).ToList(), RulesVersion = e.RulesVersion }).ToList(),
             };
             map[g.Key] = copy.Key;
             result.Add(copy);

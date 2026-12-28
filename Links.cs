@@ -50,6 +50,29 @@ public sealed partial class Overlay
     private Group? MainGroup(uint job) => FirstGroup(job) is { } first ? RootOf(first) : null;
     internal Group? FirstGroup(uint job) => plugin.Groups.FirstOrDefault(g => g.JobId != 0 && ForJob(g, job)) ?? plugin.Groups.FirstOrDefault(g => ForJob(g, job));
 
+    // Même taille, même rangement et même place pour le premier groupe d'un autre job (0 = tous) : même milieu en largeur, même hauteur. Ce qui est collé dessous suit.
+    internal int CopyLayout(uint sourceJob, uint target)
+    {
+        if (FirstGroup(sourceJob) is not { } own || own.JobId != sourceJob) return 0;
+        var source = RootOf(own);
+        var (from, box) = FullBox(source, new HashSet<Guid>());
+        var moved = 0;
+        foreach (var job in plugin.Groups.Select(g => g.JobId).Where(j => j != 0 && j != sourceJob && (target == 0 || j == target)).Distinct().ToList())
+        {
+            if (FirstGroup(job) is not { } first || first.JobId != job) continue;
+            var group = RootOf(first);
+            // Attaché à autre chose : il garde sa place.
+            if (group.JobId != job || group.DelvAnchor != 0 || Config.Links?.ContainsKey(IdOf(group)) == true) continue;
+            (group.IconSize, group.Spacing, group.MaxPerLine, group.RowLimits) = (source.IconSize, source.Spacing, source.MaxPerLine, new List<int>(source.RowLimits));
+            (group.Vertical, group.Align, group.Collapse) = (source.Vertical, source.Align, source.Collapse);
+            var size = BoxSize(group, Math.Max(group.Entries.Count, 1));
+            (group.Position, group.AutoPlace) = (new Vector2(Snap(from.X + (box.X - size.X) / 2), Snap(from.Y)), false);
+            moved++;
+        }
+
+        return moved;
+    }
+
     // Boîte d'un groupe au complet : une icône masquée en jeu ne fait pas bouger ce qui est attaché.
     private (Vector2 Pos, Vector2 Size) FullBox(Group group, HashSet<Guid> met)
     {
@@ -106,7 +129,7 @@ public sealed partial class Overlay
         if (id.StartsWith("g:"))
         {
             if (plugin.Groups.FirstOrDefault(g => IdOf(g) == id) is not { } group || !ForJob(group, MyJob)) return null;
-            return new Piece(Whole(BlockBox(group)), group.Position, group.DelvAnchor != 0 || RootOf(group) != group ? null : p => group.Position = p);
+            return new Piece(Whole(BlockBox(group)), group.Position, group.DelvAnchor != 0 || RootOf(group) != group ? null : p => (group.Position, group.AutoPlace) = (p, false));
         }
 
         if (id.StartsWith("b:"))
@@ -264,7 +287,7 @@ public sealed partial class Overlay
             var size = BoxSize(group, Math.Max(group.Entries.Count, 1));
             var known = groupSizes.TryGetValue(group.Key, out var old);
             groupSizes[group.Key] = size;
-            if (!known || old == size || links == null || group.Parent != null || group.DelvAnchor != 0 || links.ContainsKey(IdOf(group))) continue;
+            if (!known || old == size || group.AutoPlace || links == null || group.Parent != null || group.DelvAnchor != 0 || links.ContainsKey(IdOf(group))) continue;
             var main = plugin.Groups.FirstOrDefault(g => g.Enabled && (g.JobId == 0 || g.JobId == group.JobId)) == group;
             if (!links.Values.Any(l => l.To == IdOf(group) || (main && l.To == JobIcons))) continue;
             var shift = (size - old) * Factor(group);
