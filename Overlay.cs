@@ -169,6 +169,7 @@ public sealed partial class Overlay
         DrawCooldowns(covers, immersed);
         DrawLastCast(player, covers, immersed);
         DrawCastBar(player, covers);
+        DrawTargetCast(Plugin.Targets.Target ?? Plugin.Targets.SoftTarget, player, covers);
         DrawGcdBar(player, covers, immersed);
         DrawBoss(covers);
         DrawAuras(player, target, covers);

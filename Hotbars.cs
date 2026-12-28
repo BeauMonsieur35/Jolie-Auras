@@ -75,7 +75,7 @@ public sealed unsafe class Hotbars : IDisposable
                 "_PartyList" => config.PartyFrames, "_FocusTargetInfo" => config.FocusFrame, "_ParameterWidget" => config.PlayerFrame,
                 "_AllianceList1" => config.AllianceOne, "_AllianceList2" => config.AllianceTwo, _ => config.TargetFrame,
             };
-            Apply(FrameKey + i, Find(FrameAddons[i]), (frame.Enabled && frame.HideGame) || (theirs && FrameAddons[i] == "_TargetInfoBuffDebuff") ? BarMode.Never : BarMode.Normal, editing, combat);
+            Apply(FrameKey + i, Find(FrameAddons[i]), (frame.Enabled && frame.HideGame) || (theirs && FrameAddons[i] == "_TargetInfoBuffDebuff") || (config.TargetCast.Enabled && FrameAddons[i] == "_TargetInfoCastBar") ? BarMode.Never : BarMode.Normal, editing, combat);
         }
     }
 

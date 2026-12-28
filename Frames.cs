@@ -580,7 +580,7 @@ public sealed partial class Overlay
         var target = Plugin.Targets.Target ?? Plugin.Targets.SoftTarget;
         Single("joueur", Config.PlayerFrame, player, ref playerDrag);
         Single("cible", Config.TargetFrame, target, ref targetDrag);
-        Single("cibledecible", Config.TargetTargetFrame, target?.TargetObject, ref targetTargetDrag);
+        Single("cibledecible", Config.TargetTargetFrame, TargetOf(target), ref targetTargetDrag);
         Single("focus", Config.FocusFrame, Plugin.Targets.FocusTarget, ref focusDrag);
         hovered = under;
         (overFrame, overFrameNow) = (overFrameNow, string.Empty);
@@ -601,6 +601,15 @@ public sealed partial class Overlay
             DragModule("cadre" + id, viewport.Pos + at, size, config.Position, ref drag, p => config.Position = p);
             DragEffects(id, config, unit, at, size);
         }
+    }
+
+    // Vraie cible, comme /assist. Pour un joueur, TargetObject de Dalamud donne ce que son personnage regarde : rien, ou quelqu'un d'autre.
+    internal static unsafe IGameObject? TargetOf(IGameObject? who)
+    {
+        if (who == null || who.Address == nint.Zero) return null;
+        if (who is not ICharacter) return who.TargetObject;
+        ulong id = ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)who.Address)->GetTargetId();
+        return id is 0 or 0xE0000000 ? null : Plugin.Objects.SearchById(id);
     }
 
     // Déverrouillé : un exemple à la place d'une rangée vide, pour la voir et la déplacer.
@@ -1087,7 +1096,8 @@ public sealed partial class Overlay
         if (gone) return;
         if (fallen) DrawFallen(unit.Raised, min, new Vector2(max.X, low.Y));
         DrawFrameEffects(config, unit, min, size, mana, scale);
-        if (config.ShowCast && unit.Cast is { } cast) DrawFrameCast(config, cast, source, min, max, scale);
+        // Barre de la cible affichée à part : pas deux fois.
+        if (config.ShowCast && unit.Cast is { } cast && !(config == Config.TargetFrame && Config.TargetCast.Enabled)) DrawFrameCast(config, cast, source, min, max, scale);
     }
 
     // Au milieu du cadre : tête de mort, ou ange si la résurrection attend.

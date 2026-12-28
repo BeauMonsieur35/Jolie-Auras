@@ -132,6 +132,19 @@ public sealed class CastBarConfig : TimerBarConfig
     public List<CastRule> Rules { get; set; } = new();
 }
 
+// Barre d'incantation de la cible, à la place de celle de son cadre.
+public sealed class TargetCastConfig : TimerBarConfig
+{
+    // Négative : pas encore placée.
+    public TargetCastConfig() => Position = new Vector2(-1);
+
+    // Aspect de départ déjà donné.
+    public bool Styled { get; set; }
+    public Vector4 InterruptColor { get; set; } = new(0.88f, 0.66f, 0.18f, 1f);
+    public bool ShowStopped { get; set; } = true;
+    public Vector4 StoppedColor { get; set; } = new(0.85f, 0.22f, 0.22f, 1f);
+}
+
 public sealed partial class Overlay
 {
     private const float StoppedFor = 0.8f; // secondes d'affichage d'une incantation interrompue
@@ -183,6 +196,69 @@ public sealed partial class Overlay
             // Pas de slidecast sur une interaction : bouger l'arrête.
             config.Slide && !Interaction(cast) ? Math.Clamp(1 - slide / cast.Total, 0, 1) : 1, config.SlideColor, stopped);
         DrawTimerBar("castbar", config, look, covers, ref castBarDrag);
+    }
+
+    private (ulong Who, Cast Cast)? targetCast;
+    private (ulong Who, Cast Cast, double At)? targetStopped;
+    private Vector2? targetCastDrag;
+
+    private void DrawTargetCast(IGameObject? target, IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers)
+    {
+        var config = Config.TargetCast;
+        if (!config.Enabled) { targetCast = null; targetStopped = null; return; }
+        PlaceTargetCast(config);
+        var foe = target != null && target.Address != nint.Zero ? target as IBattleChara : null;
+        var who = foe?.GameObjectId ?? 0;
+        Cast? now = foe is { IsCasting: true, TotalCastTime: > 0 }
+            ? new Cast((byte)foe.CastActionType, foe.CastActionId, foe.CastTargetObjectId, Math.Min(foe.CurrentCastTime, foe.TotalCastTime), foe.TotalCastTime) : null;
+        // Même règle que pour ma barre ; changer de cible n'interrompt rien.
+        if (now != null) targetStopped = null;
+        else if (targetCast is { } last && last.Who == who && last.Cast.Total - last.Cast.Now > 0.6f) targetStopped = (who, last.Cast, ImGui.GetTime());
+        targetCast = now is { } running ? (who, running) : null;
+
+        var stopped = false;
+        if (now == null && config.ShowStopped && targetStopped is { } halted && halted.Who == who && ImGui.GetTime() - halted.At < StoppedFor)
+        {
+            now = halted.Cast;
+            stopped = true;
+        }
+
+        if (Config.Locked)
+        {
+            if (now == null || (config.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat])) return;
+        }
+        else now ??= new Cast(1, CastSample(player.ClassJob.RowId), 0, (float)(ImGui.GetTime() % 2.5), 2.5f);
+
+        var cast = now.Value;
+        var (name, icon) = CastLook(cast);
+        var color = stopped ? config.StoppedColor : foe is { IsCasting: true, IsCastInterruptible: true } ? config.InterruptColor : config.Color;
+        DrawTimerBar("castcible", config, new TimerLook(cast.Now, cast.Total, stopped ? "Interrompu" : name.Length > 0 ? name : "Incantation", icon, color, 1, default, stopped), covers, ref targetCastDrag);
+    }
+
+    // Première fois : à la place et à la taille de celle du cadre Cible, et attachée à lui.
+    private void PlaceTargetCast(TargetCastConfig config)
+    {
+        if (config.Position != new Vector2(-1)) return;
+        var scale = ImGuiHelpers.GlobalScale;
+        var screen = ImGui.GetMainViewport().Size;
+        var frame = Config.TargetFrame;
+        // Réglages déjà copiés de ma barre : gardés.
+        if (!config.Styled)
+        {
+            (config.Height, config.IconSize) = (Math.Clamp(frame.CastHeight, 2, 100), Math.Clamp(frame.CastHeight, 10, 300));
+            config.Width = Math.Clamp(frame.Width - config.IconSize - config.IconGap, 50, 1000);
+            (config.Color, config.InterruptColor, config.BackColor, config.Texture) = (frame.CastColor, frame.InterruptColor, frame.Back, frame.Texture);
+            (config.Border, config.BorderWidth, config.BorderColor) = (frame.Border, frame.BorderWidth, frame.BorderColor);
+            (config.IconBorder, config.IconBorderWidth, config.IconBorderColor) = (frame.Border, frame.BorderWidth, frame.BorderColor);
+            (config.Name.Points, config.Time.Points) = (frame.Cast.Points, frame.CastTime.Points);
+        }
+
+        config.Styled = true;
+        config.Position = frame.Enabled
+            ? new Vector2(Snap(frame.Position.X), Snap(frame.Position.Y) + Snap(frame.Height * scale) + Snap(frame.CastGap * scale))
+            : new Vector2(Snap((screen.X - frame.Width * scale) / 2), Snap(screen.Y * 0.2f));
+        if (frame.Enabled) Attach("castcible", "cadrecible");
+        linkChanged = true;
     }
 
     private void DrawGcdBar(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers, bool immersed)

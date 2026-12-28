@@ -44,15 +44,21 @@ public sealed partial class SettingsWindow
             default:
                 if (TogCard("Incantation", c.ShowCast, v => c.ShowCast = v))
                 {
-                    Num("Hauteur", c.CastHeight, 2, 60, v => c.CastHeight = v);
-                    Num("Écart", c.CastGap, 0, 200, v => c.CastGap = v);
-                    One("Couleur", c.CastColor, v => c.CastColor = v);
-                    One("Interruptible", c.InterruptColor, v => c.InterruptColor = v);
-                    Tog("Icône du sort", c.ShowCastIcon, v => c.ShowCastIcon = v);
+                    var apart = c == Config.TargetFrame && Config.TargetCast.Enabled;
+                    if (c == Config.TargetFrame) Tog("Détachée", apart, v => Config.TargetCast.Enabled = v, "Le cadre ne s'en occupe plus : la barre se règle dans la page « Incantation », onglet Cible, et se déplace à la souris.");
+                    if (!apart || Ui.Collecting)
+                    {
+                        Num("Hauteur", c.CastHeight, 2, 60, v => c.CastHeight = v);
+                        Num("Écart", c.CastGap, 0, 200, v => c.CastGap = v);
+                        One("Couleur", c.CastColor, v => c.CastColor = v);
+                        One("Interruptible", c.InterruptColor, v => c.InterruptColor = v);
+                        Tog("Icône du sort", c.ShowCastIcon, v => c.ShowCastIcon = v);
+                    }
                 }
 
                 Ui.EndCard();
                 Ui.SecondColumn();
+                if (c == Config.TargetFrame && Config.TargetCast.Enabled && !Ui.Collecting) break;
                 TextCard("Nom du sort", c.ShowCastName, v => c.ShowCastName = v, TextTags.Casts, c.CastTag ?? "[sort]", v => c.CastTag = v, c.Cast, c.CastNameAlign, v => c.CastNameAlign = v);
                 TextCard("Temps du sort", c.ShowCastTime, v => c.ShowCastTime = v, TextTags.Casts, c.CastTimeTag ?? "[temps]", v => c.CastTimeTag = v, c.CastTime, c.CastTimeAlign, v => c.CastTimeAlign = v);
                 break;

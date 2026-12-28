@@ -119,7 +119,7 @@ public sealed partial class Overlay
             "mana:court" => s.MaxMp > 0 ? PlateNumber(s.Mp) : string.Empty,
             "mana:pourcent" => s.MaxMp > 0 ? $"{s.Mp / s.MaxMp * 100:0} %" : string.Empty,
             "distance" => s.Distance >= 0 ? $"{s.Distance:0} m" : string.Empty,
-            "cible" => s.Object?.TargetObject?.Name.TextValue ?? s.Victim,
+            "cible" => Overlay.TargetOf(s.Object)?.Name.TextValue ?? s.Victim,
             "sort" => s.Cast?.Name ?? string.Empty,
             "temps" => s.Cast is { } c ? Tenth(MathF.Max(0, c.Total - c.Now)) : string.Empty,
             "ecoule" or "écoulé" => s.Cast is { } c ? Tenth(c.Now) : string.Empty,

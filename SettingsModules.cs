@@ -14,9 +14,14 @@ public sealed partial class SettingsWindow
     {
         var cast = c as CastBarConfig;
         var gcd = c as GcdBarConfig;
+        var foe = c as TargetCastConfig;
         Ui.Split();
 
-        if (gcd == null) Ui.Card("Barre", "Déverrouille pour la déplacer à la souris.");
+        if (foe != null)
+        {
+            if (Ui.CardButton("Barre", "Copier le joueur", "Détachée du cadre Cible, qui n'affiche plus la sienne. Déverrouille pour la déplacer à la souris.\nCopier le joueur : reprend tous les réglages de ta barre d'incantation, sauf sa place.")) { foe.CopyFrom(Config.CastBar); foe.Styled = true; touched = true; }
+        }
+        else if (gcd == null) Ui.Card("Barre", "Déverrouille pour la déplacer à la souris.");
         else if (Ui.CardButton("Barre", "Copier l'incantation", "Déverrouille pour la déplacer à la souris.\nCopier l'incantation : reprend tous les réglages de la barre d'incantation, sauf sa place.")) { gcd.CopyFrom(Config.CastBar); touched = true; }
         Num("Largeur", c.Width, 50, 1000, v => c.Width = v);
         Num("Hauteur", c.Height, 2, 100, v => c.Height = v);
@@ -28,7 +33,7 @@ public sealed partial class SettingsWindow
         Edge("Trait au bout", c.Spark, v => c.Spark = v, c.SparkWidth, 10, v => c.SparkWidth = v, c.SparkColor, v => c.SparkColor = v);
         Seg("Remplissage", new[] { "Se remplit", "Se vide" }, c.Drain ? 1 : 0, v => c.Drain = v == 1);
         Ui.EndCard();
-        LinkCard(gcd != null ? "gcdbar" : "castbar");
+        LinkCard(gcd != null ? "gcdbar" : foe != null ? "castcible" : "castbar");
 
         if (cast != null)
         {
@@ -43,6 +48,14 @@ public sealed partial class SettingsWindow
             Ui.Card("Mise en mémoire", "Fin du GCD où le jeu garde déjà ta prochaine action.");
             TogTint("Zone sur la barre", gcd.Queue, v => gcd.Queue = v, gcd.QueueColor, v => gcd.QueueColor = v);
             Num("Durée", gcd.QueueMs, 100, 1500, v => gcd.QueueMs = v, format: "%d ms");
+            Ui.EndCard();
+        }
+
+        if (foe != null)
+        {
+            Ui.Card("Changement de couleur");
+            One("Interruptible", foe.InterruptColor, v => foe.InterruptColor = v);
+            TogTint("Incantation interrompue", foe.ShowStopped, v => foe.ShowStopped = v, foe.StoppedColor, v => foe.StoppedColor = v);
             Ui.EndCard();
         }
 

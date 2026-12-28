@@ -126,6 +126,9 @@ public sealed partial class Overlay
             case "cadrealliance1" when Config.AllianceOne.Enabled: return Team(Config.AllianceOne, 8);
             case "cadrealliance2" when Config.AllianceTwo.Enabled: return Team(Config.AllianceTwo, 8);
             case "castbar" when Config.CastBar.Enabled: return Timer(Config.CastBar);
+            case "castcible" when Config.TargetCast.Enabled:
+                PlaceTargetCast(Config.TargetCast);
+                return Timer(Config.TargetCast);
             case "gcdbar" when Config.GcdBar.Enabled: return Timer(Config.GcdBar);
             case "lastcast" when Config.LastCast is { Enabled: true } last:
                 return new Piece(Whole((last.Position, new Vector2(Math.Clamp(last.IconSize, 16, 200) * scale))), last.Position, p => last.Position = p);
@@ -172,6 +175,7 @@ public sealed partial class Overlay
         if (Config.AllianceOne.Enabled) list.Add(("cadrealliance1", "Alliance 1"));
         if (Config.AllianceTwo.Enabled) list.Add(("cadrealliance2", "Alliance 2"));
         if (Config.CastBar.Enabled) list.Add(("castbar", "Incantation"));
+        if (Config.TargetCast.Enabled) list.Add(("castcible", "Incantation de la cible"));
         if (Config.GcdBar.Enabled) list.Add(("gcdbar", "GCD"));
         if (Config.LastCast.Enabled) list.Add(("lastcast", "Dernier sort utilisé"));
         if (Config.Cooldowns is { Enabled: true, Anchored: false }) list.Add(("cooldowns", "Cooldown tracker"));

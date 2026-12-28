@@ -27,7 +27,7 @@ public sealed partial class SettingsWindow
         new("Affichage", "Icônes", new[] { "Groupe", "Conditions", "Toutes les icônes" }, DrawIconPage),
         new("Affichage", "Barres", new[] { "Barre", "Couleurs", "Textes" }, DrawBarPage),
         new("Affichage", "Cooldown tracker", NoTabs, _ => DrawTrackerPage(), () => Config.Cooldowns.Enabled, v => Config.Cooldowns.Enabled = v),
-        new("Affichage", "Incantation", NoTabs, _ => DrawTimerPage(Config.CastBar), () => Config.CastBar.Enabled, v => Config.CastBar.Enabled = v),
+        new("Affichage", "Incantation", new[] { "Joueur", "Cible" }, t => DrawTimerPage(CastOf(t)), () => CastOf(CastTab).Enabled, v => CastOf(CastTab).Enabled = v),
         new("Affichage", "GCD", NoTabs, _ => DrawTimerPage(Config.GcdBar), () => Config.GcdBar.Enabled, v => Config.GcdBar.Enabled = v),
         new("Cadres", "Tous les cadres", NoTabs, _ => DrawSharedFrames()),
         new("Cadres", "Joueur", FrameTabs, t => DrawFramePage(Config.PlayerFrame, t), () => Config.PlayerFrame.Enabled, v => Config.PlayerFrame.Enabled = v),
@@ -51,6 +51,10 @@ public sealed partial class SettingsWindow
         new("Expérimental", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v),
         new("Expérimental", "Frost UI", NoTabs, _ => FrostInstaller.Draw()),
     };
+
+    // L'interrupteur de la page « Incantation » est celui de l'onglet ouvert.
+    private int CastTab => pageTabs.GetValueOrDefault("Incantation");
+    private TimerBarConfig CastOf(int tab) => tab == 1 ? Config.TargetCast : Config.CastBar;
 
     private int TabOf(PageInfo info) => Math.Clamp(pageTabs.GetValueOrDefault(info.Name), 0, Math.Max(0, info.Tabs.Length - 1));
 
