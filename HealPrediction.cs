@@ -13,7 +13,8 @@ public sealed partial class Overlay
 
     private void OnHealSeen(uint caster, uint action, uint target, uint amount, bool critical)
     {
-        if (HealsWanted && Plugin.Objects.SearchByEntityId(target) is IBattleChara chara) healBook.Seen(caster, action, target, amount, critical, chara.CurrentHp, Environment.TickCount64 / 1000.0);
+        if (HealsWanted && Plugin.Objects.SearchByEntityId(target) is IBattleChara chara) healBook.Seen(caster, action, target, amount, critical, chara.CurrentHp, Environment.TickCount64 / 1000.0,
+            Plugin.Objects.SearchByEntityId(caster) is IBattleChara healer ? HealPower.Potency(action, healer.Level) : 0);
     }
 
     private static bool HealsOn(UnitFrameConfig config) => config.Enabled && config.ShowHeals;
@@ -35,7 +36,8 @@ public sealed partial class Overlay
         foreach (var thing in Plugin.Objects)
         {
             if (thing is not IBattleChara { IsCasting: true, TotalCastTime: > 0 } caster || (byte)caster.CastActionType != 1) continue;
-            var amount = healBook.Expected(caster.EntityId, caster.CastActionId, caster.CurrentCastTime, caster.TotalCastTime, now);
+            var amount = healBook.Expected(caster.EntityId, caster.CastActionId, caster.CurrentCastTime, caster.TotalCastTime, now,
+                HealPower.Potency(caster.CastActionId, caster.Level), HealPower.PerPotency(caster.Level, caster.MaxHp, caster.ClassJob.RowId != 0 && caster.ClassJob.Value.Role == 1));
             if (amount == 0 || !sheet.TryGetRow(caster.CastActionId, out var action) || action.CanTargetHostile) continue;
             var aimed = Plugin.Objects.SearchById(caster.CastTargetObjectId) ?? caster;
             // Soin sur une seule personne ; sinon, cercle autour de la cible ou du lanceur, pour son groupe seulement.

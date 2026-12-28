@@ -14,9 +14,26 @@ using UIModule = FFXIVClientStructs.FFXIV.Client.UI.UIModule;
 
 namespace JolieAuras;
 
-public enum FrameColor { Job, Role, Single }
+public enum PartyRole { Tank, Healer, Melee, Ranged, Caster }
+public enum FrameColor { Job, Role, Single, Dark }
 // Les nouveaux points vont à la fin : le numéro est enregistré.
 public enum FramePlace { Above, Below, Left, Right, Inside, InsideTop, InsideBottom, LeftTop, LeftBottom, RightTop, RightBottom }
+
+public enum ShieldPlace { AfterLife, FromLeft, FromRight }
+
+// Bouclier d'un cadre ou d'une nameplate. Sa couleur est à part : elle existait avant.
+public sealed class ShieldLook
+{
+    public bool Show { get; set; } = true;
+    public ShieldPlace Place { get; set; }
+    public string Texture { get; set; } = string.Empty;
+    // Part de la hauteur de la barre, et de quel côté elle se met.
+    public int Height { get; set; } = 100;
+    public Align Side { get; set; } = Align.Start;
+    public bool Border { get; set; }
+    public int BorderWidth { get; set; } = 1;
+    public Vector4 BorderColor { get; set; } = new(0, 0, 0, 1);
+}
 
 // Une rangée d'effets (buffs ou débuffs) d'un cadre.
 public sealed class FrameEffects
@@ -67,7 +84,12 @@ public class UnitFrameConfig
     public Vector4 HealerColor { get; set; } = new(0.28f, 0.62f, 0.34f, 1f);
     public Vector4 DpsColor { get; set; } = new(0.68f, 0.26f, 0.26f, 1f);
     public Vector4 BackColor { get; set; } = new(0x3B / 255f, 0x3B / 255f, 0x3F / 255f, 0.9f);
+    // Couleur « Noir » : vie noire sur fond gris, à part pour retrouver les autres couleurs en changeant de choix.
+    public Vector4 DarkColor { get; set; } = new(0.07f, 0.07f, 0.07f, 1f);
+    public Vector4 DarkBack { get; set; } = new(0.38f, 0.38f, 0.38f, 1f);
+    [JsonIgnore] public Vector4 Back => ColorMode == FrameColor.Dark ? DarkBack : BackColor;
     public Vector4 ShieldColor { get; set; } = new(1, 1, 1, 0.35f);
+    public ShieldLook Shield { get; set; } = new();
     // Prédiction de soins : cadres Joueur et Groupe seulement.
     public bool ShowHeals { get; set; } = true;
     public Vector4 MyHealColor { get; set; } = new(0.45f, 1f, 0.55f, 0.6f);
@@ -201,6 +223,37 @@ public class UnitFrameConfig
         return frame;
     }
 
+    // Comme le mien, avec une mana détachée à cheval sur le bas du cadre (elle ne s'affiche que pour un joueur).
+    public static UnitFrameConfig StyledTarget()
+    {
+        var frame = StyledPlayer();
+        (frame.Range, frame.RangeAlpha) = (30, 25);
+        (frame.ShowMana, frame.ManaApart, frame.ManaWidth, frame.ManaHeight, frame.ManaX, frame.ManaY) = (true, true, 175, 10, 56, -6);
+        (frame.ShowManaText, frame.ManaText) = (true, new CdText { Font = Fonts.Expressway, Points = 20 });
+        // Sous la cible de la cible, qui se place juste en dessous à droite.
+        (frame.ShowCast, frame.CastGap) = (true, 34);
+        // Icône à part des textes : un ennemi n'en a pas, et ils ne doivent pas bouger.
+        (frame.JobPlace, frame.JobX, frame.JobY) = (FramePlace.InsideTop, -15, -15);
+        (frame.Health.X, frame.Texts![0].Style.X) = (2, 14);
+        // Au-dessus du cadre ; déplacés à part, les buffs se mettent dessous.
+        frame.Buffs = new FrameEffects { Place = FramePlace.Below, Size = 45, Gap = 2, Max = 16, Y = 6, HidePermanent = false, Border = true, Time = new CdText { Font = Fonts.Expressway, Points = 20 } };
+        frame.Debuffs = new FrameEffects { Place = FramePlace.Above, Size = 46, Gap = 2, Max = 7, Y = -16, OnlyMine = true, HidePermanent = false, Border = true, Time = new CdText { Font = Fonts.Expressway, Points = 20 } };
+        return frame;
+    }
+
+    // Une petite barre avec le nom à cheval sur le haut, rien d'autre.
+    public static UnitFrameConfig StyledTargetTarget()
+    {
+        var frame = new UnitFrameConfig();
+        frame.Dress();
+        (frame.Width, frame.Height, frame.Range, frame.RangeAlpha, frame.TargetBorder) = (160, 20, 30, 25, false);
+        (frame.ShowJob, frame.ShowHealth, frame.ShowMana) = (false, false, false);
+        frame.ShieldColor = new Vector4(0.949f, 0.741f, 0.886f, 1f);
+        (frame.NameAlign, frame.Name) = (Align.Center, new CdText { Font = Fonts.Expressway, Points = 16, Y = -10 });
+        (frame.Buffs.Show, frame.Debuffs.Show) = (false, false);
+        return frame;
+    }
+
     // Cible de la cible et focalisation : plus petits, sans buffs.
     public static UnitFrameConfig Small(float x, float y) => new()
     {
@@ -271,6 +324,11 @@ public sealed class PartyFrameConfig : UnitFrameConfig
     public bool Leftward { get; set; }
     public int GapX { get; set; } = 6;
     public int GapY { get; set; } = 6;
+    // Rangé par rôle, dans cet ordre (nul : ordre de départ). Sinon, l'ordre de la liste d'équipe du jeu.
+    public bool SortRoles { get; set; }
+    public bool SelfFirst { get; set; }
+    public PartyRole[]? RoleOrder { get; set; }
+    [JsonIgnore] public PartyRole[] Roles => (RoleOrder ?? Array.Empty<PartyRole>()).Concat(Enum.GetValues<PartyRole>()).Distinct().ToArray();
 
     protected override List<PlateRule> StartRules() => new()
     {
@@ -301,6 +359,27 @@ public sealed partial class Overlay
     private Vector2? playerDrag, partyDrag, targetDrag, targetTargetDrag, focusDrag;
     private readonly Dictionary<string, Vector2?> effectDrags = new();
     private nint frameHover; // dernier joueur donné au jeu comme « sous la souris »
+
+    // Rôle d'un job dans le groupe. Un métier n'en a pas.
+    private static PartyRole? PartyRoleOf(uint job)
+    {
+        if (job == 0 || !Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(job, out var row)) return null;
+        return row.Role switch
+        {
+            1 => PartyRole.Tank, 4 => PartyRole.Healer, 2 => PartyRole.Melee,
+            3 => row.PrimaryStat == 4 ? PartyRole.Caster : PartyRole.Ranged, // 4 : Intelligence
+            _ => null,
+        };
+    }
+
+    // Membres dans l'ordre des cadres. À rôle égal, l'ordre du jeu. Sert aussi au cooldown tracker : les icônes suivent leur cadre.
+    private List<T> PartyOrder<T>(IEnumerable<T> members, Func<T, uint> job, Func<T, bool> self)
+    {
+        var config = Config.PartyFrames;
+        if (!config.SortRoles) return members.ToList();
+        var roles = config.Roles;
+        return members.OrderBy(m => config.SelfFirst && self(m) ? -1 : PartyRoleOf(job(m)) is { } role ? Array.IndexOf(roles, role) : roles.Length).ToList();
+    }
 
     // Place de chaque membre, dans l'écran : sert aussi au cooldown tracker.
     private List<(Vector2 Pos, Vector2 Size)> PartySpots(int count)
@@ -342,6 +421,26 @@ public sealed partial class Overlay
         plugin.Save();
     }
 
+    // De même pour la cible et la cible de la cible. Un cadre affiché n'est repris que s'il a encore sa taille d'origine.
+    private void StyleTargets(Vector2 screen)
+    {
+        Config.TargetsStyled = true;
+        var (target, second) = (Config.TargetFrame, Config.TargetTargetFrame);
+        if (!target.Enabled || (target.Width, target.Height) == (320, 32))
+        {
+            target.CopyFrom(UnitFrameConfig.StyledTarget());
+            target.Position = DelvAnchors.Find(2, screen)?.Pos ?? screen / 2 + new Vector2(220, 265);
+        }
+
+        if (!second.Enabled || (second.Width, second.Height) == (200, 24))
+        {
+            second.CopyFrom(UnitFrameConfig.StyledTargetTarget());
+            second.Position = DelvAnchors.Find(6, screen)?.Pos ?? screen / 2 + new Vector2(440, 304);
+        }
+
+        plugin.Save();
+    }
+
     private void DrawFrames(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers, ref nint hovered)
     {
         var under = hovered;
@@ -349,6 +448,7 @@ public sealed partial class Overlay
         var viewport = ImGui.GetMainViewport();
         var party = Config.PartyFrames;
         if (!Config.FramesStyled) StyleFrames(viewport.Size);
+        if (!Config.TargetsStyled) StyleTargets(viewport.Size);
         ReadHeals(player);
         if (party.Enabled && FrameWanted(party))
         {
@@ -393,6 +493,7 @@ public sealed partial class Overlay
     // Déverrouillé : un exemple à la place d'une rangée vide, pour la voir et la déplacer.
     private static void SampleEffects(UnitFrameConfig config, FrameUnit unit)
     {
+        if (unit.Shield <= 0 && !unit.Dead) unit.Shield = 0.15f;
         if (unit.Buffs.Count == 0) AddEffects(config.Buffs, unit.Buffs, (158u, 14f), (297u, 22f));
         if (unit.Debuffs.Count == 0) AddEffects(config.Debuffs, unit.Debuffs, (18u, 9f), (1200u, 18f));
     }
@@ -532,7 +633,8 @@ public sealed partial class Overlay
     {
         var members = cooldownBook.Members();
         if (!Config.Locked && (config.Preview || (members.Count <= 1 && !config.ShowSolo)))
-            return CooldownBook.PreviewJobs.Take(config.Preview && config.PreviewFull ? 8 : 4).Select((job, i) => SampleUnit(config, player, i, job, false)).ToList();
+            return PartyOrder(CooldownBook.PreviewJobs.Take(config.Preview && config.PreviewFull ? 8 : 4).Select((job, i) => (Job: job, Index: i)), m => m.Job, m => m.Index == 0)
+                .Select(m => SampleUnit(config, player, m.Index, m.Job, false)).ToList();
         if (members.Count <= 1 && !config.ShowSolo) return new List<FrameUnit>();
 
         // Joueurs visés par un ennemi en combat.
@@ -542,9 +644,9 @@ public sealed partial class Overlay
 
         var units = new List<FrameUnit>();
         var group = GroupManager.Instance()->GetGroup(false);
-        for (var i = 0; i < members.Count; i++)
+        // Le numéro reste celui de la liste du jeu : son menu s'en sert.
+        foreach (var (member, i) in PartyOrder(members.Select((m, i) => (Member: m, Index: i)), m => m.Member.Job, m => m.Member.Self))
         {
-            var member = members[i];
             var there = member.Self ? player : Plugin.Objects.SearchByEntityId(member.Id);
             if (there != null && there.Address != nint.Zero)
             {
@@ -674,17 +776,17 @@ public sealed partial class Overlay
 
     private static byte RoleOf(uint job) => job != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(job, out var row) ? row.Role : (byte)0;
 
-    private static void ColorFrame(UnitFrameConfig config, FrameUnit unit, Func<PlateRule, bool> holds)
+    private void ColorFrame(UnitFrameConfig config, FrameUnit unit, Func<PlateRule, bool> holds)
     {
         var role = unit.Hostile ? (byte)0 : RoleOf(unit.Job);
-        unit.Color = unit.Hostile ? config.Color : role == 0 && !unit.Player ? config.FriendColor : config.ColorMode switch
+        unit.Color = config.ColorMode == FrameColor.Dark ? config.DarkColor : unit.Hostile ? config.Color : role == 0 && !unit.Player ? config.FriendColor : config.ColorMode switch
         {
-            FrameColor.Job => MeterWindow.JobColorById(unit.Job) ?? config.FriendColor,
+            FrameColor.Job => JobTints.Of(unit.Job) ?? config.FriendColor,
             FrameColor.Role => role switch { 1 => config.TankColor, 4 => config.HealerColor, 2 or 3 => config.DpsColor, _ => config.FriendColor },
             _ => config.FriendColor,
         };
         unit.NameColor = config.Name.Color;
-        var marked = unit.IsTarget && config.TargetBorder;
+        var marked = unit.IsTarget && config.TargetBorder && config != Config.PlayerFrame;
         unit.BorderColor = marked ? config.TargetBorderColor : config.BorderColor;
         unit.BorderWidth = marked ? config.TargetBorderWidth : config.Border ? config.BorderWidth : 0;
 
@@ -740,14 +842,10 @@ public sealed partial class Overlay
         var mana = hasMana && !config.ManaApart ? MathF.Min(size.Y / 2, MathF.Round(config.ManaHeight * scale)) : 0;
         var low = new Vector2(max.X, max.Y - mana);
         var life = unit.MaxHp > 0 ? Math.Clamp(unit.Hp / unit.MaxHp, 0, 1) : unit.Object is IBattleChara || unit.Far ? 0 : 1;
-        draw.AddRectFilled(min, max, ImGui.GetColorU32(gone ? ((PartyFrameConfig)config).AwayColor : config.BackColor));
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(gone ? ((PartyFrameConfig)config).AwayColor : config.Back));
         if (!gone) PlateFill(config.Texture, min, low, life, unit.Color);
         if (!gone) life = DrawHeals(config, unit, min, low, life);
-        if (unit.Shield > 0 && !unit.Dead && !gone)
-        {
-            var from = MathF.Min(life, 1 - MathF.Min(1, unit.Shield));
-            draw.AddRectFilled(new Vector2(min.X + size.X * from, min.Y), new Vector2(min.X + size.X * MathF.Min(1, from + unit.Shield), low.Y), ImGui.GetColorU32(config.ShieldColor));
-        }
+        if (!unit.Dead && !gone) DrawShield(config.Shield, config.ShieldColor, unit.Shield, life, min, low, scale);
 
         if (mana > 0) PlateFill(config.Texture, new Vector2(min.X, low.Y), max, Math.Clamp(unit.Mp / unit.MaxMp, 0, 1), config.ManaColor);
         if (unit.Far && !gone && config.RangeDark > 0) draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
@@ -758,7 +856,7 @@ public sealed partial class Overlay
         {
             manaSize = new Vector2(MathF.Round(config.ManaWidth * scale), MathF.Max(2, MathF.Round(config.ManaHeight * scale)));
             manaAt = new Vector2(min.X + Snap((size.X - manaSize.X) / 2 + config.ManaX * scale), max.Y + Snap(config.ManaY * scale));
-            draw.AddRectFilled(manaAt, manaAt + manaSize, ImGui.GetColorU32(config.BackColor));
+            draw.AddRectFilled(manaAt, manaAt + manaSize, ImGui.GetColorU32(config.Back));
             PlateFill(config.Texture, manaAt, manaAt + manaSize, Math.Clamp(unit.Mp / unit.MaxMp, 0, 1), config.ManaColor);
             if (unit.Far && config.RangeDark > 0) draw.AddRectFilled(manaAt, manaAt + manaSize, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
             if (config.ManaBorder) PlateBorder(manaAt, manaAt + manaSize, config.ManaBorderWidth * scale, config.ManaBorderColor);
@@ -802,6 +900,23 @@ public sealed partial class Overlay
         if (config.ShowCast && unit.Cast is { } cast) DrawFrameCast(config, cast, source, min, max, scale);
     }
 
+    // Bouclier sur la barre de vie. À la suite de la vie, il recule quand il n'a plus la place.
+    private static void DrawShield(ShieldLook look, Vector4 color, float shield, float life, Vector2 min, Vector2 max, float scale)
+    {
+        if (!look.Show || shield <= 0) return;
+        shield = MathF.Min(1, shield);
+        var from = look.Place switch { ShieldPlace.FromLeft => 0, ShieldPlace.FromRight => 1 - shield, _ => MathF.Min(life, 1 - shield) };
+        var wide = max.X - min.X;
+        var full = max.Y - min.Y;
+        var high = Math.Clamp(Snap(full * look.Height / 100f), MathF.Min(1, full), full);
+        var top = min.Y + Snap(look.Side switch { Align.Start => 0, Align.Center => (full - high) / 2, _ => full - high });
+        Vector2 a = new(min.X + wide * from, top), b = new(min.X + wide * (from + shield), top + high);
+        var draw = ImGui.GetWindowDrawList();
+        if (look.Texture.Length > 0 && BarsOverlay.BarTexture(look.Texture) is { } texture) draw.AddImage(texture.Handle, a, b, new Vector2(from, 0), new Vector2(from + shield, 1), ImGui.GetColorU32(color));
+        else draw.AddRectFilled(a, b, ImGui.GetColorU32(color));
+        if (look.Border) PlateBorder(a, b, look.BorderWidth * scale, look.BorderColor);
+    }
+
     // Coin haut gauche d'un élément posé contre un cadre, ou dedans.
     private static Vector2 Spot(FramePlace place, Align align, Vector2 min, Vector2 size, Vector2 item, float gap)
     {
@@ -840,7 +955,7 @@ public sealed partial class Overlay
         }
 
         var to = from + size;
-        draw.AddRectFilled(from, to, ImGui.GetColorU32(config.BackColor));
+        draw.AddRectFilled(from, to, ImGui.GetColorU32(config.Back));
         PlateFill(config.Texture, from, to, Math.Clamp(cast.Now / cast.Total, 0, 1), cast.Interruptible ? config.InterruptColor : config.CastColor);
         if (config.Border) PlateBorder(from, to, config.BorderWidth * scale, config.BorderColor);
         CastTexts(source, config.CastTag ?? "[sort]", config.CastTimeTag ?? "[temps]", from, size, pad, 1, config.ShowCastName ? config.Cast : null, config.CastNameAlign, config.ShowCastTime ? config.CastTime : null, config.CastTimeAlign);

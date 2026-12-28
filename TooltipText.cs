@@ -50,7 +50,7 @@ public static class TooltipText
     }
 
     // Dessine le texte avec retour à la ligne aux mots, dans la fenêtre courante (par exemple une infobulle).
-    public static void Draw(string text, float width)
+    public static void Draw(string text, float width, Vector4 edge = default, int thick = 0)
     {
         var draw = ImGui.GetWindowDrawList();
         var start = ImGui.GetCursorScreenPos();
@@ -70,6 +70,8 @@ public static class TooltipText
                     var space = string.IsNullOrWhiteSpace(word);
                     if (x > 0 && !space && x + size.X > width) { x = 0; y += lineHeight; }
                     if (x == 0 && space) continue;
+                    for (var ring = thick; ring > 0 && !space; ring--)
+                        foreach (var offset in Overlay.Around) draw.AddText(start + new Vector2(x, y) + offset * ring, ImGui.GetColorU32(edge), word);
                     draw.AddText(start + new Vector2(x, y), ImGui.GetColorU32(color), word);
                     x += size.X;
                     maxX = MathF.Max(maxX, x);

@@ -151,8 +151,7 @@ public sealed partial class SettingsWindow
             Ui.Row("Nom des joueurs");
             var names = c.ShowNames;
             if (Ui.Switch(ref names)) { c.ShowNames = names; touched = true; }
-            var size = c.NameSize;
-            if (Ui.Box(ref size, 10, 40)) { c.NameSize = size; touched = true; }
+            Style(c.Names());
             Ui.EndRow();
             Num("Écart des joueurs", c.RowGap, 0, 60, v => c.RowGap = v);
         }
@@ -210,8 +209,17 @@ public sealed partial class SettingsWindow
             Tog("Icône en gris", c.GrayCooling, v => c.GrayCooling = v);
             Num("Opacité", c.CoolingAlpha, 10, 100, v => c.CoolingAlpha = v, format: "%d %%");
             var time = c.Time(Config);
-            var look = new TextLook { OwnFont = false, OwnColor = false, OwnOutline = false, Font = Config.CooldownFont, Color = Config.CooldownColor, Outline = Config.CooldownOutline, OutlineColor = Config.CooldownOutlineColor, OutlineWidth = Config.CooldownOutlineWidth, Size = time.Size, X = time.X, Y = time.Y };
-            if (TextRow("Temps", c.ShowTime, v => c.ShowTime = v, look, "Police, couleur et contour : ceux de « Toutes les icônes ».")) (c.TimeSize, c.TimeX, c.TimeY) = (look.Size, look.X, look.Y);
+            var look = new TextLook { OwnColor = false, Font = c.TimeFont ?? Config.CooldownFont, Color = Config.CooldownColor, Outline = c.TimeOutline ?? Config.CooldownOutline, OutlineColor = c.TimeOutlineColor ?? Config.CooldownOutlineColor, OutlineWidth = c.TimeOutlineWidth ?? Config.CooldownOutlineWidth, Size = time.Size, X = time.X, Y = time.Y };
+            if (TextRow("Temps", c.ShowTime, v => c.ShowTime = v, look, "Couleurs : celles de « Toutes les icônes »."))
+            {
+                (c.TimeSize, c.TimeX, c.TimeY) = (look.Size, look.X, look.Y);
+                // Seulement ce qui a changé : le reste continue de suivre « Toutes les icônes ».
+                if (look.Font != (c.TimeFont ?? Config.CooldownFont)) c.TimeFont = look.Font;
+                if (look.Outline != (c.TimeOutline ?? Config.CooldownOutline)) c.TimeOutline = look.Outline;
+                if (look.OutlineWidth != (c.TimeOutlineWidth ?? Config.CooldownOutlineWidth)) c.TimeOutlineWidth = look.OutlineWidth;
+                if (look.OutlineColor != (c.TimeOutlineColor ?? Config.CooldownOutlineColor)) c.TimeOutlineColor = look.OutlineColor;
+            }
+
             TextRow("Charges", null, null, c.ChargeText());
             Ui.EndCard();
         }
@@ -304,10 +312,10 @@ public sealed partial class SettingsWindow
                 Num("Décalage Y", c.OffsetY, -200, 200, v => c.OffsetY = v);
                 One("Couleur", c.Color, v => c.Color = v, "Ennemi en combat. Les conditions de l'onglet « Couleurs » passent avant.");
                 One("Fond", c.BackColor, v => c.BackColor = v);
-                One("Bouclier", c.ShieldColor, v => c.ShieldColor = v);
                 Texture(c.Texture, v => c.Texture = v);
                 Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
                 Ui.EndCard();
+                ShieldCard(c.Shield, c.ShieldColor, v => c.ShieldColor = v);
                 Ui.SecondColumn();
                 Ui.Card("Ma cible");
                 Num("Taille", c.TargetScale, 50, 250, v => c.TargetScale = v, format: "%d %%");
@@ -433,7 +441,7 @@ public sealed partial class SettingsWindow
             var bar = at + new Vector2(size.X * (0.25f + 0.5f * i) - width / 2, size.Y * 0.55f - c.Height / 2f);
             draw.AddRectFilled(bar, bar + new Vector2(width, c.Height), ImGui.GetColorU32(c.BackColor));
             draw.AddRectFilled(bar, bar + new Vector2(width * 0.7f, c.Height), ImGui.GetColorU32(i == 0 ? c.Color : c.IdleColor));
-            if (c.Border) draw.AddRect(bar - Vector2.One, bar + new Vector2(width, c.Height) + Vector2.One, ImGui.GetColorU32(c.BorderColor), 0, ImDrawFlags.None, c.BorderWidth);
+            if (c.Border) Overlay.PlateBorder(bar, bar + new Vector2(width, c.Height), c.BorderWidth, c.BorderColor, draw);
         }
 
         ImGui.Dummy(size);

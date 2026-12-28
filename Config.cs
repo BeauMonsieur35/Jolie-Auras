@@ -253,6 +253,7 @@ public sealed class Config : IPluginConfiguration
     public PartyFrameConfig PartyFrames { get; set; } = new();
     // Style de départ des cadres Joueur et Groupe déjà appliqué (une seule fois).
     public bool FramesStyled { get; set; }
+    public bool TargetsStyled { get; set; }
     public UnitFrameConfig TargetFrame { get; set; } = UnitFrameConfig.ForTarget();
     public UnitFrameConfig TargetTargetFrame { get; set; } = UnitFrameConfig.Small(1240, 640);
     public UnitFrameConfig FocusFrame { get; set; } = UnitFrameConfig.Small(1240, 560);
@@ -342,6 +343,15 @@ public sealed class Config : IPluginConfiguration
     public bool MeterHidden { get; set; }
     // Panneau des jobs affiché (bouton de la mini-carte, croix de la fenêtre ou /ja jobs).
     public bool JobPanel { get; set; }
+    // Couleurs de job changées (abréviation anglaise) ; les autres gardent celle de départ.
+    public Dictionary<string, Vector4>? JobColors { get; set; }
+    // Contour des textes du panneau des jobs et de l'infobulle.
+    public bool JobOutline { get; set; }
+    public int JobOutlineWidth { get; set; } = 1;
+    public Vector4 JobOutlineColor { get; set; } = new(0, 0, 0, 1);
+    public bool TipOutline { get; set; }
+    public int TipOutlineWidth { get; set; } = 1;
+    public Vector4 TipOutlineColor { get; set; } = new(0, 0, 0, 1);
     public bool MeterElementColors { get; set; } = true;
     public bool MeterShowRank { get; set; } = true;
     public bool MeterJobIcons { get; set; } = true;

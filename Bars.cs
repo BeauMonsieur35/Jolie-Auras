@@ -673,7 +673,7 @@ public sealed class BarsOverlay : IDisposable
                     for (var i = 1; i < count; i++)
                     {
                         var x = Start(i);
-                        draw.AddLine(new Vector2(x, left.Y), new Vector2(x, end.Y), lineColor, lineThickness);
+                        Overlay.UprightLine(draw, x, left.Y, end.Y, lineThickness, lineColor);
                     }
                 }
             }
@@ -722,7 +722,7 @@ public sealed class BarsOverlay : IDisposable
                     for (var i = 1; i < Math.Min(bar.SplitCount, 60); i++)
                     {
                         var x = left.X + inner * i / bar.SplitCount;
-                        draw.AddLine(new Vector2(x, left.Y), new Vector2(x, end.Y), line, thickness);
+                        Overlay.UprightLine(draw, x, left.Y, end.Y, thickness, line);
                     }
                 }
             }

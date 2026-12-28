@@ -81,7 +81,7 @@ public sealed partial class MeterWindow
         return "";
     }
 
-    private Vector4 JobColorOf(LogPlayer player) => JobColors.TryGetValue(JobOf(player), out var c) ? c : Ui.Gold;
+    private Vector4 JobColorOf(LogPlayer player) => JobTints.Of(JobOf(player)) ?? Ui.Gold;
 
     private void DrawJournal()
     {
@@ -272,9 +272,9 @@ public sealed partial class MeterWindow
         var total = skills.Sum(s => s.Amount);
         var ranked = skills.Sum(s => Rank(s, mode));
         var rateName = mode == 1 ? "HPS" : mode == 2 ? "par s" : "DPS";
-        ImGui.TextColored(JobColorOf(player), player.Name.ToUpperInvariant());
+        Say(JobColorOf(player), player.Name.ToUpperInvariant());
         ImGui.SameLine();
-        ImGui.TextColored(Ui.Muted, mode == 1
+        Say(Ui.Muted, mode == 1
             ? $"{Short((float)ranked)} effectif   {Short((float)(ranked / seconds))} HPS effectif   ({Short((float)total)} brut)"
             : $"{Short((float)total)}   {Short((float)(total / seconds))} {rateName}");
 
@@ -349,9 +349,9 @@ public sealed partial class MeterWindow
 
         var head = ImGui.GetCursorScreenPos();
         var headDraw = ImGui.GetWindowDrawList();
-        headDraw.AddText(head + new Vector2(4 * scale, 0), ImGui.GetColorU32(Ui.Muted), "Compétence");
+        SayAt(headDraw, head + new Vector2(4 * scale, 0), Ui.Muted, "Compétence");
         for (var k = 0; k < headers.Length; k++)
-            headDraw.AddText(head + new Vector2(ColumnEnd(k) - ImGui.CalcTextSize(headers[k]).X, 0), ImGui.GetColorU32(Ui.Muted), headers[k]);
+            SayAt(headDraw, head + new Vector2(ColumnEnd(k) - ImGui.CalcTextSize(headers[k]).X, 0), Ui.Muted, headers[k]);
         ImGui.Dummy(new Vector2(fullWidth, ImGui.GetTextLineHeight() + 2 * scale));
 
         if (ImGui.BeginChild("##journalrows", new Vector2(fullWidth + ImGui.GetStyle().ScrollbarSize, 0), false))
@@ -404,7 +404,7 @@ public sealed partial class MeterWindow
             if (avoided.Count > 0)
             {
                 ImGui.Dummy(new Vector2(fullWidth, 6 * scale));
-                ImGui.TextColored(Ui.Gold, "Dégâts réduits (estimation, en plus des soins)");
+                Say(Ui.Gold, "Dégâts réduits (estimation, en plus des soins)");
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("Dégâts que le groupe n'a pas subis grâce aux réductions de ce joueur, calculés comme sur FFLogs.\nACT ne donne pas ce chiffre : il n'est donc pas ajouté au total des soins.\nTouches : nombre de coups réduits.");
                 for (var i = 0; i < avoided.Count; i++)
                 {

@@ -264,8 +264,7 @@ public sealed partial class Overlay
                 if (framed) DrawPart(iconAt, new Vector2(icon), 0, 0, tint);
                 if (config.IconBorder)
                 {
-                    var thick = MathF.Max(1, MathF.Round(config.IconBorderWidth * scale));
-                    draw.AddRect(iconAt - new Vector2(thick / 2), iconEnd + new Vector2(thick / 2), ImGui.GetColorU32(config.IconBorderColor), 0, ImDrawFlags.None, thick);
+                    PlateBorder(iconAt, iconEnd, config.IconBorderWidth * scale, config.IconBorderColor);
                 }
             }
 
@@ -328,9 +327,7 @@ public sealed partial class Overlay
             draw.AddRectFilled(new Vector2(MathF.Max(min.X, end.X - half), min.Y), new Vector2(MathF.Min(max.X, end.X + half), max.Y), ImGui.GetColorU32(config.SparkColor));
         }
 
-        if (!config.Border) return;
-        var thick = MathF.Max(1, MathF.Round(config.BorderWidth * ImGuiHelpers.GlobalScale));
-        draw.AddRect(min - new Vector2(thick / 2), max + new Vector2(thick / 2), ImGui.GetColorU32(config.BorderColor), 0, ImDrawFlags.None, thick);
+        if (config.Border) PlateBorder(min, max, config.BorderWidth * ImGuiHelpers.GlobalScale, config.BorderColor, draw);
     }
 
     private static string TimerText(TimerBarConfig config, float now, float total)

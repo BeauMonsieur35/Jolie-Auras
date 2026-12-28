@@ -57,11 +57,11 @@ public sealed partial class MeterWindow
 
     private void DrawDeath(LogDeath death, float scale)
     {
-        ImGui.TextColored(Ui.Gold, death.Name.ToUpperInvariant());
+        Say(Ui.Gold, death.Name.ToUpperInvariant());
         ImGui.SameLine();
-        ImGui.TextColored(Ui.Muted, $"{death.Fight}   à {Clock(death.At)}");
+        Say(Ui.Muted, $"{death.Fight}   à {Clock(death.At)}");
         var last = death.Events.LastOrDefault(e => !e.Heal && e.Amount > 0);
-        ImGui.TextUnformatted(last == null ? "Aucun coup reçu juste avant : chute ou mort instantanée."
+        Say(ImGui.GetStyle().Colors[(int)ImGuiCol.Text], last == null ? "Aucun coup reçu juste avant : chute ou mort instantanée."
             : $"Dernier coup : {last.Name}{(last.Source.Length > 0 ? $" de {last.Source}" : "")}, {Short((float)last.Amount)} pour {Short((float)last.Hp)} PV restants");
         ImGui.Spacing();
         if (death.Events.Count == 0) return;
@@ -77,14 +77,14 @@ public sealed partial class MeterWindow
         foreach (var title in new[] { "Temps", "Action", "De", "Montant", "PV avant" })
         {
             ImGui.TableNextColumn();
-            ImGui.TextColored(Ui.Muted, title);
+            Say(Ui.Muted, title);
         }
 
         foreach (var e in death.Events)
         {
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted($"-{e.Before.ToString("0.0", CultureInfo.InvariantCulture)} s");
+            Say(ImGui.GetStyle().Colors[(int)ImGuiCol.Text], $"-{e.Before.ToString("0.0", CultureInfo.InvariantCulture)} s");
             ImGui.TableNextColumn();
             uint icon = 0;
             if (e.Id != 0 && e.Status) icon = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(e.Id, out var status) ? status.Icon : 0;
@@ -95,13 +95,13 @@ public sealed partial class MeterWindow
                 ImGui.SameLine(0, 4 * scale);
             }
 
-            ImGui.TextUnformatted(e.Name);
+            Say(ImGui.GetStyle().Colors[(int)ImGuiCol.Text], e.Name);
             ImGui.TableNextColumn();
-            ImGui.TextColored(Ui.Muted, e.Source);
+            Say(Ui.Muted, e.Source);
             ImGui.TableNextColumn();
-            ImGui.TextColored(e.Heal ? HealColor : HitColor, (e.Heal ? "+" : "-") + Short((float)e.Amount));
+            Say(e.Heal ? HealColor : HitColor, (e.Heal ? "+" : "-") + Short((float)e.Amount));
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(e.MaxHp > 0 ? $"{Short((float)e.Hp)}  ({e.Hp / e.MaxHp * 100:0}%)" : "-");
+            Say(ImGui.GetStyle().Colors[(int)ImGuiCol.Text], e.MaxHp > 0 ? $"{Short((float)e.Hp)}  ({e.Hp / e.MaxHp * 100:0}%)" : "-");
         }
 
         ImGui.EndTable();
@@ -112,7 +112,7 @@ public sealed partial class MeterWindow
     {
         if (!ImGui.BeginChild("##journaleffects", Vector2.Zero, false)) { ImGui.EndChild(); return; }
         seconds = Math.Max(1, seconds);
-        ImGui.TextColored(JobColorOf(player), player.Name.ToUpperInvariant());
+        Say(JobColorOf(player), player.Name.ToUpperInvariant());
         var effects = player.Effects.Values.Where(e => e.Active > 0.5).OrderByDescending(e => e.Active).ThenBy(e => e.Name, StringComparer.CurrentCulture).ToList();
         if (effects.Count == 0) ImGui.TextDisabled("Aucun effet posé pendant ce combat.");
         Section("Sur les ennemis (DoT et débuffs)", effects.Where(e => e.Enemy).ToList(), new Vector4(0.85f, 0.45f, 0.35f, 1));
@@ -131,9 +131,9 @@ public sealed partial class MeterWindow
             float End(int k) => width - (headers.Length - 1 - k) * column - 4 * scale;
 
             var head = ImGui.GetCursorScreenPos();
-            draw.AddText(head, ImGui.GetColorU32(Ui.Gold), title);
+            SayAt(draw, head, Ui.Gold, title);
             for (var k = 0; k < headers.Length; k++)
-                draw.AddText(head + new Vector2(End(k) - ImGui.CalcTextSize(headers[k]).X, 0), ImGui.GetColorU32(Ui.Muted), headers[k]);
+                SayAt(draw, head + new Vector2(End(k) - ImGui.CalcTextSize(headers[k]).X, 0), Ui.Muted, headers[k]);
             ImGui.Dummy(new Vector2(width, ImGui.GetTextLineHeight() + 2 * scale));
 
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 1 * scale));
@@ -200,18 +200,18 @@ public sealed partial class MeterWindow
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 10) * scale);
         ImGui.BeginTooltip();
         var left = ImGui.GetCursorPosX();
-        ImGui.TextColored(color, c.Name);
+        Say(color, c.Name);
         ImGui.SameLine(left + width - ImGui.CalcTextSize(c.Job).X);
-        ImGui.TextColored(Ui.Muted, c.Job);
+        Say(Ui.Muted, c.Job);
         foreach (var (title, lines) in blocks)
         {
             ImGui.Separator();
-            ImGui.TextColored(Ui.Gold, title);
+            Say(Ui.Gold, title);
             foreach (var (label, value) in lines)
             {
-                ImGui.TextColored(Ui.Muted, label);
+                Say(Ui.Muted, label);
                 ImGui.SameLine(left + width - ImGui.CalcTextSize(value).X);
-                ImGui.TextUnformatted(value);
+                Say(ImGui.GetStyle().Colors[(int)ImGuiCol.Text], value);
             }
         }
 

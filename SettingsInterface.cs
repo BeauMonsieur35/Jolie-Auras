@@ -114,9 +114,13 @@ public sealed partial class SettingsWindow
         Num("Pas de la grille", Config.GridSize, 20, 200, v => Config.GridSize = v);
         Num("Aimant des groupes", Config.GroupSnap, 0, 60, v => Config.GroupSnap = v, "Distance à laquelle deux groupes se collent. 0 : aucun aimant.");
         Ui.EndCard();
+        Ui.Card("Panneau des jobs");
+        Edge("Contour du texte", Config.JobOutline, v => Config.JobOutline = v, Config.JobOutlineWidth, 4, v => Config.JobOutlineWidth = v, Config.JobOutlineColor, v => Config.JobOutlineColor = v);
+        Ui.EndCard();
         Ui.SecondColumn();
         if (TogCard("Infobulle", Config.Tooltips, v => Config.Tooltips = v, "Au survol des icônes : nom, recharge, coût et description. Celle du jeu ne s'affiche plus."))
         {
+            Edge("Contour du texte", Config.TipOutline, v => Config.TipOutline = v, Config.TipOutlineWidth, 4, v => Config.TipOutlineWidth = v, Config.TipOutlineColor, v => Config.TipOutlineColor = v);
             Ui.Note("Couleurs des termes :");
             void Term(string text, Vector4 color) => ImGui.TextColored(color, text);
             Term("Dégâts, puissance", TooltipText.Damage);
@@ -137,6 +141,22 @@ public sealed partial class SettingsWindow
         Tog("Ancien design", Config.OldSettings, v => Config.OldSettings = v, "Revient à l'ancienne présentation de cette fenêtre. Un bouton en haut permet de retrouver celle-ci.");
         Ui.EndCard();
         Ui.Join();
+
+        if (Ui.CardButton("Couleurs des jobs", "Par défaut", "Dans les cadres, le journal de combat et le journal détaillé.")) { Config.JobColors = null; touched = true; }
+        foreach (var (role, jobs) in JobTints.Rows)
+        {
+            Ui.Row(role);
+            // De droite à gauche : la couleur, puis l'icône devant elle.
+            foreach (var (job, id) in jobs.Reverse())
+            {
+                Tint(JobTints.Of(job) ?? Ui.Muted, v => (Config.JobColors ??= new Dictionary<string, Vector4>())[job] = v, job);
+                Ui.Picture(Plugin.Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(62100 + id)).GetWrapOrEmpty().Handle);
+            }
+
+            Ui.EndRow();
+        }
+
+        Ui.EndCard();
     }
 
     private void DrawProfilePage()

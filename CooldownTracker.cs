@@ -55,6 +55,8 @@ public sealed class CdConfig
     public Vector2 Position { get; set; } = new(300, 300);
     public bool ShowNames { get; set; } = true;
     public int NameSize { get; set; } = 18;
+    public CdText? NameText { get; set; }
+    public CdText Names() => NameText ??= new CdText { Font = "Axis", Points = NameSize };
     public int RowGap { get; set; } = 6;
 
     // Accroché à DelvUI : un sort actif monte au milieu de la barre de vie, et revient dans sa rangée pour la recharge.
@@ -96,6 +98,11 @@ public sealed class CdConfig
     public int TimeSize { get; set; }
     public int? TimeX { get; set; }
     public int? TimeY { get; set; }
+    // Police et contour du temps de recharge (nuls : ceux de « Toutes les icônes »).
+    public string? TimeFont { get; set; }
+    public bool? TimeOutline { get; set; }
+    public int? TimeOutlineWidth { get; set; }
+    public Vector4? TimeOutlineColor { get; set; }
 
     public (int Size, int X, int Y) Time(Config from)
     {
@@ -430,6 +437,7 @@ public sealed partial class Overlay
 
         var viewport = ImGui.GetMainViewport();
         var scale = ImGuiHelpers.GlobalScale;
+        if (config.Anchored && Config.PartyFrames.Enabled) members = PartyOrder(members, m => m.Job, m => m.Self);
         var frames = !config.Anchored ? null : Config.PartyFrames.Enabled ? PartySpots(members.Count) : DelvAnchors.PartyFrames(members.Count, viewport.Size);
 
         ImGuiHelpers.ForceNextWindowMainViewport();
@@ -445,7 +453,7 @@ public sealed partial class Overlay
             var free = viewport.Pos + config.Position;
             var names = 0f;
             if (frames == null && config.ShowNames)
-                using (fonts.Push("Axis", GameFontFamily.Axis, config.NameSize, Config.ExpresswayPath))
+                using (fonts.Push(config.Names().Font, GameFontFamily.Axis, Math.Clamp(config.Names().Points, 8, 80), Config.ExpresswayPath))
                     names = members.Max(m => ImGui.CalcTextSize(m.Name).X) + 8 * scale;
 
             var onBar = frames != null && config.ActiveOnBar;
@@ -473,8 +481,11 @@ public sealed partial class Overlay
                 {
                     if (list.Count == 0 && config.Visibility != 0) { top += height + config.RowGap * scale; continue; }
                     if (config.ShowNames)
-                        using (fonts.Push("Axis", GameFontFamily.Axis, config.NameSize, Config.ExpresswayPath))
-                            Outlined(new Vector2(free.X, top + (icon - ImGui.GetTextLineHeight()) / 2), member.Name, new Vector4(0, 0, 0, 1), 1, Vector4.One);
+                        using (fonts.Push(config.Names().Font, GameFontFamily.Axis, Math.Clamp(config.Names().Points, 8, 80), Config.ExpresswayPath))
+                        {
+                            var named = config.Names();
+                            Outlined(new Vector2(free.X + named.X, top + MathF.Round((icon - ImGui.GetTextLineHeight()) / 2) + named.Y), member.Name, named.OutlineColor, named.Outline ? named.OutlineWidth : 0, named.Color);
+                        }
                 }
                 else if (i >= frames.Count) break;
 
@@ -575,12 +586,12 @@ public sealed partial class Overlay
         void Write(float time, CdText? style)
         {
             var own = config.Time(Config);
-            using var font = fonts.Push(style?.Font ?? Config.CooldownFont, GameFontFamily.TrumpGothic, style != null ? Math.Clamp(style.Points, 8, 80) : own.Size * CooldownSize(time), Config.ExpresswayPath);
+            using var font = fonts.Push(style?.Font ?? config.TimeFont ?? Config.CooldownFont, GameFontFamily.TrumpGothic, style != null ? Math.Clamp(style.Points, 8, 80) : own.Size * CooldownSize(time), Config.ExpresswayPath);
             var seconds = (int)MathF.Ceiling(time);
             var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
             var color = style?.Color ?? CooldownColor(time);
-            var outline = style?.Outline ?? Config.CooldownOutline ? style?.OutlineWidth ?? Config.CooldownOutlineWidth : 0;
-            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + new Vector2(style?.X ?? own.X, style?.Y ?? own.Y) * (size.X / 44f), text, style?.OutlineColor ?? Config.CooldownOutlineColor, outline, color);
+            var outline = style?.Outline ?? config.TimeOutline ?? Config.CooldownOutline ? style?.OutlineWidth ?? config.TimeOutlineWidth ?? Config.CooldownOutlineWidth : 0;
+            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + new Vector2(style?.X ?? own.X, style?.Y ?? own.Y) * (size.X / 44f), text, style?.OutlineColor ?? config.TimeOutlineColor ?? Config.CooldownOutlineColor, outline, color);
         }
     }
 

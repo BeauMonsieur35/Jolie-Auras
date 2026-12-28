@@ -75,7 +75,7 @@ public sealed partial class SettingsWindow
         {
             ImGui.TextDisabled("Déverrouille pour le déplacer à la souris.");
             Check("Nom des joueurs", c.ShowNames, v => c.ShowNames = v);
-            if (c.ShowNames) Number("Taille du nom", c.NameSize, 10, 40, v => c.NameSize = v);
+            if (c.ShowNames) Number("Taille du nom", c.Names().Points, 10, 40, v => c.Names().Points = v);
             Number("Espace entre les joueurs", c.RowGap, 0, 60, v => c.RowGap = v);
         }
 

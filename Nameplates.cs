@@ -71,6 +71,7 @@ public sealed class NameplateConfig
     public Vector4 IdleColor { get; set; } = new(0.83f, 0.69f, 0.24f, 1f);
     public Vector4 BackColor { get; set; } = new(0x3B / 255f, 0x3B / 255f, 0x3F / 255f, 0.9f);
     public Vector4 ShieldColor { get; set; } = new(1, 1, 1, 0.35f);
+    public ShieldLook Shield { get; set; } = new();
     public bool Border { get; set; } = true;
     public int BorderWidth { get; set; } = 1;
     public Vector4 BorderColor { get; set; } = new(0, 0, 0, 1);
@@ -699,7 +700,7 @@ public sealed partial class Overlay
         var plate = new Plate
         {
             Foot = viewport.Pos + new Vector2(viewport.Size.X / 2, viewport.Size.Y * 0.3f),
-            Name = "Ennemi d'exemple", Victim = "Ma cible", CastTarget = "Cible du sort", Distance = 12, Level = level, Hp = 54000, MaxHp = 100000, IsTarget = target, InCombat = fighting, Scale = target ? config.TargetScale / 100f : 1,
+            Name = "Ennemi d'exemple", Victim = "Ma cible", CastTarget = "Cible du sort", Distance = 12, Level = level, Hp = 54000, MaxHp = 100000, Shield = 0.15f, IsTarget = target, InCombat = fighting, Scale = target ? config.TargetScale / 100f : 1,
             Cast = !fighting ? null : ("Incantation", 0, (float)(ImGui.GetTime() % 3), 3, true),
         };
         if (config.MarkerQuest) plate.Badges.Add(71201);
@@ -813,11 +814,7 @@ public sealed partial class Overlay
         var life = Math.Clamp(plate.Hp / plate.MaxHp, 0, 1);
         draw.AddRectFilled(min, max, ImGui.GetColorU32(config.BackColor));
         PlateFill(config.Texture, min, max, life, plate.Color);
-        if (plate.Shield > 0)
-        {
-            var from = MathF.Min(life, 1 - MathF.Min(1, plate.Shield));
-            draw.AddRectFilled(new Vector2(min.X + size.X * from, min.Y), new Vector2(min.X + size.X * MathF.Min(1, from + plate.Shield), max.Y), ImGui.GetColorU32(config.ShieldColor));
-        }
+        DrawShield(config.Shield, config.ShieldColor, plate.Shield, life, min, max, global);
 
         PlateBorder(min, max, plate.BorderWidth * global, plate.BorderColor);
 
@@ -954,11 +951,21 @@ public sealed partial class Overlay
         else ImGui.GetWindowDrawList().AddRectFilled(min, end, ImGui.GetColorU32(color));
     }
 
-    private static void PlateBorder(Vector2 min, Vector2 max, float width, Vector4 color)
+    // La bordure de tous les modules. Le trait tombe sur des pixels entiers, du côté intérieur : à cheval sur deux pixels, il serait gris et flou.
+    public static void PlateBorder(Vector2 min, Vector2 max, float width, Vector4 color, ImDrawListPtr? list = null)
     {
         if (width <= 0) return;
         var thick = MathF.Max(1, MathF.Round(width));
-        ImGui.GetWindowDrawList().AddRect(min - new Vector2(thick / 2), max + new Vector2(thick / 2), ImGui.GetColorU32(color), 0, ImDrawFlags.None, thick);
+        var inset = new Vector2((thick - 1) / 2);
+        (list ?? ImGui.GetWindowDrawList()).AddRect(new Vector2(Snap(min.X), Snap(min.Y)) + inset, new Vector2(Snap(max.X), Snap(max.Y)) - inset, ImGui.GetColorU32(color), 0, ImDrawFlags.None, thick);
+    }
+
+    // Trait vertical net, centré sur x.
+    public static void UprightLine(ImDrawListPtr draw, float x, float top, float low, float width, uint color)
+    {
+        var thick = MathF.Max(1, MathF.Round(width));
+        var from = Snap(x) - MathF.Floor(thick / 2);
+        draw.AddRectFilled(new Vector2(from, top), new Vector2(from + thick, low), color);
     }
 
     private static string PlateNumber(float value) => (value >= 1_000_000 ? (value / 1_000_000).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "M"

@@ -126,7 +126,7 @@ public sealed partial class Overlay
             if (ImGui.IsItemHovered() || ImGui.IsItemActive())
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeAll);
-                ImGui.GetWindowDrawList().AddRect(at, at + size, ImGui.GetColorU32(Ui.Gold), 0, ImDrawFlags.None, 2);
+                PlateBorder(at, at + size, 2, Ui.Gold);
             }
 
             if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))

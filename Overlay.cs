@@ -665,8 +665,8 @@ public sealed partial class Overlay
         var corner = MathF.Min(MathF.Max(2, fullWidth * 0.07f), size.X / 2);
         var dark = MathF.Max(2, MathF.Round(fullWidth * 0.045f));
         var gold = MathF.Max(1.5f, MathF.Round(fullWidth * 0.03f));
-        draw.AddRect(at + new Vector2(dark / 2), end - new Vector2(dark / 2), ImGui.GetColorU32(new Vector4(0.05f, 0.04f, 0.08f, 0.95f * alpha)), corner, ImDrawFlags.None, dark);
-        draw.AddRect(at + new Vector2(dark + gold / 2), end - new Vector2(dark + gold / 2), ImGui.GetColorU32(new Vector4(0.85f, 0.72f, 0.4f, 0.95f * alpha)), corner, ImDrawFlags.None, gold);
+        draw.AddRect(at + new Vector2((dark - 1) / 2), end - new Vector2((dark - 1) / 2), ImGui.GetColorU32(new Vector4(0.05f, 0.04f, 0.08f, 0.95f * alpha)), corner, ImDrawFlags.None, dark);
+        draw.AddRect(at + new Vector2(dark + (gold - 1) / 2), end - new Vector2(dark + (gold - 1) / 2), ImGui.GetColorU32(new Vector4(0.85f, 0.72f, 0.4f, 0.95f * alpha)), corner, ImDrawFlags.None, gold);
     }
 
     // Descente de l'image dans le cadre (un peu plus bas, le bas passe sous le cadre).
@@ -1325,24 +1325,27 @@ public sealed partial class Overlay
 
         var state = slot.State;
         var width = ImGui.GetFontSize() * 24;
+        var (edge, thick) = (Config.TipOutlineColor, Config.TipOutline ? Config.TipOutlineWidth : 0);
         Ui.PushStyle();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10));
         ImGui.BeginTooltip();
-        ImGui.TextColored(new Vector4(1f, 0.85f, 0.45f, 1f), state.Name);
+        var gold = new Vector4(1f, 0.85f, 0.45f, 1f);
+        if (Config.TipOutline) Outlined(ImGui.GetCursorScreenPos(), state.Name, Config.TipOutlineColor, Config.TipOutlineWidth, gold);
+        ImGui.TextColored(gold, state.Name);
 
         if (slot.Entry.IsItem)
         {
-            TooltipText.Draw($"{state.Charges} en inventaire", width);
+            TooltipText.Draw($"{state.Charges} en inventaire", width, edge, thick);
         }
         else
         {
             var (description, recast) = plugin.Data.Describe(slot.Entry.Kind, state.Id);
-            if (recast > 0) TooltipText.Draw($"Recharge : {recast:0.#} s", width);
-            if (slot.Entry.Kind == Kind.Cooldown && state.MpCost > 0) TooltipText.Draw($"Coût : {state.MpCost} PM", width);
+            if (recast > 0) TooltipText.Draw($"Recharge : {recast:0.#} s", width, edge, thick);
+            if (slot.Entry.Kind == Kind.Cooldown && state.MpCost > 0) TooltipText.Draw($"Coût : {state.MpCost} PM", width, edge, thick);
             if (description.Length > 0)
             {
                 ImGui.Separator();
-                TooltipText.Draw(description, width);
+                TooltipText.Draw(description, width, edge, thick);
             }
         }
 
@@ -1426,19 +1429,16 @@ public sealed partial class Overlay
         draw.AddLine(center, Edge(start), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.7f)), 1.5f);
     }
 
+    public static readonly Vector2[] Around = { new(-1, 0), new(1, 0), new(0, -1), new(0, 1), new(-1, -1), new(1, -1), new(-1, 1), new(1, 1) };
+
+    // Contour complet, diagonales comprises, une couche par pixel d'épaisseur : ni coin ouvert ni trou.
     private static void Outlined(Vector2 at, string text, Vector4 edge, float width, Vector4 fill)
     {
         var draw = ImGui.GetWindowDrawList();
-        if (width > 0)
-        {
-            var outline = ImGui.GetColorU32(edge);
-            // Au-delà d'un pixel, les diagonales évitent les trous dans le contour.
-            var offsets = width > 1
-                ? new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1), new Vector2(-1, -1), new Vector2(1, -1), new Vector2(-1, 1), new Vector2(1, 1) }
-                : new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1) };
-            foreach (var offset in offsets)
-                draw.AddText(at + offset * width, outline, text);
-        }
+        var outline = ImGui.GetColorU32(edge);
+        for (var ring = width; ring > 0; ring--)
+            foreach (var offset in Around)
+                draw.AddText(at + offset * ring, outline, text);
 
         draw.AddText(at, ImGui.GetColorU32(fill), text);
     }

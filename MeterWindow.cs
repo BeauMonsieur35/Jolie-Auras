@@ -37,29 +37,6 @@ public sealed partial class MeterWindow : IDisposable
         [0] = new(0.55f, 0.55f, 0.58f, 1),
     };
 
-    private static readonly Dictionary<string, Vector4> JobColors = new()
-    {
-        ["PLD"] = Hex(0xA8D2E6), ["GLA"] = Hex(0xA8D2E6), ["WAR"] = Hex(0xCF2621), ["MRD"] = Hex(0xCF2621),
-        ["DRK"] = Hex(0xD126CC), ["GNB"] = Hex(0x796D30), ["WHM"] = Hex(0xFFF0DC), ["CNJ"] = Hex(0xFFF0DC),
-        ["SCH"] = Hex(0x8657FF), ["AST"] = Hex(0xFFE74A), ["SGE"] = Hex(0x80A0F0), ["MNK"] = Hex(0xD69C00),
-        ["PGL"] = Hex(0xD69C00), ["DRG"] = Hex(0x4164CD), ["LNC"] = Hex(0x4164CD), ["NIN"] = Hex(0xAF1964),
-        ["ROG"] = Hex(0xAF1964), ["SAM"] = Hex(0xE46D04), ["RPR"] = Hex(0x965A90), ["VPR"] = Hex(0x108210),
-        ["BRD"] = Hex(0x91BA5E), ["ARC"] = Hex(0x91BA5E), ["MCH"] = Hex(0x6EE1D6), ["DNC"] = Hex(0xE2B0AF),
-        ["BLM"] = Hex(0xA579D6), ["THM"] = Hex(0xA579D6), ["SMN"] = Hex(0x2D9B78), ["ACN"] = Hex(0x2D9B78),
-        ["RDM"] = Hex(0xE87B7B), ["PCT"] = Hex(0xFC92E1), ["BLU"] = Hex(0x3366FF),
-    };
-
-    private static readonly Dictionary<uint, Vector4?> JobColorIds = new();
-
-    // Couleur d'un job d'après son numéro (nulle : métier de récolte ou d'artisanat, allié sans job).
-    internal static Vector4? JobColorById(uint job)
-    {
-        if (JobColorIds.TryGetValue(job, out var known)) return known;
-        Vector4? found = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>(Dalamud.Game.ClientLanguage.English).TryGetRow(job, out var row)
-            && JobColors.TryGetValue(row.Abbreviation.ExtractText().ToUpperInvariant(), out var color) ? color : null;
-        return JobColorIds[job] = found;
-    }
-
     private static Vector4 Hex(uint rgb) => new(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1);
 
     private static string Short(float v) => v >= 1_000_000 ? (v / 1_000_000).ToString("0.00", CultureInfo.InvariantCulture) + "M"
@@ -320,7 +297,7 @@ public sealed partial class MeterWindow : IDisposable
             return;
         }
 
-        var total = mode == 1 ? encounter.Combatants.Where(c => JobColors.ContainsKey(c.Job)).Sum(EffectiveHps) : encounter.Dps;
+        var total = mode == 1 ? encounter.Combatants.Where(c => JobTints.Of(c.Job) != null).Sum(EffectiveHps) : encounter.Dps;
         // Titre (nom du combat) à gauche, temps et total à droite : chacun avec sa police, sa taille et sa couleur.
         var info = $"{encounter.Duration}   {Short(total)}";
         var lineY = ImGui.GetCursorPosY();
@@ -477,7 +454,7 @@ public sealed partial class MeterWindow : IDisposable
         if (encounter == null) return;
         var mode = Math.Clamp(Config.MeterMode, 0, 1);
         float Value(MeterCombatant c) => mode == 1 ? EffectiveHps(c) : c.Dps;
-        var rows = encounter.Combatants.Where(c => Value(c) > 0 && JobColors.ContainsKey(c.Job)).OrderByDescending(Value).ToList();
+        var rows = encounter.Combatants.Where(c => Value(c) > 0 && JobTints.Of(c.Job) != null).OrderByDescending(Value).ToList();
         if (rows.Count == 0) return;
 
         var scale = ImGuiHelpers.GlobalScale;
@@ -502,7 +479,7 @@ public sealed partial class MeterWindow : IDisposable
             var width = ImGui.GetContentRegionAvail().X;
             if (at.Y + height > ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y) break;
 
-            var color = JobColors.TryGetValue(c.Job, out var jc) ? jc : new Vector4(0.6f, 0.6f, 0.6f, 1);
+            var color = JobTints.Of(c.Job) ?? new Vector4(0.6f, 0.6f, 0.6f, 1);
             var value = Value(c);
             var alpha = Math.Clamp(Config.MeterBarOpacity, 10, 100) / 100f;
             draw.AddRectFilled(at, at + new Vector2(width, height), ImGui.GetColorU32(Config.MeterRowBg));
@@ -516,7 +493,7 @@ public sealed partial class MeterWindow : IDisposable
             if (Config.MeterBorder)
             {
                 var edge = Math.Clamp(Config.MeterBorderWidth, 1, 4) * MathF.Max(1, MathF.Round(scale));
-                draw.AddRect(at + new Vector2(edge / 2 - 0.5f), at + new Vector2(width, height) - new Vector2(edge / 2 - 0.5f), ImGui.GetColorU32(Config.MeterBorderColor), 0, ImDrawFlags.None, edge);
+                Overlay.PlateBorder(at, at + new Vector2(width, height), edge, Config.MeterBorderColor, draw);
             }
 
             var left = Config.MeterShowRank ? $"{i + 1}. {c.Name}" : c.Name;
@@ -554,7 +531,7 @@ public sealed partial class MeterWindow : IDisposable
                         x += ImGui.CalcTextSize(columns[k]).X;
                         if (k == columns.Length - 1) break;
                         var lineX = MathF.Round(x + sepGap);
-                        draw.AddLine(new Vector2(lineX, middle - half), new Vector2(lineX, middle + half), ImGui.GetColorU32(new Vector4(0, 0, 0, 0.9f)), sepWidth);
+                        Overlay.UprightLine(draw, lineX, middle - half, middle + half, sepWidth, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.9f)));
                         x += 2 * sepGap + sepWidth;
                     }
                 }
@@ -606,7 +583,7 @@ public sealed partial class MeterWindow : IDisposable
         if (Config.MeterBorder)
         {
             var edge = Math.Clamp(Config.MeterBorderWidth, 1, 4) * MathF.Max(1, MathF.Round(ImGuiHelpers.GlobalScale));
-            draw.AddRect(at + new Vector2(edge / 2 - 0.5f), at + new Vector2(width, height) - new Vector2(edge / 2 - 0.5f), ImGui.GetColorU32(Config.MeterBorderColor), 0, ImDrawFlags.None, edge);
+            Overlay.PlateBorder(at, at + new Vector2(width, height), edge, Config.MeterBorderColor, draw);
         }
     }
 
@@ -628,6 +605,10 @@ public sealed partial class MeterWindow : IDisposable
 
         draw.AddText(at, ImGui.GetColorU32(color), text);
     }
+
+    // Texte du journal détaillé et de l'infobulle d'un joueur : le contour des barres.
+    private void Say(Vector4 color, string text) => OutlinedHere(text, color, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
+    private void SayAt(ImDrawListPtr draw, Vector2 at, Vector4 color, string text) => Outlined(draw, at, text, color, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
 
     // Même chose à la place du curseur ImGui (titre, temps), qui avance ensuite comme un texte normal.
     private static void OutlinedHere(string text, Vector4 color, bool outline, int width, Vector4 outlineColor)

@@ -1,3 +1,4 @@
+using System.Numerics;
 using Dalamud.Bindings.ImGui;
 
 namespace JolieAuras;
@@ -14,7 +15,7 @@ public sealed partial class SettingsWindow
         (FramePlace.InsideTop, "Dedans, en haut"), (FramePlace.Inside, "Dedans, au milieu"), (FramePlace.InsideBottom, "Dedans, en bas"),
     };
     private static readonly string[] FramePlaceNames = FramePlaces.Select(p => p.Name).ToArray();
-    private static readonly string[] FrameColors = { "Du job", "Du rôle", "Unie" };
+    private static readonly string[] FrameColors = { "Du job", "Du rôle", "Unie", "Noir" };
     private static readonly string[] LongAligns = { "Gauche", "Centre", "Droite" };
 
     private static readonly (PlateRuleType Type, string Name)[] FrameConditions =
@@ -77,7 +78,7 @@ public sealed partial class SettingsWindow
         Num("Opacité", c.Alpha, 10, 100, v => c.Alpha = v, format: "%d %%");
         Texture(c.Texture, v => c.Texture = v);
         Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
-        if (c != Config.TargetFrame)
+        if (c != Config.TargetFrame && c != Config.PlayerFrame)
             Edge("Bordure, ma cible", c.TargetBorder, v => c.TargetBorder = v, c.TargetBorderWidth, 8, v => c.TargetBorderWidth = v, c.TargetBorderColor, v => c.TargetBorderColor = v);
         Ui.EndCard();
 
@@ -98,6 +99,7 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
+        ShieldCard(c.Shield, c.ShieldColor, v => c.ShieldColor = v);
         Ui.SecondColumn();
         if (party != null)
         {
@@ -109,6 +111,7 @@ public sealed partial class SettingsWindow
             Num("Écart X", party.GapX, 0, 200, v => party.GapX = v);
             Num("Écart Y", party.GapY, 0, 200, v => party.GapY = v);
             Ui.EndCard();
+            PartyOrderCard(party);
         }
 
         Ui.Card("Quand l'afficher");
@@ -136,23 +139,60 @@ public sealed partial class SettingsWindow
         Ui.EndCard();
     }
 
+    private static readonly string[] PartyRoles = { "Tanks", "Soigneurs", "DPS mêlée", "DPS distance", "DPS magie" };
+
+    private void PartyOrderCard(PartyFrameConfig party)
+    {
+        if (TogCard("Ranger par rôle", party.SortRoles, v => party.SortRoles = v, "Chaque rôle garde sa place, à 4 comme à 8. À rôle égal, l'ordre de la liste d'équipe du jeu."))
+        {
+            Tog("Moi en premier", party.SelfFirst, v => party.SelfFirst = v);
+            var roles = party.Roles.ToList();
+            (int At, int Move)? edit = null;
+            for (var i = 0; i < roles.Count; i++)
+            {
+                Ui.Row($"{i + 1}. {PartyRoles[(int)roles[i]]}");
+                if (Ui.Order(false) is { } move) edit = (i, move);
+                Ui.EndRow();
+            }
+
+            if (edit is { } e)
+            {
+                var role = roles[e.At];
+                roles.RemoveAt(e.At);
+                roles.Insert(Math.Clamp(e.At + e.Move, 0, roles.Count), role);
+                party.RoleOrder = roles.ToArray();
+                touched = true;
+            }
+        }
+
+        Ui.EndCard();
+    }
+
     private void FrameTints(UnitFrameConfig c)
     {
         Ui.Card("Joueurs");
         Seg("Couleur", FrameColors, (int)c.ColorMode, v => c.ColorMode = (FrameColor)v);
         if (c.ColorMode == FrameColor.Role || Ui.Collecting)
             Tints("Rôles", string.Empty, ("Tank", c.TankColor, v => c.TankColor = v), ("Soigneur", c.HealerColor, v => c.HealerColor = v), ("DPS", c.DpsColor, v => c.DpsColor = v));
-        One("Couleur unie", c.FriendColor, v => c.FriendColor = v, "Aussi celle des alliés sans job.");
+        if (c.ColorMode == FrameColor.Dark || Ui.Collecting)
+        {
+            One("Barre de vie", c.DarkColor, v => c.DarkColor = v);
+            One("Fond", c.DarkBack, v => c.DarkBack = v);
+        }
+
+        if (c.ColorMode != FrameColor.Dark || Ui.Collecting) One("Couleur unie", c.FriendColor, v => c.FriendColor = v, "Aussi celle des alliés sans job.");
         Ui.EndCard();
         Ui.SecondColumn();
-        Ui.Card("Autres couleurs");
-        if (c is not PartyFrameConfig) One("Ennemi", c.Color, v => c.Color = v);
-        One("Fond", c.BackColor, v => c.BackColor = v);
-        One("Bouclier", c.ShieldColor, v => c.ShieldColor = v);
-        Ui.EndCard();
+        if (c.ColorMode != FrameColor.Dark || Ui.Collecting)
+        {
+            Ui.Card("Autres couleurs");
+            if (c is not PartyFrameConfig) One("Ennemi", c.Color, v => c.Color = v);
+            One("Fond", c.BackColor, v => c.BackColor = v);
+            Ui.EndCard();
+        }
 
         if (c != Config.PlayerFrame && c != Config.PartyFrames) return;
-        if (TogCard("Prédiction de soins", c.ShowHeals, v => c.ShowHeals = v, "Soins en cours d'incantation, au bout de la vie. Le montant est estimé d'après les derniers lancers du même sort : rien ne s'affiche au premier."))
+        if (TogCard("Prédiction de soins", c.ShowHeals, v => c.ShowHeals = v, "Soins en cours d'incantation, au bout de la vie. Le montant est estimé d'après la puissance du sort, puis corrigé avec les vrais soins de ce soigneur."))
         {
             One("Mes soins", c.MyHealColor, v => c.MyHealColor = v);
             Ui.Row("Soins des autres");
@@ -193,6 +233,23 @@ public sealed partial class SettingsWindow
 
             Ui.EndCard();
         }
+    }
+
+    // La même pour les cadres et les nameplates.
+    private void ShieldCard(ShieldLook s, Vector4 color, Action<Vector4> setColor)
+    {
+        if (TogCard("Bouclier", s.Show, v => s.Show = v))
+        {
+            One("Couleur", color, setColor);
+            Texture(s.Texture, v => s.Texture = v);
+            Pick("Place", new[] { "À la suite de la vie", "Depuis la gauche", "Depuis la droite" }, (int)s.Place, v => s.Place = (ShieldPlace)v);
+            Num("Hauteur", s.Height, 10, 100, v => s.Height = v, "Part de la hauteur de la barre.", "%d %%");
+            if (s.Height < 100 || Ui.Collecting)
+                Seg("Position", new[] { "Haut", "Milieu", "Bas" }, Math.Max(0, Array.IndexOf(CdAlignValues, s.Side)), v => s.Side = CdAlignValues[v]);
+            Edge("Bordure", s.Border, v => s.Border = v, s.BorderWidth, 6, v => s.BorderWidth = v, s.BorderColor, v => s.BorderColor = v);
+        }
+
+        Ui.EndCard();
     }
 
     private void FramePlacing(FramePlace place, Action<FramePlace> setPlace, Align align, Action<Align> setAlign)

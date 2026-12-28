@@ -375,7 +375,7 @@ public sealed unsafe class JobPanel : IDisposable
         foreach (var (label, jobs) in all)
         {
             var origin = ImGui.GetCursorScreenPos();
-            draw.AddText(origin + new Vector2(0, (icon.Y - line) / 2), ImGui.GetColorU32(Ui.Gold), label);
+            Write(origin + new Vector2(0, (icon.Y - line) / 2), ImGui.GetColorU32(Ui.Gold), label);
             for (var i = 0; i < jobs.Count; i++)
             {
                 var job = jobs[i];
@@ -390,11 +390,11 @@ public sealed unsafe class JobPanel : IDisposable
                 var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(62100 + job.Id)).GetWrapOrEmpty();
                 draw.AddImage(texture.Handle, at, at + icon, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, ready ? 1f : 0.25f)));
                 if (current == job.Id || (over && ready && step == Step.None))
-                    draw.AddRect(at - new Vector2(2 * scale), at + icon + new Vector2(2 * scale), ImGui.GetColorU32(current == job.Id ? Ui.Gold : Ui.Muted), 0, ImDrawFlags.None, 2 * scale);
+                    Overlay.PlateBorder(at - new Vector2(3 * scale), at + icon + new Vector2(3 * scale), 2 * scale, current == job.Id ? Ui.Gold : Ui.Muted, draw);
 
                 var text = level > 0 ? level.ToString() : "-";
                 var size = ImGui.CalcTextSize(text);
-                draw.AddText(at + new Vector2((icon.X - size.X) / 2, icon.Y + 4 * scale), ImGui.GetColorU32(current == job.Id ? Ui.Gold : ready ? ImGui.GetStyle().Colors[(int)ImGuiCol.Text] : Ui.Muted), text);
+                Write(at + new Vector2((icon.X - size.X) / 2, icon.Y + 4 * scale), ImGui.GetColorU32(current == job.Id ? Ui.Gold : ready ? ImGui.GetStyle().Colors[(int)ImGuiCol.Text] : Ui.Muted), text);
                 if (clicked) Click(job, current);
             }
 
@@ -403,6 +403,13 @@ public sealed unsafe class JobPanel : IDisposable
         }
 
         if (hovered != null) ImGui.SetTooltip(hovered.Name);
+
+        void Write(Vector2 at, uint color, string text)
+        {
+            for (var ring = Config.JobOutline ? Config.JobOutlineWidth : 0; ring > 0; ring--)
+                foreach (var offset in Overlay.Around) draw.AddText(at + offset * ring, ImGui.GetColorU32(Config.JobOutlineColor), text);
+            draw.AddText(at, color, text);
+        }
     }
 
     public void Dispose() => font?.Dispose();

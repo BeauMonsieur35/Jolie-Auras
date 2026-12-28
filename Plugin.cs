@@ -54,6 +54,7 @@ public sealed class Plugin : IDalamudPlugin
     public Plugin()
     {
         Config = LoadConfig();
+        JobTints.Settings = Config;
         // Journal de combat : activé de base seulement si IINACT est installé (une seule fois, ensuite c'est le choix de la case).
         if (!Config.MeterDefaultChecked)
         {
