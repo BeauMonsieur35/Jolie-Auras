@@ -157,16 +157,24 @@ public sealed partial class Overlay
         else rows = bossRun?.Upcoming(Clock, horizon).Where(u => !c.BossOnly || u.Entry.Boss).Select(u => (BossName(u.Entry), (float)u.Left, c.Fall ? Mechanics.Of(u.Entry) : Mechanic.Other, u.Entry.GetHashCode())).ToList() ?? new();
         if (!c.Fall && rows.Count > c.Rows) rows.RemoveRange(c.Rows, rows.Count - c.Rows);
 
-        var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
         var full = BossSize(c, c.Rows);
         var at = viewport.Pos + new Vector2(Snap(c.Position.X), Snap(c.Position.Y));
         if (covers.Any(o => at.X < o.Max.X && at.X + full.X > o.Min.X && at.Y < o.Max.Y && at.Y + full.Y > o.Min.Y)) return;
+        // Rien à montrer : surtout ne pas préparer de fenêtre, la suivante prendrait sa taille (tout l'écran).
+        if (rows.Count > 0) DrawBossRows(c, at, rows);
+        if (!Config.Locked) DragModule("boss", at, full, c.Position, ref bossDrag, p => c.Position = p);
+    }
+
+    private void DrawBossRows(BossBarConfig c, Vector2 at, List<(string Name, float Left, Mechanic Kind, int Key)> rows)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var viewport = ImGui.GetMainViewport();
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);
         ImGui.SetNextWindowSize(viewport.Size, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        if (rows.Count > 0 && ImGui.Begin("##jolieboss", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
+        if (ImGui.Begin("##jolieboss", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(c.Alpha, 10, 100) / 100f);
             var size = new Vector2(MathF.Round(c.Width * scale), MathF.Round(c.Height * scale));
@@ -194,9 +202,8 @@ public sealed partial class Overlay
             ImGui.PopStyleVar();
         }
 
-        if (rows.Count > 0) ImGui.End();
+        ImGui.End();
         ImGui.PopStyleVar();
-        if (!Config.Locked) DragModule("boss", at, full, c.Position, ref bossDrag, p => c.Position = p);
     }
 
     // Pour la page de réglages : la zone actuelle est-elle connue ?
