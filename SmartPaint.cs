@@ -25,7 +25,7 @@ public sealed partial class GameData
     // Étape du moment, en action de base : le jeu choisit ensuite la version (Pompon, Ailes...) selon le niveau. 0 : option éteinte.
     public static uint PaintStep(Entry entry, IBattleChara player)
     {
-        if (!entry.SmartPaint || !CanPaint(entry) || player.ClassJob.RowId != 42) return 0;
+        if (!entry.AutoPaint || !CanPaint(entry) || player.ClassJob.RowId != 42) return 0;
         var gauge = Plugin.JobGauges.Get<PCTGauge>();
         bool Has(Func<uint, bool> wanted) => player.StatusList.Any(s => wanted(s.StatusId));
         return PaintStep(CanvasOf(entry.Id), gauge.CreatureMotifDrawn, gauge.WeaponMotifDrawn, gauge.LandscapeMotifDrawn, Has(s => s == HammerTime), Has(Starstruck.Contains));

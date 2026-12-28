@@ -1467,7 +1467,7 @@ public sealed partial class Overlay
     private string KeyOf(Slot slot)
     {
         // Peinture intelligente : la touche de l'action affichée.
-        if (slot.Entry.SmartPaint && GameData.CanPaint(slot.Entry) && Keybinds.Of(slot.State.Id, plugin.Data) is { Length: > 0 } paint) return paint;
+        if (slot.Entry.AutoPaint && GameData.CanPaint(slot.Entry) && Keybinds.Of(slot.State.Id, plugin.Data) is { Length: > 0 } paint) return paint;
         var start = plugin.Data.OnSecondCombo(slot.Entry) ? slot.Entry.SecondCombo : slot.Entry.Id;
         if (slot.Entry.FollowCombo && (plugin.Data.InCombo(start) || plugin.Data.OnMonkArea(slot.Entry)) && Keybinds.Of(slot.State.Id, plugin.Data) is { Length: > 0 } key) return key;
         return Keybinds.Of(start, plugin.Data);
@@ -1528,8 +1528,8 @@ public sealed partial class Overlay
                 pending = () => entry.SecondCombo = 0;
         }
 
-        if (GameData.CanPaint(entry) && ImGui.MenuItem("Peinture intelligente", string.Empty, entry.SmartPaint))
-            pending = () => entry.SmartPaint = !entry.SmartPaint;
+        if (GameData.CanPaint(entry) && ImGui.MenuItem("Peinture intelligente", string.Empty, entry.AutoPaint))
+            pending = () => entry.AutoPaint = !entry.AutoPaint;
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Assombrir hors combo", string.Empty, entry.ComboDim))
             pending = () => entry.ComboDim = !entry.ComboDim;
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Remplacement automatique du jeu", string.Empty, !entry.NoAuto))

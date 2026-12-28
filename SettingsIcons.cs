@@ -227,7 +227,7 @@ public sealed partial class SettingsWindow
         if (action)
         {
             if (GameData.CanPaint(e))
-                Tog("Peinture intelligente", e.SmartPaint, v => e.SmartPaint = v, "Tableau vide : l'icône montre l'action qui peint, et brille hors combat, quand c'est instantané.\nTableau peint : elle passe à l'action qui s'en sert, puis à la suite (combo du marteau, Prisme d'étoiles).");
+                Tog("Peinture intelligente", e.AutoPaint, v => e.AutoPaint = v, "Tableau vide : l'icône montre l'action qui peint, et brille hors combat, quand c'est instantané.\nTableau peint : elle passe à l'action qui s'en sert, puis à la suite (combo du marteau, Prisme d'étoiles).");
             var area = plugin.Data.HasMonkArea(e);
             Tog(area ? "Variante de zone" : "Suivre le combo", e.FollowCombo, v => e.FollowCombo = v, area ? "Après un coup de zone." : string.Empty);
             if (e.FollowCombo && !area)
