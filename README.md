@@ -30,3 +30,5 @@ Les outils tiers ne sont pas autorisés par Square Enix. L'utilisation de ce plu
 ## Licence
 
 MIT, voir le fichier `LICENSE`.
+
+Les chronologies des boss viennent de [cactbot](https://github.com/OverlayPlugin/cactbot) (licence Apache 2.0, copie dans `Timelines/LICENSE-cactbot.txt`).

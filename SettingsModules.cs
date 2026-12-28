@@ -316,6 +316,7 @@ public sealed partial class SettingsWindow
                 One("Couleur", c.Color, v => c.Color = v, "Ennemi en combat. Les conditions de l'onglet « Couleurs » passent avant.");
                 One("Fond", c.BackColor, v => c.BackColor = v);
                 Texture(c.Texture, v => c.Texture = v);
+                Tog("Barre fluide", c.Smooth, v => c.Smooth = v, "La vie glisse vers sa nouvelle valeur.");
                 Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
                 Ui.EndCard();
                 ShieldCard(c.Shield, c.ShieldColor, v => c.ShieldColor = v);

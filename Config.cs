@@ -250,6 +250,7 @@ public sealed class Config : IPluginConfiguration
     public NameplateConfig Nameplates { get; set; } = new();
     // Cadres du joueur, de groupe, de cible, de cible de la cible et de focalisation.
     public UnitFrameConfig PlayerFrame { get; set; } = UnitFrameConfig.ForPlayer();
+    public BossBarConfig BossBars { get; set; } = new();
     public PartyFrameConfig PartyFrames { get; set; } = new();
     public AllianceFrameConfig AllianceOne { get; set; } = new();
     public AllianceFrameConfig AllianceTwo { get; set; } = new();

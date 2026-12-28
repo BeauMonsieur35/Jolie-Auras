@@ -1,0 +1,236 @@
+using System.Globalization;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Game.Chat;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Types;
+using Dalamud.Interface.Utility;
+
+namespace JolieAuras;
+
+// Prochaines capacités du boss, en barres, d'après les chronologies de cactbot.
+public sealed class BossBarConfig
+{
+    public bool Enabled { get; set; }
+    public Vector2 Position { get; set; } = new(500, 250);
+    public int Width { get; set; } = 280;
+    public int Height { get; set; } = 26;
+    public int Alpha { get; set; } = 100;
+    public int Rows { get; set; } = 5;
+    public int Gap { get; set; } = 4;
+    // La prochaine en bas : les suivantes montent.
+    public bool Upward { get; set; }
+    // Secondes à l'avance.
+    public int Ahead { get; set; } = 30;
+    // Sans les capacités des renforts.
+    public bool BossOnly { get; set; }
+
+    public string Texture { get; set; } = string.Empty;
+    public Vector4 Color { get; set; } = new(0.25f, 0.48f, 0.78f, 1f);
+    public Vector4 SoonColor { get; set; } = new(0.86f, 0.25f, 0.22f, 1f);
+    public int Soon { get; set; } = 5;
+    public Vector4 BackColor { get; set; } = new(0.184f, 0.18f, 0.18f, 0.9f);
+    public bool Drain { get; set; }
+    public bool Border { get; set; } = true;
+    public int BorderWidth { get; set; } = 1;
+    public Vector4 BorderColor { get; set; } = new(0, 0, 0, 1);
+
+    public bool ShowName { get; set; } = true;
+    public CdText Name { get; set; } = new() { Font = Fonts.Expressway, Points = 18 };
+    public Align NameAlign { get; set; } = Align.Start;
+    public bool ShowTime { get; set; } = true;
+    public CdText Time { get; set; } = new() { Font = Fonts.Expressway, Points = 18 };
+    public Align TimeAlign { get; set; } = Align.End;
+}
+
+public sealed partial class Overlay
+{
+    private TimelineRun? bossRun;
+    private uint bossZone = uint.MaxValue;
+    private Vector2? bossDrag;
+    private readonly Dictionary<ulong, (uint Action, float Total)> bossCasts = new();
+    private readonly Dictionary<uint, (string English, string Local)> bossNames = new();
+
+    private static double Clock => Environment.TickCount64 / 1000.0;
+
+    private void StartBoss()
+    {
+        MeterClient.EnemyLine += OnBossLine;
+        MeterClient.ActionUsed += OnBossAction;
+        Plugin.Chat.LogMessage += OnBossMessage;
+    }
+
+    private void StopBoss()
+    {
+        MeterClient.EnemyLine -= OnBossLine;
+        MeterClient.ActionUsed -= OnBossAction;
+        Plugin.Chat.LogMessage -= OnBossMessage;
+    }
+
+    // Source principale : les lignes d'IINACT. Sans lui, les trois mêmes informations sont lues dans le jeu.
+    private void OnBossLine(string[] line)
+    {
+        if (bossRun is not { } run || line.Length < 5) return;
+        static uint Hex(string text) => uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) ? v : 0;
+        if (line[0] == "41") run.Message(Hex(line[3]), line.Skip(4).Take(3).Select(Hex).ToArray(), Clock);
+        else run.Sync(line[0] == "20" ? "StartsUsing" : "Ability", Hex(line[4]), Clock);
+    }
+
+    private void OnBossAction(uint caster, uint action)
+    {
+        if (!MeterClient.FromAct && caster >> 28 == 4) bossRun?.Sync("Ability", action, Clock);
+    }
+
+    private void OnBossMessage(ILogMessage message)
+    {
+        if (MeterClient.FromAct || bossRun == null) return;
+        var values = new List<uint>();
+        for (var i = 0; i < message.ParameterCount; i++)
+            if (message.TryGetIntParameter(i, out var value)) values.Add((uint)value);
+        bossRun.Message(message.LogMessageId, values, Clock);
+    }
+
+    private void FollowBoss()
+    {
+        uint zone = Plugin.ClientState.TerritoryType;
+        if (zone != bossZone)
+        {
+            bossZone = zone;
+            bossCasts.Clear();
+            bossRun = Timeline.ForZone(zone) is { } timeline ? new TimelineRun(timeline) : null;
+        }
+
+        bossRun?.SetCombat(Plugin.Condition[ConditionFlag.InCombat], Clock);
+        meter.ReadEnemies();
+        if (bossRun is not { } run) return;
+        if (!MeterClient.FromAct)
+            foreach (var thing in Plugin.Objects)
+            {
+                if (thing is not IBattleNpc npc) continue;
+                if (!npc.IsCasting) { bossCasts.Remove(npc.GameObjectId); continue; }
+                var cast = (npc.CastActionId, npc.TotalCastTime);
+                if (bossCasts.TryGetValue(npc.GameObjectId, out var known) && known == cast) continue;
+                bossCasts[npc.GameObjectId] = cast;
+                run.Sync("StartsUsing", npc.CastActionId, Clock, null, npc.CurrentCastTime);
+            }
+
+        run.Update(Clock);
+    }
+
+    // Nom dans la langue du jeu, d'après l'identifiant. « Heavensfall x3 » garde son « x3 ».
+    private string BossName(TimelineEntry entry)
+    {
+        if (entry.Ids.Length == 0 || entry.Type == "SystemLogMessage") return entry.Name;
+        if (!bossNames.TryGetValue(entry.Ids[0], out var name))
+        {
+            string Read(Dalamud.Game.ClientLanguage? language) => Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>(language).TryGetRow(entry.Ids[0], out var row) ? row.Name.ExtractText() : string.Empty;
+            bossNames[entry.Ids[0]] = name = (Read(Dalamud.Game.ClientLanguage.English), Read(null));
+        }
+
+        if (name.English.Length == 0 || name.Local.Length == 0 || !entry.Name.StartsWith(name.English, StringComparison.OrdinalIgnoreCase)) return entry.Name;
+        return char.ToUpper(name.Local[0]) + name.Local[1..] + entry.Name[name.English.Length..];
+    }
+
+    private static Vector2 BossSize(BossBarConfig c, int rows) => new Vector2(c.Width, rows * c.Height + (rows - 1) * c.Gap) * ImGuiHelpers.GlobalScale;
+
+    private void DrawBoss(List<(Vector2 Min, Vector2 Max)> covers)
+    {
+        var c = Config.BossBars;
+        if (!c.Enabled) return;
+        FollowBoss();
+        List<(string Name, float Left)> rows;
+        if (!Config.Locked)
+        {
+            // Déverrouillé : un exemple qui défile.
+            var names = new[] { "Coup au tank", "Dégâts de zone", "Regroupement", "Dispersion", "Charge", "Rayon", "Explosion", "Tornade" };
+            var turn = names.Length * 7;
+            rows = names.Select((n, i) => (n, (float)((i * 7 + 3 - ImGui.GetTime() % turn + turn) % turn))).Where(r => r.Item2 <= c.Ahead).OrderBy(r => r.Item2).ToList();
+        }
+        else rows = bossRun?.Upcoming(Clock, c.Ahead).Where(u => !c.BossOnly || u.Entry.Boss).Select(u => (BossName(u.Entry), (float)u.Left)).ToList() ?? new();
+        if (rows.Count > c.Rows) rows.RemoveRange(c.Rows, rows.Count - c.Rows);
+
+        var scale = ImGuiHelpers.GlobalScale;
+        var viewport = ImGui.GetMainViewport();
+        var full = BossSize(c, c.Rows);
+        var at = viewport.Pos + new Vector2(MathF.Round(c.Position.X), MathF.Round(c.Position.Y));
+        if (covers.Any(o => at.X < o.Max.X && at.X + full.X > o.Min.X && at.Y < o.Max.Y && at.Y + full.Y > o.Min.Y)) return;
+        ImGuiHelpers.ForceNextWindowMainViewport();
+        ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(viewport.Size, ImGuiCond.Always);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        if (rows.Count > 0 && ImGui.Begin("##jolieboss", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
+        {
+            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(c.Alpha, 10, 100) / 100f);
+            var size = new Vector2(MathF.Round(c.Width * scale), MathF.Round(c.Height * scale));
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var (name, left) = rows[i];
+                var min = at + new Vector2(0, MathF.Round((c.Upward ? c.Rows - 1 - i : i) * (c.Height + c.Gap) * scale));
+                var max = min + size;
+                var part = Math.Clamp(left / Math.Max(1, c.Ahead), 0, 1);
+                ImGui.GetWindowDrawList().AddRectFilled(min, max, ImGui.GetColorU32(c.BackColor));
+                PlateFill(c.Texture, min, max, c.Drain ? part : 1 - part, left <= c.Soon ? c.SoonColor : c.Color);
+                if (c.Border) PlateBorder(min, max, c.BorderWidth * scale, c.BorderColor);
+                var pad = 6 * scale;
+                var room = size.X - 2 * pad;
+                if (c.ShowTime)
+                {
+                    var time = left <= 0 ? "0" : left < 10 ? left.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',') : MathF.Ceiling(left).ToString("0", CultureInfo.InvariantCulture);
+                    var wide = PlateText(c.Time, time, min, size, pad, c.TimeAlign, 1, c.Time.Color).Width;
+                    if (c.TimeAlign != c.NameAlign) room -= wide + pad;
+                }
+
+                if (c.ShowName) PlateText(c.Name, name, min, size, pad, c.NameAlign, 1, c.Name.Color, room);
+            }
+
+            ImGui.PopStyleVar();
+        }
+
+        if (rows.Count > 0) ImGui.End();
+        ImGui.PopStyleVar();
+        if (!Config.Locked) DragModule("boss", at, full, c.Position, ref bossDrag, p => c.Position = p);
+    }
+
+    // Pour la page de réglages : la zone actuelle est-elle connue ?
+    internal string BossState() => bossRun == null ? "Aucune chronologie pour cette zone." : bossRun.Running ? "Combat suivi en ce moment." : "Chronologie prête pour cette zone.";
+}
+
+public sealed partial class SettingsWindow
+{
+    private void DrawBossPage()
+    {
+        var c = Config.BossBars;
+        Ui.Split();
+        Ui.Card("Barres", "Déverrouille pour les déplacer à la souris.");
+        Num("Largeur", c.Width, 50, 1000, v => c.Width = v);
+        Num("Hauteur", c.Height, 4, 100, v => c.Height = v);
+        Num("Opacité", c.Alpha, 10, 100, v => c.Alpha = v, format: "%d %%");
+        One("Couleur", c.Color, v => c.Color = v);
+        One("Fond", c.BackColor, v => c.BackColor = v);
+        Texture(c.Texture, v => c.Texture = v);
+        Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
+        Seg("Remplissage", new[] { "Se remplit", "Se vide" }, c.Drain ? 1 : 0, v => c.Drain = v == 1);
+        Ui.EndCard();
+
+        Ui.Card("Bientôt", "Les barres changent de couleur juste avant la capacité.");
+        Num("Durée", c.Soon, 0, 15, v => c.Soon = v, format: "%d s");
+        One("Couleur", c.SoonColor, v => c.SoonColor = v);
+        Ui.EndCard();
+        LinkCard("boss");
+
+        Ui.SecondColumn();
+        Ui.Card("Capacités", plugin.Display.BossState() + "\nRien ne s'affiche contre les monstres hors boss.");
+        Num("À l'avance", c.Ahead, 5, 60, v => c.Ahead = v, format: "%d s");
+        Num("Nombre de barres", c.Rows, 1, 12, v => c.Rows = v);
+        Num("Écart", c.Gap, 0, 40, v => c.Gap = v);
+        Seg("La prochaine", new[] { "En haut", "En bas" }, c.Upward ? 1 : 0, v => c.Upward = v == 1);
+        Tog("Boss seulement", c.BossOnly, v => c.BossOnly = v, "Sans les capacités des renforts qui apparaissent pendant le combat.");
+        Ui.EndCard();
+
+        Ui.Card("Textes");
+        TextRow("Nom du sort", c.ShowName, v => c.ShowName = v, c.Name, 300, 0, c.NameAlign, v => c.NameAlign = v);
+        TextRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time, 300, 0, c.TimeAlign, v => c.TimeAlign = v);
+        Ui.EndCard();
+        Ui.Join();
+    }
+}

@@ -136,6 +136,7 @@ public sealed partial class Overlay
                 var size = roleBox.X > 0 ? roleBox : new Vector2(Config.RoleReminderSize);
                 return new Piece((ImGui.GetMainViewport().Size / 2 - size / 2 + Config.RoleReminderOffset, size), Config.RoleReminderOffset, p => Config.RoleReminderOffset = p);
             }
+            case "boss" when Config.BossBars is { Enabled: true } boss: return new Piece(Whole((boss.Position, BossSize(boss, boss.Rows))), boss.Position, p => boss.Position = p);
             case "journal" when Config.MeterEnabled:
                 return new Piece((Config.MeterPos, Config.MeterSize), Config.MeterPos, p => { Config.MeterPos = p; meter.Moved = true; });
         }
@@ -172,6 +173,7 @@ public sealed partial class Overlay
         if (Config.LastCast.Enabled) list.Add(("lastcast", "Dernier sort utilisé"));
         if (Config.Cooldowns is { Enabled: true, Anchored: false }) list.Add(("cooldowns", "Cooldown tracker"));
         list.Add(("rappels", "Rappels"));
+        if (Config.BossBars.Enabled) list.Add(("boss", "Chronologie des boss"));
         if (Config.MeterEnabled) list.Add(("journal", "Journal"));
         return list;
     }

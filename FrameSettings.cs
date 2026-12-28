@@ -205,8 +205,9 @@ public sealed partial class SettingsWindow
     {
         var c = Config.AllFrames ??= new FrameShared();
         Ui.Split();
-        Ui.Card("Survol");
-        Edge("Bordure", c.HoverBorder, v => c.HoverBorder = v, c.HoverBorderWidth, 8, v => c.HoverBorderWidth = v, c.HoverBorderColor, v => c.HoverBorderColor = v);
+        Ui.Card("Barres");
+        Tog("Barre fluide", c.Smooth, v => c.Smooth = v, "La vie et la mana glissent vers leur nouvelle valeur.");
+        Edge("Bordure, au survol", c.HoverBorder, v => c.HoverBorder = v, c.HoverBorderWidth, 8, v => c.HoverBorderWidth = v, c.HoverBorderColor, v => c.HoverBorderColor = v);
         Ui.EndCard();
         if (TogCard("Effet à purger", c.Purge, v => c.Purge = v, "Un allié a un débuff que je peux dissiper. Seulement quand je suis soigneur."))
         {

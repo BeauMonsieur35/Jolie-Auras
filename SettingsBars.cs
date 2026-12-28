@@ -140,7 +140,7 @@ public sealed partial class SettingsWindow
         Texture(bar.Texture, v => bar.Texture = v);
         Edge("Bordure", bar.Border, v => bar.Border = v, bar.BorderWidth, 6, v => bar.BorderWidth = v, bar.BorderColor, v => bar.BorderColor = v);
         Seg("Remplissage", new[] { "Se remplit", "Se vide" }, bar.Reverse ? 0 : 1, v => bar.Reverse = v == 0);
-        Tog("Remplissage en douceur", bar.Smooth, v => bar.Smooth = v);
+        Tog("Barre fluide", bar.Smooth, v => bar.Smooth = v);
         Tog("Icône", bar.ShowIcon, v => bar.ShowIcon = v);
         Ui.EndCard();
         DrawBarSegments(bar);

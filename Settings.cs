@@ -46,6 +46,7 @@ public sealed partial class SettingsWindow
         new("Combat", "Journal", NoTabs, _ => DrawMeterPage(), () => Config.MeterEnabled, v => Config.MeterEnabled = v),
         new("Combat", "Textes flottants", new[] { "Dégâts", "Soins", "Apparence", "Cacher du jeu" }, DrawFlyPage, () => Config.FlyEnabled, v => Config.FlyEnabled = v),
         new("Combat", "Rappels", NoTabs, _ => DrawReminderPage()),
+        new("Expérimental", "Chronologie des boss", NoTabs, _ => DrawBossPage(), () => Config.BossBars.Enabled, v => Config.BossBars.Enabled = v),
         new("Expérimental", "Frost UI", NoTabs, _ => FrostInstaller.Draw()),
     };
 

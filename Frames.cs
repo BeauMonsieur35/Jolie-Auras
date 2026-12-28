@@ -43,6 +43,8 @@ public enum PurgeMark { Border, Health, Both }
 // Ce qui vaut pour tous les cadres à la fois.
 public sealed class FrameShared
 {
+    // La vie et la mana glissent vers leur nouvelle valeur.
+    public bool Smooth { get; set; } = true;
     // Sous la souris, par-dessus la bordure normale.
     public bool HoverBorder { get; set; } = true;
     public int HoverBorderWidth { get; set; } = 2;
@@ -400,6 +402,20 @@ public sealed partial class Overlay
         public float BorderWidth;
         public List<PlateEffect> Buffs = new(), Debuffs = new();
         public (string Name, uint Icon, float Now, float Total, bool Interruptible)? Cast;
+    }
+
+    // Barres fluides : part affichée de chaque barre, et quand elle a été dessinée pour la dernière fois.
+    private readonly Dictionary<(object Frame, ulong Id, int Part), (float Shown, long Seen)> gliding = new();
+
+    private float Glide(object frame, ulong id, int part, float real)
+    {
+        var now = Environment.TickCount64;
+        // Barre qui vient d'apparaître, ou qui montre quelqu'un d'autre : tout de suite à sa vraie valeur.
+        var shown = gliding.TryGetValue((frame, id, part), out var last) && now - last.Seen < 500 ? real + (last.Shown - real) * MathF.Exp(-9 * ImGui.GetIO().DeltaTime) : real;
+        if (MathF.Abs(shown - real) < 0.001f) shown = real;
+        if (gliding.Count > 400) foreach (var old in gliding.Where(g => now - g.Value.Seen > 500).Select(g => g.Key).ToList()) gliding.Remove(old);
+        gliding[(frame, id, part)] = (shown, now);
+        return shown;
     }
 
     private FrameShared Shared => Config.AllFrames ?? new FrameShared();
@@ -995,12 +1011,20 @@ public sealed partial class Overlay
         var mana = hasMana && !config.ManaApart ? MathF.Min(size.Y / 2, MathF.Round(config.ManaHeight * scale)) : 0;
         var low = new Vector2(max.X, max.Y - mana);
         var life = unit.MaxHp > 0 ? Math.Clamp(unit.Hp / unit.MaxHp, 0, 1) : unit.Object is IBattleChara || unit.Far ? 0 : 1;
+        var magic = unit.MaxMp > 0 ? Math.Clamp(unit.Mp / unit.MaxMp, 0, 1) : 0;
+        if (Shared.Smooth && !gone)
+        {
+            var who = unit.Object?.GameObjectId is { } id and not 0 ? id : (ulong)(uint)unit.Name.GetHashCode();
+            life = Glide(config, who, 0, life);
+            if (hasMana) magic = Glide(config, who, 1, magic);
+        }
+
         draw.AddRectFilled(min, max, ImGui.GetColorU32(gone ? ((PartyFrameConfig)config).AwayColor : config.Back));
         if (!gone) PlateFill(config.Texture, min, low, life, unit.Color);
         if (!gone) life = DrawHeals(Shared, unit, min, low, life);
         if (!unit.Dead && !gone) DrawShield(Shared.Shield, Shared.ShieldColor, unit.Shield, life, min, low, scale);
 
-        if (mana > 0) PlateFill(config.Texture, new Vector2(min.X, low.Y), max, Math.Clamp(unit.Mp / unit.MaxMp, 0, 1), config.ManaColor);
+        if (mana > 0) PlateFill(config.Texture, new Vector2(min.X, low.Y), max, magic, config.ManaColor);
         if (unit.Far && !gone && config.RangeDark > 0) draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
         if (mana > 0 && config.ManaBorder) PlateBorder(new Vector2(min.X, low.Y), max, config.ManaBorderWidth * scale, config.ManaBorderColor);
         PlateBorder(min, max, unit.BorderWidth * scale, unit.BorderColor);
@@ -1010,7 +1034,7 @@ public sealed partial class Overlay
             manaSize = new Vector2(MathF.Round(config.ManaWidth * scale), MathF.Max(2, MathF.Round(config.ManaHeight * scale)));
             manaAt = new Vector2(min.X + Snap((size.X - manaSize.X) / 2 + config.ManaX * scale), max.Y + Snap(config.ManaY * scale));
             draw.AddRectFilled(manaAt, manaAt + manaSize, ImGui.GetColorU32(config.Back));
-            PlateFill(config.Texture, manaAt, manaAt + manaSize, Math.Clamp(unit.Mp / unit.MaxMp, 0, 1), config.ManaColor);
+            PlateFill(config.Texture, manaAt, manaAt + manaSize, magic, config.ManaColor);
             if (unit.Far && config.RangeDark > 0) draw.AddRectFilled(manaAt, manaAt + manaSize, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
             if (config.ManaBorder) PlateBorder(manaAt, manaAt + manaSize, config.ManaBorderWidth * scale, config.ManaBorderColor);
         }

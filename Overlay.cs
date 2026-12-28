@@ -43,6 +43,7 @@ public sealed partial class Overlay
         damageNumbers = new DamageNumbers(plugin);
         cooldownBook = new CooldownBook(plugin);
         MeterClient.ActionUsed += OnLastCast;
+        StartBoss();
         MeterClient.HealSeen += OnHealSeen;
         StartNameplates();
     }
@@ -56,6 +57,7 @@ public sealed partial class Overlay
         damageNumbers.Dispose();
         cooldownBook.Dispose();
         MeterClient.ActionUsed -= OnLastCast;
+        StopBoss();
         MeterClient.HealSeen -= OnHealSeen;
         StopNameplates();
         MouseOver(nint.Zero);
@@ -168,6 +170,7 @@ public sealed partial class Overlay
         DrawLastCast(player, covers, immersed);
         DrawCastBar(player, covers);
         DrawGcdBar(player, covers, immersed);
+        DrawBoss(covers);
         damageNumbers.Draw(covers);
         meter.Draw(covers);
         DrawRoleReminder(player, covers);

@@ -292,6 +292,9 @@ public sealed class MeterClient : IDisposable
     // Chaque coup porté à un ennemi par un joueur ou son familier (pour les dégâts flottants).
     public static event Action<MeterHit>? Hit;
     // Toute action lancée (lanceur, identifiant) : sert au suivi des boucliers.
+    // Lignes d'IINACT sur les ennemis et les messages du jeu ; faux quand IINACT n'est pas là : on lit le jeu directement.
+    public static event Action<string[]>? EnemyLine;
+    public static bool FromAct { get; private set; }
     public static event Action<uint, uint>? ActionUsed;
     // Soin annoncé par le jeu, avant qu'il s'ajoute aux PV : lanceur, action, cible, montant, critique.
     public static event Action<uint, uint, uint, uint, bool>? HealSeen;
@@ -305,6 +308,13 @@ public sealed class MeterClient : IDisposable
     public static event Action<uint, uint, bool, uint, uint>? ActTick; // cible, source, soin ?, montant, statut
     private readonly ActLines actLines = new();
     public string ActStatus => actLines.Status;
+    // À part : la chronologie des boss marche aussi quand le journal est coupé.
+    public void ReadEnemies()
+    {
+        while (actLines.TryDequeueEnemy(out var line)) EnemyLine?.Invoke(line);
+        FromAct = actLines.Connected;
+    }
+
     public bool ActConnected => actLines.Connected;
     // Journal détaillé du combat en cours, d'après les lignes d'ACT.
     public ActBook Book { get; } = new();

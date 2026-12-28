@@ -79,6 +79,8 @@ public sealed class NameplateConfig
     // Cible.
     public int TargetScale { get; set; } = 120;
     public bool TargetBorder { get; set; } = true;
+    // La vie glisse vers sa nouvelle valeur.
+    public bool Smooth { get; set; } = true;
     public int TargetBorderWidth { get; set; } = 2;
     public Vector4 TargetBorderColor { get; set; } = Vector4.One;
 
@@ -812,6 +814,7 @@ public sealed partial class Overlay
 
         // Vie, puis bouclier par-dessus.
         var life = Math.Clamp(plate.Hp / plate.MaxHp, 0, 1);
+        if (config.Smooth) life = Glide(config, plate.Id, 0, life);
         draw.AddRectFilled(min, max, ImGui.GetColorU32(config.BackColor));
         PlateFill(config.Texture, min, max, life, plate.Color);
         DrawShield(config.Shield, config.ShieldColor, plate.Shield, life, min, max, global);
