@@ -32,3 +32,5 @@ Les outils tiers ne sont pas autorisés par Square Enix. L'utilisation de ce plu
 MIT, voir le fichier `LICENSE`.
 
 Les chronologies des boss viennent de [cactbot](https://github.com/OverlayPlugin/cactbot) (licence Apache 2.0, copie dans `Timelines/LICENSE-cactbot.txt`).
+
+Les types de mécaniques viennent de cactbot et de [BossMod](https://github.com/awgil/ffxiv_bossmod) (licence BSD 3-Clause, copie dans `Timelines/LICENSE-bossmod.txt`).

@@ -30,6 +30,8 @@ public sealed class BossBarConfig
     public int Ahead { get; set; } = 30;
     // Sans les capacités des renforts.
     public bool BossOnly { get; set; }
+    // Icônes corrigées d'après qui est touché pendant tes combats.
+    public bool Learn { get; set; } = true;
 
     public string Texture { get; set; } = string.Empty;
     public Vector4 Color { get; set; } = new(0.25f, 0.48f, 0.78f, 1f);
@@ -57,10 +59,17 @@ public sealed partial class Overlay
     private readonly Dictionary<ulong, (uint Action, float Total)> bossCasts = new();
     private readonly Dictionary<uint, (string English, string Local)> bossNames = new();
 
+    private readonly MechanicLearner learner = new();
+    private static string LearnedPath => Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), "Mecaniques.json");
+    private Dictionary<uint, uint> learnParty = new();
+    private double learnPartyAt;
+    private bool learnFighting;
+
     private static double Clock => Environment.TickCount64 / 1000.0;
 
     private void StartBoss()
     {
+        learner.Load(LearnedPath);
         MeterClient.EnemyLine += OnBossLine;
         MeterClient.ActionUsed += OnBossAction;
         Plugin.Chat.LogMessage += OnBossMessage;
@@ -68,6 +77,8 @@ public sealed partial class Overlay
 
     private void StopBoss()
     {
+        learner.Save(LearnedPath);
+        Mechanics.Learner = null;
         MeterClient.EnemyLine -= OnBossLine;
         MeterClient.ActionUsed -= OnBossAction;
         Plugin.Chat.LogMessage -= OnBossMessage;
@@ -79,7 +90,22 @@ public sealed partial class Overlay
         if (bossRun is not { } run || line.Length < 5) return;
         static uint Hex(string text) => uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) ? v : 0;
         if (line[0] == "41") run.Message(Hex(line[3]), line.Skip(4).Take(3).Select(Hex).ToArray(), Clock);
-        else run.Sync(line[0] == "20" ? "StartsUsing" : "Ability", Hex(line[4]), Clock);
+        else
+        {
+            run.Sync(line[0] == "20" ? "StartsUsing" : "Ability", Hex(line[4]), Clock);
+            if (Config.BossBars.Learn && line[0] != "20") learner.Line(line, Clock, LearnParty().Count, id => learnParty.TryGetValue(id, out var job) ? job : null);
+        }
+    }
+
+    // Le groupe et ses jobs, relus toutes les deux secondes. Les morts ne comptent pas.
+    private Dictionary<uint, uint> LearnParty()
+    {
+        if (Clock - learnPartyAt < 2) return learnParty;
+        learnPartyAt = Clock;
+        learnParty = new Dictionary<uint, uint>();
+        foreach (var member in cooldownBook.Members())
+            if (Plugin.Objects.SearchByEntityId(member.Id) is IBattleChara { CurrentHp: > 0 }) learnParty[member.Id] = member.Job;
+        return learnParty;
     }
 
     private void OnBossAction(uint caster, uint action)
@@ -108,6 +134,12 @@ public sealed partial class Overlay
 
         bossRun?.SetCombat(Plugin.Condition[ConditionFlag.InCombat], Clock);
         meter.ReadEnemies();
+        Mechanics.Learner = Config.BossBars.Learn ? learner : null;
+        learner.Update(Clock);
+        // Enregistré à la fin de chaque combat.
+        var fighting = Plugin.Condition[ConditionFlag.InCombat];
+        if (learnFighting && !fighting) learner.Save(LearnedPath);
+        learnFighting = fighting;
         if (bossRun is not { } run) return;
         if (!MeterClient.FromAct)
             foreach (var thing in Plugin.Objects)
@@ -150,8 +182,8 @@ public sealed partial class Overlay
         if (!Config.Locked)
         {
             // Déverrouillé : un exemple qui défile.
-            var names = new[] { ("Tank buster", Mechanic.Tank, 3), ("Dégâts de zone", Mechanic.All, 9), ("Explosion", Mechanic.Zone, 15), ("Se regrouper", Mechanic.Stack, 21), ("Souffle", Mechanic.Zone, 27), ("Poison", Mechanic.Puddle, 27), ("Regard", Mechanic.Look, 34), ("S'écarter", Mechanic.Spread, 41), ("Charge", Mechanic.Push, 48) };
-            const int turn = 54;
+            var names = new[] { ("Tank buster", Mechanic.Tank, 3), ("Dégâts de zone", Mechanic.All, 9), ("Explosion", Mechanic.Zone, 15), ("Se regrouper", Mechanic.Stack, 21), ("Souffle", Mechanic.Zone, 27), ("Poison", Mechanic.Puddle, 27), ("Regard", Mechanic.Look, 34), ("S'écarter", Mechanic.Spread, 41), ("Charge", Mechanic.Push, 48), ("Chaînes", Mechanic.Tether, 54), ("Prison", Mechanic.Prison, 60), ("Coup mortel", Mechanic.Death, 66) };
+            const int turn = 72;
             rows = names.Select((n, i) => (n.Item1, (float)((n.Item3 - ImGui.GetTime() % turn + turn) % turn), n.Item2, i)).Where(r => r.Item2 <= horizon).OrderBy(r => r.Item2).ToList();
         }
         else rows = bossRun?.Upcoming(Clock, horizon).Where(u => !c.BossOnly || u.Entry.Boss).Select(u => (BossName(u.Entry), (float)u.Left, c.Fall ? Mechanics.Of(u.Entry) : Mechanic.Other, u.Entry.GetHashCode())).ToList() ?? new();
@@ -259,6 +291,7 @@ public sealed partial class SettingsWindow
         }
 
         Tog("Boss seulement", c.BossOnly, v => c.BossOnly = v, "Sans les capacités des renforts qui apparaissent pendant le combat.");
+        if (c.Fall) Tog("Apprendre de mes combats", c.Learn, v => c.Learn = v, "Regarde qui est touché par chaque sort et corrige les icônes : tank buster, dégâts sur tout le monde, se regrouper, s'écarter, repoussée, prison, coup mortel.\nIl faut IINACT et un groupe d'au moins quatre personnes.");
         Ui.EndCard();
 
         Ui.Card("Textes");

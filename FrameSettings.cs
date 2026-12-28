@@ -141,6 +141,11 @@ public sealed partial class SettingsWindow
             if (Ui.Switch(ref away)) { party.ShowAway = away; touched = true; }
             Tint(party.AwayColor, v => party.AwayColor = v);
             Ui.EndRow();
+            Ui.Row("Morts", "Cadre de cette couleur avec une tête de mort, puis un ange quand une résurrection est en attente.");
+            var dead = party.ShowDead;
+            if (Ui.Switch(ref dead)) { party.ShowDead = dead; touched = true; }
+            Tint(party.DeadColor, v => party.DeadColor = v);
+            Ui.EndRow();
         }
 
         Ui.EndCard();

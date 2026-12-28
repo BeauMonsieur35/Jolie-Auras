@@ -8,75 +8,65 @@ using Dalamud.Interface.Utility;
 namespace JolieAuras;
 
 // Même ordre que les images de TexturesCartes/mecaniques.png.
-public enum Mechanic { Other, All, Tank, Zone, Stack, Spread, Push, Look, Puddle }
+public enum Mechanic { Other, All, Tank, Zone, Stack, Spread, Push, Look, Puddle, Tether, Prison, Death, Tower, Pull, Interrupt, Far, Hide, Chase, Adds, March, Stop }
 
-// Type de mécanique d'un sort : la liste (cactbot, et ce que montrent des journaux de combat), sinon deviné avec les données du jeu.
+// Type de mécanique d'un sort. Dans l'ordre : ce que disent cactbot et BossMod, ce que montrent tes combats,
+// puis la liste devinée (lignes « ? » : sorts jumeaux et forme donnée par le jeu, gardés seulement s'ils tombent assez juste).
 public static class Mechanics
 {
-    private static Dictionary<uint, Mechanic>? list;
-    private static readonly Dictionary<uint, Mechanic> guesses = new();
+    private static readonly Dictionary<uint, Mechanic> sure = new(), guessed = new();
+    private static readonly Dictionary<uint, Mechanic?> learned = new();
+    private static bool read;
+    private static int version = -1;
+    // Ce que tes combats ont appris ; null : réglage éteint.
+    public static MechanicLearner? Learner { get; set; }
 
     public static Mechanic Of(TimelineEntry entry)
     {
-        list ??= Read();
-        foreach (var id in entry.Ids)
-            if (list.TryGetValue(id, out var known)) return known;
-        foreach (var id in entry.Ids)
-            if (Guess(id) is var guess && guess != Mechanic.Other) return guess;
+        if (!read) { read = true; Read(); }
+        foreach (var id in entry.Ids) if (sure.TryGetValue(id, out var kind)) return kind;
+        if (Learner is { } learner)
+        {
+            // Quelque chose de nouveau a été appris : on regarde de nouveau.
+            if (learner.Version != version) { learned.Clear(); version = learner.Version; }
+            foreach (var id in entry.Ids)
+            {
+                if (!learned.TryGetValue(id, out var kind)) learned[id] = kind = Learned(learner, id);
+                if (kind != null) return kind.Value;
+            }
+        }
+
+        foreach (var id in entry.Ids) if (guessed.TryGetValue(id, out var kind)) return Learner?.Denies(id, kind) == true ? Mechanic.Other : kind;
         return Mechanic.Other;
     }
 
-    private static Dictionary<uint, Mechanic> Read()
+    private static void Read()
     {
-        var found = new Dictionary<uint, Mechanic>();
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("JolieAuras.Timelines.types.txt");
-        if (stream == null) return found;
+        if (stream == null) return;
         using var reader = new StreamReader(stream);
         while (reader.ReadLine() is { } line)
         {
             var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length == 0 || !Enum.TryParse<Mechanic>(parts[0], out var kind)) continue;
+            if (parts.Length == 0 || !Enum.TryParse<Mechanic>(parts[0].TrimStart('?'), out var kind)) continue;
+            var list = parts[0][0] == '?' ? guessed : sure;
             foreach (var id in parts.Skip(1))
-                if (uint.TryParse(id, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value)) found[value] = kind;
+                if (uint.TryParse(id, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value)) list[value] = kind;
         }
-
-        return found;
     }
 
-    private enum Shape { None, Small, Room, Ground }
-
-    // Zone annoncée au sol : à éviter. Grand cercle sans annonce : tout le monde est touché. Petit cercle sans annonce : posé sur un joueur.
-    private static Shape ShapeOf(Lumina.Excel.Sheets.Action a) =>
-        a.CastType <= 1 ? Shape.None
-        : a.Omen.RowId != 0 ? Shape.Ground
-        : a.CastType is 2 or 5 && a.EffectRange >= 30 ? Shape.Room
-        : a.CastType == 2 && a.EffectRange is > 0 and < 15 ? Shape.Small : Shape.Ground;
-
-    private static Mechanic Guess(uint id)
-    {
-        if (guesses.TryGetValue(id, out var known)) return known;
-        return guesses[id] = Work(id);
-    }
-
-    private static Mechanic Work(uint id)
+    // Le vrai coup est souvent un autre sort du même nom, avec un numéro voisin.
+    private static Mechanic? Learned(MechanicLearner learner, uint id)
     {
         var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
-        if (!sheet.TryGetRow(id, out var action)) return Mechanic.Other;
-        var own = ShapeOf(action);
-        if (own == Shape.Ground) return Mechanic.Zone;
-        if (own == Shape.Room) return Mechanic.All;
-
-        // Le vrai coup est souvent un autre sort du même nom, avec un numéro voisin.
+        if (!sheet.TryGetRow(id, out var action)) return null;
+        Mechanic? One(Lumina.Excel.Sheets.Action a) => learner.Of(a.RowId, a.CastType == 2 && a.Omen.RowId == 0 && a.EffectRange is > 0 and < 15, a.Omen.RowId != 0);
+        if (One(action) is { } own) return own;
         var name = action.Name.ExtractText();
-        var near = new HashSet<Shape>();
-        if (name.Length > 0)
-            for (var i = id > 25 ? id - 25 : 1; i <= id + 25; i++)
-                if (i != id && sheet.TryGetRow(i, out var other) && other.Icon == action.Icon && other.Name.ExtractText() == name) near.Add(ShapeOf(other));
-        if (own == Shape.Small) return Mechanic.Other;
-        if (near.Contains(Shape.Ground)) return Mechanic.Zone;
-        if (near.Contains(Shape.Room)) return Mechanic.All;
-        if (near.Contains(Shape.Small)) return Mechanic.Other;
-        return action.Cast100ms > 0 ? Mechanic.Tank : Mechanic.Other;
+        if (name.Length == 0) return null;
+        for (var i = id > 25 ? id - 25 : 1; i <= id + 25; i++)
+            if (i != id && learner.Known.ContainsKey(i) && sheet.TryGetRow(i, out var other) && other.Name.ExtractText() == name && One(other) is { } twin) return twin;
+        return null;
     }
 }
 
@@ -131,8 +121,8 @@ public sealed partial class Overlay
                 var max = min + new Vector2(icon, icon);
                 if (left <= c.Soon) draw.AddRectFilled(min - new Vector2(4 * scale), max + new Vector2(4 * scale), ImGui.GetColorU32(c.SoonColor), 7 * scale);
                 draw.AddRectFilled(min - Vector2.One, max + Vector2.One, ImGui.GetColorU32(new Vector4(0, 0, 0, 1)), 5 * scale);
-                var tile = (int)kind;
-                if (icons != null) draw.AddImageRounded(icons.Handle, min, max, new Vector2((tile * 96 + 0.5f) / 864f, 0), new Vector2((tile * 96 + 95.5f) / 864f, 1), ImGui.GetColorU32(Vector4.One), 4 * scale);
+                float tile = (int)kind, tiles = Enum.GetValues<Mechanic>().Length;
+                if (icons != null) draw.AddImageRounded(icons.Handle, min, max, new Vector2((tile + 0.005f) / tiles, 0), new Vector2((tile + 0.995f) / tiles, 1), ImGui.GetColorU32(Vector4.One), 4 * scale);
                 else draw.AddRectFilled(min, max, ImGui.GetColorU32(c.Color), 4 * scale);
 
                 // Celui de gauche a son nom à gauche, celui de droite à droite ; au milieu, pas la place.

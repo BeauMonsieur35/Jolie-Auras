@@ -90,7 +90,7 @@ public sealed class ActLines : IDisposable
             // Chronologie des boss : ce que lancent les ennemis (20 à 22), et les messages du jeu (41 : fermeture d'une arène).
             if (type == "41" || (type is "20" or "21" or "22" && array[2].ToString().StartsWith('4')))
             {
-                enemies.Enqueue(array.Take(8).Select(t => t.ToString()).ToArray());
+                enemies.Enqueue(array.Take(26).Select(t => t.ToString()).ToArray());
                 while (enemies.Count > 500) enemies.TryDequeue(out _);
             }
 

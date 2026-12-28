@@ -1,3 +1,4 @@
+using Dalamud.Interface.Textures.TextureWraps;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
@@ -333,6 +334,9 @@ public class PartyFrameConfig : UnitFrameConfig
     // Membre sur une autre carte ou un autre monde : cadre vide de cette couleur.
     public bool ShowAway { get; set; } = true;
     public Vector4 AwayColor { get; set; } = new(0.184f, 0.18f, 0.18f, 1f);
+    // Membre mort : cadre de cette couleur et tête de mort, puis ange quand une résurrection l'attend.
+    public bool ShowDead { get; set; } = true;
+    public Vector4 DeadColor { get; set; } = new(0.42f, 0.42f, 0.43f, 1f);
     // Icône du chef de groupe.
     public bool ShowLeader { get; set; }
     public int LeaderSize { get; set; } = 24;
@@ -397,7 +401,7 @@ public sealed partial class Overlay
         public uint Job;
         public int Level;
         public float Hp, MaxHp, Mp, MaxMp, Shield, MyHeal, OtherHeal;
-        public bool Dead, Hostile, IsTarget, Far, Player, Away, Leader;
+        public bool Dead, Raised, Hostile, IsTarget, Far, Player, Away, Leader;
         public Vector4 Color, BorderColor, NameColor;
         public float BorderWidth;
         public List<PlateEffect> Buffs = new(), Debuffs = new();
@@ -797,6 +801,7 @@ public sealed partial class Overlay
         // Même carte que moi : seulement trop loin. Sinon, il est ailleurs.
         far.Away = known.TerritoryType != Plugin.ClientState.TerritoryType || far.MaxHp <= 0;
         far.Dead = !far.Away && far.Hp <= 0;
+        if (far.Dead) foreach (ref readonly var status in known.StatusManager.Status) far.Raised |= Raising(status.StatusId);
         ColorFar(config, far);
     }
 
@@ -884,6 +889,7 @@ public sealed partial class Overlay
         var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>();
         foreach (var status in chara.StatusList)
         {
+            unit.Raised |= Raising(status.StatusId);
             if (status.StatusId == 0 || !sheet.TryGetRow(status.StatusId, out var row) || row.Icon == 0) continue;
             var harmful = row.StatusCategory == 2;
             if (harmful && row.CanDispel) dispel = true;
@@ -986,6 +992,8 @@ public sealed partial class Overlay
             Cast = enemy || config is PartyFrameConfig && index == 2 ? ("Incantation", 0, (float)(ImGui.GetTime() % 3), 3, enemy) : null,
         };
         unit.Hp = MathF.Round(unit.MaxHp * life);
+        // Faux groupe : un mort, relevé une fois sur deux.
+        if (!enemy && config is PartyFrameConfig { ShowDead: true } && index == 4) (unit.Hp, unit.Mp, unit.Dead, unit.Raised) = (0, 0, true, ImGui.GetTime() % 6 > 3);
         // Faux groupe : un chef, un membre ailleurs, et à huit un membre hors de portée.
         if (!enemy && config is PartyFrameConfig { } party) (unit.Leader, unit.Away, unit.Far) = (index == 0, index == 3, index == 3 || index == 5);
         if (Shared.ShowHeals && config is PartyFrameConfig) (unit.MyHeal, unit.OtherHeal) = (index is 0 or 2 ? unit.MaxHp * 0.14f : 0, index is 2 or 3 ? unit.MaxHp * 0.08f : 0);
@@ -996,18 +1004,22 @@ public sealed partial class Overlay
         return unit;
     }
 
+    // Résurrection reçue, pas encore acceptée.
+    private static bool Raising(uint status) => status is 148 or 1140;
+
     private static bool Gone(UnitFrameConfig config, FrameUnit unit) => unit.Away && config is PartyFrameConfig { ShowAway: true };
 
     private void DrawFrame(UnitFrameConfig config, FrameUnit unit, Vector2 min, Vector2 size)
     {
         var gone = Gone(config, unit);
+        var fallen = unit.Dead && !gone && config is PartyFrameConfig { ShowDead: true };
         var draw = ImGui.GetWindowDrawList();
         var scale = ImGuiHelpers.GlobalScale;
         var max = min + size;
         var pad = 6 * scale;
 
         // Mana en bas du cadre, prise sur la hauteur de la vie.
-        var hasMana = config.ShowMana && !gone && unit.MaxMp > 0 && !unit.Hostile && (!config.ManaHealers || RoleOf(unit.Job) == 4);
+        var hasMana = config.ShowMana && !gone && !(fallen && !config.ManaApart) && unit.MaxMp > 0 && !unit.Hostile && (!config.ManaHealers || RoleOf(unit.Job) == 4);
         var mana = hasMana && !config.ManaApart ? MathF.Min(size.Y / 2, MathF.Round(config.ManaHeight * scale)) : 0;
         var low = new Vector2(max.X, max.Y - mana);
         var life = unit.MaxHp > 0 ? Math.Clamp(unit.Hp / unit.MaxHp, 0, 1) : unit.Object is IBattleChara || unit.Far ? 0 : 1;
@@ -1019,7 +1031,7 @@ public sealed partial class Overlay
             if (hasMana) magic = Glide(config, who, 1, magic);
         }
 
-        draw.AddRectFilled(min, max, ImGui.GetColorU32(gone ? ((PartyFrameConfig)config).AwayColor : config.Back));
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(gone ? ((PartyFrameConfig)config).AwayColor : fallen ? ((PartyFrameConfig)config).DeadColor : config.Back));
         if (!gone) PlateFill(config.Texture, min, low, life, unit.Color);
         if (!gone) life = DrawHeals(Shared, unit, min, low, life);
         if (!unit.Dead && !gone) DrawShield(Shared.Shield, Shared.ShieldColor, unit.Shield, life, min, low, scale);
@@ -1062,7 +1074,7 @@ public sealed partial class Overlay
         var room = box.X;
         var source = gone ? Source(unit) with { Hp = 0, MaxHp = 0, Mp = 0, MaxMp = 0, Shield = 0, Dead = false } : Source(unit);
         if (hasMana && config.ShowManaText) PlateText(config.ManaText, Fill(config.ManaTag ?? "[mana]", source), manaAt, manaSize, 4 * scale, config.ManaAlign, 1, config.ManaText.Color);
-        if (config.ShowHealth && Fill(config.HealthShown, source) is { Length: > 0 } text)
+        if (config.ShowHealth && !fallen && Fill(config.HealthShown, source) is { Length: > 0 } text)
         {
             var wide = PlateText(config.Health, text, origin, box, 0, config.HealthAlign, 1, config.Health.Color).Width;
             // Sur la même ligne : le nom s'arrête avant la vie.
@@ -1073,8 +1085,21 @@ public sealed partial class Overlay
         DrawExtraTexts(config.Texts, source, min, size, origin, box, 0, scale, 1);
 
         if (gone) return;
+        if (fallen) DrawFallen(unit.Raised, min, new Vector2(max.X, low.Y));
         DrawFrameEffects(config, unit, min, size, mana, scale);
         if (config.ShowCast && unit.Cast is { } cast) DrawFrameCast(config, cast, source, min, max, scale);
+    }
+
+    // Au milieu du cadre : tête de mort, ou ange si la résurrection attend.
+    private static void DrawFallen(bool raised, Vector2 min, Vector2 max)
+    {
+        IDalamudTextureWrap? icons = null;
+        try { icons = Plugin.Textures.GetFromManifestResource(typeof(Overlay).Assembly, "JolieAuras.TexturesCartes.morts.png").GetWrapOrDefault(); }
+        catch { /* sans image : le cadre gris suffit */ }
+        if (icons == null) return;
+        var side = MathF.Round(MathF.Min(max.X - min.X, max.Y - min.Y) * 0.8f);
+        var at = new Vector2(Snap((min.X + max.X - side) / 2), Snap((min.Y + max.Y - side) / 2));
+        ImGui.GetWindowDrawList().AddImage(icons.Handle, at, at + new Vector2(side), new Vector2(raised ? 0.5f : 0, 0), new Vector2(raised ? 1 : 0.5f, 1), ImGui.GetColorU32(Vector4.One));
     }
 
     // Bouclier sur la barre de vie. À la suite de la vie, il recule quand il n'a plus la place.
