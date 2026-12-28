@@ -15,6 +15,8 @@ public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit,
     // Une case par élément, chacune pleine ou vide de son côté, avec sa couleur de départ.
     public Func<IJobGauges, bool[]>? Cells { get; init; }
     public Vector4[]? CellColors { get; init; }
+    // Dégradé proposé pour cette jauge, à la place d'une couleur unie.
+    public Vector4[]? Gradient { get; init; }
 }
 
 public static class Gauges
@@ -107,7 +109,11 @@ public static class Gauges
         Gauge("rdm.white", RDM, "Mana blanc", g => g.Get<RDMGauge>().WhiteMana),
         Gauge("rdm.black", RDM, "Mana noir", g => g.Get<RDMGauge>().BlackMana),
         Count("rdm.stacks", RDM, "Piles de mana", 3, g => g.Get<RDMGauge>().ManaStacks),
-        Gauge("pct.palette", PCT, "Palette", g => g.Get<PCTGauge>().PalleteGauge),
+        Gauge("pct.palette", PCT, "Palette", g => g.Get<PCTGauge>().PalleteGauge) with
+        {
+            // L'ordre du spectre : rouge, orange, jaune, vert, cyan, bleu, violet.
+            Gradient = new Vector4[] { new(0.93f, 0.24f, 0.27f, 1), new(0.97f, 0.55f, 0.20f, 1), new(0.97f, 0.83f, 0.25f, 1), new(0.38f, 0.80f, 0.38f, 1), new(0.24f, 0.78f, 0.88f, 1), new(0.28f, 0.45f, 0.95f, 1), new(0.58f, 0.30f, 0.90f, 1) },
+        },
         Count("pct.paint", PCT, "Peinture blanche", 5, g => g.Get<PCTGauge>().Paint),
         Count("pct.canvas", PCT, "Tableaux peints", 3, g => Canvases(g).Count(painted => painted)) with
         {
@@ -129,6 +135,7 @@ public static class Gauges
         var had = Find(bar.GaugeId)?.CellColors != null;
         bar.GaugeId = def.Id;
         bar.Segmented = def.Unit == GaugeUnit.Count;
+        bar.Gradient = def.Gradient != null;
         if (bar.Segmented) bar.SegmentCount = (int)def.Max;
         if (def.CellColors is { } colors) (bar.SegmentColorsOn, bar.SegmentColors) = (true, colors.ToList());
         else if (had) (bar.SegmentColorsOn, bar.SegmentColors) = (false, new List<Vector4>());

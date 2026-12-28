@@ -61,8 +61,7 @@ public sealed partial class SettingsWindow
         Ui.Gap();
         ImGui.PushID(bar.Key.ToString());
         if (tab == 0) DrawBarShape(bar);
-        else if (tab == 1) DrawBarColors(bar);
-        else DrawBarTexts(bar);
+        else DrawBarColors(bar);
         ImGui.PopID();
     }
 
@@ -127,12 +126,15 @@ public sealed partial class SettingsWindow
             Tog("Masquer si vide", bar.HideWhenIdle, v => bar.HideWhenIdle = v, "Quand il n'y a rien à suivre : effet absent, action prête, jauge vide.");
         Tog("En combat seulement", bar.CombatOnly, v => bar.CombatOnly = v);
         Ui.EndCard();
+        DrawBarTexts(bar);
         Ui.SecondColumn();
         Ui.Card("Barre", "Déverrouille pour déplacer la barre à la souris.");
         Num("Largeur", (int)bar.Width, 60, 600, v => bar.Width = v);
         Num("Hauteur", (int)bar.Height, 2, 80, v => bar.Height = v);
         Num("Échelle", bar.Scale, 50, 300, v => bar.Scale = v, "Agrandit la barre, l'icône, la bordure et les séparations. Le texte garde sa taille.", "%d %%");
-        One("Couleur", bar.Color, v => bar.Color = v);
+        var blend = bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.Gradient != null;
+        if (blend) Seg("Style de couleur", new[] { "Unie", "Dégradé" }, bar.Gradient ? 1 : 0, v => bar.Gradient = v == 1, "Dégradé : du rouge au violet, dans l'ordre de l'arc-en-ciel.");
+        if (!blend || !bar.Gradient) One("Couleur", bar.Color, v => bar.Color = v);
         if (bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId) is { Alt: not null } two)
             One($"Couleur {two.AltLabel}", bar.AltColor, v => bar.AltColor = v);
         One("Fond", bar.BackColor, v => bar.BackColor = v);
@@ -357,7 +359,6 @@ public sealed partial class SettingsWindow
 
     private void DrawBarTexts(TrackerBar bar)
     {
-        Ui.Split();
         Ui.Card("Textes", "Police, taille et contour sont communs au nom et au temps.");
         TextLook Look(Vector4 color, int x, int y) => new() { Font = bar.TextFont, Size = bar.TextSize, Max = 40, Color = color, Outline = bar.TextOutline, OutlineColor = bar.TextOutlineColor, OutlineWidth = bar.TextOutlineWidth, X = x, Y = y, ReachX = 150, ReachY = 60 };
         void Common(TextLook l) => (bar.TextFont, bar.TextSize, bar.TextOutline, bar.TextOutlineColor, bar.TextOutlineWidth) = (l.Font, l.Size, l.Outline, l.OutlineColor, l.OutlineWidth);
@@ -368,7 +369,6 @@ public sealed partial class SettingsWindow
         var format = bar.TextFormat;
         if (Ui.Input("Texte libre", ref format, "[nom] [temps] [valeur] [max]", 80, "Vide : le texte habituel. Balises : [nom] [temps] [pourcent] [valeur] [max] [manque]. Ajoute :court pour 8.4k, par exemple [valeur:court].")) { bar.TextFormat = format; touched = true; }
         Ui.EndCard();
-        Ui.Join();
     }
 
     // Enregistré comme Align : 0 centré, 1 à gauche, 2 à droite.

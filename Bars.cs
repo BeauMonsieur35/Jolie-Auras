@@ -104,6 +104,8 @@ public sealed class TrackerBar
     public Vector4 EmptySegmentColor { get; set; } = new(0.12f, 0.12f, 0.14f, 0.9f);
     // Couleur propre à chaque case (la case i prend la couleur i) ; sinon toutes les cases ont la couleur de la barre.
     public bool SegmentColorsOn { get; set; }
+    // Dégradé de la jauge (Palette du Pictomancien) au lieu de la couleur unie.
+    public bool Gradient { get; set; }
     public List<Vector4> SegmentColors { get; set; } = new();
     public List<Vector4> SegmentAltColors { get; set; } = new();
 
@@ -162,7 +164,7 @@ public sealed class TrackerBar
         ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
         Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, LucidPreview = b.LucidPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, DarkArtsColorOn = b.DarkArtsColorOn, DarkArtsColor = b.DarkArtsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Border = b.Border, BorderWidth = b.BorderWidth, BorderColor = b.BorderColor,
-        DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor, SegmentColorsOn = b.SegmentColorsOn, SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(),
+        DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor, SegmentColorsOn = b.SegmentColorsOn, Gradient = b.Gradient, SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(),
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor, PartialDim = b.PartialDim, PartialColor = b.PartialColor,
         MaxDuration = b.MaxDuration, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
         Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, UseValue = r.UseValue, Value = r.Value, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
@@ -633,6 +635,9 @@ public sealed class BarsOverlay : IDisposable
                 gainFraction = Math.Clamp(gainFraction * maxValue / 9000f, 0, 1 - fraction);
             }
 
+            // Dégradé : étalé sur toute la largeur, il se découvre en se remplissant. Une condition vraie garde sa couleur unie.
+            var blend = bar.Gradient && bar.Source == BarSource.Gauge && fillColor == bar.Color ? Gauges.Find(bar.GaugeId)?.Gradient : null;
+
             if (bar.Segmented || drk)
             {
                 // Une case par part, toutes de même largeur sur la largeur réelle ; la dernière case pleine peut être partielle.
@@ -661,7 +666,8 @@ public sealed class BarsOverlay : IDisposable
                         {
                             cellColor = ImGui.GetColorU32(i < bar.SegmentColors.Count ? bar.SegmentColors[i] : bar.Color);
                         }
-                        if (cellTexture != null) draw.AddImage(cellTexture.Handle, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), Vector2.Zero, new Vector2(part, 1), cellColor);
+                        if (blend != null && !bar.SegmentColorsOn) Blend(draw, blend, cellTexture, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), left.X, inner);
+                        else if (cellTexture != null) draw.AddImage(cellTexture.Handle, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), Vector2.Zero, new Vector2(part, 1), cellColor);
                         else draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), cellColor);
                     }
                     if (i == progSegment && progPart > 0)
@@ -701,7 +707,8 @@ public sealed class BarsOverlay : IDisposable
                     var solidEnd = new Vector2(left.X + inner * solid, end.Y);
                     if (solid > 0)
                     {
-                        if (wrap != null) draw.AddImage(wrap.Handle, left, solidEnd, Vector2.Zero, new Vector2(solid, 1), ImGui.GetColorU32(fillColor));
+                        if (blend != null) Blend(draw, blend, wrap, left, solidEnd, left.X, inner);
+                        else if (wrap != null) draw.AddImage(wrap.Handle, left, solidEnd, Vector2.Zero, new Vector2(solid, 1), ImGui.GetColorU32(fillColor));
                         else draw.AddRectFilled(left, solidEnd, ImGui.GetColorU32(fillColor));
                     }
 
@@ -839,5 +846,38 @@ public sealed class BarsOverlay : IDisposable
 
         ImGui.End();
         ImGui.PopStyleVar(2);
+    }
+
+    // Remplissage en dégradé entre deux coins ; « start » et « width » : la barre entière, pour que chaque couleur garde sa place.
+    private static void Blend(ImDrawListPtr draw, Vector4[] colors, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? texture, Vector2 min, Vector2 max, float start, float width)
+    {
+        if (width <= 0) return;
+        Vector4 At(float x)
+        {
+            var place = Math.Clamp((x - start) / width, 0, 1) * (colors.Length - 1);
+            var index = Math.Min((int)place, colors.Length - 2);
+            return Vector4.Lerp(colors[index], colors[index + 1], place - index);
+        }
+
+        if (texture != null)
+        {
+            // Avec une texture : de fines bandes, chacune de sa couleur.
+            for (var x = min.X; x < max.X; x += 2)
+            {
+                var to = Math.Min(x + 2, max.X);
+                draw.AddImage(texture.Handle, new Vector2(x, min.Y), new Vector2(to, max.Y), new Vector2((x - start) / width, 0), new Vector2((to - start) / width, 1), ImGui.GetColorU32(At((x + to) / 2)));
+            }
+
+            return;
+        }
+
+        for (var i = 0; i < colors.Length - 1; i++)
+        {
+            var from = Math.Max(min.X, start + width * i / (colors.Length - 1));
+            var to = Math.Min(max.X, start + width * (i + 1) / (colors.Length - 1));
+            if (to <= from) continue;
+            var (a, b) = (ImGui.GetColorU32(At(from)), ImGui.GetColorU32(At(to)));
+            draw.AddRectFilledMultiColor(new Vector2(from, min.Y), new Vector2(to, max.Y), a, b, b, a);
+        }
     }
 }
