@@ -62,7 +62,7 @@ public sealed partial class SettingsWindow
             Num("Taille", c.IconSize, 10, 300, v => c.IconSize = v);
             Num("Écart", c.IconGap, 0, 100, v => c.IconGap = v);
             Num("Décalage X", c.IconX, -500, 500, v => c.IconX = v);
-            Num("Décalage Y", c.IconY, -500, 500, v => c.IconY = v);
+            Num("Décalage Y", -c.IconY, -500, 500, v => c.IconY = -v);
             Seg("Côté", LeftRight, c.IconRight ? 1 : 0, v => c.IconRight = v == 1);
             Num("Opacité", c.IconAlpha, 10, 100, v => c.IconAlpha = v, format: "%d %%");
             Edge("Bordure", c.IconBorder, v => c.IconBorder = v, c.IconBorderWidth, 6, v => c.IconBorderWidth = v, c.IconBorderColor, v => c.IconBorderColor = v, "Bordure unie, à la place du cadre du jeu.");
@@ -144,7 +144,7 @@ public sealed partial class SettingsWindow
         if (found || Ui.Collecting)
         {
             Num("Décalage X", c.OffsetX, -300, 300, v => c.OffsetX = v);
-            Num("Décalage Y", c.OffsetY, -300, 300, v => c.OffsetY = v);
+            Num("Décalage Y", -c.OffsetY, -300, 300, v => c.OffsetY = -v);
             Pick("Côté", CdSides, Math.Max(0, Array.IndexOf(CdSideValues, c.Side)), v => c.Side = CdSideValues[v]);
         }
 
@@ -198,7 +198,7 @@ public sealed partial class SettingsWindow
             {
                 Num("Taille", c.ActiveSize, 14, 80, v => c.ActiveSize = v);
                 Num("Décalage X", c.ActiveX, -300, 300, v => c.ActiveX = v);
-                Num("Décalage Y", c.ActiveY, -100, 100, v => c.ActiveY = v);
+                Num("Décalage Y", -c.ActiveY, -100, 100, v => c.ActiveY = -v);
             }
         }
 
@@ -369,7 +369,7 @@ public sealed partial class SettingsWindow
                     Ui.EndRow();
                     Num("Taille", c.Level!.Points, 8, 80, v => c.Level!.Points = v);
                     Num("Décalage X", c.Level.X, -300, 300, v => c.Level!.X = v);
-                    Num("Décalage Y", c.Level.Y, -300, 300, v => c.Level!.Y = v);
+                    Num("Décalage Y", -c.Level.Y, -300, 300, v => c.Level!.Y = -v);
                 }
 
                 Ui.EndCard();
@@ -386,7 +386,7 @@ public sealed partial class SettingsWindow
                     Num("Taille", c.MarkerSize, 8, 100, v => c.MarkerSize = v);
                     FramePlacing(c.MarkerPlace ?? FramePlace.Above, v => c.MarkerPlace = v, c.MarkerAlign, v => c.MarkerAlign = v);
                     Num("Décalage X", c.MarkerX, -200, 200, v => c.MarkerX = v);
-                    Num("Décalage Y", c.MarkerY, -200, 200, v => c.MarkerY = v);
+                    Num("Décalage Y", -c.MarkerY, -200, 200, v => c.MarkerY = -v);
                 }
 
                 Ui.EndCard();
@@ -422,7 +422,7 @@ public sealed partial class SettingsWindow
                     Num("Taille", c.CastIconSize, 8, 150, v => c.CastIconSize = v);
                     Seg("Côté", new[] { "Gauche", "Droite" }, c.CastIconRight ? 1 : 0, v => c.CastIconRight = v == 1);
                     Num("Décalage X", c.CastIconX, -200, 200, v => c.CastIconX = v);
-                    Num("Décalage Y", c.CastIconY, -200, 200, v => c.CastIconY = v);
+                    Num("Décalage Y", -c.CastIconY, -200, 200, v => c.CastIconY = -v);
                 }
 
                 Ui.EndCard();
@@ -616,7 +616,7 @@ public sealed partial class SettingsWindow
                 Num("Hauteur", Config.FlyHeight, 0, 80, v => Config.FlyHeight = v, "Au-dessus de l'ennemi.");
                 Num("Écart", Config.FlyLaneGap, 0, 150, v => Config.FlyLaneGap = v, "Entre deux chiffres simultanés.");
                 Num("Décalage X", Config.FlyOffsetX, -300, 300, v => Config.FlyOffsetX = v);
-                Num("Décalage Y", Config.FlyOffsetY, -300, 300, v => Config.FlyOffsetY = v);
+                Num("Décalage Y", -Config.FlyOffsetY, -300, 300, v => Config.FlyOffsetY = -v);
                 Num("Zone aléatoire", Config.FlyRandom, 0, 120, v => Config.FlyRandom = v, "0 : toujours au même endroit.");
                 Ui.EndCard();
                 Ui.Card("Animation");

@@ -69,7 +69,7 @@ public sealed partial class SettingsWindow
         {
             Pick("Côté", CdSides, Math.Max(0, Array.IndexOf(CdSideValues, c.Side)), v => c.Side = CdSideValues[v]);
             Number("Décalage horizontal", c.OffsetX, -300, 300, v => c.OffsetX = v);
-            Number("Décalage vertical", c.OffsetY, -300, 300, v => c.OffsetY = v);
+            Number("Décalage vertical", -c.OffsetY, -300, 300, v => c.OffsetY = -v);
         }
         else
         {
@@ -108,7 +108,7 @@ public sealed partial class SettingsWindow
                 SubBegin();
                 Number("Taille de l'icône active", c.ActiveSize, 14, 80, v => c.ActiveSize = v);
                 Number("Décalage horizontal##act", c.ActiveX, -300, 300, v => c.ActiveX = v);
-                Number("Décalage vertical##act", c.ActiveY, -100, 100, v => c.ActiveY = v);
+                Number("Décalage vertical##act", -c.ActiveY, -100, 100, v => c.ActiveY = -v);
                 SubEnd();
             }
         }
@@ -139,7 +139,7 @@ public sealed partial class SettingsWindow
                 SubBegin();
                 Number("Taille du texte##time", time.Size, 8, 80, v => c.TimeSize = v);
                 Number("Décalage horizontal##time", time.X, -40, 40, v => c.TimeX = v);
-                Number("Décalage vertical##time", time.Y, -40, 40, v => c.TimeY = v);
+                Number("Décalage vertical##time", -time.Y, -40, 40, v => c.TimeY = -v);
                 SubEnd();
             }
 
@@ -167,8 +167,8 @@ public sealed partial class SettingsWindow
         if (Slim("Taille du texte", ref size, 8, 80)) { text.Points = Math.Clamp(size, 8, 80); changed = true; }
         var x = text.X;
         if (Slim("Décalage horizontal", ref x, -reach, reach)) { text.X = x; changed = true; }
-        var y = text.Y;
-        if (Slim("Décalage vertical", ref y, -reach, reach)) { text.Y = y; changed = true; }
+        var y = -text.Y;
+        if (Slim("Décalage vertical", ref y, -reach, reach)) { text.Y = -y; changed = true; }
         var outline = text.Outline;
         var outlineColor = text.OutlineColor;
         var width = text.OutlineWidth;

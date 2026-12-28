@@ -627,7 +627,8 @@ public sealed partial class SettingsWindow
         }
 
         changed |= Ui.Int($"Décalage X##{id}x", ref x, -150, 150);
-        changed |= Ui.Int($"Décalage Y##{id}y", ref y, -60, 60);
+        var rise = -y;
+        if (Ui.Int($"Décalage Y##{id}y", ref rise, -60, 60)) { y = -rise; changed = true; }
         return changed;
     }
 
@@ -1426,8 +1427,8 @@ public sealed partial class SettingsWindow
         if (Ui.Slider("flyrandom", "Zone d'apparition aléatoire (0 = toujours au même endroit)", ref randomZone, 0, 120)) { Config.FlyRandom = randomZone; changed = true; }
         var offsetX = Config.FlyOffsetX;
         if (Ui.Slider("flyoffx", "Décalage horizontal (− gauche, + droite)", ref offsetX, -300, 300)) { Config.FlyOffsetX = offsetX; changed = true; }
-        var offsetY = Config.FlyOffsetY;
-        if (Ui.Slider("flyoffy", "Décalage vertical (− haut, + bas)", ref offsetY, -300, 300)) { Config.FlyOffsetY = offsetY; changed = true; }
+        var offsetY = -Config.FlyOffsetY;
+        if (Ui.Slider("flyoffy", "Décalage vertical (− bas, + haut)", ref offsetY, -300, 300)) { Config.FlyOffsetY = -offsetY; changed = true; }
         var height = Config.FlyHeight;
         if (Ui.Slider("flyheight", "Hauteur au-dessus de l'ennemi", ref height, 0, 80)) { Config.FlyHeight = height; changed = true; }
 
@@ -1643,8 +1644,8 @@ public sealed partial class SettingsWindow
             if (Slim("Taille##buttonsize", ref buttonSize, 16, 64)) { Config.MapButtonSize = buttonSize; changed = true; }
             var buttonX = Config.MapButtonX;
             if (Slim("Décalage X##buttonx", ref buttonX, -300, 100)) { Config.MapButtonX = buttonX; changed = true; }
-            var buttonY = Config.MapButtonY;
-            if (Slim("Décalage Y##buttony", ref buttonY, -300, 100)) { Config.MapButtonY = buttonY; changed = true; }
+            var buttonY = -Config.MapButtonY;
+            if (Slim("Décalage Y##buttony", ref buttonY, -100, 300)) { Config.MapButtonY = -buttonY; changed = true; }
             if (Config.ShowJobButton)
             {
                 // Le bouton des jobs reste accroché à celui de JolieAuras : seul son côté se choisit.
@@ -1678,8 +1679,8 @@ public sealed partial class SettingsWindow
             if (Slim("Taille##qtp", ref questSize, 12, 48)) { Config.QuestTeleportSize = questSize; changed = true; }
             var questX = Config.QuestTeleportX;
             if (Slim("Décalage horizontal##qtp", ref questX, -300, 300)) { Config.QuestTeleportX = questX; changed = true; }
-            var questY = Config.QuestTeleportY;
-            if (Slim("Décalage vertical##qtp", ref questY, -100, 100)) { Config.QuestTeleportY = questY; changed = true; }
+            var questY = -Config.QuestTeleportY;
+            if (Slim("Décalage vertical##qtp", ref questY, -100, 100)) { Config.QuestTeleportY = -questY; changed = true; }
             SubEnd();
         }
 
@@ -1765,8 +1766,8 @@ public sealed partial class SettingsWindow
             if (Slim("Taille##ringsize", ref ringSize, 16, 96)) { Config.CursorRingSize = ringSize; changed = true; }
             var ringX = Config.CursorRingDx;
             if (Slim("Décalage horizontal##ringx", ref ringX, -40, 40)) { Config.CursorRingDx = ringX; changed = true; }
-            var ringY = Config.CursorRingDy;
-            if (Slim("Décalage vertical##ringy", ref ringY, -40, 40)) { Config.CursorRingDy = ringY; changed = true; }
+            var ringY = -Config.CursorRingDy;
+            if (Slim("Décalage vertical##ringy", ref ringY, -40, 40)) { Config.CursorRingDy = -ringY; changed = true; }
             var ringGcd = Config.CursorRingGcd;
             if (ImGui.Checkbox("Balayage du GCD sur le rond", ref ringGcd)) { Config.CursorRingGcd = ringGcd; changed = true; }
             ImGui.TextColored(Ui.Muted, "Couleurs selon ta position par rapport à la cible :");
@@ -1925,8 +1926,8 @@ public sealed partial class SettingsWindow
         var x = Config.CooldownX;
         if (Ui.Int("Décalage horizontal##cd", ref x, -40, 40)) { Config.CooldownX = x; changed = true; }
 
-        var y = Config.CooldownY;
-        if (Ui.Int("Décalage vertical##cd", ref y, -40, 40)) { Config.CooldownY = y; changed = true; }
+        var y = -Config.CooldownY;
+        if (Ui.Int("Décalage vertical##cd", ref y, -40, 40)) { Config.CooldownY = -y; changed = true; }
 
         if (ImGui.SmallButton("Police et couleur par défaut##cd"))
         {
@@ -1994,8 +1995,8 @@ public sealed partial class SettingsWindow
         var cx = Config.CostX;
         if (Ui.Int("Décalage horizontal##co", ref cx, -40, 40)) { Config.CostX = cx; changed = true; }
 
-        var cy = Config.CostY;
-        if (Ui.Int("Décalage vertical##co", ref cy, -40, 40)) { Config.CostY = cy; changed = true; }
+        var cy = -Config.CostY;
+        if (Ui.Int("Décalage vertical##co", ref cy, -40, 40)) { Config.CostY = -cy; changed = true; }
 
         if (ImGui.SmallButton("Police et couleurs par défaut##co"))
         {
@@ -2023,8 +2024,8 @@ public sealed partial class SettingsWindow
         var sx = Config.StackX;
         if (Ui.Int("Décalage horizontal##st", ref sx, -40, 40)) { Config.StackX = sx; changed = true; }
 
-        var sy = Config.StackY;
-        if (Ui.Int("Décalage vertical##st", ref sy, -40, 40)) { Config.StackY = sy; changed = true; }
+        var sy = -Config.StackY;
+        if (Ui.Int("Décalage vertical##st", ref sy, -40, 40)) { Config.StackY = -sy; changed = true; }
 
         if (ImGui.SmallButton("Police et couleur par défaut##st"))
         {
@@ -2052,8 +2053,8 @@ public sealed partial class SettingsWindow
             if (Ui.Slider("keybindsize", "Taille du texte (% de celle du jeu)", ref keySize, 40, 300)) { Config.KeybindSize = keySize; changed = true; }
             var kx = Config.KeybindX;
             if (Ui.Int("Décalage horizontal##kb", ref kx, -40, 40)) { Config.KeybindX = kx; changed = true; }
-            var ky = Config.KeybindY;
-            if (Ui.Int("Décalage vertical##kb", ref ky, -40, 40)) { Config.KeybindY = ky; changed = true; }
+            var ky = -Config.KeybindY;
+            if (Ui.Int("Décalage vertical##kb", ref ky, -40, 40)) { Config.KeybindY = -ky; changed = true; }
             if (ImGui.SmallButton("Police et couleur par défaut##kb"))
             {
                 Config.KeybindFont = "Axis";
@@ -2243,8 +2244,8 @@ public sealed partial class SettingsWindow
             var offset = group.DelvOffset;
             var moveX = (int)offset.X;
             if (Ui.Int("Décalage horizontal##delv", ref moveX, -400, 400)) { group.DelvOffset = new Vector2(moveX, offset.Y); changed = true; }
-            var moveY = (int)group.DelvOffset.Y;
-            if (Ui.Int("Décalage vertical##delv", ref moveY, -400, 400)) { group.DelvOffset = new Vector2(group.DelvOffset.X, moveY); changed = true; }
+            var moveY = -(int)group.DelvOffset.Y;
+            if (Ui.Int("Décalage vertical##delv", ref moveY, -400, 400)) { group.DelvOffset = new Vector2(group.DelvOffset.X, -moveY); changed = true; }
         }
 
         if (changed) plugin.Save();
@@ -2628,8 +2629,8 @@ public sealed partial class SettingsWindow
             if (Ui.Slider("customsize" + selected.Key, "Taille du texte (%)", ref customSize, 40, 300)) { selected.CustomTextSize = customSize; plugin.Save(); }
             var customX = selected.CustomTextX;
             if (Ui.Int("Décalage horizontal##customx", ref customX, -40, 40)) { selected.CustomTextX = customX; plugin.Save(); }
-            var customY = selected.CustomTextY;
-            if (Ui.Int("Décalage vertical##customy", ref customY, -40, 40)) { selected.CustomTextY = customY; plugin.Save(); }
+            var customY = -selected.CustomTextY;
+            if (Ui.Int("Décalage vertical##customy", ref customY, -40, 40)) { selected.CustomTextY = -customY; plugin.Save(); }
             if (ImGui.SmallButton("Police et couleur par défaut##customdefault"))
             {
                 selected.CustomTextFont = "Axis";

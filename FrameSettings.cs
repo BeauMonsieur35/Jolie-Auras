@@ -98,7 +98,7 @@ public sealed partial class SettingsWindow
             {
                 Num("Largeur", c.ManaWidth, 10, 800, v => c.ManaWidth = v);
                 Num("Décalage X", c.ManaX, -300, 300, v => c.ManaX = v);
-                Num("Décalage Y", c.ManaY, -300, 300, v => c.ManaY = v);
+                Num("Décalage Y", -c.ManaY, -300, 300, v => c.ManaY = -v);
             }
 
             Tog("Soigneurs seulement", c.ManaHealers, v => c.ManaHealers = v);
@@ -250,7 +250,7 @@ public sealed partial class SettingsWindow
             Num("Taille", c.JobSize, 10, 100, v => c.JobSize = v);
             FramePlacing(c.JobPlace, v => c.JobPlace = v, c.JobAlign, v => c.JobAlign = v);
             Num("Décalage X", c.JobX, -300, 300, v => c.JobX = v);
-            Num("Décalage Y", c.JobY, -300, 300, v => c.JobY = v);
+            Num("Décalage Y", -c.JobY, -300, 300, v => c.JobY = -v);
         }
 
         Ui.EndCard();
@@ -263,7 +263,7 @@ public sealed partial class SettingsWindow
                 Num("Taille", party.LeaderSize, 10, 100, v => party.LeaderSize = v);
                 FramePlacing(party.LeaderPlace, v => party.LeaderPlace = v, party.LeaderAlign, v => party.LeaderAlign = v);
                 Num("Décalage X", party.LeaderX, -300, 300, v => party.LeaderX = v);
-                Num("Décalage Y", party.LeaderY, -300, 300, v => party.LeaderY = v);
+                Num("Décalage Y", -party.LeaderY, -300, 300, v => party.LeaderY = -v);
             }
 
             Ui.EndCard();
@@ -309,7 +309,7 @@ public sealed partial class SettingsWindow
                 var far = plate ? 300 : 2000;
                 FramePlacing(e.Place, v => e.Place = v, e.Align, v => e.Align = v);
                 Num("Décalage X", e.X, -far, far, v => e.X = v);
-                Num("Décalage Y", e.Y, -far, far, v => e.Y = v);
+                Num("Décalage Y", -e.Y, -far, far, v => e.Y = -v);
             }
 
             Edge("Bordure", e.Border, v => e.Border = v, e.BorderWidth, 6, v => e.BorderWidth = v, e.BorderColor, v => e.BorderColor = v);
@@ -326,7 +326,7 @@ public sealed partial class SettingsWindow
             {
                 Num("Temps, taille", e.Time.Points, 8, 80, v => e.Time.Points = v);
                 Num("Temps, décalage X", e.Time.X, -150, 150, v => e.Time.X = v);
-                Num("Temps, décalage Y", e.Time.Y, -150, 150, v => e.Time.Y = v);
+                Num("Temps, décalage Y", -e.Time.Y, -150, 150, v => e.Time.Y = -v);
             }
 
             Num("Bientôt fini sous", e.Low, 0, 30, v => e.Low = v, format: "%d s");

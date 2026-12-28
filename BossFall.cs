@@ -7,8 +7,11 @@ using Dalamud.Interface.Utility;
 
 namespace JolieAuras;
 
-// Même ordre que les images de TexturesCartes/mecaniques.png.
+// Même ordre que les colonnes de TexturesCartes/mecaniques.png.
 public enum Mechanic { Other, All, Tank, Zone, Stack, Spread, Push, Look, Puddle, Tether, Prison, Death, Tower, Pull, Interrupt, Far, Hide, Chase, Adds, March, Stop }
+
+// Dessin des icônes : même ordre que les lignes de TexturesCartes/mecaniques.png.
+public enum MechanicStyle { Colors, Gold, Filled, Retro }
 
 // Type de mécanique d'un sort. Dans l'ordre : ce que disent cactbot et BossMod, ce que montrent tes combats,
 // puis la liste devinée (lignes « ? » : sorts jumeaux et forme donnée par le jeu, gardés seulement s'ils tombent assez juste).
@@ -121,8 +124,8 @@ public sealed partial class Overlay
                 var max = min + new Vector2(icon, icon);
                 if (left <= c.Soon) draw.AddRectFilled(min - new Vector2(4 * scale), max + new Vector2(4 * scale), ImGui.GetColorU32(c.SoonColor), 7 * scale);
                 draw.AddRectFilled(min - Vector2.One, max + Vector2.One, ImGui.GetColorU32(new Vector4(0, 0, 0, 1)), 5 * scale);
-                float tile = (int)kind, tiles = Enum.GetValues<Mechanic>().Length;
-                if (icons != null) draw.AddImageRounded(icons.Handle, min, max, new Vector2((tile + 0.005f) / tiles, 0), new Vector2((tile + 0.995f) / tiles, 1), ImGui.GetColorU32(Vector4.One), 4 * scale);
+                float tile = (int)kind, tiles = Enum.GetValues<Mechanic>().Length, row = (int)c.IconStyle, looks = Enum.GetValues<MechanicStyle>().Length;
+                if (icons != null) draw.AddImageRounded(icons.Handle, min, max, new Vector2((tile + 0.005f) / tiles, (row + 0.005f) / looks), new Vector2((tile + 0.995f) / tiles, (row + 0.995f) / looks), ImGui.GetColorU32(Vector4.One), 4 * scale);
                 else draw.AddRectFilled(min, max, ImGui.GetColorU32(c.Color), 4 * scale);
 
                 // Celui de gauche a son nom à gauche, celui de droite à droite ; au milieu, pas la place.

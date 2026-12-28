@@ -673,7 +673,7 @@ public sealed partial class SettingsWindow
             if (ImGui.RadioButton($"À droite##{id}", c.IconRight)) { c.IconRight = true; changed = true; }
             Number("Écart avec la barre", c.IconGap, 0, 100, v => c.IconGap = v);
             Number("Décalage X", c.IconX, -500, 500, v => c.IconX = v);
-            Number("Décalage Y", c.IconY, -500, 500, v => c.IconY = v);
+            Number("Décalage Y", -c.IconY, -500, 500, v => c.IconY = -v);
             Number("Opacité de l'icône (%)", c.IconAlpha, 10, 100, v => c.IconAlpha = v);
             if (Check("Bordure unie à la place du cadre du jeu", c.IconBorder, v => c.IconBorder = v))
             {

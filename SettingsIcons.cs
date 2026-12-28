@@ -192,7 +192,7 @@ public sealed partial class SettingsWindow
             if (group.DelvAnchor != 0 && DelvAnchors.Find(group.DelvAnchor, ImGui.GetMainViewport().Size) == null)
                 Ui.Note("Élément DelvUI introuvable : le groupe reste à sa place habituelle.", new Vector4(1f, 0.6f, 0.3f, 1));
             Num("Décalage X", (int)group.DelvOffset.X, -400, 400, v => group.DelvOffset = group.DelvOffset with { X = v });
-            Num("Décalage Y", (int)group.DelvOffset.Y, -400, 400, v => group.DelvOffset = group.DelvOffset with { Y = v });
+            Num("Décalage Y", -(int)group.DelvOffset.Y, -400, 400, v => group.DelvOffset = group.DelvOffset with { Y = -v });
             Pick("Côté", new[] { "Au-dessus", "En dessous", "À gauche", "À droite" }, (int)group.DelvSide, v => group.DelvSide = (Side)v);
         }
 

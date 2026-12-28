@@ -462,7 +462,8 @@ public sealed partial class SettingsWindow
             if (look.Place)
             {
                 changed |= Ui.Number("Décalage X", ref look.X, -look.ReachX, look.ReachX);
-                changed |= Ui.Number("Décalage Y", ref look.Y, -look.ReachY, look.ReachY);
+                var rise = -look.Y;
+                if (Ui.Number("Décalage Y", ref rise, -look.ReachY, look.ReachY)) { look.Y = -rise; changed = true; }
             }
 
             Sample(look, left);

@@ -16,6 +16,7 @@ public sealed class BossBarConfig
     // Icônes qui descendent dans une colonne, à la place des barres.
     public bool Fall { get; set; }
     public int IconSize { get; set; } = 50;
+    public MechanicStyle IconStyle { get; set; }
     public int FallHeight { get; set; } = 500;
     public Vector4 ColumnColor { get; set; } = new(1f, 0.99f, 0.96f, 0.75f);
     public bool NamesLeft { get; set; }
@@ -252,6 +253,8 @@ public sealed partial class SettingsWindow
         Seg("Style", new[] { "Barres", "Chute" }, c.Fall ? 1 : 0, v => c.Fall = v == 1);
         if (c.Fall)
         {
+            Pick("Icônes", new[] { "Couleurs", "Doré", "Plein", "Rétro" }, (int)c.IconStyle, v => c.IconStyle = (MechanicStyle)v,
+                "Couleurs et Plein : la couleur dit quoi faire.\nRouge : ça fait mal. Doré : change de place. Turquoise : avec les autres. Violet : on te déplace. Bleu : réagis vite.");
             Num("Taille des icônes", c.IconSize, 24, 96, v => c.IconSize = v);
             Num("Hauteur", c.FallHeight, 150, 1200, v => c.FallHeight = v);
         }

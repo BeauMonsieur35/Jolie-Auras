@@ -28,7 +28,7 @@ public sealed partial class SettingsWindow
         Tog("Jobs", Config.ShowJobButton, v => Config.ShowJobButton = v, "Ouvre le panneau des jobs.");
         Num("Taille", Config.MapButtonSize, 16, 64, v => Config.MapButtonSize = v);
         Num("Décalage X", Config.MapButtonX, -300, 100, v => Config.MapButtonX = v);
-        Num("Décalage Y", Config.MapButtonY, -300, 100, v => Config.MapButtonY = v);
+        Num("Décalage Y", -Config.MapButtonY, -100, 300, v => Config.MapButtonY = -v);
         // Le bouton des jobs reste accroché à celui de JolieAuras : seul son côté se choisit.
         Pick("Côté des jobs", new[] { "À gauche", "À droite", "En haut", "En bas" }, Config.JobButtonSide, v => Config.JobButtonSide = v, "Son côté par rapport au bouton des réglages.");
         Ui.EndCard();
@@ -37,7 +37,7 @@ public sealed partial class SettingsWindow
         {
             Num("Taille", Config.QuestTeleportSize, 12, 48, v => Config.QuestTeleportSize = v);
             Num("Décalage X", Config.QuestTeleportX, -300, 300, v => Config.QuestTeleportX = v);
-            Num("Décalage Y", Config.QuestTeleportY, -100, 100, v => Config.QuestTeleportY = v);
+            Num("Décalage Y", -Config.QuestTeleportY, -100, 100, v => Config.QuestTeleportY = -v);
             Seg("Côté", LeftRight, Config.QuestTeleportRight ? 1 : 0, v => Config.QuestTeleportRight = v == 1, "Côté du titre de la quête.");
         }
 
@@ -62,7 +62,7 @@ public sealed partial class SettingsWindow
         Ui.Card("Rond", "Suit ta souris. Sa couleur donne ta position par rapport à la cible.");
         Num("Taille", Config.CursorRingSize, 16, 96, v => Config.CursorRingSize = v);
         Num("Décalage X", Config.CursorRingDx, -40, 40, v => Config.CursorRingDx = v);
-        Num("Décalage Y", Config.CursorRingDy, -40, 40, v => Config.CursorRingDy = v);
+        Num("Décalage Y", -Config.CursorRingDy, -40, 40, v => Config.CursorRingDy = -v);
         Tog("Balayage du GCD", Config.CursorRingGcd, v => Config.CursorRingGcd = v);
         Ui.EndCard();
         Ui.SecondColumn();

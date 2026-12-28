@@ -190,7 +190,7 @@ public sealed partial class SettingsWindow
             if (place is { } side) FramePlacing(side, setPlace!, align, setAlign);
             else Seg("Alignement", LongAligns, Math.Max(0, Array.IndexOf(CdAlignValues, align)), v => setAlign(CdAlignValues[v]));
             Num("Décalage X", style.X, -300, 300, v => style.X = v);
-            Num("Décalage Y", style.Y, -300, 300, v => style.Y = v);
+            Num("Décalage Y", -style.Y, -300, 300, v => style.Y = -v);
             more?.Invoke();
         }
 

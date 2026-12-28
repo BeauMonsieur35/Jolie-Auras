@@ -182,7 +182,7 @@ public sealed partial class SettingsWindow
                     Number("Écart", e.Gap, 0, 30, v => e.Gap = v);
                     Number("Nombre maximum", e.Max, 1, 30, v => e.Max = v);
                     Number("Décalage X", e.X, -300, 300, v => e.X = v);
-                    Number("Décalage Y", e.Y, -300, 300, v => e.Y = v);
+                    Number("Décalage Y", -e.Y, -300, 300, v => e.Y = -v);
                     SubEnd();
                     if (Check("Temps restant", e.ShowTime, v => e.ShowTime = v))
                     {

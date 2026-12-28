@@ -299,7 +299,7 @@ public sealed partial class SettingsWindow
             var upright = link.Side is Side.Above or Side.Below;
             Pick("Côté", new[] { "Au-dessus", "En dessous", "À gauche", "À droite" }, (int)link.Side, v => { link.Side = (Side)v; link.Shift = 0; link.Gap = Math.Clamp(link.Gap, 0, 100); });
             Num(upright ? "Écart Y" : "Écart X", link.Gap, -200, 1000, v => link.Gap = v);
-            Num(upright ? "Décalage X" : "Décalage Y", link.Shift, -1000, 1000, v => link.Shift = v);
+            Num(upright ? "Décalage X" : "Décalage Y", upright ? link.Shift : -link.Shift, -1000, 1000, v => link.Shift = upright ? v : -v);
         }
 
         Ui.EndCard();
