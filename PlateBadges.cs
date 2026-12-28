@@ -101,22 +101,21 @@ public sealed partial class Overlay
     }
 
     // Devant le nom, ou centrés au-dessus de toute la nameplate.
-    private static void DrawBadges(NameplateConfig config, List<uint> badges, Vector2 nameLeft, float line, Vector2 roof, float global, float scale)
+    private static void DrawBadges(NameplateConfig config, List<uint> badges, Vector2 min, Vector2 size, float global, float scale)
     {
         if (!config.ShowMarker || badges.Count == 0) return;
         var draw = ImGui.GetWindowDrawList();
         var side = Snap(config.MarkerSize * scale);
         var gap = Snap(2 * scale);
-        var shift = new Vector2(Snap(config.MarkerX * global), Snap(config.MarkerY * global));
-        var at = config.MarkerAbove
-            ? roof + new Vector2(Snap(-(badges.Count * (side + gap) - gap) / 2), -side - gap)
-            : nameLeft + new Vector2(-side - gap, Snap((line - side) / 2));
-        at += shift;
-        foreach (var icon in badges)
+        // Compté depuis la barre : le nom, sa taille ou sa place n'y changent rien.
+        var inside = Spot(config.MarkerPlace ?? FramePlace.Above, config.MarkerAlign, Vector2.Zero, size, new Vector2(badges.Count * (side + gap) - gap, side), 3 * scale) + new Vector2(config.MarkerX, config.MarkerY) * global;
+        var at = min + new Vector2(Snap(inside.X), Snap(inside.Y));
+        // À gauche, le premier reste contre la barre et les suivants s'éloignent.
+        foreach (var icon in config.MarkerPlace == FramePlace.Left ? Enumerable.Reverse(badges) : badges)
         {
             if (!Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(icon), out var texture)) continue;
             draw.AddImage(texture.GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
-            at.X += config.MarkerAbove ? side + gap : -side - gap;
+            at.X += side + gap;
         }
     }
 }

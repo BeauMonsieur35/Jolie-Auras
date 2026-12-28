@@ -122,8 +122,11 @@ public sealed class NameplateConfig
     public bool MarkerQuest { get; set; } = true;
     public bool MarkerFate { get; set; } = true;
     public bool MarkerHunt { get; set; } = true;
-    // Au-dessus de la nameplate au lieu de devant le nom.
+    // Ancien réglage.
     public bool MarkerAbove { get; set; }
+    // Place des badges contre la barre, sans lien avec le nom (nulle : ancien réglage, converti une fois).
+    public FramePlace? MarkerPlace { get; set; }
+    public Align MarkerAlign { get; set; } = Align.Start;
     public int MarkerX { get; set; }
     public int MarkerY { get; set; }
 
@@ -166,6 +169,25 @@ public sealed class NameplateConfig
             Show = ShowEffects, OnlyMine = OnlyMine, HidePermanent = false, Size = EffectSize, Gap = EffectGap, Max = EffectMax, X = EffectX, Y = EffectY,
             Place = FramePlace.Above, Align = Align.Center, ShowTime = ShowEffectTime, Time = EffectTime, Low = EffectLow, LowColor = EffectLowColor,
         };
+        if (MarkerPlace == null)
+        {
+            // Même endroit qu'avant pour un nom à gauche ; au-dessus : par-dessus le nom et les débuffs.
+            var line = Name.Points + 2;
+            if (MarkerAbove)
+            {
+                MarkerAlign = Align.Center;
+                if (ShowName) MarkerY -= line;
+                if (Debuffs is { Show: true, Place: FramePlace.Above }) MarkerY -= Debuffs.Size + 3;
+            }
+            else
+            {
+                MarkerX += 1;
+                MarkerY -= (line + Height) / 2;
+            }
+
+            MarkerPlace = MarkerAbove ? FramePlace.Above : FramePlace.Left;
+        }
+
         CastTexture ??= Texture;
         CastBack ??= BackColor;
         if (CastTime == null) { CastTime = Cast.Copy(); (CastTime.X, CastTime.Y) = (Cast.X, Cast.Y); }
@@ -208,9 +230,10 @@ public sealed class NameplateConfig
 
     // Distance (en mètres) et transparence (en %).
     public int MaxDistance { get; set; } = 50;
-    public bool FadeFar { get; set; } = true;
-    // Portée de mes actions (0 : selon le job, 3 m au corps à corps et 25 m à distance).
-    public int Range { get; set; }
+    // Les ennemis en combat avec moi restent au bord de l'écran quand la caméra ne les voit plus.
+    public bool StayOnScreen { get; set; } = true;
+    // Ma portée : au-delà, la nameplate devient transparente (0, ancien réglage : 30 m).
+    public int Range { get; set; } = 30;
     public int RangeAlpha { get; set; } = 60;
     public int OtherAlpha { get; set; } = 85;
     public int IdleAlpha { get; set; } = 100;
@@ -251,7 +274,7 @@ public sealed partial class Overlay
         public int Level;
         public List<uint> Badges = new();
         public float Hp, MaxHp, Shield, Distance, Alpha = 1, Scale = 1, Lift;
-        public bool IsTarget, InCombat;
+        public bool IsTarget, InCombat, Stay;
         public Vector4 Color, BorderColor, NameColor;
         public float BorderWidth;
         public List<PlateEffect> Effects = new(), Buffs = new();
@@ -366,7 +389,10 @@ public sealed partial class Overlay
 
         var scale = ImGuiHelpers.GlobalScale;
         foreach (var plate in plates) Measure(config, plate, scale);
-        if (config.Stack) Unstack(config, plates, scale);
+        var screen = ImGui.GetMainViewport();
+        foreach (var plate in plates)
+            if (plate.Stay) Contain(plate, screen.Pos, screen.Pos + screen.Size);
+        if (config.Stack) Unstack(config, plates, scale, screen.Pos.Y, screen.Pos.Y + screen.Size.Y);
         foreach (var gone in plateMemory.Where(m => time - m.Value.Seen > 2).Select(m => m.Key).ToList()) plateMemory.Remove(gone);
         if (plates.Count == 0) return;
 
@@ -449,7 +475,7 @@ public sealed partial class Overlay
         var target = Plugin.Targets.Target?.GameObjectId ?? 0;
         var focus = Plugin.Targets.FocusTarget?.GameObjectId ?? 0;
         var role = player.ClassJob.Value.Role; // 1 tank, 2 corps à corps, 3 distance, 4 soigneur
-        var range = config.Range > 0 ? config.Range : role is 1 or 2 ? 3 : 25;
+        var range = config.Range > 0 ? config.Range : 30;
         var actions = ActionManager.Instance();
         var step = Math.Clamp(ImGui.GetIO().DeltaTime * 10, 0, 1);
 
@@ -484,9 +510,17 @@ public sealed partial class Overlay
             raw->GetNamePlateWorldPosition(&spot);
             Vector3 world = spot;
             if (world == Vector3.Zero) world = npc.Position + new Vector3(0, raw->GetHeight() + 0.4f, 0);
-            if (!Plugin.GameGui.WorldToScreen(world, out var foot)) { memory.Alpha = 0; continue; }
-
-            if (time - memory.WallAt > 0.15)
+            var front = Plugin.GameGui.WorldToScreen(world, out var foot, out var seen);
+            var stay = config.StayOnScreen && (hated || (isTarget && fighting));
+            if (!(front && seen))
+            {
+                if (!stay) { memory.Alpha = 0; continue; }
+                var screen = ImGui.GetMainViewport();
+                foot = EdgeSpot(foot, front, screen.Pos, screen.Size);
+                // Hors de la vue, un mur entre lui et la caméra ne veut rien dire.
+                (memory.Wall, memory.WallAt) = (false, time);
+            }
+            else if (time - memory.WallAt > 0.15)
             {
                 memory.WallAt = time;
                 memory.Wall = !isTarget && BehindWall(world) && BehindWall(npc.Position + new Vector3(0, MathF.Max(0.5f, raw->GetHeight() / 2), 0));
@@ -499,8 +533,6 @@ public sealed partial class Overlay
                 if (target != 0) alpha *= config.OtherAlpha / 100f;
                 if (!fighting) alpha *= config.IdleAlpha / 100f;
                 if (memory.Wall) alpha *= config.WallAlpha / 100f;
-                // Les derniers 20 % avant la distance maximale : disparition progressive.
-                if (config.FadeFar && config.MaxDistance > 0) alpha *= Math.Clamp((config.MaxDistance - away) / (config.MaxDistance * 0.2f), 0, 1);
             }
 
             if (outOfRange) alpha *= config.RangeAlpha / 100f;
@@ -523,6 +555,7 @@ public sealed partial class Overlay
                 Scale = isTarget ? config.TargetScale / 100f : 1,
                 IsTarget = isTarget,
                 InCombat = fighting,
+                Stay = stay,
             };
             if (npc.IsCasting && npc.TotalCastTime > 0)
             {
@@ -695,13 +728,36 @@ public sealed partial class Overlay
             if (wanted.Place == FramePlace.Below) low = (config.ShowCast ? (config.CastGap + config.CastHeight) * scale : 0) + high;
         }
 
-        if (config.ShowMarker && config.MarkerAbove && plate.Badges.Count > 0) top += (config.MarkerSize + 2) * scale;
+        if (config.ShowMarker && config.MarkerPlace == FramePlace.Above && plate.Badges.Count > 0) top = MathF.Max(top, (config.Height + config.MarkerSize + 3) * scale - config.MarkerY * global);
         plate.Foot += new Vector2(config.OffsetX, -config.OffsetY) * global;
         plate.Min = new Vector2(plate.Foot.X - width / 2, plate.Foot.Y - top);
         plate.Max = new Vector2(plate.Foot.X + width / 2, plate.Foot.Y + low);
     }
 
-    private void Unstack(NameplateConfig config, List<Plate> plates, float global)
+    // Point visé pour un ennemi hors de la vue. Derrière la caméra, il est poussé jusqu'au bord, du côté où il se trouve.
+    private static Vector2 EdgeSpot(Vector2 at, bool front, Vector2 from, Vector2 size)
+    {
+        var way = (at - from - size / 2) / (size / 2);
+        if (!float.IsFinite(way.X) || !float.IsFinite(way.Y)) way = new Vector2(0, 1);
+        way = Vector2.Clamp(way, new Vector2(-10), new Vector2(10));
+        var reach = MathF.Max(MathF.Abs(way.X), MathF.Abs(way.Y));
+        if (!front && reach < 1) way = reach < 0.001f ? new Vector2(0, 1) : way / reach;
+        return from + size / 2 + way * size / 2;
+    }
+
+    // Ramène toute la nameplate dans l'écran.
+    private static void Contain(Plate plate, Vector2 from, Vector2 to)
+    {
+        const float edge = 6;
+        var move = new Vector2(
+            MathF.Max(0, from.X + edge - plate.Min.X) - MathF.Max(0, plate.Max.X - to.X + edge),
+            MathF.Max(0, from.Y + edge - plate.Min.Y) - MathF.Max(0, plate.Max.Y - to.Y + edge));
+        plate.Foot += move;
+        plate.Min += move;
+        plate.Max += move;
+    }
+
+    private void Unstack(NameplateConfig config, List<Plate> plates, float global, float screenTop, float screenLow)
     {
         var gap = config.StackGap * global;
         var step = Math.Clamp(ImGui.GetIO().DeltaTime * 12, 0, 1);
@@ -717,6 +773,21 @@ public sealed partial class Overlay
                 var hit = placed.Where(o => plate.Min.X < o.Max.X && plate.Max.X > o.Min.X && top < o.Max.Y + gap && low > o.Min.Y - gap).Select(o => (float?)o.Min.Y).Min();
                 if (hit is not { } edge) break;
                 lift += low - (edge - gap) + 0.5f;
+            }
+
+            // Plus de place en haut de l'écran : celle qui doit rester visible descend.
+            if (plate.Stay && plate.Min.Y - lift < screenTop)
+            {
+                lift = 0;
+                for (var tries = 0; tries < 12; tries++)
+                {
+                    float top = plate.Min.Y - lift, low = plate.Max.Y - lift;
+                    var hit = placed.Where(o => plate.Min.X < o.Max.X && plate.Max.X > o.Min.X && top < o.Max.Y + gap && low > o.Min.Y - gap).Select(o => (float?)o.Max.Y).Max();
+                    if (hit is not { } edge) break;
+                    lift -= edge + gap - top + 0.5f;
+                }
+
+                if (plate.Max.Y - lift > screenLow) lift = 0;
             }
 
             placed.Add((plate.Min - new Vector2(0, lift), plate.Max - new Vector2(0, lift)));
@@ -760,8 +831,6 @@ public sealed partial class Overlay
         var line = Snap(config.Name.Points * plate.Scale + 2 * scale);
         if (config.ShowDistance)
             PlateText(config.Distance, Fill(config.DistanceTag ?? "[distance]", source), new Vector2(min.X, top - line), new Vector2(size.X, line), 0, config.DistanceAlign, plate.Scale, config.Distance.Color);
-        // Nom caché : les badges se mettent quand même sur sa ligne.
-        var nameLeft = new Vector2(min.X, top - line);
         if (config.ShowName)
         {
             top -= line;
@@ -775,17 +844,12 @@ public sealed partial class Overlay
             // Une condition qui colore le nom colore aussi le niveau. Le décalage du nom emmène le niveau.
             if (level.Length > 0) PlateText(config.Level!, level, new Vector2(left + config.Name.X, top + config.Name.Y), new Vector2(before, line), 0, Align.Start, plate.Scale, plate.NameColor != config.Name.Color ? plate.NameColor : config.Level!.Color);
             PlateText(config.Name, name, new Vector2(left + Snap(before), top), new Vector2(wide - before, line), 0, Align.Start, plate.Scale, plate.NameColor, room);
-            nameLeft = new Vector2(left + config.Name.X, top + config.Name.Y);
         }
 
         (plate.ClickMin, plate.ClickMax) = (new Vector2(min.X, top), max);
         if (config.ShowCast && plate.Cast != null) plate.ClickMax.Y += Snap(config.CastGap * scale) + MathF.Max(2, Snap(config.CastHeight * scale));
 
-        // Au-dessus : plus haut que les effets quand il y en a.
-        var roof = top;
-        foreach (var (wanted, list) in new[] { (config.Debuffs, plate.Effects), (config.Buffs, plate.Buffs) })
-            if (wanted is { Show: true, Place: FramePlace.Above } && list.Count > 0) roof = MathF.Min(roof, top - Snap(wanted.Size * (Config.Mask ? 1 : 4 / 3f) * scale) - Snap(3 * scale) + MathF.Min(0, Snap(wanted.Y * global)));
-        DrawBadges(config, plate.Badges, nameLeft, line, new Vector2(min.X + Snap(size.X / 2), roof), global, scale);
+        DrawBadges(config, plate.Badges, min, size, global, scale);
 
         // Au-dessus du nom, sous la place de l'incantation, ou de chaque côté de la barre.
         var below = max.Y + (config.ShowCast ? Snap(config.CastGap * scale) + MathF.Max(2, Snap(config.CastHeight * scale)) : 0);

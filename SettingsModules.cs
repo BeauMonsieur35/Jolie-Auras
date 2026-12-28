@@ -332,8 +332,8 @@ public sealed partial class SettingsWindow
                 Ui.Split();
                 Ui.Card("Distance");
                 Num("Maximale", c.MaxDistance, 5, 100, v => c.MaxDistance = v, format: "%d m");
-                Num("Ma portée", c.Range, 0, 50, v => c.Range = v, "0 : selon mon job (3 m au corps à corps, 25 m à distance).", "%d m");
-                Tog("Fondu au loin", c.FadeFar, v => c.FadeFar = v);
+                Num("Ma portée", c.Range > 0 ? c.Range : 30, 3, 50, v => c.Range = v, format: "%d m");
+                Tog("Toujours à l'écran", c.StayOnScreen, v => c.StayOnScreen = v, "Les ennemis en combat avec moi restent au bord de l'écran quand je ne les vois plus.");
                 Tog("En combat seulement", c.OnlyInCombat, v => c.OnlyInCombat = v, "Seulement les ennemis déjà en combat.");
                 Ui.EndCard();
                 Ui.SecondColumn();
@@ -371,8 +371,8 @@ public sealed partial class SettingsWindow
                     Tog("Quête", c.MarkerQuest, v => c.MarkerQuest = v, "Et les autres icônes que le jeu met sur l'ennemi.");
                     Tog("ALÉA", c.MarkerFate, v => c.MarkerFate = v);
                     Tog("Bestiaire", c.MarkerHunt, v => c.MarkerHunt = v, "Ennemi qu'il te reste à vaincre : page en cours de ta classe ou de ta grande compagnie.");
-                    Seg("Place", new[] { "Devant le nom", "Au-dessus" }, c.MarkerAbove ? 1 : 0, v => c.MarkerAbove = v == 1);
                     Num("Taille", c.MarkerSize, 8, 100, v => c.MarkerSize = v);
+                    FramePlacing(c.MarkerPlace ?? FramePlace.Above, v => c.MarkerPlace = v, c.MarkerAlign, v => c.MarkerAlign = v);
                     Num("Décalage X", c.MarkerX, -200, 200, v => c.MarkerX = v);
                     Num("Décalage Y", c.MarkerY, -200, 200, v => c.MarkerY = v);
                 }

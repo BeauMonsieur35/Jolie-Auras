@@ -132,9 +132,9 @@ public sealed partial class SettingsWindow
             if (Ui.Tab("Distance et transparence"))
             {
                 Number("Distance maximale (m)", c.MaxDistance, 5, 100, v => c.MaxDistance = v);
-                Check("Disparition progressive au loin", c.FadeFar, v => c.FadeFar = v);
+                Check("Toujours à l'écran, s'il est en combat avec moi", c.StayOnScreen, v => c.StayOnScreen = v);
                 Check("Seulement les ennemis en combat", c.OnlyInCombat, v => c.OnlyInCombat = v);
-                Number("Ma portée (m, 0 = selon mon job)", c.Range, 0, 50, v => c.Range = v);
+                Number("Ma portée (m)", c.Range > 0 ? c.Range : 30, 3, 50, v => c.Range = v);
                 Ui.Section("Opacité (%)");
                 Number("Hors de portée", c.RangeAlpha, 0, 100, v => c.RangeAlpha = v);
                 Number("Autres que ma cible", c.OtherAlpha, 0, 100, v => c.OtherAlpha = v);
@@ -149,7 +149,6 @@ public sealed partial class SettingsWindow
                 {
                     SubBegin();
                     Check("Niveau", c.ShowLevel, v => c.ShowLevel = v);
-                    Check("Badges de quête, d'ALÉA et de bestiaire", c.ShowMarker, v => c.ShowMarker = v);
                     var align = c.NameAlign;
                     if (AlignPick("Place du nom##plate", ref align)) { c.NameAlign = align; changed = true; }
                     SubEnd();
@@ -157,6 +156,7 @@ public sealed partial class SettingsWindow
                 }
 
                 if (c.ShowName && c.ShowLevel) Text("level", c.Level!);
+                Check("Badges de quête, d'ALÉA et de bestiaire", c.ShowMarker, v => c.ShowMarker = v);
                 if (Check("Pourcentage de vie", c.ShowPercent, v => c.ShowPercent = v)) Text("percent", c.Percent!);
                 if (Check("Valeur de la vie", c.ShowValue, v => c.ShowValue = v))
                 {

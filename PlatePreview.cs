@@ -33,8 +33,8 @@ public sealed partial class SettingsWindow
         c.Ready();
         var scale = ImGuiHelpers.GlobalScale;
         var zoom = MathF.Max(1, c.TargetScale / 100f);
-        // Trois badges devant le nom : la nameplate est décalée pour leur laisser la place.
-        var badges = c.ShowMarker && !c.MarkerAbove ? new[] { c.MarkerQuest, c.MarkerFate, c.MarkerHunt }.Count(b => b) * (c.MarkerSize + 2) * zoom * scale : 0;
+        // Badges à gauche de la barre : la nameplate est décalée pour leur laisser la place.
+        var badges = c.ShowMarker && c.MarkerPlace == FramePlace.Left ? new[] { c.MarkerQuest, c.MarkerFate, c.MarkerHunt }.Count(b => b) * (c.MarkerSize + 2) * zoom * scale : 0;
         var screen = ImGui.GetMainViewport();
         var size = new Vector2(Math.Clamp(c.Width * zoom * scale + badges + 80 * scale, 340 * scale, 720 * scale), MathF.Min(windowSize.Y, 400 * scale));
         var x = windowAt.X + windowSize.X + 4 * scale;
