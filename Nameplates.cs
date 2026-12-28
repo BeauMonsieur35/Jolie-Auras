@@ -900,16 +900,25 @@ public sealed partial class Overlay
     }
 
     // Rangée d'effets posée contre un cadre ou une nameplate. Tout est arrondi depuis le cadre : rien ne tremble quand il bouge.
-    private void DrawEffects(FrameEffects wanted, List<PlateEffect> list, Vector2 min, Vector2 size, float global, float zoom)
+    // Même habillage que les icônes de sorts : carrées, avec le cadre de l'interface. Sinon, la forme d'origine : trois quarts de large.
+    private Vector2 EffectIcon(FrameEffects wanted, float scale) => new(Snap(wanted.Size * scale), Snap(wanted.Size * (Config.Mask ? 1 : 4 / 3f) * scale));
+
+    private Vector2 EffectRow(FrameEffects wanted, int count, float scale)
+    {
+        var (icon, gap) = (EffectIcon(wanted, scale), Snap(wanted.Gap * scale));
+        return new Vector2(count * (icon.X + gap) - gap, icon.Y);
+    }
+
+    // « spot » : place imposée, comptée depuis le cadre.
+    private void DrawEffects(FrameEffects wanted, List<PlateEffect> list, Vector2 min, Vector2 size, float global, float zoom, Vector2? spot = null)
     {
         if (!wanted.Show || list.Count == 0) return;
         var draw = ImGui.GetWindowDrawList();
         var scale = global * zoom;
         var gap = Snap(wanted.Gap * scale);
-        // Même habillage que les icônes de sorts : carrées, avec le cadre de l'interface. Sinon, la forme d'origine : trois quarts de large.
-        var icon = new Vector2(Snap(wanted.Size * scale), Snap(wanted.Size * (Config.Mask ? 1 : 4 / 3f) * scale));
+        var icon = EffectIcon(wanted, scale);
         var framed = Config.Mask && !wanted.Border;
-        var inside = Spot(wanted.Place, wanted.Align, Vector2.Zero, size, new Vector2(list.Count * (icon.X + gap) - gap, icon.Y), 3 * scale) + new Vector2(wanted.X, wanted.Y) * global;
+        var inside = spot ?? Spot(wanted.Place, wanted.Align, Vector2.Zero, size, EffectRow(wanted, list.Count, scale), 3 * scale) + new Vector2(wanted.X, wanted.Y) * global;
         var at = min + new Vector2(Snap(inside.X), Snap(inside.Y));
         foreach (var effect in list)
         {

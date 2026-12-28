@@ -111,7 +111,7 @@ public sealed partial class Overlay
         var inside = Spot(config.MarkerPlace ?? FramePlace.Above, config.MarkerAlign, Vector2.Zero, size, new Vector2(badges.Count * (side + gap) - gap, side), 3 * scale) + new Vector2(config.MarkerX, config.MarkerY) * global;
         var at = min + new Vector2(Snap(inside.X), Snap(inside.Y));
         // À gauche, le premier reste contre la barre et les suivants s'éloignent.
-        foreach (var icon in config.MarkerPlace == FramePlace.Left ? Enumerable.Reverse(badges) : badges)
+        foreach (var icon in config.MarkerPlace is FramePlace.Left or FramePlace.LeftTop or FramePlace.LeftBottom ? Enumerable.Reverse(badges) : badges)
         {
             if (!Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(icon), out var texture)) continue;
             draw.AddImage(texture.GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));

@@ -15,7 +15,8 @@ using UIModule = FFXIVClientStructs.FFXIV.Client.UI.UIModule;
 namespace JolieAuras;
 
 public enum FrameColor { Job, Role, Single }
-public enum FramePlace { Above, Below, Left, Right, Inside }
+// Les nouveaux points vont à la fin : le numéro est enregistré.
+public enum FramePlace { Above, Below, Left, Right, Inside, InsideTop, InsideBottom, LeftTop, LeftBottom, RightTop, RightBottom }
 
 // Une rangée d'effets (buffs ou débuffs) d'un cadre.
 public sealed class FrameEffects
@@ -28,6 +29,8 @@ public sealed class FrameEffects
     public int Size { get; set; } = 24;
     public int Gap { get; set; } = 2;
     public int Max { get; set; } = 6;
+    // Cadres : placés à part, avec le côté et les décalages ci-dessous. Sinon, en rangée au-dessus du cadre.
+    public bool Apart { get; set; }
     public FramePlace Place { get; set; } = FramePlace.Below;
     public Align Align { get; set; } = Align.Start;
     public int X { get; set; }
@@ -81,6 +84,9 @@ public class UnitFrameConfig
     public bool ManaHealers { get; set; }
     public int ManaHeight { get; set; } = 6;
     public Vector4 ManaColor { get; set; } = new(0.78f, 0.42f, 0.66f, 1f);
+    public bool ManaBorder { get; set; } = true;
+    public int ManaBorderWidth { get; set; } = 1;
+    public Vector4 ManaBorderColor { get; set; } = new(0, 0, 0, 1);
     // Détachée : sa propre barre, posée au milieu du bas du cadre puis décalée.
     public bool ManaApart { get; set; }
     public int ManaWidth { get; set; } = 200;
@@ -225,8 +231,8 @@ public sealed class PartyFrameConfig : UnitFrameConfig
         Name.Y = -9;
         Health.Points = 17;
         Health.Y = -9;
-        Buffs = new FrameEffects { OnlyMine = true, Size = 16, Max = 5, Place = FramePlace.Inside, Align = Align.End, X = -3, Y = 9, Time = new CdText { Font = Fonts.Expressway, Points = 13 } };
-        Debuffs = new FrameEffects { Size = 26, Max = 5, Place = FramePlace.Right, X = 2 };
+        Buffs = new FrameEffects { OnlyMine = true, Apart = true, Size = 16, Max = 5, Place = FramePlace.Inside, Align = Align.End, X = -3, Y = 9, Time = new CdText { Font = Fonts.Expressway, Points = 13 } };
+        Debuffs = new FrameEffects { Apart = true, Size = 26, Max = 5, Place = FramePlace.Right, X = 2 };
     }
 
     public static PartyFrameConfig Styled()
@@ -239,8 +245,8 @@ public sealed class PartyFrameConfig : UnitFrameConfig
         frame.HealthTag = "[valeur:court]";
         frame.Health = new CdText { Font = Fonts.Expressway, Points = 20, X = -11, Y = 17 };
         (frame.ManaApart, frame.ManaWidth, frame.ManaHeight, frame.ManaX, frame.ManaY, frame.ShowManaText) = (true, 200, 10, 40, -5, true);
-        frame.Buffs = new FrameEffects { OnlyMine = true, Size = 24, Gap = 4, Max = 4, Place = FramePlace.Inside, Align = Align.Start, X = 32, Y = -22, Border = true, Time = new CdText { Font = Fonts.Expressway, Points = 16, Y = 9 } };
-        frame.Debuffs = new FrameEffects { HidePermanent = false, Size = 30, Gap = 4, Max = 4, Place = FramePlace.Inside, Align = Align.Start, X = 132, Y = 1, Border = true, Time = new CdText { Font = Fonts.Expressway, Points = 16, Y = 12 } };
+        frame.Buffs = new FrameEffects { OnlyMine = true, Apart = true, Size = 24, Gap = 4, Max = 4, Place = FramePlace.Inside, Align = Align.Start, X = 32, Y = -22, Border = true, Time = new CdText { Font = Fonts.Expressway, Points = 16, Y = 9 } };
+        frame.Debuffs = new FrameEffects { HidePermanent = false, Apart = true, Size = 30, Gap = 4, Max = 4, Place = FramePlace.Inside, Align = Align.Start, X = 132, Y = 1, Border = true, Time = new CdText { Font = Fonts.Expressway, Points = 16, Y = 12 } };
         return frame;
     }
 
@@ -293,6 +299,7 @@ public sealed partial class Overlay
     }
 
     private Vector2? playerDrag, partyDrag, targetDrag, targetTargetDrag, focusDrag;
+    private readonly Dictionary<string, Vector2?> effectDrags = new();
     private nint frameHover; // dernier joueur donné au jeu comme « sous la souris »
 
     // Place de chaque membre, dans l'écran : sert aussi au cooldown tracker.
@@ -347,12 +354,14 @@ public sealed partial class Overlay
         {
             var units = ReadParty(party, player);
             var spots = PartySpots(units.Count);
+            if (!Config.Locked && units.Count > 0) SampleEffects(party, units[0]);
             DrawFrameList("groupe", party, units, spots, covers, ref under);
             if (!Config.Locked && spots.Count > 0)
             {
                 var low = spots[0].Pos;
                 var high = new Vector2(spots.Max(s => s.Pos.X + s.Size.X), spots.Max(s => s.Pos.Y + s.Size.Y));
                 DragModule("cadregroupe", viewport.Pos + low, high - low, party.Position, ref partyDrag, p => party.Position = p);
+                DragEffects("groupe", party, units[0], spots[0].Pos, spots[0].Size);
             }
         }
 
@@ -373,8 +382,73 @@ public sealed partial class Overlay
             else return;
             var at = new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
             var size = new Vector2(MathF.Round(config.Width * scale), MathF.Round(config.Height * scale));
+            if (!Config.Locked) SampleEffects(config, unit);
             DrawFrameList(id, config, new List<FrameUnit> { unit }, new() { (at, size) }, covers, ref under);
-            if (!Config.Locked) DragModule("cadre" + id, viewport.Pos + at, size, config.Position, ref drag, p => config.Position = p);
+            if (Config.Locked) return;
+            DragModule("cadre" + id, viewport.Pos + at, size, config.Position, ref drag, p => config.Position = p);
+            DragEffects(id, config, unit, at, size);
+        }
+    }
+
+    // Déverrouillé : un exemple à la place d'une rangée vide, pour la voir et la déplacer.
+    private static void SampleEffects(UnitFrameConfig config, FrameUnit unit)
+    {
+        if (unit.Buffs.Count == 0) AddEffects(config.Buffs, unit.Buffs, (158u, 14f), (297u, 22f));
+        if (unit.Debuffs.Count == 0) AddEffects(config.Debuffs, unit.Debuffs, (18u, 9f), (1200u, 18f));
+    }
+
+    private static void AddEffects(FrameEffects wanted, List<PlateEffect> list, params (uint Id, float Left)[] effects)
+    {
+        if (!wanted.Show) return;
+        foreach (var (id, left) in effects)
+            if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(id, out var row) && row.Icon != 0) list.Add(new PlateEffect(row.Icon, left, true));
+    }
+
+    // Buffs et débuffs placés à part : chaque rangée se déplace à la souris. Leur place reste comptée depuis le cadre.
+    private void DragEffects(string id, UnitFrameConfig config, FrameUnit unit, Vector2 at, Vector2 size)
+    {
+        One("buffs", config.Buffs, unit.Buffs);
+        One("debuffs", config.Debuffs, unit.Debuffs);
+
+        void One(string kind, FrameEffects wanted, List<PlateEffect> list)
+        {
+            if (!wanted.Show || !wanted.Apart || list.Count == 0) return;
+            var scale = ImGuiHelpers.GlobalScale;
+            var row = EffectRow(wanted, list.Count, scale);
+            var start = at + Spot(wanted.Place, wanted.Align, Vector2.Zero, size, row, 3 * scale);
+            var now = start + new Vector2(wanted.X, wanted.Y) * scale;
+            var key = id + kind;
+            var drag = effectDrags.GetValueOrDefault(key);
+            DragModule("effets" + key, ImGui.GetMainViewport().Pos + now, row, now, ref drag, p => (wanted.X, wanted.Y) = ((int)MathF.Round((p.X - start.X) / scale), (int)MathF.Round((p.Y - start.Y) / scale)));
+            effectDrags[key] = drag;
+        }
+    }
+
+    // Rangées au-dessus du cadre et de tout ce qui en dépasse : la plus utile d'abord (débuffs d'un ennemi, buffs d'un joueur).
+    private void DrawFrameEffects(UnitFrameConfig config, FrameUnit unit, Vector2 min, Vector2 size, float mana, float scale)
+    {
+        var top = 0f;
+        void Text(bool shown, CdText style) { if (shown) top = MathF.Min(top, (size.Y - mana - style.Points) / 2 + style.Y); }
+        Text(config.ShowName, config.Name);
+        Text(config.ShowHealth, config.Health);
+        foreach (var text in config.Texts ?? new List<FrameText>())
+        {
+            Text(text.Show && text.Place == FramePlace.Inside, text.Style);
+            if (text.Show && text.Place is (FramePlace.InsideTop or FramePlace.LeftTop or FramePlace.RightTop)) top = MathF.Min(top, text.Style.Y);
+            if (text.Show && text.Place == FramePlace.Above) top = MathF.Min(top, -text.Style.Points - 3 * scale + text.Style.Y);
+        }
+        if (config.ShowJob && unit.Job != 0 && !unit.Hostile) top = MathF.Min(top, Spot(config.JobPlace, config.JobAlign, Vector2.Zero, size, new Vector2(config.JobSize * scale), 3 * scale).Y + config.JobY * scale);
+        if (unit.Leader && config is PartyFrameConfig { ShowLeader: true } party) top = MathF.Min(top, Spot(party.LeaderPlace, party.LeaderAlign, Vector2.Zero, size, new Vector2(party.LeaderSize * scale), 3 * scale).Y + party.LeaderY * scale);
+
+        if (unit.Hostile) { Row(config.Debuffs, unit.Debuffs); Row(config.Buffs, unit.Buffs); }
+        else { Row(config.Buffs, unit.Buffs); Row(config.Debuffs, unit.Debuffs); }
+
+        void Row(FrameEffects wanted, List<PlateEffect> list)
+        {
+            if (!wanted.Show || list.Count == 0) return;
+            if (wanted.Apart) { DrawEffects(wanted, list, min, size, scale, 1); return; }
+            top -= EffectRow(wanted, list.Count, scale).Y + 3 * scale;
+            DrawEffects(wanted, list, min, size, scale, 1, new Vector2(0, top));
         }
     }
 
@@ -645,17 +719,10 @@ public sealed partial class Overlay
         // Faux groupe : un chef, un membre ailleurs, et à huit un membre hors de portée.
         if (!enemy && config is PartyFrameConfig { } party) (unit.Leader, unit.Away, unit.Far) = (index == 0, index == 3, index == 3 || index == 5);
         if (config.ShowHeals && config == Config.PartyFrames) (unit.MyHeal, unit.OtherHeal) = (index is 0 or 2 ? unit.MaxHp * 0.14f : 0, index is 2 or 3 ? unit.MaxHp * 0.08f : 0);
-        Add(config.Buffs, unit.Buffs, enemy ? new[] { (1202u, 12f) } : index % 3 == 0 ? new[] { (158u, 14f), (297u, 22f) } : new[] { (158u, 4f) });
-        Add(config.Debuffs, unit.Debuffs, enemy ? new[] { (1200u, 18f), (1201u, 4f) } : index == 2 ? new[] { (18u, 9f) } : Array.Empty<(uint, float)>());
+        AddEffects(config.Buffs, unit.Buffs, enemy ? new[] { (1202u, 12f) } : index % 3 == 0 ? new[] { (158u, 14f), (297u, 22f) } : new[] { (158u, 4f) });
+        AddEffects(config.Debuffs, unit.Debuffs, enemy ? new[] { (1200u, 18f), (1201u, 4f) } : index == 2 ? new[] { (18u, 9f) } : Array.Empty<(uint, float)>());
         ColorFrame(config, unit, rule => index == 2 && rule.Type == PlateRuleType.Dispellable);
         return unit;
-
-        static void Add(FrameEffects wanted, List<PlateEffect> list, (uint Id, float Left)[] effects)
-        {
-            if (!wanted.Show) return;
-            foreach (var (id, left) in effects)
-                if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(id, out var row) && row.Icon != 0) list.Add(new PlateEffect(row.Icon, left, true));
-        }
     }
 
     private static bool Gone(UnitFrameConfig config, FrameUnit unit) => unit.Away && config is PartyFrameConfig { ShowAway: true };
@@ -684,6 +751,7 @@ public sealed partial class Overlay
 
         if (mana > 0) PlateFill(config.Texture, new Vector2(min.X, low.Y), max, Math.Clamp(unit.Mp / unit.MaxMp, 0, 1), config.ManaColor);
         if (unit.Far && !gone && config.RangeDark > 0) draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
+        if (mana > 0 && config.ManaBorder) PlateBorder(new Vector2(min.X, low.Y), max, config.ManaBorderWidth * scale, config.ManaBorderColor);
         PlateBorder(min, max, unit.BorderWidth * scale, unit.BorderColor);
         var (manaAt, manaSize) = (new Vector2(min.X, low.Y), new Vector2(size.X, mana));
         if (hasMana && config.ManaApart)
@@ -693,7 +761,7 @@ public sealed partial class Overlay
             draw.AddRectFilled(manaAt, manaAt + manaSize, ImGui.GetColorU32(config.BackColor));
             PlateFill(config.Texture, manaAt, manaAt + manaSize, Math.Clamp(unit.Mp / unit.MaxMp, 0, 1), config.ManaColor);
             if (unit.Far && config.RangeDark > 0) draw.AddRectFilled(manaAt, manaAt + manaSize, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
-            if (config.Border) PlateBorder(manaAt, manaAt + manaSize, config.BorderWidth * scale, config.BorderColor);
+            if (config.ManaBorder) PlateBorder(manaAt, manaAt + manaSize, config.ManaBorderWidth * scale, config.ManaBorderColor);
         }
 
         float left = pad, right = pad;
@@ -730,8 +798,7 @@ public sealed partial class Overlay
         DrawExtraTexts(config.Texts, source, min, size, origin, box, 0, scale, 1);
 
         if (gone) return;
-        DrawEffects(config.Buffs, unit.Buffs, min, size, scale, 1);
-        DrawEffects(config.Debuffs, unit.Debuffs, min, size, scale, 1);
+        DrawFrameEffects(config, unit, min, size, mana, scale);
         if (config.ShowCast && unit.Cast is { } cast) DrawFrameCast(config, cast, source, min, max, scale);
     }
 
@@ -740,13 +807,20 @@ public sealed partial class Overlay
     {
         var across = align switch { Align.Start => 0, Align.Center => (size.X - item.X) / 2, _ => size.X - item.X };
         var middle = min.Y + (size.Y - item.Y) / 2;
+        var within = min.X + across + (align == Align.Start ? gap : align == Align.End ? -gap : 0);
         return place switch
         {
             FramePlace.Above => new Vector2(min.X + across, min.Y - gap - item.Y),
             FramePlace.Below => new Vector2(min.X + across, min.Y + size.Y + gap),
             FramePlace.Left => new Vector2(min.X - gap - item.X, middle),
+            FramePlace.LeftTop => new Vector2(min.X - gap - item.X, min.Y),
+            FramePlace.LeftBottom => new Vector2(min.X - gap - item.X, min.Y + size.Y - item.Y),
             FramePlace.Right => new Vector2(min.X + size.X + gap, middle),
-            _ => new Vector2(min.X + across + (align == Align.Start ? gap : align == Align.End ? -gap : 0), middle),
+            FramePlace.RightTop => new Vector2(min.X + size.X + gap, min.Y),
+            FramePlace.RightBottom => new Vector2(min.X + size.X + gap, min.Y + size.Y - item.Y),
+            FramePlace.InsideTop => new Vector2(within, min.Y + gap),
+            FramePlace.InsideBottom => new Vector2(within, min.Y + size.Y - gap - item.Y),
+            _ => new Vector2(within, middle),
         };
     }
 

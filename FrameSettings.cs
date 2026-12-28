@@ -6,7 +6,14 @@ namespace JolieAuras;
 public sealed partial class SettingsWindow
 {
     private static readonly string[] FrameTabs = { "Cadre", "Couleurs", "Textes", "Effets", "Incantation" };
-    private static readonly string[] FramePlaces = { "Au-dessus", "En dessous", "À gauche", "À droite", "Dans le cadre" };
+    private static readonly (FramePlace Place, string Name)[] FramePlaces =
+    {
+        (FramePlace.Above, "Au-dessus"), (FramePlace.Below, "En dessous"),
+        (FramePlace.LeftTop, "À gauche, en haut"), (FramePlace.Left, "À gauche, au milieu"), (FramePlace.LeftBottom, "À gauche, en bas"),
+        (FramePlace.RightTop, "À droite, en haut"), (FramePlace.Right, "À droite, au milieu"), (FramePlace.RightBottom, "À droite, en bas"),
+        (FramePlace.InsideTop, "Dedans, en haut"), (FramePlace.Inside, "Dedans, au milieu"), (FramePlace.InsideBottom, "Dedans, en bas"),
+    };
+    private static readonly string[] FramePlaceNames = FramePlaces.Select(p => p.Name).ToArray();
     private static readonly string[] FrameColors = { "Du job", "Du rôle", "Unie" };
     private static readonly string[] LongAligns = { "Gauche", "Centre", "Droite" };
 
@@ -78,6 +85,7 @@ public sealed partial class SettingsWindow
         {
             Num("Hauteur", c.ManaHeight, 1, 60, v => c.ManaHeight = v);
             One("Couleur", c.ManaColor, v => c.ManaColor = v);
+            Edge("Bordure", c.ManaBorder, v => c.ManaBorder = v, c.ManaBorderWidth, 6, v => c.ManaBorderWidth = v, c.ManaBorderColor, v => c.ManaBorderColor = v);
             Tog("Détachée", c.ManaApart, v => c.ManaApart = v, "Sa propre barre, avec sa largeur et sa place.");
             if (c.ManaApart || Ui.Collecting)
             {
@@ -189,9 +197,9 @@ public sealed partial class SettingsWindow
 
     private void FramePlacing(FramePlace place, Action<FramePlace> setPlace, Align align, Action<Align> setAlign)
     {
-        Pick("Côté", FramePlaces, (int)place, v => setPlace((FramePlace)v));
+        Pick("Ancrage", FramePlaceNames, Math.Max(0, Array.FindIndex(FramePlaces, p => p.Place == place)), v => setPlace(FramePlaces[v].Place));
         // À gauche et à droite, toujours contre le cadre.
-        if (place is not (FramePlace.Left or FramePlace.Right) || Ui.Collecting)
+        if (place is not (FramePlace.Left or FramePlace.LeftTop or FramePlace.LeftBottom or FramePlace.Right or FramePlace.RightTop or FramePlace.RightBottom) || Ui.Collecting)
             Seg("Alignement", LongAligns, Math.Max(0, Array.IndexOf(CdAlignValues, align)), v => setAlign(CdAlignValues[v]));
     }
 
@@ -201,9 +209,15 @@ public sealed partial class SettingsWindow
         {
             Num("Taille", e.Size, 10, 100, v => e.Size = v);
             Num("Écart", e.Gap, 0, 30, v => e.Gap = v);
-            FramePlacing(e.Place, v => e.Place = v, e.Align, v => e.Align = v);
-            Num("Décalage X", e.X, -300, 300, v => e.X = v);
-            Num("Décalage Y", e.Y, -300, 300, v => e.Y = v);
+            if (!plate) Tog("Déplacer à part", e.Apart, v => e.Apart = v, "Sinon, en rangée au-dessus du cadre.\nCoché : déverrouille pour les déplacer à la souris.");
+            if (plate || e.Apart || Ui.Collecting)
+            {
+                var far = plate ? 300 : 2000;
+                FramePlacing(e.Place, v => e.Place = v, e.Align, v => e.Align = v);
+                Num("Décalage X", e.X, -far, far, v => e.X = v);
+                Num("Décalage Y", e.Y, -far, far, v => e.Y = v);
+            }
+
             Edge("Bordure", e.Border, v => e.Border = v, e.BorderWidth, 6, v => e.BorderWidth = v, e.BorderColor, v => e.BorderColor = v);
             Num("Nombre maximum", e.Max, 1, 30, v => e.Max = v);
             Tog("Seulement les miens", e.OnlyMine, v => e.OnlyMine = v);

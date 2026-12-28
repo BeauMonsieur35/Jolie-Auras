@@ -152,6 +152,12 @@ public sealed partial class Overlay
                 FramePlace.Below => (around + new Vector2(0, aroundSize.Y), new Vector2(aroundSize.X, line), extra.Align, 0f),
                 FramePlace.Left => (inside with { X = around.X - aroundSize.X }, insideSize with { X = aroundSize.X }, Align.End, pad),
                 FramePlace.Right => (inside with { X = around.X + aroundSize.X }, insideSize with { X = aroundSize.X }, Align.Start, pad),
+                FramePlace.LeftTop => (new Vector2(around.X - aroundSize.X, inside.Y), new Vector2(aroundSize.X, line), Align.End, pad),
+                FramePlace.LeftBottom => (new Vector2(around.X - aroundSize.X, inside.Y + insideSize.Y - line), new Vector2(aroundSize.X, line), Align.End, pad),
+                FramePlace.RightTop => (new Vector2(around.X + aroundSize.X, inside.Y), new Vector2(aroundSize.X, line), Align.Start, pad),
+                FramePlace.RightBottom => (new Vector2(around.X + aroundSize.X, inside.Y + insideSize.Y - line), new Vector2(aroundSize.X, line), Align.Start, pad),
+                FramePlace.InsideTop => (inside, insideSize with { Y = line }, extra.Align, pad),
+                FramePlace.InsideBottom => (inside + new Vector2(0, insideSize.Y - line), insideSize with { Y = line }, extra.Align, pad),
                 _ => (inside, insideSize, extra.Align, pad),
             };
             PlateText(extra.Style, text, min, size, gap, align, zoom, extra.Style.Color);
