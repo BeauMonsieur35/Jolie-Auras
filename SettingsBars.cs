@@ -97,10 +97,13 @@ public sealed partial class SettingsWindow
         foreach (var other in plugin.Bars.Where(b => b.JobId == bar.JobId && b != bar))
         {
             other.Width = bar.Width; other.Height = bar.Height;
-            (other.Shape, other.ShapeSize, other.ShapeGap) = (bar.Shape, bar.ShapeSize, bar.ShapeGap);
+            (other.ShapeSize, other.ShapeGap) = (bar.ShapeSize, bar.ShapeGap);
+            // Les symboles sont propres à leur jauge.
+            if (bar.Shape < Shapes.Names.Length) other.Shape = bar.Shape;
             // Barre et formes ont chacune leur échelle et leur taille de texte.
             if (other.AsShapes == bar.AsShapes) (other.Scale, other.TextSize) = (bar.Scale, bar.TextSize);
             other.Border = bar.Border; other.BorderWidth = bar.BorderWidth; other.BorderColor = bar.BorderColor;
+            (other.Outline, other.OutlineWidth, other.OutlineColor, other.OutlineFull) = (bar.Outline, bar.OutlineWidth, bar.OutlineColor, bar.OutlineFull);
             other.BackColor = bar.BackColor; other.Texture = bar.Texture;
             other.SegmentMerged = bar.SegmentMerged; other.SegmentGap = bar.SegmentGap;
             other.TextFont = bar.TextFont;
@@ -150,8 +153,11 @@ public sealed partial class SettingsWindow
         if (bar.AsShapes)
         {
             Ui.Row("Forme");
-            var shape = bar.Shape;
-            if (Ui.ShapeChoice(ref shape)) { bar.Shape = shape; touched = true; }
+            var symbols = bar.Source == BarSource.Gauge ? Gauges.Find(bar.GaugeId)?.Symbols : null;
+            var shape = bar.Shape < Shapes.Names.Length || symbols != null ? bar.Shape : 0;
+            var choices = Enumerable.Range(0, Shapes.Names.Length).Select(i => (i, Shapes.NameOf(i))).ToList();
+            if (symbols != null) choices.Add((symbols[0][0], "Symboles : un dessin par case"));
+            if (Ui.ShapeChoice(ref shape, choices)) { bar.Shape = shape; touched = true; }
             Ui.EndRow();
             Num("Taille", bar.ShapeSize, 8, 100, v => bar.ShapeSize = v);
             var single = bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.Unit == GaugeUnit.Count;
@@ -175,6 +181,8 @@ public sealed partial class SettingsWindow
         One("Fond", bar.BackColor, v => bar.BackColor = v);
         Texture(bar.Texture, v => bar.Texture = v);
         Edge("Bordure", bar.Border, v => bar.Border = v, bar.BorderWidth, 6, v => bar.BorderWidth = v, bar.BorderColor, v => bar.BorderColor = v);
+        Edge("Contour", bar.Outline, v => bar.Outline = v, bar.OutlineWidth, 10, v => bar.OutlineWidth = v, bar.OutlineColor, v => bar.OutlineColor = v);
+        if (bar.Outline) Tog("Contour si plein", bar.OutlineFull, v => bar.OutlineFull = v, "Seulement autour de ce qui est plein : chaque forme ou case séparée, sinon toute la barre.");
         Seg("Remplissage", new[] { "Se remplit", "Se vide" }, bar.Reverse ? 0 : 1, v => bar.Reverse = v == 0);
         Tog(bar.AsShapes ? "Remplissage fluide" : "Barre fluide", bar.Smooth, v => bar.Smooth = v);
         Tog("Icône", bar.ShowIcon, v => bar.ShowIcon = v);
@@ -192,13 +200,13 @@ public sealed partial class SettingsWindow
             if (ImGui.Selectable($"{def.Label}###{def.Id}", bar?.Source == BarSource.Gauge && bar.GaugeId == def.Id)) choose(def);
     }
 
-    // Collée à un groupe d'icônes ou à une autre barre.
+    // Place de la jauge : libre, ou collée à un groupe d'icônes ou à une autre jauge ; puis un décalage.
     private void DrawBarAnchor(TrackerBar bar)
     {
         var group = plugin.Groups.FirstOrDefault(g => g.Key == bar.FollowGroup);
         var parent = plugin.Bars.FirstOrDefault(b => b.Key == bar.FollowBar);
-        if (!Ui.Fold("Coller à", group != null ? group.Name : bar.FollowGroup == null && parent != null ? BarName(parent) : "Rien")) return;
-        Ui.Row("Groupe d'icônes");
+        if (!Ui.Fold("Position", group != null ? group.Name : bar.FollowGroup == null && parent != null ? BarName(parent) : "Libre")) return;
+        Ui.Row("Coller aux icônes");
         Ui.List(group?.Name ?? "Non", () =>
         {
             if (ImGui.Selectable("Non", group == null)) { bar.FollowGroup = null; bar.FollowOffset = Vector2.Zero; touched = true; }
@@ -210,7 +218,7 @@ public sealed partial class SettingsWindow
         // Collée à une autre barre : les barres forment un bloc qui bouge avec la barre de départ.
         if (bar.FollowGroup == null)
         {
-            Ui.Row("Autre jauge");
+            Ui.Row("Coller à une jauge");
             Ui.List(parent != null ? BarName(parent) : "Non", () =>
             {
                 if (ImGui.Selectable("Non", parent == null)) { bar.FollowBar = null; bar.FollowOffset = Vector2.Zero; touched = true; }
@@ -225,9 +233,16 @@ public sealed partial class SettingsWindow
             Num("Écart", bar.FollowGap, 0, 100, v => bar.FollowGap = v);
             if (group != null) Pick("Côté", new[] { "Au-dessus", "En dessous" }, bar.FollowAbove ? 0 : 1, v => bar.FollowAbove = v == 0);
             else Pick("Côté", new[] { "Au-dessus", "En dessous", "À gauche", "À droite" }, bar.BarSide, v => bar.BarSide = v);
-            Ui.Row("Position");
-            if (Ui.PlaceButton("Recentrer")) { bar.FollowOffset = Vector2.Zero; touched = true; }
-            Ui.EndRow();
+            Num("Décalage X", (int)MathF.Round(bar.FollowOffset.X), -1000, 1000, v => bar.FollowOffset = bar.FollowOffset with { X = v });
+            Num("Décalage Y", -(int)MathF.Round(bar.FollowOffset.Y), -1000, 1000, v => bar.FollowOffset = bar.FollowOffset with { Y = -v });
+        }
+        else
+        {
+            // Libre : depuis le centre de l'écran.
+            var middle = (ImGui.GetMainViewport().Size - BarsOverlay.SizeOf(bar).Size) / 2;
+            var from = bar.Position - middle;
+            Num("Décalage X", (int)MathF.Round(from.X), -2000, 2000, v => bar.Position = bar.Position with { X = middle.X + v }, "Depuis le centre de l'écran.");
+            Num("Décalage Y", -(int)MathF.Round(from.Y), -1200, 1200, v => bar.Position = bar.Position with { Y = middle.Y - v }, "Depuis le centre de l'écran.");
         }
 
         Ui.EndCard();
@@ -306,6 +321,16 @@ public sealed partial class SettingsWindow
             Ui.Row(def.CellNames[cell], i == 0 ? "Les flèches changent l'ordre : la première ligne est la case de gauche." : string.Empty);
             if (Ui.Order(false) is { } move) edit = (i, move);
             Tint(bar.SegmentColors[cell], v => bar.SegmentColors[cell] = v);
+            if (bar.AsShapes && bar.Shape == Shapes.Symbols && def.Symbols is { } symbols)
+            {
+                var pick = Shapes.Pick(bar, cell, symbols[cell].Length);
+                if (Ui.ShapeChoice(ref pick, symbols[cell].Select(f => (f, Shapes.NameOf(f))).ToList()))
+                {
+                    bar.SymbolPicks = Enumerable.Range(0, symbols.Length).Select(c => c == cell ? pick : Shapes.Pick(bar, c, symbols[c].Length)).ToList();
+                    touched = true;
+                }
+            }
+
             Ui.EndRow();
             ImGui.PopID();
         }

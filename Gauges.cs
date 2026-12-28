@@ -16,6 +16,8 @@ public sealed record GaugeDef(string Id, uint Job, string Label, GaugeUnit Unit,
     public Func<IJobGauges, bool[]>? Cells { get; init; }
     public Vector4[]? CellColors { get; init; }
     public string[]? CellNames { get; init; }
+    // Dessins proposés pour chaque case, avec la forme « Symboles » (voir Shapes).
+    public int[][]? Symbols { get; init; }
     // Niveau où chaque case est débloquée.
     public int[]? CellLevels { get; init; }
     // Dégradé proposé pour cette jauge, à la place d'une couleur unie.
@@ -130,6 +132,7 @@ public static class Gauges
         {
             Cells = Canvases,
             CellNames = new[] { "Arme", "Animal", "Paysage" },
+            Symbols = Shapes.Paintings,
             CellLevels = new[] { 50, 30, 70 },
             CellColors = new Vector4[] { new(0.85f, 0.32f, 0.27f, 1), new(0.70f, 0.78f, 0.25f, 1), new(0.58f, 0.42f, 0.90f, 1) },
         },

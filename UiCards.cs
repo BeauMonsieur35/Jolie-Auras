@@ -479,10 +479,10 @@ internal static partial class Ui
     }
 
     // Choix d'une forme de jauge : un bouton dessiné par forme, son nom au survol.
-    public static bool ShapeChoice(ref int index)
+    public static bool ShapeChoice(ref int index, IReadOnlyList<(int Figure, string Name)> choices)
     {
         var width = MathF.Max(Em * 5, rowRight - FillLeft);
-        var count = Shapes.Names.Length;
+        var count = choices.Count;
         var each = MathF.Floor((width - 2 * (count - 1)) / count);
         var high = ImGui.GetFrameHeight();
         Take(width, high);
@@ -497,10 +497,10 @@ internal static partial class Ui
             ImGui.PushStyleColor(ImGuiCol.Button, on ? new Vector4(0.29f, 0.29f, 0.29f, 1f) : new Vector4(0.155f, 0.155f, 0.155f, 1f));
             if (ImGui.Button("##" + i, new Vector2(each, high)) && !on) { index = i; changed = true; }
             ImGui.PopStyleColor();
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Shapes.Names[i]);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(choices[i].Name);
             var side = MathF.Round(MathF.Min(each, high) * 0.72f);
             var tint = on ? Gold : Muted;
-            Shapes.Fill(ImGui.GetWindowDrawList(), i, corner + new Vector2(MathF.Round((each - side) / 2), MathF.Round((high - side) / 2)), side, _ => tint);
+            Shapes.Fill(ImGui.GetWindowDrawList(), choices[i].Figure, corner + new Vector2(MathF.Round((each - side) / 2), MathF.Round((high - side) / 2)), side, _ => tint);
         }
 
         ImGui.PopID();

@@ -49,15 +49,19 @@ public sealed partial class GameData
     private State ReadPaint(uint step, uint entry, IBattleChara player, IBattleChara? target)
     {
         // Le jeu fait briller l'Imagi, le marteau et le prisme dès qu'ils sont prêts, donc presque tout le temps : pas ici.
-        var state = ReadCooldown(step, true, false, player, target) with { Highlighted = false };
+        // Seul le combo du marteau brille : après le premier de ses trois coups, tant qu'il en reste.
+        var combo = step == 34678 && player.StatusList.Any(s => s.StatusId == HammerTime && (s.Param & 0xFF) is 1 or 2);
+        var state = ReadCooldown(step, true, false, player, target) with { Highlighted = combo };
         var muse = MuseOf(CanvasOf(entry));
         if (step == muse || state.Unavailable) return state;
+        // Marteau sorti : pas de compteur, seuls ses coups comptent.
+        if (step == 34678) return state with { Active = true, Remaining = 0, Duration = 0 };
         // À peindre : le parchemin (Picto Animal, Arme, Paysage), bien différent de l'icône de l'Imagi.
         if (IsPainting(step) && data.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(step, out var motif)) state = state with { IconId = motif.Icon };
         return WithMuse(state, ReadCooldown(muse, false, false, player, target), IsPainting(step), Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]);
     }
 
-    // Autre chose à faire que l'Imagi (peindre, marteau, prisme) : l'icône reste claire, comme un bouton disponible,
+    // Autre chose à faire que l'Imagi (peindre, prisme) : l'icône reste claire, comme un bouton disponible,
     // avec le compteur de l'Imagi par-dessus. Sans durée, pas de balayage sombre.
     internal static State WithMuse(State state, State muse, bool painting, bool inCombat)
     {

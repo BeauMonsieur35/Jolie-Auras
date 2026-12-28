@@ -129,7 +129,7 @@ public sealed class Plugin : IDalamudPlugin
             }
         }
 
-        // Une barre se place avec « Coller à » : celles qui utilisaient « Attacher à » restent où elles sont.
+        // Une barre se place dans « Position » : celles qui utilisaient « Attacher à » restent où elles sont.
         foreach (var id in config.Links?.Keys.Where(k => k.StartsWith("b:")).ToList() ?? new()) config.Links!.Remove(id);
 
         config.Version = 5;
