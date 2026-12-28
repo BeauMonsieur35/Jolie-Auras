@@ -160,7 +160,7 @@ public sealed partial class Overlay
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
         var full = BossSize(c, c.Rows);
-        var at = viewport.Pos + new Vector2(MathF.Round(c.Position.X), MathF.Round(c.Position.Y));
+        var at = viewport.Pos + new Vector2(Snap(c.Position.X), Snap(c.Position.Y));
         if (covers.Any(o => at.X < o.Max.X && at.X + full.X > o.Min.X && at.Y < o.Max.Y && at.Y + full.Y > o.Min.Y)) return;
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);

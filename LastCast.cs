@@ -70,7 +70,7 @@ public sealed partial class Overlay
 
         var viewport = ImGui.GetMainViewport();
         var size = new Vector2(MathF.Round(Math.Clamp(config.IconSize, 16, 200) * ImGuiHelpers.GlobalScale));
-        var at = viewport.Pos + new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
+        var at = viewport.Pos + new Vector2(Snap(config.Position.X), Snap(config.Position.Y));
         if (covers.Any(c => at.X < c.Max.X && at.X + size.X > c.Min.X && at.Y < c.Max.Y && at.Y + size.Y > c.Min.Y)) return;
 
         ImGuiHelpers.ForceNextWindowMainViewport();

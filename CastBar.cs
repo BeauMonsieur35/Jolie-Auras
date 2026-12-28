@@ -230,7 +230,7 @@ public sealed partial class Overlay
         var bar = new Vector2(MathF.Round(Math.Clamp(config.Width, 50, 1000) * scale), MathF.Round(Math.Clamp(config.Height, 2, 100) * scale));
         var icon = config.ShowIcon ? MathF.Round(Math.Clamp(config.IconSize, 10, 300) * scale) : 0;
         var gap = config.ShowIcon ? MathF.Round(config.IconGap * scale) : 0;
-        var at = new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
+        var at = new Vector2(Snap(config.Position.X), Snap(config.Position.Y));
         return (at + new Vector2(config.IconRight ? 0 : icon + gap, MathF.Round((MathF.Max(bar.Y, icon) - bar.Y) / 2)), bar);
     }
 
@@ -242,7 +242,7 @@ public sealed partial class Overlay
         var icon = config.ShowIcon ? MathF.Round(Math.Clamp(config.IconSize, 10, 300) * scale) : 0;
         var gap = config.ShowIcon ? MathF.Round(config.IconGap * scale) : 0;
         var size = new Vector2(bar.X + icon + gap, MathF.Max(bar.Y, icon));
-        var at = viewport.Pos + new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
+        var at = viewport.Pos + new Vector2(Snap(config.Position.X), Snap(config.Position.Y));
         var min = at + new Vector2(config.IconRight ? 0 : icon + gap, MathF.Round((size.Y - bar.Y) / 2));
         var iconAt = at + new Vector2(config.IconRight ? bar.X + gap : 0, MathF.Round((size.Y - icon) / 2)) + new Vector2(config.IconX, config.IconY);
         bool Covered(Vector2 from, Vector2 box) => covers.Any(c => from.X < c.Max.X && from.X + box.X > c.Min.X && from.Y < c.Max.Y && from.Y + box.Y > c.Min.Y);

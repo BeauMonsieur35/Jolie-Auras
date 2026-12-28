@@ -473,7 +473,7 @@ public sealed partial class Overlay
         var cast = config.ShowCast ? config.CastHeight + config.CastGap : 0;
         var step = size + new Vector2(config.GapX, config.GapY + cast) * scale;
         var line = Math.Max(1, config.PerLine);
-        var from = new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
+        var from = new Vector2(Snap(config.Position.X), Snap(config.Position.Y));
         if (config.Leftward && config.Horizontal) from.X -= (Math.Min(count, line) - 1) * step.X;
         return Enumerable.Range(0, count).Select(i =>
         {
@@ -589,7 +589,7 @@ public sealed partial class Overlay
             // Réglages ouverts sans cible : un exemple, pour voir ce qu'on change.
             else if (!Config.Locked) unit = SampleUnit(config, player, 0, player.ClassJob.RowId, true);
             else return;
-            var at = new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
+            var at = new Vector2(Snap(config.Position.X), Snap(config.Position.Y));
             var size = new Vector2(MathF.Round(config.Width * scale), MathF.Round(config.Height * scale));
             if (!Config.Locked) SampleEffects(config, unit);
             DrawFrameList(id, config, new List<FrameUnit> { unit }, new() { (at, size) }, covers, ref under);
