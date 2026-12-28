@@ -65,6 +65,8 @@ public sealed partial class Overlay
     private Dictionary<uint, uint> learnParty = new();
     private double learnPartyAt;
     private bool learnFighting;
+    internal BossLog BossLog { get; } = new(BossLog.DefaultFolder);
+    private uint recordZone;
 
     private static double Clock => Environment.TickCount64 / 1000.0;
 
@@ -78,6 +80,7 @@ public sealed partial class Overlay
 
     private void StopBoss()
     {
+        BossLog.Dispose();
         learner.Save(LearnedPath);
         Mechanics.Learner = null;
         MeterClient.EnemyLine -= OnBossLine;
@@ -88,6 +91,7 @@ public sealed partial class Overlay
     // Source principale : les lignes d'IINACT. Sans lui, les trois mêmes informations sont lues dans le jeu.
     private void OnBossLine(string[] line)
     {
+        if (BossLog.Running) BossLog.Line(line, LearnParty(), EnemyName);
         if (bossRun is not { } run || line.Length < 5) return;
         static uint Hex(string text) => uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) ? v : 0;
         if (line[0] == "41") run.Message(Hex(line[3]), line.Skip(4).Take(3).Select(Hex).ToArray(), Clock);
@@ -121,6 +125,25 @@ public sealed partial class Overlay
         for (var i = 0; i < message.ParameterCount; i++)
             if (message.TryGetIntParameter(i, out var value)) values.Add((uint)value);
         bossRun.Message(message.LogMessageId, values, Clock);
+    }
+
+    // Numéro de l'ennemi dans le jeu, le même dans toutes les langues. Null : familier ou chocobo d'un joueur.
+    private static uint? EnemyName(uint id) => Plugin.Objects.SearchByEntityId(id) is not IBattleNpc npc ? 0 : npc.OwnerId >> 28 == 1 ? null : npc.NameId;
+
+    // Dans les donjons, défis et raids seulement. Marche aussi quand la chronologie est éteinte.
+    private void RecordBoss()
+    {
+        uint zone = Config.RecordFights && !Plugin.ClientState.IsPvP && Plugin.Condition[ConditionFlag.BoundByDuty] ? Plugin.ClientState.TerritoryType : 0;
+        if (zone != recordZone)
+        {
+            recordZone = zone;
+            if (zone == 0) BossLog.Stop();
+            else BossLog.Start(zone, DateTime.Now, typeof(Overlay).Assembly.GetName().Version?.ToString() ?? string.Empty);
+        }
+
+        if (zone == 0) return;
+        if (!Config.BossBars.Enabled) meter.ReadEnemies();
+        BossLog.Fight(Plugin.Condition[ConditionFlag.InCombat]);
     }
 
     private void FollowBoss()
@@ -175,7 +198,8 @@ public sealed partial class Overlay
     private void DrawBoss(List<(Vector2 Min, Vector2 Max)> covers)
     {
         var c = Config.BossBars;
-        if (!c.Enabled) return;
+        RecordBoss();
+        if (!c.Enabled) { (bossRun, bossZone) = (null, uint.MaxValue); return; }
         FollowBoss();
         List<(string Name, float Left, Mechanic Kind, int Key)> rows;
         // Chute : un peu plus loin, pour savoir d'avance lesquelles seront côte à côte.
@@ -245,6 +269,9 @@ public sealed partial class Overlay
 
 public sealed partial class SettingsWindow
 {
+    private int shared;
+    private double sharedAt = -10;
+
     private void DrawBossPage()
     {
         var c = Config.BossBars;
@@ -309,6 +336,17 @@ public sealed partial class SettingsWindow
             TextRow("Nom du sort", c.ShowName, v => c.ShowName = v, c.Name, 300, 0, c.NameAlign, v => c.NameAlign = v);
             TextRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time, 300, 0, c.TimeAlign, v => c.TimeAlign = v);
         }
+        Ui.EndCard();
+
+        if (TogCard("Combats à partager", Config.RecordFights, v => Config.RecordFights = v, "Écrit sur ton PC ce que lancent les ennemis dans tes donjons, défis et raids, pour améliorer la chronologie. Rien n'est envoyé tout seul.\nAucun nom de joueur : seulement les sorts des ennemis, qui ils touchent (joueur 1, joueur 2…), les jobs et la vie.\nIl faut IINACT."))
+        {
+            if (ImGui.GetTime() - sharedAt > 2 || Ui.Collecting) (shared, sharedAt) = (plugin.Display.BossLog.Count, ImGui.GetTime());
+            Ui.Row(shared == 0 ? "Aucun fichier" : shared == 1 ? "1 fichier" : shared + " fichiers");
+            if (Ui.PlaceButton("Préparer l'envoi") && shared > 0)
+                plugin.Display.BossLog.Pack(path => System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\""));
+            Ui.EndRow();
+        }
+
         Ui.EndCard();
         Ui.Join();
     }

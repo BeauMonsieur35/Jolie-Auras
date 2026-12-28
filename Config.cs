@@ -252,6 +252,8 @@ public sealed class Config : IPluginConfiguration
     public UnitFrameConfig PlayerFrame { get; set; } = UnitFrameConfig.ForPlayer();
     public GameMessageConfig Messages { get; set; } = new();
     public BossBarConfig BossBars { get; set; } = new();
+    // Combats écrits dans un fichier sans noms, à envoyer soi-même. Chacun décide pour soi : jamais copié avec un profil.
+    public bool RecordFights { get; set; }
     public PartyFrameConfig PartyFrames { get; set; } = new();
     public AllianceFrameConfig AllianceOne { get; set; } = new();
     public AllianceFrameConfig AllianceTwo { get; set; } = new();
