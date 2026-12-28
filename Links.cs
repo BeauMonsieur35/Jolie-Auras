@@ -1,0 +1,305 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
+
+namespace JolieAuras;
+
+// Élément attaché à un bord d'un autre : il le suit partout, avec un écart constant.
+public sealed class Link
+{
+    public string To { get; set; } = string.Empty;
+    public Side Side { get; set; } = Side.Right;
+    // Entre les deux bords, puis décalage sur l'autre axe (centres alignés à 0).
+    public int Gap { get; set; }
+    public int Shift { get; set; }
+}
+
+public sealed partial class Overlay
+{
+    // Le groupe d'icônes du job en cours, quel que soit le job.
+    internal const string JobIcons = "icones";
+
+    // Un élément de l'écran : sa boîte (depuis le coin de l'écran), et sa place telle qu'elle est enregistrée.
+    private sealed record Piece((Vector2 Pos, Vector2 Size) Box, Vector2 Place, Action<Vector2>? Move);
+
+    private readonly Dictionary<string, Vector2> linkPlaces = new(); // dernière place donnée ; différente : déplacé à la main
+    private readonly Dictionary<Guid, Vector2> groupSizes = new();
+    private bool linkChanged;
+    private Vector2 roleBox;
+
+    internal static string IdOf(Group group) => "g:" + group.Key;
+    internal static string IdOf(TrackerBar bar) => "b:" + bar.Key;
+
+    private static readonly (string Id, string Name, Func<Config, UnitFrameConfig> Of)[] FramePieces =
+    {
+        ("cadrejoueur", "Joueur", c => c.PlayerFrame), ("cadrecible", "Cible", c => c.TargetFrame),
+        ("cadrecibledecible", "Cible de la cible", c => c.TargetTargetFrame), ("cadrefocus", "Focalisation", c => c.FocusFrame),
+    };
+
+    private static uint MyJob => Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
+    private static bool ForJob(Group group, uint job) => group.Enabled && (group.JobId == 0 || group.JobId == job);
+
+    private Group RootOf(Group group)
+    {
+        var met = new HashSet<Guid>();
+        while (met.Add(group.Key) && group.DelvAnchor == 0 && plugin.Groups.FirstOrDefault(g => g.Key == group.Parent) is { } parent) group = parent;
+        return group;
+    }
+
+    // Le premier groupe du job, avec ce qui est collé à lui ; un groupe « tous les jobs » seulement s'il n'y en a pas d'autre.
+    private Group? MainGroup(uint job) => FirstGroup(job) is { } first ? RootOf(first) : null;
+    internal Group? FirstGroup(uint job) => plugin.Groups.FirstOrDefault(g => g.JobId != 0 && ForJob(g, job)) ?? plugin.Groups.FirstOrDefault(g => ForJob(g, job));
+
+    // Boîte d'un groupe au complet : une icône masquée en jeu ne fait pas bouger ce qui est attaché.
+    private (Vector2 Pos, Vector2 Size) FullBox(Group group, HashSet<Guid> met)
+    {
+        var size = BoxSize(group, Math.Max(group.Entries.Count, 1));
+        if (DelvAnchors.Find(group.DelvAnchor, ImGui.GetMainViewport().Size) is { } element) return (Beside(element.Pos, element.Size, size, group.DelvSide, 0, 0) + group.DelvOffset, size);
+        if (met.Add(group.Key) && plugin.Groups.FirstOrDefault(g => g.Key == group.Parent) is { } parent && ForJob(parent, MyJob))
+        {
+            var box = FullBox(parent, met);
+            return (Beside(box.Pos, box.Size, size, group.Side, group.Spacing * ImGuiHelpers.GlobalScale, 0), size);
+        }
+
+        return (group.Position, size);
+    }
+
+    // Un groupe et ceux qui sont collés à lui.
+    private (Vector2 Pos, Vector2 Size) BlockBox(Group group)
+    {
+        var (min, size) = FullBox(group, new HashSet<Guid>());
+        var max = min + size;
+        foreach (var other in plugin.Groups.Where(g => ForJob(g, MyJob) && IsChildOf(g, group)))
+        {
+            var box = FullBox(other, new HashSet<Guid>());
+            (min, max) = (Vector2.Min(min, box.Pos), Vector2.Max(max, box.Pos + box.Size));
+        }
+
+        return (min, max - min);
+    }
+
+    private static Vector2 Beside(Vector2 pos, Vector2 size, Vector2 mine, Side side, float gap, float shift) => side switch
+    {
+        Side.Above => new Vector2(pos.X + (size.X - mine.X) / 2 + shift, pos.Y - mine.Y - gap),
+        Side.Below => new Vector2(pos.X + (size.X - mine.X) / 2 + shift, pos.Y + size.Y + gap),
+        Side.Left => new Vector2(pos.X - mine.X - gap, pos.Y + (size.Y - mine.Y) / 2 + shift),
+        _ => new Vector2(pos.X + size.X + gap, pos.Y + (size.Y - mine.Y) / 2 + shift),
+    };
+
+    // Écart et décalage qui gardent l'élément où il est.
+    private static void Measure(Link link, (Vector2 Pos, Vector2 Size) to, (Vector2 Pos, Vector2 Size) mine)
+    {
+        var from = Beside(to.Pos, to.Size, mine.Size, link.Side, 0, 0);
+        var away = mine.Pos - from;
+        var upright = link.Side is Side.Above or Side.Below;
+        var gap = upright ? away.Y : away.X;
+        link.Gap = (int)MathF.Round(link.Side is Side.Above or Side.Left ? -gap : gap);
+        link.Shift = (int)MathF.Round(upright ? away.X : away.Y);
+    }
+
+    private static (Vector2 Pos, Vector2 Size) Whole((Vector2 Pos, Vector2 Size) box) => (new Vector2(Snap(box.Pos.X), Snap(box.Pos.Y)), new Vector2(Snap(box.Size.X), Snap(box.Size.Y)));
+
+    private Piece? PieceOf(string id)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        if (id == JobIcons) return MainGroup(MyJob) is { } main ? PieceOf(IdOf(main)) : null;
+        if (id.StartsWith("g:"))
+        {
+            if (plugin.Groups.FirstOrDefault(g => IdOf(g) == id) is not { } group || !ForJob(group, MyJob)) return null;
+            return new Piece(Whole(BlockBox(group)), group.Position, group.DelvAnchor != 0 || RootOf(group) != group ? null : p => group.Position = p);
+        }
+
+        if (id.StartsWith("b:"))
+        {
+            if (plugin.Bars.FirstOrDefault(b => IdOf(b) == id) is not { } bar || !bar.Enabled || (bar.JobId != 0 && bar.JobId != MyJob)) return null;
+            var (box, following) = bars.BoxOf(bar, key => plugin.Groups.FirstOrDefault(g => g.Key == key) is { } g && ForJob(g, MyJob) ? FullBox(g, new HashSet<Guid>()) : null);
+            return new Piece(Whole(box), bar.Position, following ? null : p => bar.Position = p);
+        }
+
+        foreach (var (key, _, of) in FramePieces)
+            if (key == id) return of(Config) is { Enabled: true } frame ? new Piece(Whole((frame.Position, new Vector2(frame.Width, frame.Height) * scale)), frame.Position, p => frame.Position = p) : null;
+
+        switch (id)
+        {
+            // À quatre ou à huit : le bloc ne bouge pas à chaque arrivée.
+            case "cadregroupe" when Config.PartyFrames.Enabled: return Team(Config.PartyFrames, !Config.Locked ? Config.PartyFrames.PreviewFour ? 4 : 8 : cooldownBook.Members().Count > 4 ? 8 : 4);
+            case "cadrealliance1" when Config.AllianceOne.Enabled: return Team(Config.AllianceOne, 8);
+            case "cadrealliance2" when Config.AllianceTwo.Enabled: return Team(Config.AllianceTwo, 8);
+            case "castbar" when Config.CastBar.Enabled: return Timer(Config.CastBar);
+            case "gcdbar" when Config.GcdBar.Enabled: return Timer(Config.GcdBar);
+            case "lastcast" when Config.LastCast is { Enabled: true } last:
+                return new Piece(Whole((last.Position, new Vector2(Math.Clamp(last.IconSize, 16, 200) * scale))), last.Position, p => last.Position = p);
+            case "cooldowns" when Config.Cooldowns is { Enabled: true } tracker && cdBlock.X > 0:
+                return new Piece(Whole((tracker.Position, cdBlock)), tracker.Position, p => tracker.Position = p);
+            case "rappels":
+            {
+                var size = roleBox.X > 0 ? roleBox : new Vector2(Config.RoleReminderSize);
+                return new Piece((ImGui.GetMainViewport().Size / 2 - size / 2 + Config.RoleReminderOffset, size), Config.RoleReminderOffset, p => Config.RoleReminderOffset = p);
+            }
+            case "journal" when Config.MeterEnabled:
+                return new Piece((Config.MeterPos, Config.MeterSize), Config.MeterPos, p => { Config.MeterPos = p; meter.Moved = true; });
+        }
+
+        return null;
+
+        Piece Team(PartyFrameConfig party, int count)
+        {
+            var spots = PartySpots(party, count);
+            var min = spots.Aggregate(spots[0].Pos, (v, s) => Vector2.Min(v, s.Pos));
+            var max = spots.Aggregate(spots[0].Pos, (v, s) => Vector2.Max(v, s.Pos + s.Size));
+            return new Piece(Whole((min, max - min)), party.Position, p => party.Position = p);
+        }
+
+        Piece Timer(TimerBarConfig c)
+        {
+            var (at, size) = TimerSpot(c);
+            return new Piece(Whole((at, size)), c.Position, p => c.Position = p);
+        }
+    }
+
+    // Noms des éléments, pour les réglages : seulement ceux qui sont affichés.
+    internal List<(string Id, string Name)> Pieces()
+    {
+        var list = new List<(string, string)> { (JobIcons, "Icônes du job en cours") };
+        foreach (var group in plugin.Groups.Where(g => ForJob(g, MyJob))) list.Add((IdOf(group), "Icônes : " + group.Name));
+        foreach (var bar in plugin.Bars.Where(b => b.Enabled && (b.JobId == 0 || b.JobId == MyJob))) list.Add((IdOf(bar), "Barre : " + plugin.Settings.BarName(bar)));
+        foreach (var (id, name, of) in FramePieces) if (of(Config).Enabled) list.Add((id, name));
+        if (Config.PartyFrames.Enabled) list.Add(("cadregroupe", "Groupe"));
+        if (Config.AllianceOne.Enabled) list.Add(("cadrealliance1", "Alliance 1"));
+        if (Config.AllianceTwo.Enabled) list.Add(("cadrealliance2", "Alliance 2"));
+        if (Config.CastBar.Enabled) list.Add(("castbar", "Incantation"));
+        if (Config.GcdBar.Enabled) list.Add(("gcdbar", "GCD"));
+        if (Config.LastCast.Enabled) list.Add(("lastcast", "Dernier sort utilisé"));
+        if (Config.Cooldowns is { Enabled: true, Anchored: false }) list.Add(("cooldowns", "Cooldown tracker"));
+        list.Add(("rappels", "Rappels"));
+        if (Config.MeterEnabled) list.Add(("journal", "Journal"));
+        return list;
+    }
+
+    // Le même élément sous un autre nom : les icônes du job, ou un groupe collé à un autre.
+    private string Real(string id)
+    {
+        if (id == JobIcons) return MainGroup(MyJob) is { } main ? IdOf(main) : id;
+        return id.StartsWith("g:") && plugin.Groups.FirstOrDefault(g => IdOf(g) == id) is { } group ? IdOf(RootOf(group)) : id;
+    }
+
+    // Vrai si « id » suit déjà « other », directement ou non : l'attacher dans l'autre sens ferait une boucle.
+    internal bool Follows(string id, string other)
+    {
+        for (var turns = 0; turns < 50; turns++)
+        {
+            if (Real(id) == Real(other) || (id == JobIcons && other.StartsWith("g:"))) return true;
+            if (Config.Links == null || !Config.Links.TryGetValue(Real(id), out var link)) return false;
+            id = link.To;
+        }
+
+        return true;
+    }
+
+    // Attache sans rien bouger : le côté et l'écart viennent de la place actuelle.
+    internal void Attach(string id, string? to)
+    {
+        linkPlaces.Remove(id);
+        if (to == null) { Config.Links?.Remove(id); return; }
+        var link = new Link { To = to };
+        if (PieceOf(id) is { } mine && PieceOf(to) is { } other)
+        {
+            var (a, b) = (mine.Box, other.Box);
+            link.Side = new[] { (Side.Above, b.Pos.Y - a.Pos.Y - a.Size.Y), (Side.Below, a.Pos.Y - b.Pos.Y - b.Size.Y), (Side.Left, b.Pos.X - a.Pos.X - a.Size.X), (Side.Right, a.Pos.X - b.Pos.X - b.Size.X) }
+                .OrderByDescending(s => s.Item2).First().Item1;
+            Measure(link, b, a);
+        }
+
+        (Config.Links ??= new Dictionary<string, Link>())[id] = link;
+    }
+
+    // Chaque image, avant tout dessin : les éléments attachés reprennent leur place.
+    private void PlaceLinks()
+    {
+        var links = Config.Links;
+        KeepCentered(links);
+        if (links == null || links.Count == 0) return;
+        var done = new HashSet<string>();
+        foreach (var id in links.Keys.ToList()) Place(id);
+        if (!linkChanged || ImGui.IsMouseDown(ImGuiMouseButton.Left)) return;
+        linkChanged = false;
+        plugin.Save();
+
+        void Place(string id)
+        {
+            if (!links.TryGetValue(id, out var link) || !done.Add(id)) return;
+            Place(Real(link.To));
+            if (Real(link.To) == id || PieceOf(id) is not { Move: { } move } mine) return;
+            // Absent sur ce job : reste où il est.
+            if (PieceOf(link.To) is not { } to) { linkPlaces.Remove(id); return; }
+            // Tiré à la souris : l'écart change, il reste attaché.
+            if (linkPlaces.TryGetValue(id, out var last) && Vector2.Distance(last, mine.Place) > 0.01f)
+            {
+                Measure(link, to.Box, mine.Box);
+                linkChanged = true;
+            }
+
+            var spot = Beside(to.Box.Pos, to.Box.Size, mine.Box.Size, link.Side, link.Gap, link.Shift);
+            var away = new Vector2(Snap(spot.X), Snap(spot.Y)) - mine.Box.Pos;
+            if (away.Length() > 0.01f) move(mine.Place + away);
+            linkPlaces[id] = PieceOf(id)?.Place ?? mine.Place;
+        }
+    }
+
+    // Une icône de plus ou de moins : un groupe qui porte d'autres éléments grandit des deux côtés (selon son alignement), et reste centré.
+    private void KeepCentered(Dictionary<string, Link>? links)
+    {
+        foreach (var group in plugin.Groups)
+        {
+            var size = BoxSize(group, Math.Max(group.Entries.Count, 1));
+            var known = groupSizes.TryGetValue(group.Key, out var old);
+            groupSizes[group.Key] = size;
+            if (!known || old == size || links == null || group.Parent != null || group.DelvAnchor != 0 || links.ContainsKey(IdOf(group))) continue;
+            var main = plugin.Groups.FirstOrDefault(g => g.Enabled && (g.JobId == 0 || g.JobId == group.JobId)) == group;
+            if (!links.Values.Any(l => l.To == IdOf(group) || (main && l.To == JobIcons))) continue;
+            var shift = (size - old) * Factor(group);
+            if (group.Vertical) shift.X = 0; else shift.Y = 0;
+            group.Position -= shift;
+            linkChanged = true;
+        }
+    }
+
+    // Surbrillance de ce que la souris va déplacer : l'élément et tout ce qui le suit.
+    private void MarkBlock(string id, Vector2 at, Vector2 size)
+    {
+        PlateBorder(at, at + size, 2, Ui.Gold, ImGui.GetForegroundDrawList());
+        if (Config.Links == null) return;
+        var origin = ImGui.GetMainViewport().Pos;
+        foreach (var other in Config.Links.Keys.Where(k => k != id && Follows(k, id)))
+            if (PieceOf(other) is { Move: not null } piece) PlateBorder(origin + piece.Box.Pos, origin + piece.Box.Pos + piece.Box.Size, 2, Ui.Gold, ImGui.GetForegroundDrawList());
+    }
+}
+
+public sealed partial class SettingsWindow
+{
+    // Carte « Attacher à », la même pour tous les modules qui se déplacent.
+    private void LinkCard(string id)
+    {
+        var link = Config.Links?.GetValueOrDefault(id);
+        var pieces = plugin.Display.Pieces();
+        var name = link == null ? "Rien" : pieces.FirstOrDefault(p => p.Id == link.To).Name ?? "Élément absent";
+        if (!Ui.Fold("Attacher à", name, "Suit cet élément quand il bouge, s'agrandit ou se réduit, avec un écart constant.\n« Icônes du job en cours » : toujours le premier groupe d'icônes du job, même quand tu changes de job.")) return;
+        Ui.Row("Élément");
+        Ui.List(name, () =>
+        {
+            if (ImGui.Selectable("Rien", link == null)) { plugin.Display.Attach(id, null); touched = true; }
+            foreach (var (other, label) in pieces.Where(p => !plugin.Display.Follows(p.Id, id)))
+                if (ImGui.Selectable($"{label}###{other}", other == link?.To)) { plugin.Display.Attach(id, other); touched = true; }
+        });
+        Ui.EndRow();
+        if (link != null)
+        {
+            var upright = link.Side is Side.Above or Side.Below;
+            Pick("Côté", new[] { "Au-dessus", "En dessous", "À gauche", "À droite" }, (int)link.Side, v => { link.Side = (Side)v; link.Shift = 0; link.Gap = Math.Clamp(link.Gap, 0, 100); });
+            Num(upright ? "Écart Y" : "Écart X", link.Gap, -200, 1000, v => link.Gap = v);
+            Num(upright ? "Décalage X" : "Décalage Y", link.Shift, -1000, 1000, v => link.Shift = v);
+        }
+
+        Ui.EndCard();
+    }
+}

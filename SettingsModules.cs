@@ -28,6 +28,7 @@ public sealed partial class SettingsWindow
         Edge("Trait au bout", c.Spark, v => c.Spark = v, c.SparkWidth, 10, v => c.SparkWidth = v, c.SparkColor, v => c.SparkColor = v);
         Seg("Remplissage", new[] { "Se remplit", "Se vide" }, c.Drain ? 1 : 0, v => c.Drain = v == 1);
         Ui.EndCard();
+        LinkCard(gcd != null ? "gcdbar" : "castbar");
 
         if (cast != null)
         {
@@ -127,6 +128,7 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
+        if (c.Enabled) LinkCard("lastcast");
     }
 
     // --- Cooldown tracker.
@@ -157,6 +159,7 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
+        if (!found) LinkCard("cooldowns");
 
         Ui.Card("Icônes");
         Num("Taille", c.IconSize, 14, 80, v => c.IconSize = v);
@@ -512,6 +515,7 @@ public sealed partial class SettingsWindow
         Num("Opacité", Config.MeterOpacity, 0, 100, v => Config.MeterOpacity = v, "Opacité du fond.", "%d %%");
         One("Bordure", Config.MeterWindowBorderColor, v => Config.MeterWindowBorderColor = v);
         Ui.EndCard();
+        LinkCard("journal");
 
         Ui.Card("Textes");
         MeterText("Barres", "La police, la taille et le contour servent aussi aux menus.", Config.MeterShowBarText, v => Config.MeterShowBarText = v,

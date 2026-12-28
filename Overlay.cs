@@ -38,7 +38,7 @@ public sealed partial class Overlay
     public Overlay(Plugin plugin)
     {
         this.plugin = plugin;
-        bars = new BarsOverlay(plugin) { TextLayer = textLayer };
+        bars = new BarsOverlay(plugin) { TextLayer = textLayer, Mark = (bar, at, size) => MarkBlock(IdOf(bar), at, size) };
         meter = new MeterWindow(plugin);
         damageNumbers = new DamageNumbers(plugin);
         cooldownBook = new CooldownBook(plugin);
@@ -99,6 +99,7 @@ public sealed partial class Overlay
         if (Config.Flash) DetectUse();
         if (!Config.Locked && Config.ShowGrid) DrawGrid();
 
+        PlaceLinks();
         var target = Plugin.Targets.Target as IBattleChara;
         var slots = new Dictionary<Guid, List<Slot>>();
         var shown = new List<Group>();
@@ -438,12 +439,8 @@ public sealed partial class Overlay
         if (Config.Locked) flags |= ImGuiWindowFlags.NoInputs;
 
         ImGuiHelpers.ForceNextWindowMainViewport();
-        // Déverrouillé, la fenêtre déborde de chaque côté pour la poignée et le bouton +.
-        var scale = ImGuiHelpers.GlobalScale;
-        var step = (group.IconSize + group.Spacing) * scale;
-        var way = group.Vertical ? new Vector2(0, 1) : new Vector2(1, 0);
-        ImGui.SetNextWindowPos(Config.Locked ? origin : origin - way * step, ImGuiCond.Always);
-        ImGui.SetNextWindowSize(Config.Locked ? size : size + way * step * 2, ImGuiCond.Always);
+        ImGui.SetNextWindowPos(origin, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(size, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
 
@@ -453,7 +450,14 @@ public sealed partial class Overlay
             ImGuiP.BringWindowToDisplayBack(ImGuiP.GetCurrentWindow());
             var total = list.Count;
             var index = 0;
-            if (!Config.Locked) DrawHandle(group, origin - way * step, icon);
+            // Déverrouillé : le groupe entier se tire à la souris. Vide, il garde une case pour rester visible.
+            if (!Config.Locked && total == 0)
+            {
+                ImGui.GetWindowDrawList().AddRectFilled(origin, origin + size, ImGui.GetColorU32(new Vector4(0.13f, 0.13f, 0.13f, 0.8f)));
+                ImGui.SetCursorScreenPos(origin);
+                ImGui.InvisibleButton("##vide", size);
+                DragGroup(group);
+            }
 
             foreach (var slot in list)
             {
@@ -462,41 +466,25 @@ public sealed partial class Overlay
                 if (slot.Visible && Config.Locked && Config.Tooltips) Tooltip(slot, at, icon);
                 if (!Config.Locked) EntryMenu(group, slot, at, icon);
             }
-
-            if (!Config.Locked)
-            {
-                var along = group.Vertical ? size.Y : size.X;
-                ImGui.SetCursorScreenPos(origin + way * (along + group.Spacing * scale));
-                if (StrongButton($"+##{group.Key}", icon)) plugin.Settings.OpenPicker(group);
-            }
         }
 
         ImGui.End();
         ImGui.PopStyleVar(2);
     }
 
-    // Bouton bien visible (poignée et +) : fond gris foncé, liseré clair, symbole blanc agrandi.
-    private static bool StrongButton(string label, Vector2 size)
+    // Sur la case qui vient d'être dessinée : glisser déplace le groupe (et tout ce qui le suit), cliquer ouvre ses réglages.
+    private void DragGroup(Group group)
     {
-        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.13f, 0.13f, 0.13f, 0.95f));
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.28f, 0.28f, 0.28f, 1f));
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.38f, 0.38f, 0.38f, 1f));
-        ImGui.PushStyleColor(ImGuiCol.Border, new Vector4(0.9f, 0.9f, 0.9f, 1f));
-        ImGui.PushStyleColor(ImGuiCol.Text, Vector4.One);
-        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1.5f);
-        ImGui.SetWindowFontScale(1.5f);
-        var pressed = ImGui.Button(label, size);
-        ImGui.SetWindowFontScale(1f);
-        ImGui.PopStyleVar();
-        ImGui.PopStyleColor(5);
-        return pressed;
-    }
-
-    private void DrawHandle(Group group, Vector2 at, Vector2 icon)
-    {
-        ImGui.SetCursorScreenPos(at);
-        StrongButton($"::##h{group.Key}", icon);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{group.Name} : cliquer pour régler, glisser pour déplacer");
+        if (dragEntry != null) return;
+        if (ImGui.IsItemHovered() || ImGui.IsItemActive())
+        {
+            var block = BlockBox(group);
+            var at = ImGui.GetMainViewport().Pos + block.Pos;
+            ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeAll);
+            // Collé à un autre groupe : le tirer le détache, rien d'autre ne suit.
+            if (RootOf(group) == group) MarkBlock(IdOf(group), at, block.Size);
+            else PlateBorder(at, at + block.Size, 2, Ui.Gold, ImGui.GetForegroundDrawList());
+        }
 
         if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
         {
@@ -1145,6 +1133,7 @@ public sealed partial class Overlay
         var viewport = ImGui.GetMainViewport();
         var total = new Vector2(missing.Count * size.X + (missing.Count - 1) * gap, size.Y);
         var topLeft = viewport.Pos + viewport.Size / 2 - total / 2 + Config.RoleReminderOffset;
+        roleBox = total;
 
         // Joué : comme les icônes, le rappel s'efface sous une fenêtre du jeu (cinématique, dialogue et changement de zone sont déjà gérés plus haut).
         if (!unlocked && covers.Any(c => topLeft.X < c.Max.X && topLeft.X + total.X > c.Min.X && topLeft.Y < c.Max.Y && topLeft.Y + total.Y > c.Min.Y)) return;
@@ -1194,7 +1183,7 @@ public sealed partial class Overlay
         if (ImGui.Begin("##rolereminder", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav))
         {
             ImGui.InvisibleButton("##roledrag", total);
-            if (ImGui.IsItemHovered() && !roleDragging) ImGui.SetTooltip("Rappels (posture, nourriture) : glisser pour déplacer");
+            if (ImGui.IsItemHovered() || roleDragging) MarkBlock("rappels", topLeft, total);
             if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
             {
                 var screen = viewport.Size;
@@ -1456,12 +1445,14 @@ public sealed partial class Overlay
         var entry = slot.Entry;
         ImGui.SetCursorScreenPos(at);
         ImGui.InvisibleButton($"##e{entry.Key}", size);
-        if (ImGui.IsItemHovered() && dragEntry == null) ImGui.SetTooltip($"{slot.State.Name} (glisser pour déplacer, clic droit pour le menu)");
-        if (dragEntry == null && ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+        // Majuscule : l'icône seule, pour la ranger ou la changer de groupe.
+        if (dragEntry == null && dragging == null && ImGui.GetIO().KeyShift && ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
         {
             dragEntry = entry;
             dragFrom = group;
         }
+
+        DragGroup(group);
 
         // La fenêtre du groupe n'a pas de marge : on en remet une pour le menu.
         Ui.PushStyle();

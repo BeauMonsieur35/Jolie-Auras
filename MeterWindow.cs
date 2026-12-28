@@ -78,7 +78,8 @@ public sealed partial class MeterWindow : IDisposable
         if (Config.Locked) flags |= ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize;
 
         ImGuiHelpers.ForceNextWindowMainViewport();
-        ImGui.SetNextWindowPos(min, Config.Locked ? ImGuiCond.Always : ImGuiCond.Appearing);
+        ImGui.SetNextWindowPos(min, Config.Locked || Moved ? ImGuiCond.Always : ImGuiCond.Appearing);
+        Moved = false;
         ImGui.SetNextWindowSize(Config.MeterSize, Config.Locked ? ImGuiCond.Always : ImGuiCond.Appearing);
         ImGui.SetNextWindowSizeConstraints(new Vector2(160, 80) * scale, new Vector2(2000, 2000));
 
@@ -147,6 +148,7 @@ public sealed partial class MeterWindow : IDisposable
         eraseUntil = DateTime.MinValue;
     }
 
+    public bool Moved; // déplacée avec l'élément auquel elle est attachée
     private DateTime eraseUntil; // corbeille : le premier clic demande confirmation jusqu'à cette heure
 
     private IFontHandle? iconFont;

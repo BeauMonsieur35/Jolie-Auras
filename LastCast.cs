@@ -126,7 +126,7 @@ public sealed partial class Overlay
             if (ImGui.IsItemHovered() || ImGui.IsItemActive())
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeAll);
-                PlateBorder(at, at + size, 2, Ui.Gold);
+                MarkBlock(id, at, size);
             }
 
             if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))

@@ -17,8 +17,8 @@ public sealed partial class Overlay
             Plugin.Objects.SearchByEntityId(caster) is IBattleChara healer ? HealPower.Potency(action, healer.Level) : 0);
     }
 
-    private static bool HealsOn(UnitFrameConfig config) => config.Enabled && config.ShowHeals;
-    private bool HealsWanted => HealsOn(Config.PlayerFrame) || HealsOn(Config.PartyFrames);
+    private bool HealsWanted => Shared.ShowHeals && (Config.PlayerFrame.Enabled || Config.PartyFrames.Enabled || Config.AllianceOne.Enabled || Config.AllianceTwo.Enabled
+        || Config.TargetFrame.Enabled || Config.TargetTargetFrame.Enabled || Config.FocusFrame.Enabled);
 
     private void ReadHeals(IBattleChara player)
     {
@@ -57,7 +57,7 @@ public sealed partial class Overlay
     }
 
     // À la suite de la vie : mes soins, puis ceux des autres, sans dépasser le cadre. Rend la fin de la partie peinte.
-    private static float DrawHeals(UnitFrameConfig config, FrameUnit unit, Vector2 min, Vector2 low, float life)
+    private static float DrawHeals(FrameShared config, FrameUnit unit, Vector2 min, Vector2 low, float life)
     {
         if (unit.Dead || unit.MaxHp <= 0) return life;
         var draw = ImGui.GetWindowDrawList();

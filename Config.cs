@@ -251,9 +251,13 @@ public sealed class Config : IPluginConfiguration
     // Cadres du joueur, de groupe, de cible, de cible de la cible et de focalisation.
     public UnitFrameConfig PlayerFrame { get; set; } = UnitFrameConfig.ForPlayer();
     public PartyFrameConfig PartyFrames { get; set; } = new();
+    public AllianceFrameConfig AllianceOne { get; set; } = new();
+    public AllianceFrameConfig AllianceTwo { get; set; } = new();
     // Style de départ des cadres Joueur et Groupe déjà appliqué (une seule fois).
     public bool FramesStyled { get; set; }
     public bool TargetsStyled { get; set; }
+    // Réglages communs à tous les cadres (nul : pas encore repris des anciens réglages).
+    public FrameShared? AllFrames { get; set; }
     public UnitFrameConfig TargetFrame { get; set; } = UnitFrameConfig.ForTarget();
     public UnitFrameConfig TargetTargetFrame { get; set; } = UnitFrameConfig.Small(1240, 640);
     public UnitFrameConfig FocusFrame { get; set; } = UnitFrameConfig.Small(1240, 560);
@@ -343,6 +347,8 @@ public sealed class Config : IPluginConfiguration
     public bool MeterHidden { get; set; }
     // Panneau des jobs affiché (bouton de la mini-carte, croix de la fenêtre ou /ja jobs).
     public bool JobPanel { get; set; }
+    // Éléments attachés à un autre : par nom d'élément (voir Links.cs).
+    public Dictionary<string, Link>? Links { get; set; }
     // Couleurs de job changées (abréviation anglaise) ; les autres gardent celle de départ.
     public Dictionary<string, Vector4>? JobColors { get; set; }
     // Contour des textes du panneau des jobs et de l'infobulle.

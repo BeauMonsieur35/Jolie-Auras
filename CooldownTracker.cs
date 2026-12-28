@@ -437,8 +437,8 @@ public sealed partial class Overlay
 
         var viewport = ImGui.GetMainViewport();
         var scale = ImGuiHelpers.GlobalScale;
-        if (config.Anchored && Config.PartyFrames.Enabled) members = PartyOrder(members, m => m.Job, m => m.Self);
-        var frames = !config.Anchored ? null : Config.PartyFrames.Enabled ? PartySpots(members.Count) : DelvAnchors.PartyFrames(members.Count, viewport.Size);
+        if (config.Anchored && Config.PartyFrames.Enabled) members = PartyOrder(Config.PartyFrames, members, m => m.Job, m => m.Self);
+        var frames = !config.Anchored ? null : Config.PartyFrames.Enabled ? PartySpots(Config.PartyFrames, members.Count) : DelvAnchors.PartyFrames(members.Count, viewport.Size);
 
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);
@@ -595,33 +595,10 @@ public sealed partial class Overlay
         }
     }
 
-    // Bloc libre, déverrouillé : une poignée à sa gauche pour le déplacer.
+    // Bloc libre, déverrouillé : il se tire à la souris.
     private void DrawCooldownHandle(CdConfig config, float scale)
     {
-        var side = new Vector2(Math.Max(24, config.IconSize) * scale);
-        var viewport = ImGui.GetMainViewport();
-        ImGuiHelpers.ForceNextWindowMainViewport();
-        ImGui.SetNextWindowPos(viewport.Pos + config.Position - new Vector2(side.X + 4 * scale, 0), ImGuiCond.Always);
-        ImGui.SetNextWindowSize(side, ImGuiCond.Always);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
-        if (ImGui.Begin("##joliecooldownhandle", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav))
-        {
-            StrongButton("::##cdhandle", side);
-            if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
-            {
-                cdDrag = cdDrag == null ? config.Position + ImGui.GetMouseDragDelta(ImGuiMouseButton.Left) : cdDrag + ImGui.GetIO().MouseDelta;
-                config.Position = Config.SnapToGrid ? SnapToGrid(cdDrag.Value, cdBlock) : cdDrag.Value;
-            }
-
-            if (ImGui.IsItemDeactivated() && cdDrag != null)
-            {
-                cdDrag = null;
-                plugin.Save();
-            }
-        }
-
-        ImGui.End();
-        ImGui.PopStyleVar(2);
+        var size = Vector2.Max(cdBlock, new Vector2(Math.Max(24, config.IconSize) * scale));
+        DragModule("cooldowns", ImGui.GetMainViewport().Pos + config.Position, size, config.Position, ref cdDrag, p => config.Position = p);
     }
 }

@@ -223,6 +223,17 @@ public sealed partial class Overlay
     private readonly record struct TimerLook(float Now, float Total, string Name, uint Icon, Vector4 Color, float Zone, Vector4 ZoneColor, bool Stopped);
 
     // Barre, icône et textes : même dessin pour l'incantation et le GCD.
+    // La barre seule, sans son icône.
+    private static (Vector2 Pos, Vector2 Size) TimerSpot(TimerBarConfig config)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var bar = new Vector2(MathF.Round(Math.Clamp(config.Width, 50, 1000) * scale), MathF.Round(Math.Clamp(config.Height, 2, 100) * scale));
+        var icon = config.ShowIcon ? MathF.Round(Math.Clamp(config.IconSize, 10, 300) * scale) : 0;
+        var gap = config.ShowIcon ? MathF.Round(config.IconGap * scale) : 0;
+        var at = new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
+        return (at + new Vector2(config.IconRight ? 0 : icon + gap, MathF.Round((MathF.Max(bar.Y, icon) - bar.Y) / 2)), bar);
+    }
+
     private void DrawTimerBar(string id, TimerBarConfig config, TimerLook look, List<(Vector2 Min, Vector2 Max)> covers, ref Vector2? barDrag)
     {
         var scale = ImGuiHelpers.GlobalScale;

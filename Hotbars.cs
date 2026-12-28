@@ -22,7 +22,7 @@ public sealed unsafe class Hotbars : IDisposable
 
     // Cadres du jeu remplacés par ceux de JolieAuras : groupe, cible (en un ou plusieurs morceaux) focalisation, et barre de PV et de PM.
     private const int FrameKey = 101;
-    private static readonly string[] FrameAddons = { "_PartyList", "_TargetInfo", "_TargetInfoMainTarget", "_TargetInfoBuffDebuff", "_TargetInfoCastBar", "_FocusTargetInfo", "_ParameterWidget" };
+    private static readonly string[] FrameAddons = { "_PartyList", "_TargetInfo", "_TargetInfoMainTarget", "_TargetInfoBuffDebuff", "_TargetInfoCastBar", "_FocusTargetInfo", "_ParameterWidget", "_AllianceList1", "_AllianceList2" };
 
     public Hotbars() => Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, FrameAddons, KeepHidden);
 
@@ -59,7 +59,8 @@ public sealed unsafe class Hotbars : IDisposable
         {
             UnitFrameConfig frame = FrameAddons[i] switch
             {
-                "_PartyList" => config.PartyFrames, "_FocusTargetInfo" => config.FocusFrame, "_ParameterWidget" => config.PlayerFrame, _ => config.TargetFrame,
+                "_PartyList" => config.PartyFrames, "_FocusTargetInfo" => config.FocusFrame, "_ParameterWidget" => config.PlayerFrame,
+                "_AllianceList1" => config.AllianceOne, "_AllianceList2" => config.AllianceTwo, _ => config.TargetFrame,
             };
             Apply(FrameKey + i, Find(FrameAddons[i]), frame.Enabled && frame.HideGame ? BarMode.Never : BarMode.Normal, editing, combat);
         }

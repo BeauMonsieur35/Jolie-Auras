@@ -33,6 +33,31 @@ public sealed class ShieldLook
     public bool Border { get; set; }
     public int BorderWidth { get; set; } = 1;
     public Vector4 BorderColor { get; set; } = new(0, 0, 0, 1);
+    // Surbouclier : la part qui dépasse la vie maximum, dessinée par-dessus la vie.
+    public bool Over { get; set; } = true;
+    public Vector4? OverColor { get; set; }
+}
+
+public enum PurgeMark { Border, Health, Both }
+
+// Ce qui vaut pour tous les cadres à la fois.
+public sealed class FrameShared
+{
+    // Sous la souris, par-dessus la bordure normale.
+    public bool HoverBorder { get; set; } = true;
+    public int HoverBorderWidth { get; set; } = 2;
+    public Vector4 HoverBorderColor { get; set; } = new(1f, 0.82f, 0.35f, 0.9f);
+    // Effet que je peux dissiper, quand je suis soigneur.
+    public bool Purge { get; set; } = true;
+    public PurgeMark PurgeOn { get; set; }
+    public int PurgeWidth { get; set; } = 2;
+    public Vector4 PurgeColor { get; set; } = new(0.72f, 0.45f, 1f, 1f);
+    public Vector4 ShieldColor { get; set; } = new(1f, 0.597f, 0f, 0.664f);
+    public ShieldLook Shield { get; set; } = new();
+    public bool ShowHeals { get; set; } = true;
+    public Vector4 MyHealColor { get; set; } = new(0.45f, 1f, 0.55f, 0.6f);
+    public bool OthersHeals { get; set; } = true;
+    public Vector4 OtherHealColor { get; set; } = new(0.45f, 0.78f, 1f, 0.5f);
 }
 
 // Une rangée d'effets (buffs ou débuffs) d'un cadre.
@@ -88,9 +113,9 @@ public class UnitFrameConfig
     public Vector4 DarkColor { get; set; } = new(0.07f, 0.07f, 0.07f, 1f);
     public Vector4 DarkBack { get; set; } = new(0.38f, 0.38f, 0.38f, 1f);
     [JsonIgnore] public Vector4 Back => ColorMode == FrameColor.Dark ? DarkBack : BackColor;
+    // Bouclier et soins : anciens réglages de chaque cadre, repris une fois dans « Tous les cadres ».
     public Vector4 ShieldColor { get; set; } = new(1, 1, 1, 0.35f);
     public ShieldLook Shield { get; set; } = new();
-    // Prédiction de soins : cadres Joueur et Groupe seulement.
     public bool ShowHeals { get; set; } = true;
     public Vector4 MyHealColor { get; set; } = new(0.45f, 1f, 0.55f, 0.6f);
     public bool OthersHeals { get; set; } = true;
@@ -264,7 +289,7 @@ public class UnitFrameConfig
     };
 }
 
-public sealed class PartyFrameConfig : UnitFrameConfig
+public class PartyFrameConfig : UnitFrameConfig
 {
     public PartyFrameConfig()
     {
@@ -314,13 +339,12 @@ public sealed class PartyFrameConfig : UnitFrameConfig
     public int LeaderX { get; set; }
     public int LeaderY { get; set; }
 
-    // Déverrouillé : faux groupe, à quatre ou à huit.
-    public bool Preview { get; set; }
-    public bool PreviewFull { get; set; }
+    // Déverrouillé : faux groupe de huit, ou de quatre.
+    public bool PreviewFour { get; set; }
     public bool ShowSolo { get; set; }
     public bool Horizontal { get; set; }
     public int PerLine { get; set; } = 8;
-    // Les colonnes s'ajoutent à gauche : la dernière reste en place.
+    // Les colonnes suivantes se mettent à gauche ; la première ne bouge pas.
     public bool Leftward { get; set; }
     public int GapX { get; set; } = 6;
     public int GapY { get; set; } = 6;
@@ -332,9 +356,31 @@ public sealed class PartyFrameConfig : UnitFrameConfig
 
     protected override List<PlateRule> StartRules() => new()
     {
-        new() { Type = PlateRuleType.Dispellable, Part = PlatePart.Border, Color = new Vector4(0.72f, 0.45f, 1f, 1f) },
         new() { Type = PlateRuleType.Aggro, Role = PlateRole.NotTank, Part = PlatePart.Border, Color = new Vector4(0.92f, 0.25f, 0.2f, 1f) },
     };
+}
+
+// Une des deux autres équipes d'un raid en alliance : comme le groupe, en plus petit.
+public sealed class AllianceFrameConfig : PartyFrameConfig
+{
+    public AllianceFrameConfig()
+    {
+        Dress();
+        Position = new Vector2(-1); // placée au premier affichage, selon l'écran
+        (Width, Height, PerLine, GapX, GapY, Leftward) = (190, 26, 4, 16, 6, false);
+        (Range, RangeAlpha, ShowMana, SortRoles) = (30, 35, false, true);
+        (JobSize, JobX, ShowLevel) = (24, -12, false);
+        (NameAlign, Name) = (Align.Start, new CdText { Font = Fonts.Expressway, Points = 16, X = 14 });
+        (HealthAlign, HealthTag, Health) = (Align.End, "[pourcent]", new CdText { Font = Fonts.Expressway, Points = 15 });
+        (Buffs.Show, Debuffs.Show) = (false, false);
+    }
+
+    // Lettre de l'équipe (A, B ou C) au-dessus du bloc.
+    public bool ShowTitle { get; set; } = true;
+    public CdText Title { get; set; } = new() { Font = Fonts.Expressway, Points = 18 };
+    public string TitleTag { get; set; } = "Alliance [lettre]";
+    public Align TitleAlign { get; set; } = Align.Center;
+    [JsonIgnore] public string Letter = string.Empty;
 }
 
 public sealed partial class Overlay
@@ -356,6 +402,10 @@ public sealed partial class Overlay
         public (string Name, uint Icon, float Now, float Total, bool Interruptible)? Cast;
     }
 
+    private FrameShared Shared => Config.AllFrames ?? new FrameShared();
+    // Cadre sous la souris à l'image précédente : il est dessiné avant que la souris soit lue.
+    private string overFrame = string.Empty, overFrameNow = string.Empty;
+    private readonly Vector2?[] allianceDrags = new Vector2?[2];
     private Vector2? playerDrag, partyDrag, targetDrag, targetTargetDrag, focusDrag;
     private readonly Dictionary<string, Vector2?> effectDrags = new();
     private nint frameHover; // dernier joueur donné au jeu comme « sous la souris »
@@ -373,28 +423,45 @@ public sealed partial class Overlay
     }
 
     // Membres dans l'ordre des cadres. À rôle égal, l'ordre du jeu. Sert aussi au cooldown tracker : les icônes suivent leur cadre.
-    private List<T> PartyOrder<T>(IEnumerable<T> members, Func<T, uint> job, Func<T, bool> self)
+    private List<T> PartyOrder<T>(PartyFrameConfig config, IEnumerable<T> members, Func<T, uint> job, Func<T, bool> self)
     {
-        var config = Config.PartyFrames;
         if (!config.SortRoles) return members.ToList();
         var roles = config.Roles;
-        return members.OrderBy(m => config.SelfFirst && self(m) ? -1 : PartyRoleOf(job(m)) is { } role ? Array.IndexOf(roles, role) : roles.Length).ToList();
+        int Rank(T m) => PartyRoleOf(job(m)) is { } role ? Array.IndexOf(roles, role) : roles.Length;
+        var left = members.OrderBy(m => config.SelfFirst && self(m) ? -1 : Rank(m)).ToList();
+        if (left.Count is <= 4 or > 8) return left;
+
+        // Deux blocs de 4 : chaque rôle a la même place dans les deux. Sans second du même rôle, c'est le dernier de l'ordre qui prend la place.
+        List<T> first = new(), second = new();
+        var pairs = left.Count - 4;
+        while (left.Count > 0)
+        {
+            var rank = Rank(left[0]);
+            first.Add(left[0]);
+            left.RemoveAt(0);
+            if (first.Count > pairs) continue;
+            var same = left.FindIndex(m => Rank(m) == rank);
+            var at = same >= 0 ? same : left.Count - 1;
+            second.Add(left[at]);
+            left.RemoveAt(at);
+        }
+
+        return first.Concat(second).ToList();
     }
 
     // Place de chaque membre, dans l'écran : sert aussi au cooldown tracker.
-    private List<(Vector2 Pos, Vector2 Size)> PartySpots(int count)
+    private List<(Vector2 Pos, Vector2 Size)> PartySpots(PartyFrameConfig config, int count)
     {
-        var config = Config.PartyFrames;
         var scale = ImGuiHelpers.GlobalScale;
         var size = new Vector2(MathF.Round(config.Width * scale), MathF.Round(config.Height * scale));
         var cast = config.ShowCast ? config.CastHeight + config.CastGap : 0;
         var step = size + new Vector2(config.GapX, config.GapY + cast) * scale;
         var line = Math.Max(1, config.PerLine);
         var from = new Vector2(MathF.Round(config.Position.X), MathF.Round(config.Position.Y));
-        if (config.Leftward) from.X -= ((config.Horizontal ? Math.Min(count, line) : (count + line - 1) / line) - 1) * step.X;
+        if (config.Leftward && config.Horizontal) from.X -= (Math.Min(count, line) - 1) * step.X;
         return Enumerable.Range(0, count).Select(i =>
         {
-            var place = config.Horizontal ? new Vector2(i % line, i / line) : new Vector2(i / line, i % line);
+            var place = config.Horizontal ? new Vector2(i % line, i / line) : new Vector2(config.Leftward ? -(i / line) : i / line, i % line);
             return (from + place * step, size);
         }).ToList();
     }
@@ -418,6 +485,20 @@ public sealed partial class Overlay
             Config.PartyFrames.Position = DelvAnchors.PartyFrames(4, screen)?[0].Pos ?? party with { X = MathF.Max(party.X, 345) };
         }
 
+        plugin.Save();
+    }
+
+    // Une seule fois : bouclier et soins réglés cadre par cadre passent dans « Tous les cadres », comme la purge.
+    private void ShareFrames()
+    {
+        var from = Config.PartyFrames.Enabled ? Config.PartyFrames : Config.PlayerFrame;
+        Config.AllFrames = new FrameShared
+        {
+            ShieldColor = from.ShieldColor, Shield = JsonConvert.DeserializeObject<ShieldLook>(JsonConvert.SerializeObject(from.Shield)) ?? new(),
+            ShowHeals = from.ShowHeals, MyHealColor = from.MyHealColor, OthersHeals = from.OthersHeals, OtherHealColor = from.OtherHealColor,
+        };
+        foreach (var frame in new[] { Config.PartyFrames, Config.PlayerFrame, Config.TargetFrame, Config.TargetTargetFrame, Config.FocusFrame })
+            frame.Rules?.RemoveAll(r => r is { Type: PlateRuleType.Dispellable, Part: PlatePart.Border });
         plugin.Save();
     }
 
@@ -449,19 +530,30 @@ public sealed partial class Overlay
         var party = Config.PartyFrames;
         if (!Config.FramesStyled) StyleFrames(viewport.Size);
         if (!Config.TargetsStyled) StyleTargets(viewport.Size);
+        if (Config.AllFrames == null) ShareFrames();
         ReadHeals(player);
-        if (party.Enabled && FrameWanted(party))
+        if (party.Enabled && FrameWanted(party)) Team("groupe", party, ReadParty(party, player), ref partyDrag);
+        for (var i = 0; i < 2; i++)
         {
-            var units = ReadParty(party, player);
-            var spots = PartySpots(units.Count);
+            var alliance = i == 0 ? Config.AllianceOne : Config.AllianceTwo;
+            if (!alliance.Enabled || !FrameWanted(alliance)) continue;
+            // Première fois : en haut à droite, l'une sous l'autre.
+            if (alliance.Position == new Vector2(-1)) alliance.Position = new Vector2(viewport.Size.X * 0.98f - (alliance.Width * 2 + alliance.GapX) * scale, viewport.Size.Y * 0.3f + i * ((alliance.Height + alliance.GapY) * 4 + 40) * scale);
+            Team("alliance" + (i + 1), alliance, ReadAlliance(alliance, player, i), ref allianceDrags[i]);
+        }
+
+        void Team(string id, PartyFrameConfig party, List<FrameUnit> units, ref Vector2? drag)
+        {
+            var spots = PartySpots(party, units.Count);
             if (!Config.Locked && units.Count > 0) SampleEffects(party, units[0]);
-            DrawFrameList("groupe", party, units, spots, covers, ref under);
+            DrawFrameList(id, party, units, spots, covers, ref under);
             if (!Config.Locked && spots.Count > 0)
             {
-                var low = spots[0].Pos;
+                var low = new Vector2(spots.Min(s => s.Pos.X), spots.Min(s => s.Pos.Y));
                 var high = new Vector2(spots.Max(s => s.Pos.X + s.Size.X), spots.Max(s => s.Pos.Y + s.Size.Y));
-                DragModule("cadregroupe", viewport.Pos + low, high - low, party.Position, ref partyDrag, p => party.Position = p);
-                DragEffects("groupe", party, units[0], spots[0].Pos, spots[0].Size);
+                var place = party.Position;
+                DragModule("cadre" + id, viewport.Pos + low, high - low, low, ref drag, p => party.Position = place + p - low);
+                DragEffects(id, party, units[0], spots[0].Pos, spots[0].Size);
             }
         }
 
@@ -471,6 +563,7 @@ public sealed partial class Overlay
         Single("cibledecible", Config.TargetTargetFrame, target?.TargetObject, ref targetTargetDrag);
         Single("focus", Config.FocusFrame, Plugin.Targets.FocusTarget, ref focusDrag);
         hovered = under;
+        (overFrame, overFrameNow) = (overFrameNow, string.Empty);
 
         void Single(string id, UnitFrameConfig config, IGameObject? who, ref Vector2? drag)
         {
@@ -585,11 +678,20 @@ public sealed partial class Overlay
         ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);
         ImGui.SetNextWindowSize(viewport.Size, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        if (ImGui.Begin("##joliecadre" + id, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus))
+        var open = ImGui.Begin("##joliecadre" + id, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus);
+        if (open && config is AllianceFrameConfig { ShowTitle: true } team && units.Count > 0)
+        {
+            var low = new Vector2(spots.Min(s => s.Pos.X), spots.Min(s => s.Pos.Y));
+            var tall = team.Title.Points * 1.3f + 4;
+            PlateText(team.Title, team.TitleTag.Replace("[lettre]", team.Letter), viewport.Pos + low - new Vector2(0, tall), new Vector2(spots.Max(s => s.Pos.X + s.Size.X) - low.X, tall), 0, team.TitleAlign, 1, team.Title.Color);
+        }
+
+        if (open)
             for (var i = 0; i < units.Count; i++)
             {
                 if (Covered(i)) continue;
                 ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(config.Alpha, 10, 100) / 100f * (units[i].Far && !Gone(config, units[i]) ? Math.Clamp(config.RangeAlpha, 10, 100) / 100f : 1));
+                if (Shared.HoverBorder && overFrame == id + i) (units[i].BorderColor, units[i].BorderWidth) = (Shared.HoverBorderColor, Shared.HoverBorderWidth);
                 DrawFrame(config, units[i], viewport.Pos + spots[i].Pos, spots[i].Size);
                 ImGui.PopStyleVar();
             }
@@ -598,7 +700,11 @@ public sealed partial class Overlay
         ImGui.PopStyleVar();
         if (!Config.Locked) return;
         for (var i = 0; i < units.Count; i++)
-            if (!Covered(i) && ClickFrame(id + i, units[i], viewport.Pos + spots[i].Pos, spots[i].Size) && units[i].Object is { } under) hovered = under.Address;
+        {
+            if (Covered(i) || !ClickFrame(id + i, units[i], viewport.Pos + spots[i].Pos, spots[i].Size)) continue;
+            overFrameNow = id + i;
+            if (units[i].Object is { } under) hovered = under.Address;
+        }
     }
 
     // Clic gauche : cibler. Clic droit : menu du jeu. Vrai quand la souris est dessus.
@@ -629,23 +735,78 @@ public sealed partial class Overlay
         return over;
     }
 
-    private unsafe List<FrameUnit> ReadParty(PartyFrameConfig config, IBattleChara player)
+    // Joueurs visés par un ennemi en combat.
+    private static HashSet<ulong> Chased()
     {
-        var members = cooldownBook.Members();
-        if (!Config.Locked && (config.Preview || (members.Count <= 1 && !config.ShowSolo)))
-            return PartyOrder(CooldownBook.PreviewJobs.Take(config.Preview && config.PreviewFull ? 8 : 4).Select((job, i) => (Job: job, Index: i)), m => m.Job, m => m.Index == 0)
-                .Select(m => SampleUnit(config, player, m.Index, m.Job, false)).ToList();
-        if (members.Count <= 1 && !config.ShowSolo) return new List<FrameUnit>();
-
-        // Joueurs visés par un ennemi en combat.
         var chased = new HashSet<ulong>();
         foreach (var thing in Plugin.Objects)
             if (thing is IBattleNpc { BattleNpcKind: BattleNpcSubKind.Combatant, IsDead: false } npc && npc.StatusFlags.HasFlag(StatusFlags.InCombat)) chased.Add(npc.TargetObjectId);
+        return chased;
+    }
+
+    // Une des deux autres équipes, dans l'ordre des listes du jeu.
+    private unsafe List<FrameUnit> ReadAlliance(AllianceFrameConfig config, IBattleChara player, int slot)
+    {
+        config.Letter = ((char)('B' + slot)).ToString();
+        if (!Config.Locked)
+            return PartyOrder(config, CooldownBook.PreviewJobs.Select((job, i) => (Job: job, Index: i)), m => m.Job, _ => false).Select(m => SampleUnit(config, player, m.Index, m.Job, false)).ToList();
+        var units = new List<FrameUnit>();
+        var group = GroupManager.Instance()->GetGroup(false);
+        if (group == null || !group->IsAlliance) return units;
+        var letter = group->GetAllianceGroupIndexBySlot(slot);
+        if (letter < 6) config.Letter = ((char)('A' + letter)).ToString();
+        // Équipes de quatre (certaines zones) ou de huit, à la suite dans la même liste.
+        var size = group->IsSmallGroupAlliance ? 4 : 8;
+        var members = new List<(int Index, uint Job)>();
+        for (var i = slot * size; i < (slot + 1) * size; i++)
+            if (group->AllianceMembers[i] is { EntityId: not (0 or 0xE0000000), ClassJob: > 0 } known) members.Add((i, known.ClassJob));
+        if (members.Count == 0) return units;
+        var chased = Chased();
+        foreach (var (index, job) in PartyOrder(config, members, m => m.Job, _ => false))
+        {
+            ref var known = ref group->AllianceMembers[index];
+            if (Plugin.Objects.SearchByEntityId(known.EntityId) is { } there && there.Address != nint.Zero) { units.Add(ReadUnit(config, there, player, chased)); continue; }
+            var far = new FrameUnit { Index = -1, Name = known.NameString, Job = job, Level = known.Level, Far = true, Player = true };
+            ReadFar(config, far, ref known);
+            units.Add(far);
+        }
+
+        return units;
+    }
+
+    // Trop loin pour être visible : seulement ce que donne la liste du jeu.
+    private void ReadFar(UnitFrameConfig config, FrameUnit far, ref PartyMember known)
+    {
+        (far.Hp, far.MaxHp, far.Mp, far.MaxMp) = (known.CurrentHP, known.MaxHP, known.CurrentMP, known.MaxMP);
+        // Même carte que moi : seulement trop loin. Sinon, il est ailleurs.
+        far.Away = known.TerritoryType != Plugin.ClientState.TerritoryType || far.MaxHp <= 0;
+        far.Dead = !far.Away && far.Hp <= 0;
+        ColorFar(config, far);
+    }
+
+    private void ColorFar(UnitFrameConfig config, FrameUnit far) => ColorFrame(config, far, rule => rule.Type switch
+    {
+        PlateRuleType.OutOfRange => true,
+        PlateRuleType.Dead => far.Dead,
+        PlateRuleType.HealthBelow => far.MaxHp > 0 && far.Hp / far.MaxHp * 100 <= rule.Value,
+        PlateRuleType.NameContains => rule.Text.Trim().Length > 0 && GameData.Found(far.Name, rule.Text),
+        _ => false,
+    });
+
+    private unsafe List<FrameUnit> ReadParty(PartyFrameConfig config, IBattleChara player)
+    {
+        if (!Config.Locked)
+            return PartyOrder(config, CooldownBook.PreviewJobs.Take(config.PreviewFour ? 4 : 8).Select((job, i) => (Job: job, Index: i)), m => m.Job, m => m.Index == 0)
+                .Select(m => SampleUnit(config, player, m.Index, m.Job, false)).ToList();
+        var members = cooldownBook.Members();
+        if (members.Count <= 1 && !config.ShowSolo) return new List<FrameUnit>();
+
+        var chased = Chased();
 
         var units = new List<FrameUnit>();
         var group = GroupManager.Instance()->GetGroup(false);
         // Le numéro reste celui de la liste du jeu : son menu s'en sert.
-        foreach (var (member, i) in PartyOrder(members.Select((m, i) => (Member: m, Index: i)), m => m.Member.Job, m => m.Member.Self))
+        foreach (var (member, i) in PartyOrder(config, members.Select((m, i) => (Member: m, Index: i)), m => m.Member.Job, m => m.Member.Self))
         {
             var there = member.Self ? player : Plugin.Objects.SearchByEntityId(member.Id);
             if (there != null && there.Address != nint.Zero)
@@ -662,20 +823,10 @@ public sealed partial class Overlay
             {
                 ref var known = ref group->PartyMembers[k];
                 if (member.Content != 0 ? known.ContentId != member.Content : known.EntityId != member.Id) continue;
-                (far.Hp, far.MaxHp, far.Mp, far.MaxMp) = (known.CurrentHP, known.MaxHP, known.CurrentMP, known.MaxMP);
-                // Même carte que moi : seulement trop loin. Sinon, il est ailleurs.
-                far.Away = known.TerritoryType != Plugin.ClientState.TerritoryType || far.MaxHp <= 0;
-                far.Dead = !far.Away && far.Hp <= 0;
+                ReadFar(config, far, ref known);
             }
 
-            ColorFrame(config, far, rule => rule.Type switch
-            {
-                PlateRuleType.OutOfRange => true,
-                PlateRuleType.Dead => far.Dead,
-                PlateRuleType.HealthBelow => far.MaxHp > 0 && far.Hp / far.MaxHp * 100 <= rule.Value,
-                PlateRuleType.NameContains => rule.Text.Trim().Length > 0 && GameData.Found(far.Name, rule.Text),
-                _ => false,
-            });
+            ColorFar(config, far);
             units.Add(far);
         }
 
@@ -703,7 +854,7 @@ public sealed partial class Overlay
 
         (unit.Job, unit.Level, unit.Hp, unit.MaxHp, unit.Mp, unit.MaxMp) = (chara.ClassJob.RowId, chara.Level, chara.CurrentHp, chara.MaxHp, chara.CurrentMp, chara.MaxMp);
         unit.Shield = chara.ShieldPercentage / 100f;
-        if (config.ShowHeals && (config == Config.PlayerFrame || config == Config.PartyFrames)) (unit.MyHeal, unit.OtherHeal) = comingHeals.GetValueOrDefault(thing.EntityId);
+        if (Shared.ShowHeals) (unit.MyHeal, unit.OtherHeal) = comingHeals.GetValueOrDefault(thing.EntityId);
         unit.Dead = chara.IsDead || (unit.MaxHp > 0 && unit.Hp <= 0);
         // Attaquable (action 7 : attaque automatique).
         unit.Hostile = !unit.Player && ActionManager.CanUseActionOnTarget(7, (GameObjectStruct*)thing.Address);
@@ -751,6 +902,7 @@ public sealed partial class Overlay
             PlateRuleType.Dead => unit.Dead,
             _ => false,
         });
+        if (dispel) MarkPurge(unit, player);
         return unit;
 
         // Les miens d'abord, puis ceux qui finissent le plus tôt ; sans durée, à la fin.
@@ -820,10 +972,11 @@ public sealed partial class Overlay
         unit.Hp = MathF.Round(unit.MaxHp * life);
         // Faux groupe : un chef, un membre ailleurs, et à huit un membre hors de portée.
         if (!enemy && config is PartyFrameConfig { } party) (unit.Leader, unit.Away, unit.Far) = (index == 0, index == 3, index == 3 || index == 5);
-        if (config.ShowHeals && config == Config.PartyFrames) (unit.MyHeal, unit.OtherHeal) = (index is 0 or 2 ? unit.MaxHp * 0.14f : 0, index is 2 or 3 ? unit.MaxHp * 0.08f : 0);
+        if (Shared.ShowHeals && config is PartyFrameConfig) (unit.MyHeal, unit.OtherHeal) = (index is 0 or 2 ? unit.MaxHp * 0.14f : 0, index is 2 or 3 ? unit.MaxHp * 0.08f : 0);
         AddEffects(config.Buffs, unit.Buffs, enemy ? new[] { (1202u, 12f) } : index % 3 == 0 ? new[] { (158u, 14f), (297u, 22f) } : new[] { (158u, 4f) });
         AddEffects(config.Debuffs, unit.Debuffs, enemy ? new[] { (1200u, 18f), (1201u, 4f) } : index == 2 ? new[] { (18u, 9f) } : Array.Empty<(uint, float)>());
         ColorFrame(config, unit, rule => index == 2 && rule.Type == PlateRuleType.Dispellable);
+        if (index == 2 && !enemy) MarkPurge(unit, player);
         return unit;
     }
 
@@ -844,8 +997,8 @@ public sealed partial class Overlay
         var life = unit.MaxHp > 0 ? Math.Clamp(unit.Hp / unit.MaxHp, 0, 1) : unit.Object is IBattleChara || unit.Far ? 0 : 1;
         draw.AddRectFilled(min, max, ImGui.GetColorU32(gone ? ((PartyFrameConfig)config).AwayColor : config.Back));
         if (!gone) PlateFill(config.Texture, min, low, life, unit.Color);
-        if (!gone) life = DrawHeals(config, unit, min, low, life);
-        if (!unit.Dead && !gone) DrawShield(config.Shield, config.ShieldColor, unit.Shield, life, min, low, scale);
+        if (!gone) life = DrawHeals(Shared, unit, min, low, life);
+        if (!unit.Dead && !gone) DrawShield(Shared.Shield, Shared.ShieldColor, unit.Shield, life, min, low, scale);
 
         if (mana > 0) PlateFill(config.Texture, new Vector2(min.X, low.Y), max, Math.Clamp(unit.Mp / unit.MaxMp, 0, 1), config.ManaColor);
         if (unit.Far && !gone && config.RangeDark > 0) draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
@@ -912,9 +1065,32 @@ public sealed partial class Overlay
         var top = min.Y + Snap(look.Side switch { Align.Start => 0, Align.Center => (full - high) / 2, _ => full - high });
         Vector2 a = new(min.X + wide * from, top), b = new(min.X + wide * (from + shield), top + high);
         var draw = ImGui.GetWindowDrawList();
-        if (look.Texture.Length > 0 && BarsOverlay.BarTexture(look.Texture) is { } texture) draw.AddImage(texture.Handle, a, b, new Vector2(from, 0), new Vector2(from + shield, 1), ImGui.GetColorU32(color));
-        else draw.AddRectFilled(a, b, ImGui.GetColorU32(color));
+        // À la suite de la vie, ce qui ne tient plus dans le cadre revient sur la vie : c'est le surbouclier.
+        var cut = look.Place == ShieldPlace.AfterLife ? Math.Clamp(life, from, from + shield) : from;
+        if (!look.Over)
+        {
+            if (cut >= from + shield) return;
+            a.X = min.X + wide * cut;
+        }
+        else Fill(from, cut, look.OverColor ?? color);
+        Fill(cut, from + shield, color);
         if (look.Border) PlateBorder(a, b, look.BorderWidth * scale, look.BorderColor);
+
+        void Fill(float left, float right, Vector4 tint)
+        {
+            if (right <= left) return;
+            Vector2 low = new(min.X + wide * left, top), end = new(min.X + wide * right, top + high);
+            if (look.Texture.Length > 0 && BarsOverlay.BarTexture(look.Texture) is { } texture) draw.AddImage(texture.Handle, low, end, new Vector2(left, 0), new Vector2(right, 1), ImGui.GetColorU32(tint));
+            else draw.AddRectFilled(low, end, ImGui.GetColorU32(tint));
+        }
+    }
+
+    // Purge (niveau 10) : seulement si je suis soigneur, sur un allié vivant.
+    private void MarkPurge(FrameUnit unit, IBattleChara me)
+    {
+        if (!Shared.Purge || unit.Hostile || unit.Dead || me.Level < 10 || RoleOf(me.ClassJob.RowId) != 4) return;
+        if (Shared.PurgeOn != PurgeMark.Border) unit.Color = Shared.PurgeColor;
+        if (Shared.PurgeOn != PurgeMark.Health) (unit.BorderColor, unit.BorderWidth) = (Shared.PurgeColor, Shared.PurgeWidth);
     }
 
     // Coin haut gauche d'un élément posé contre un cadre, ou dedans.

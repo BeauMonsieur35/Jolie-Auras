@@ -129,6 +129,13 @@ public sealed partial class SettingsWindow
                 copy.Position = group.Position + new Vector2(30, 30);
                 plugin.Groups.Add(copy);
             };
+        // Le premier groupe du job est celui que suivent les éléments attachés aux « Icônes du job en cours ».
+        if (group.JobId != 0 && plugin.Groups.FirstOrDefault(g => g.JobId == group.JobId && g.Enabled) != group && ImGui.MenuItem("Mettre en premier"))
+            later = () =>
+            {
+                plugin.Groups.Remove(group);
+                plugin.Groups.Insert(Math.Max(0, plugin.Groups.FindIndex(g => g.JobId == group.JobId)), group);
+            };
         if (ImGui.MenuItem("Supprimer (Maj + clic)") && ImGui.GetIO().KeyShift) later = () => DeleteGroup(group);
         ImGui.EndPopup();
     }
@@ -175,6 +182,7 @@ public sealed partial class SettingsWindow
             Ui.EndCard();
         }
 
+        if (group.Parent == null && group.DelvAnchor == 0) LinkCard(Overlay.IdOf(group));
         var anchors = DelvAnchors.Elements.Select(e => e.Label).ToArray();
         var anchor = Math.Clamp(group.DelvAnchor, 0, anchors.Length - 1);
         if (!Ui.Fold("Ancrage DelvUI", anchor == 0 ? "Aucun" : anchors[anchor])) return;

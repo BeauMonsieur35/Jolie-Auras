@@ -197,6 +197,16 @@ public sealed class BarsOverlay : IDisposable
 
     private Config Config => plugin.Config;
 
+    // Surbrillance de la barre et de ce qui la suit.
+    public Action<TrackerBar, Vector2, Vector2>? Mark { get; set; }
+
+    // Boîte d'une barre depuis le coin de l'écran, et si elle est déjà collée à autre chose.
+    public ((Vector2 Pos, Vector2 Size) Box, bool Following) BoxOf(TrackerBar bar, Func<Guid, (Vector2 Pos, Vector2 Size)?> groupBox)
+    {
+        var spot = Place(bar, groupBox, new HashSet<Guid>());
+        return ((spot.Origin - ImGui.GetMainViewport().Pos, spot.Size), spot.Following);
+    }
+
     private Guid? dragBar;
     private Vector2 dragRaw;
 
@@ -810,7 +820,7 @@ public sealed class BarsOverlay : IDisposable
             {
                 ImGui.SetCursorScreenPos(origin);
                 ImGui.InvisibleButton($"##drag{bar.Key}", size);
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Glisser pour déplacer cette barre");
+                if (ImGui.IsItemHovered() || ImGui.IsItemActive()) Mark?.Invoke(bar, origin, size);
                 if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) {
                     if (following) bar.FollowOffset += ImGui.GetIO().MouseDelta;
                     else

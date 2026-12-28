@@ -205,6 +205,7 @@ public sealed class Plugin : IDalamudPlugin
     public void ToggleJobPanel() => jobPanel.Toggle();
 
     public CooldownBook Cooldowns => overlay.Cooldowns;
+    internal Overlay Display => overlay;
     public string MeterStatus => overlay.MeterStatus;
     internal (System.Numerics.Vector2 Min, System.Numerics.Vector2 Max, float Name) PreviewPlate(System.Numerics.Vector2 foot, bool target, bool fighting, float fit) => overlay.PreviewPlate(foot, target, fighting, fit);
 

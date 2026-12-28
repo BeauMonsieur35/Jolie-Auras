@@ -65,8 +65,14 @@ public sealed partial class SettingsWindow
 
     private void FrameShape(UnitFrameConfig c, PartyFrameConfig? party)
     {
+        var alliance = c as AllianceFrameConfig;
         const string move = "Déverrouille pour le déplacer à la souris.";
-        if (party != null || c == Config.TargetFrame) Ui.Card("Cadre", move);
+        if (alliance != null)
+        {
+            var second = c == Config.AllianceTwo;
+            if (Ui.CardButton("Cadre", second ? "Copier Alliance 1" : "Copier le groupe", move + "\nLe bouton reprend tous les réglages, sauf la place.")) { c.CopyFrom(second ? Config.AllianceOne : Config.PartyFrames); touched = true; }
+        }
+        else if (party != null || c == Config.TargetFrame) Ui.Card("Cadre", move);
         else if (Ui.CardButton("Cadre", "Copier la cible", move + "\nCopier la cible : reprend tous les réglages du cadre de cible, sauf sa place."))
         {
             c.CopyFrom(Config.TargetFrame);
@@ -99,23 +105,24 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
-        ShieldCard(c.Shield, c.ShieldColor, v => c.ShieldColor = v);
         Ui.SecondColumn();
         if (party != null)
         {
             Ui.Card("Disposition");
-            Seg("Aperçu", new[] { "Non", "Groupe", "8 joueurs" }, !party.Preview ? 0 : party.PreviewFull ? 2 : 1, v => { party.Preview = v > 0; if (v > 0) party.PreviewFull = v == 2; }, "Faux groupe, tant que les réglages sont déverrouillés.");
+            if (alliance == null) Seg("Aperçu", new[] { "4 joueurs", "8 joueurs" }, party.PreviewFour ? 0 : 1, v => party.PreviewFour = v == 0, "Faux groupe, tant que les réglages sont déverrouillés.");
             Seg("Sens", new[] { "En colonne", "En ligne" }, party.Horizontal ? 1 : 0, v => party.Horizontal = v == 1);
             Num(party.Horizontal ? "Par ligne" : "Par colonne", party.PerLine, 1, 8, v => party.PerLine = v);
-            Seg("S'étend vers", new[] { "La gauche", "La droite" }, party.Leftward ? 0 : 1, v => party.Leftward = v == 0);
+            Seg(party.Horizontal ? "S'étend vers" : "Joueurs en plus", new[] { "À gauche", "À droite" }, party.Leftward ? 0 : 1, v => party.Leftward = v == 0, party.Horizontal ? string.Empty : "Côté où se mettent les joueurs 5 à 8. Les quatre premiers ne bougent pas.");
             Num("Écart X", party.GapX, 0, 200, v => party.GapX = v);
             Num("Écart Y", party.GapY, 0, 200, v => party.GapY = v);
             Ui.EndCard();
             PartyOrderCard(party);
         }
 
+        LinkCard(alliance != null ? c == Config.AllianceOne ? "cadrealliance1" : "cadrealliance2" : party != null ? "cadregroupe" : c == Config.PlayerFrame ? "cadrejoueur" : c == Config.TargetFrame ? "cadrecible" : c == Config.FocusFrame ? "cadrefocus" : "cadrecibledecible");
+
         Ui.Card("Quand l'afficher");
-        if (party != null) Tog("Hors groupe", party.ShowSolo, v => party.ShowSolo = v, "S'affiche aussi quand je suis seul.");
+        if (party != null && alliance == null) Tog("Hors groupe", party.ShowSolo, v => party.ShowSolo = v, "S'affiche aussi quand je suis seul.");
         Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
         if (c != Config.TargetTargetFrame)
             Tog("Cacher celui du jeu", c.HideGame, v => c.HideGame = v, c == Config.PlayerFrame ? "La barre de PV et de PM." : c == Config.TargetFrame ? "Avec ses effets, son incantation et la cible de la cible." : string.Empty);
@@ -143,9 +150,9 @@ public sealed partial class SettingsWindow
 
     private void PartyOrderCard(PartyFrameConfig party)
     {
-        if (TogCard("Ranger par rôle", party.SortRoles, v => party.SortRoles = v, "Chaque rôle garde sa place, à 4 comme à 8. À rôle égal, l'ordre de la liste d'équipe du jeu."))
+        if (TogCard("Ranger par rôle", party.SortRoles, v => party.SortRoles = v, "À huit : deux blocs de 4, chaque rôle à la même place dans les deux. À rôle égal, l'ordre de la liste d'équipe du jeu."))
         {
-            Tog("Moi en premier", party.SelfFirst, v => party.SelfFirst = v);
+            if (party is not AllianceFrameConfig) Tog("Moi en premier", party.SelfFirst, v => party.SelfFirst = v);
             var roles = party.Roles.ToList();
             (int At, int Move)? edit = null;
             for (var i = 0; i < roles.Count; i++)
@@ -191,7 +198,24 @@ public sealed partial class SettingsWindow
             Ui.EndCard();
         }
 
-        if (c != Config.PlayerFrame && c != Config.PartyFrames) return;
+    }
+
+    // Une seule fois pour tous les cadres.
+    private void DrawSharedFrames()
+    {
+        var c = Config.AllFrames ??= new FrameShared();
+        Ui.Split();
+        Ui.Card("Survol");
+        Edge("Bordure", c.HoverBorder, v => c.HoverBorder = v, c.HoverBorderWidth, 8, v => c.HoverBorderWidth = v, c.HoverBorderColor, v => c.HoverBorderColor = v);
+        Ui.EndCard();
+        if (TogCard("Effet à purger", c.Purge, v => c.Purge = v, "Un allié a un débuff que je peux dissiper. Seulement quand je suis soigneur."))
+        {
+            Seg("Change", new[] { "Bordure", "Barre de vie", "Les deux" }, (int)c.PurgeOn, v => c.PurgeOn = (PurgeMark)v);
+            One("Couleur", c.PurgeColor, v => c.PurgeColor = v);
+            if (c.PurgeOn != PurgeMark.Health || Ui.Collecting) Num("Épaisseur", c.PurgeWidth, 1, 8, v => c.PurgeWidth = v);
+        }
+
+        Ui.EndCard();
         if (TogCard("Prédiction de soins", c.ShowHeals, v => c.ShowHeals = v, "Soins en cours d'incantation, au bout de la vie. Le montant est estimé d'après la puissance du sort, puis corrigé avec les vrais soins de ce soigneur."))
         {
             One("Mes soins", c.MyHealColor, v => c.MyHealColor = v);
@@ -203,6 +227,9 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
+        Ui.SecondColumn();
+        ShieldCard(c.Shield, c.ShieldColor, v => c.ShieldColor = v);
+        Ui.Join();
     }
 
     private void FrameTexts(UnitFrameConfig c)
@@ -221,6 +248,8 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
+        if (c is AllianceFrameConfig team)
+            TextCard("Nom de l'équipe", team.ShowTitle, v => team.ShowTitle = v, new[] { ("Alliance A", "Alliance [lettre]"), ("A", "[lettre]") }, team.TitleTag, v => team.TitleTag = v, team.Title, team.TitleAlign, v => team.TitleAlign = v, "Au-dessus de l'équipe. [lettre] : A, B ou C.");
         if (c is PartyFrameConfig party)
         {
             if (TogCard("Icône du chef de groupe", party.ShowLeader, v => party.ShowLeader = v))
@@ -243,6 +272,8 @@ public sealed partial class SettingsWindow
             One("Couleur", color, setColor);
             Texture(s.Texture, v => s.Texture = v);
             Pick("Place", new[] { "À la suite de la vie", "Depuis la gauche", "Depuis la droite" }, (int)s.Place, v => s.Place = (ShieldPlace)v);
+            if (s.Place == ShieldPlace.AfterLife || Ui.Collecting)
+                TogTint("Surbouclier", s.Over, v => s.Over = v, s.OverColor ?? color, v => s.OverColor = v, "La part du bouclier qui dépasse la vie maximum, par-dessus la vie.");
             Num("Hauteur", s.Height, 10, 100, v => s.Height = v, "Part de la hauteur de la barre.", "%d %%");
             if (s.Height < 100 || Ui.Collecting)
                 Seg("Position", new[] { "Haut", "Milieu", "Bas" }, Math.Max(0, Array.IndexOf(CdAlignValues, s.Side)), v => s.Side = CdAlignValues[v]);

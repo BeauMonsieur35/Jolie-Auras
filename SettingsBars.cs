@@ -9,7 +9,7 @@ public sealed partial class SettingsWindow
     private static readonly string[] ShortSources = { "Action, buff ou débuff", "Ma mana", "Mes points de vie", "Jauge de mon job" };
     private static readonly string[] BarRuleTypes = { "Si inférieur ou égal à", "Effet présent", "Si supérieur ou égal à" };
 
-    private string BarName(TrackerBar b)
+    internal string BarName(TrackerBar b)
     {
         var title = b.Name.Length > 0 ? b.Name
             : b.Source == BarSource.Mana ? "Mana"
@@ -121,6 +121,7 @@ public sealed partial class SettingsWindow
         Ui.EndCard();
 
         DrawBarAnchor(bar);
+        if (bar.FollowGroup == null && bar.FollowBar == null) LinkCard(Overlay.IdOf(bar));
         Ui.Card("Quand l'afficher");
         Tog("Affichée", bar.Enabled, v => bar.Enabled = v);
         if (bar.Source is BarSource.Action or BarSource.Gauge)

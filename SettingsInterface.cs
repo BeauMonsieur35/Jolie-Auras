@@ -16,6 +16,7 @@ public sealed partial class SettingsWindow
         Tog("Kardia", Config.KardiaReminder, v => Config.KardiaReminder = v, "Sage.");
         Num("Taille", (int)Config.RoleReminderSize, 30, 200, v => Config.RoleReminderSize = v);
         Ui.EndCard();
+        LinkCard("rappels");
         Ui.Join();
     }
 
