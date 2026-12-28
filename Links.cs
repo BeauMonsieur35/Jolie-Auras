@@ -137,6 +137,9 @@ public sealed partial class Overlay
                 return new Piece((ImGui.GetMainViewport().Size / 2 - size / 2 + Config.RoleReminderOffset, size), Config.RoleReminderOffset, p => Config.RoleReminderOffset = p);
             }
             case "boss" when Config.BossBars is { Enabled: true } boss: return new Piece(Whole((boss.Position, BossSize(boss, boss.Rows))), boss.Position, p => boss.Position = p);
+            case "effets0" or "effets1" or "effets2" or "effets3" when Config.Auras.Enabled && Config.Auras.Block(id[^1] - '0') is { Show: true, InFrame: false } auras:
+                PlaceAuras(auras, id[^1] - '0');
+                return new Piece(Whole((auras.Position, AuraSize(auras))), auras.Position, p => auras.Position = p);
             case "journal" when Config.MeterEnabled:
                 return new Piece((Config.MeterPos, Config.MeterSize), Config.MeterPos, p => { Config.MeterPos = p; meter.Moved = true; });
         }
@@ -174,6 +177,7 @@ public sealed partial class Overlay
         if (Config.Cooldowns is { Enabled: true, Anchored: false }) list.Add(("cooldowns", "Cooldown tracker"));
         list.Add(("rappels", "Rappels"));
         if (Config.BossBars.Enabled) list.Add(("boss", "Chronologie des boss"));
+        for (var i = 0; i < 4; i++) if (Config.Auras.Enabled && Config.Auras.Block(i) is { Show: true, InFrame: false }) list.Add(("effets" + i, AuraNames[i]));
         if (Config.MeterEnabled) list.Add(("journal", "Journal"));
         return list;
     }

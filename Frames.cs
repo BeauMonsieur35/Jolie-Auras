@@ -604,11 +604,11 @@ public sealed partial class Overlay
     }
 
     // Déverrouillé : un exemple à la place d'une rangée vide, pour la voir et la déplacer.
-    private static void SampleEffects(UnitFrameConfig config, FrameUnit unit)
+    private void SampleEffects(UnitFrameConfig config, FrameUnit unit)
     {
         if (unit.Shield <= 0 && !unit.Dead) unit.Shield = 0.15f;
-        if (unit.Buffs.Count == 0) AddEffects(config.Buffs, unit.Buffs, (158u, 14f), (297u, 22f));
-        if (unit.Debuffs.Count == 0) AddEffects(config.Debuffs, unit.Debuffs, (18u, 9f), (1200u, 18f));
+        if (unit.Buffs.Count == 0 && !AuraApart(Config, config, false)) AddEffects(config.Buffs, unit.Buffs, (158u, 14f), (297u, 22f));
+        if (unit.Debuffs.Count == 0 && !AuraApart(Config, config, true)) AddEffects(config.Debuffs, unit.Debuffs, (18u, 9f), (1200u, 18f));
     }
 
     private static void AddEffects(FrameEffects wanted, List<PlateEffect> list, params (uint Id, float Left)[] effects)
@@ -894,7 +894,7 @@ public sealed partial class Overlay
             var harmful = row.StatusCategory == 2;
             if (harmful && row.CanDispel) dispel = true;
             var wanted = harmful ? config.Debuffs : config.Buffs;
-            if (!wanted.Show) continue;
+            if (!wanted.Show || AuraTaken(config, status.StatusId, harmful)) continue;
             var mine = FromMe(status.SourceId, player);
             var left = MathF.Abs(status.RemainingTime);
             if ((wanted.OnlyMine && !mine) || (wanted.OnlyDispel && !row.CanDispel)) continue;

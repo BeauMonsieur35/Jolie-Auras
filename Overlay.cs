@@ -171,6 +171,7 @@ public sealed partial class Overlay
         DrawCastBar(player, covers);
         DrawGcdBar(player, covers, immersed);
         DrawBoss(covers);
+        DrawAuras(player, target, covers);
         DrawMessagePlaces();
         damageNumbers.Draw(covers);
         meter.Draw(covers);

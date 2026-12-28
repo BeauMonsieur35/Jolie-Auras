@@ -22,7 +22,8 @@ public sealed unsafe class Hotbars : IDisposable
 
     // Cadres du jeu remplacés par ceux de JolieAuras : groupe, cible (en un ou plusieurs morceaux) focalisation, et barre de PV et de PM.
     private const int FrameKey = 101;
-    private static readonly string[] FrameAddons = { "_PartyList", "_TargetInfo", "_TargetInfoMainTarget", "_TargetInfoBuffDebuff", "_TargetInfoCastBar", "_FocusTargetInfo", "_ParameterWidget", "_AllianceList1", "_AllianceList2" };
+    private static readonly string[] FrameAddons = { "_PartyList", "_TargetInfo", "_TargetInfoMainTarget", "_TargetInfoBuffDebuff", "_TargetInfoCastBar", "_FocusTargetInfo", "_ParameterWidget", "_AllianceList1", "_AllianceList2",
+        "_Status", "_StatusCustom0", "_StatusCustom1", "_StatusCustom2", "_StatusCustom3" };
 
     public Hotbars() => Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, FrameAddons, KeepHidden);
 
@@ -55,14 +56,26 @@ public sealed unsafe class Hotbars : IDisposable
             Apply(i, Bar(i), config.Bars[i], editing, combat);
 
         Apply(InventoryKey, Find(InventoryAddon), config.InventoryMode, editing, combat);
+        // Buffs et débuffs du jeu : cachés quand le module affiche les deux sortes.
+        var auras = config.Auras;
+        // Un bloc laissé à un cadre éteint ne compte pas : plus rien ne montrerait ses effets.
+        bool Seen(AuraBlock block, UnitFrameConfig frame, FrameEffects row) => auras.Enabled && auras.HideGame && block.Show && (!block.InFrame || (frame.Enabled && row.Show));
+        var mine = Seen(auras.MyBuffs, config.PlayerFrame, config.PlayerFrame.Buffs) && Seen(auras.MyDebuffs, config.PlayerFrame, config.PlayerFrame.Debuffs);
+        var theirs = Seen(auras.TargetBuffs, config.TargetFrame, config.TargetFrame.Buffs) && Seen(auras.TargetDebuffs, config.TargetFrame, config.TargetFrame.Debuffs);
         for (var i = 0; i < FrameAddons.Length; i++)
         {
+            if (FrameAddons[i].StartsWith("_Status"))
+            {
+                Apply(FrameKey + i, Find(FrameAddons[i]), mine ? BarMode.Never : BarMode.Normal, editing, combat);
+                continue;
+            }
+
             UnitFrameConfig frame = FrameAddons[i] switch
             {
                 "_PartyList" => config.PartyFrames, "_FocusTargetInfo" => config.FocusFrame, "_ParameterWidget" => config.PlayerFrame,
                 "_AllianceList1" => config.AllianceOne, "_AllianceList2" => config.AllianceTwo, _ => config.TargetFrame,
             };
-            Apply(FrameKey + i, Find(FrameAddons[i]), frame.Enabled && frame.HideGame ? BarMode.Never : BarMode.Normal, editing, combat);
+            Apply(FrameKey + i, Find(FrameAddons[i]), (frame.Enabled && frame.HideGame) || (theirs && FrameAddons[i] == "_TargetInfoBuffDebuff") ? BarMode.Never : BarMode.Normal, editing, combat);
         }
     }
 
