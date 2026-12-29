@@ -28,6 +28,7 @@ public sealed class DodgeSound : IDisposable
     {
         this.config = config;
         SoundBox.Start();
+        SoundBox.Fill();
         MeterClient.Struck += OnStruck;
     }
 
@@ -99,7 +100,7 @@ public sealed partial class SettingsWindow
         var c = Config.DodgeSound;
         var files = SoundBox.Files();
         Ui.Split();
-        Ui.Card("Son", "Dépose tes sons dans le dossier : mp3, wav, ogg, m4a ou flac. 20 secondes au plus.");
+        Ui.Card("Son", "26 sons sont fournis. Ajoute les tiens dans le dossier : mp3, wav, ogg, m4a ou flac. 20 secondes au plus.");
         var names = files.Prepend("Au hasard").ToArray();
         Ui.Row("Son joué");
         if (Ui.PlayButton()) SoundBox.Play(c.File, c.Volume);

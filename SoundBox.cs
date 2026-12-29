@@ -26,6 +26,26 @@ public static unsafe class SoundBox
         catch (Exception e) { Plugin.Log.Warning(e, "Dossier des sons impossible à créer"); }
     }
 
+    // Dossier sans aucun son : on y met ceux fournis avec le plugin. Un dossier déjà garni n'est jamais touché.
+    public static void Fill()
+    {
+        const string prefix = "JolieAuras.Sons.";
+        try
+        {
+            nextLook = default;
+            if (Files().Length > 0) return;
+            var assembly = typeof(SoundBox).Assembly;
+            foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith(prefix, StringComparison.Ordinal)))
+            {
+                using var from = assembly.GetManifestResourceStream(name)!;
+                using var to = File.Create(Path.Combine(Folder, name[prefix.Length..]));
+                from.CopyTo(to);
+            }
+        }
+        catch (Exception e) { Plugin.Log.Warning(e, "Sons fournis impossibles à copier"); }
+        nextLook = default;
+    }
+
     // Déchargement : le son en cours s'arrête tout de suite.
     public static void Stop()
     {
@@ -37,7 +57,8 @@ public static unsafe class SoundBox
     {
         if (DateTime.UtcNow < nextLook) return files;
         nextLook = DateTime.UtcNow.AddSeconds(1);
-        try { files = Directory.GetFiles(Folder).Where(f => Kinds.Contains(Path.GetExtension(f).ToLowerInvariant())).Select(f => Path.GetFileName(f)!).Order().ToArray(); }
+        try { files = Directory.GetFiles(Folder).Where(f => Kinds.Contains(Path.GetExtension(f).ToLowerInvariant())).Select(f => Path.GetFileName(f)!)
+            .OrderBy(f => int.TryParse(Path.GetFileNameWithoutExtension(f), out var n) ? n : int.MaxValue).ThenBy(f => f).ToArray(); }
         catch { files = Array.Empty<string>(); }
         return files;
     }
