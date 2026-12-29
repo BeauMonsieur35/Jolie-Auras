@@ -356,10 +356,12 @@ public sealed partial class SettingsWindow
 
         if (edit != null)
         {
+            var before = IconRules.Tracks(e).ToList();
             Reorder(tracks, edit);
             e.TrackBuff = tracks.Count > 0 ? tracks[0].Id : 0;
             e.TrackBuffOnTarget = tracks.Count > 0 && tracks[0].OnTarget;
             e.ExtraTracks = tracks.Skip(1).ToList();
+            foreach (var (id, target) in before.Except(IconRules.Tracks(e))) IconRules.DropTrackGlow(e, id, target);
         }
 
         Ui.Row("Ajouter un effet");
@@ -369,6 +371,8 @@ public sealed partial class SettingsWindow
         {
             Num("Taille", e.TrackSize, 50, 200, v => e.TrackSize = v, "Du temps de l'effet, en pourcentage du temps de recharge.", "%d %%");
             One("Couleur", e.TrackColor, v => e.TrackColor = v, "Du temps de l'effet.");
+            var glow = IconRules.TrackGlow(e);
+            TogTint("Surbrillance", glow != null, v => IconRules.SetTrackGlow(e, v ? Vector4.One : null), glow ?? Vector4.One, v => { if (glow != null) IconRules.SetTrackGlow(e, v); }, "L'icône s'allume tant que l'effet est actif. Blanc : la couleur du jeu.");
             Tog("Après le remplacement", e.TrackAfterReplacement, v => e.TrackAfterReplacement = v, "Le temps n'apparaît qu'une fois l'action de remplacement lancée. Exemple : Sans pitié, remplacé par Rupture sonique.");
         }
 

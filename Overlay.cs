@@ -467,7 +467,9 @@ public sealed partial class Overlay
 
         var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove
                     | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav;
-        if (Config.Locked) flags |= ImGuiWindowFlags.NoInputs;
+        // En jeu, seule la potion se clique ; les autres icônes laissent passer la souris.
+        var drink = Config.Locked && plugin.IsPotion(group) && list.Any(s => s.Visible);
+        if (Config.Locked && !drink) flags |= ImGuiWindowFlags.NoInputs;
 
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(origin, ImGuiCond.Always);
@@ -497,6 +499,16 @@ public sealed partial class Overlay
                 if (slot.Visible) DrawIcon(group, slot, at, icon);
                 if (slot.Visible && Config.Locked && Config.Tooltips) Tooltip(slot, at, icon);
                 if (!Config.Locked) EntryMenu(group, slot, at, icon);
+                if (drink && slot.Visible)
+                {
+                    ImGui.SetCursorScreenPos(at);
+                    if (ImGui.InvisibleButton("##boire", icon) && Plugin.Objects.LocalPlayer is { } me) plugin.Data.DrinkPotion(me);
+                    if (ImGui.IsItemHovered())
+                    {
+                        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                        ImGui.GetWindowDrawList().AddRectFilled(at, at + icon, ImGui.GetColorU32(new Vector4(1, 1, 1, ImGui.IsItemActive() ? 0.05f : 0.18f)), 4 * ImGuiHelpers.GlobalScale);
+                    }
+                }
             }
         }
 

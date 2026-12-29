@@ -46,6 +46,16 @@ public static class TooltipText
     private static readonly Regex Hitting = new(@"\b(?:attaques?|attacks?|deals?|dégâts périodiques|damage over time|inflige)\b", Any);
     private static readonly Regex Grants = new(@"^(?:vous )?(?:octroie|grants)\s+(?:l'effet\s+)?(?<n>.+?)(?:\s+(?:à la cible|au lanceur|to target|to self))?\.?$", Any);
 
+    // « consomme une Cartouche d'éther » : la ressource seule, avec son nombre s'il y en a plusieurs.
+    private static readonly Regex Spends = new(@"^consomme\s+(?<c>une?|deux|trois|\d+)\s+(?:(?:degrés?|vésicules?)\s+(?:de\s+|d'))?(?<n>.+)$", Any);
+
+    private static string Spent(string value)
+    {
+        if (Spends.Match(value) is not { Success: true } match) return Regex.Replace(value, @"^consomme\s+(\p{L})", m => m.Groups[1].Value.ToUpper(), Any);
+        var count = match.Groups["c"].Value.ToLowerInvariant() switch { "un" or "une" => "1", "deux" => "2", "trois" => "3", var number => number };
+        return Upper(match.Groups["n"].Value) + (count == "1" ? string.Empty : $" x{count}");
+    }
+
     private static string Upper(string text) => text.Length == 0 ? text : char.ToUpper(text[0]) + text[1..];
     private static string Spaced(string value) => Regex.Replace(value.Trim(), @"^(\d+(?:[.,]\d+)?)s$", "$1 s");
 
@@ -63,7 +73,7 @@ public static class TooltipText
         void Row(string label, string value)
         {
             if (General.IsMatch(label)) { Leave(); if (Power.IsMatch(label)) said = string.Empty; }
-            Now().Lines.Add(new Line(Upper(label), Spaced(value), Tint(label)));
+            Now().Lines.Add(new Line(Upper(label), Requirement.IsMatch(label) ? Spent(value) : Spaced(value), Tint(label)));
         }
 
         foreach (var raw in text.Replace("\r", string.Empty).Replace('\u00a0', ' ').Replace('\u202f', ' ').Split('\n'))

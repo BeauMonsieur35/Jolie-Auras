@@ -41,7 +41,7 @@ public sealed partial class GameData
     private sealed record PotionItem(uint Id, uint Icon, string Name, ushort Level, int Percent, int Max, int HqPercent, int HqMax, int Seconds);
 
     private readonly Dictionary<uint, List<PotionItem>> potionCache = new();
-    private (uint Job, uint Id, bool Owned, double At) potionPick;
+    private (uint Job, uint Id, bool Hq, bool Owned, double At) potionPick;
 
     // La caractéristique principale vient des données du jeu : 1 force, 2 dextérité, 4 intelligence, 5 esprit (0 : artisans et récolteurs).
     private uint MainStat(uint job) => data.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(job, out var row) ? (uint)row.PrimaryStat : 0;
@@ -72,9 +72,9 @@ public sealed partial class GameData
 
     // La potion qui rapporte le plus, parmi celles qu'on a. Synchronisé, la caractéristique baisse et les plafonds ne jouent plus :
     // à gain égal, la moins précieuse est choisie.
-    private static PotionItem? BestPotion(IEnumerable<PotionItem> potions, int stat, Func<uint, bool, bool> owned)
+    private static (PotionItem? Item, bool Hq) BestPotion(IEnumerable<PotionItem> potions, int stat, Func<uint, bool, bool> owned)
     {
-        PotionItem? best = null;
+        (PotionItem? Item, bool Hq) best = (null, false);
         var most = 0;
         foreach (var potion in potions.OrderBy(p => p.Level))
         {
@@ -85,7 +85,7 @@ public sealed partial class GameData
                 // Une potion deux fois plus longue rapporte deux fois plus.
                 var gain = (int)Math.Min((long)stat * percent / 100, max) * potion.Seconds;
                 if (gain <= most) continue;
-                (best, most) = (potion, gain);
+                (best, most) = ((potion, hq), gain);
             }
         }
 
@@ -105,11 +105,21 @@ public sealed partial class GameData
             var state = PlayerState.Instance();
             var stat = state != null ? state->Attributes[(int)MainStat(job)] : 0;
             var inventory = InventoryManager.Instance();
-            var best = inventory == null ? null : BestPotion(all, stat > 0 ? stat : int.MaxValue, (id, hq) => inventory->GetInventoryItemCount(id, hq) > 0);
-            potionPick = (job, (best ?? all.FirstOrDefault())?.Id ?? 0, best != null, now);
+            var (best, hq) = inventory == null ? (null, false) : BestPotion(all, stat > 0 ? stat : int.MaxValue, (id, high) => inventory->GetInventoryItemCount(id, high) > 0);
+            potionPick = (job, (best ?? all.FirstOrDefault())?.Id ?? 0, hq, best != null, now);
         }
 
         return (all.FirstOrDefault(p => p.Id == potionPick.Id), potionPick.Owned);
+    }
+
+    // Boit la potion montrée, en qualité supérieure si c'est la meilleure. Pas prête : le jeu refuse et le dit lui-même.
+    public unsafe void DrinkPotion(IBattleChara player)
+    {
+        potionPick.At = 0; // les sacs, relus au moment du clic
+        var manager = ActionManager.Instance();
+        if (manager == null || MyPotion(player.ClassJob.RowId) is not { Owned: true, Item: { } item }) return;
+        // Le jeu ajoute un million au numéro d'un objet de qualité supérieure.
+        manager->UseAction(ActionType.Item, item.Id + (potionPick.Hq ? 1000000u : 0u), 0xE0000000, 65535);
     }
 
     // Module masqué quand les sacs n'ont aucune potion pour ce job.
@@ -145,7 +155,7 @@ public sealed partial class SettingsWindow
         else
         {
             Ui.Split();
-            Ui.Card("Potion", "La plus forte de tes sacs pour ton job, à ton niveau synchronisé. Elle change avec le job.\nSans potion, l'icône est masquée. Déverrouille pour la déplacer à la souris.");
+            Ui.Card("Potion", "La plus forte de tes sacs pour ton job, à ton niveau synchronisé. Elle change avec le job.\nUn clic sur l'icône la boit. Sans potion, l'icône est masquée. Déverrouille pour la déplacer à la souris.");
             Num("Taille", (int)MathF.Round(group.IconSize), 20, 160, v => group.IconSize = v);
             Ui.EndCard();
             Ui.Card("Quand l'afficher");

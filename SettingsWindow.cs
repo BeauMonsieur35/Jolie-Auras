@@ -506,6 +506,10 @@ public sealed partial class SettingsWindow
                 }
                 else if (glowFor != null)
                 {
+                    // De base, l'icône s'allume pendant l'effet choisi ; pas si la surbrillance a été coupée pour les autres effets.
+                    var none = !IconRules.Tracks(glowFor).Any();
+                    var tint = IconRules.TrackGlow(glowFor);
+                    if (pickerTrack && !pickerExtra && glowFor.TrackBuff != 0) IconRules.DropTrackGlow(glowFor, glowFor.TrackBuff, glowFor.TrackBuffOnTarget);
                     if (pickerTrack && pickerExtra)
                     {
                         if (glowFor.TrackBuff == 0) { glowFor.TrackBuff = result.Id; glowFor.TrackBuffOnTarget = kind == Kind.Debuff; }
@@ -522,6 +526,8 @@ public sealed partial class SettingsWindow
                         glowFor.GlowBuff = result.Id;
                         glowFor.GlowBuffOnTarget = kind == Kind.Debuff;
                     }
+
+                    if (pickerTrack && (none || tint != null)) IconRules.SetTrackGlow(glowFor, tint ?? Vector4.One);
                     pickerGroup = null;
                     pickerEntry = null;
                     pickerGlow = false;

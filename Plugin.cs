@@ -112,6 +112,9 @@ public sealed partial class Plugin : IDalamudPlugin
         }
 
         config.Tiers ??= Config.DefaultTiers();
+        // Potion : l'ancienne surbrillance bleue, mise d'office, prend la couleur du jeu.
+        foreach (var act in config.Potion?.Entries.SelectMany(e => e.Rules).SelectMany(r => r.Then) ?? Enumerable.Empty<IconAct>())
+            if (act.Type == ActType.Glow && act.Color == new System.Numerics.Vector4(0.35f, 0.8f, 1f, 1f)) act.Color = System.Numerics.Vector4.One;
         // Cyan d'origine de la version 0.28.126, jamais choisi à la main : il redevient jaune.
         if (config.StripColor == new System.Numerics.Vector4(0.15f, 0.82f, 0.93f, 1f)) config.StripColor = Ui.StripDefault;
         if (config.Version < 4)

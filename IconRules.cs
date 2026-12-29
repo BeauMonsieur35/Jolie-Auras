@@ -131,6 +131,47 @@ public static class IconRules
         e.Rules.AddRange(rules);
     }
 
+    // Surbrillance pendant un effet suivi (« Durée d'un effet ») : une règle ordinaire, « si l'effet est présent, surbrillance ».
+    public static IEnumerable<(uint Id, bool OnTarget)> Tracks(Entry e) =>
+        (e.TrackBuff != 0 ? new[] { (e.TrackBuff, e.TrackBuffOnTarget) } : Array.Empty<(uint, bool)>()).Concat(e.ExtraTracks.Select(t => (t.Id, t.OnTarget)));
+
+    private static IconRule? GlowOf(Entry e, (uint Id, bool OnTarget) track) => e.Rules.FirstOrDefault(r => r.Then.Any(a => a.Type == ActType.Glow)
+        && r.If.Count == 1 && r.If[0] is { Type: CondType.EffectActive, Not: false } c && c.EffectId == track.Id && c.OnTarget == track.OnTarget);
+
+    // Couleur en place, ou rien si aucun effet suivi n'allume l'icône.
+    public static Vector4? TrackGlow(Entry e) => Tracks(e).Select(t => GlowOf(e, t)).FirstOrDefault(r => r is { Enabled: true })?.Then.First(a => a.Type == ActType.Glow).Color;
+
+    // Allume l'icône pendant chaque effet suivi, dans cette couleur ; sans couleur : l'éteint.
+    public static void SetTrackGlow(Entry e, Vector4? color)
+    {
+        foreach (var track in Tracks(e).ToList())
+        {
+            var rule = GlowOf(e, track);
+            if (color is not { } tint) { if (rule != null) Unglow(e, rule); continue; }
+            if (rule == null)
+            {
+                rule = new IconRule { If = { new IconCond { Type = CondType.EffectActive, EffectId = track.Id, OnTarget = track.OnTarget } }, Then = { new IconAct { Type = ActType.Glow } } };
+                e.Rules.Add(rule);
+            }
+
+            rule.Enabled = true;
+            foreach (var act in rule.Then.Where(a => a.Type == ActType.Glow)) act.Color = tint;
+        }
+    }
+
+    // Effet qui n'est plus suivi : sa surbrillance s'en va avec lui.
+    public static void DropTrackGlow(Entry e, uint id, bool onTarget)
+    {
+        if (GlowOf(e, (id, onTarget)) is { } rule) Unglow(e, rule);
+    }
+
+    // Les autres effets de la règle (texte, clignotement...) restent.
+    private static void Unglow(Entry e, IconRule rule)
+    {
+        rule.Then.RemoveAll(a => a.Type == ActType.Glow);
+        if (rule.Then.Count == 0) e.Rules.Remove(rule);
+    }
+
     // Retire la règle sans condition créée pour le coût en mana (CostMode).
     private static void RemoveCostRule(Entry e)
     {

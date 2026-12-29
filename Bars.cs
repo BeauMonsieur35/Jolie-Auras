@@ -365,6 +365,26 @@ public sealed class BarsOverlay : IDisposable
         return (size, scale, height);
     }
 
+    // Épaisseur du contour, qui déborde de la barre.
+    private static float EdgeOf(TrackerBar bar, float scale) => bar.Outline ? MathF.Max(1, MathF.Round(bar.OutlineWidth * scale)) : 0;
+
+    // Place prise par les contours entre une barre et son groupe d'icônes : le sien, et ceux des barres rangées entre les deux.
+    // L'écart choisi reste ainsi vide, comme entre les cases. Une barre masquée compte aussi : les autres ne bougent pas.
+    private float EdgesBelow(TrackerBar bar, float scale)
+    {
+        var total = EdgeOf(bar, scale);
+        foreach (var other in plugin.Bars)
+        {
+            if (other.Key == bar.Key || !other.Enabled || other.FollowGroup != bar.FollowGroup || other.FollowAbove != bar.FollowAbove) continue;
+            if (other.JobId != 0 && bar.JobId != 0 && other.JobId != bar.JobId) continue;
+            var (_, otherScale, tall) = SizeOf(other);
+            // Rangée entre les deux seulement : une barre superposée ou plus loin ne pousse rien.
+            if (other.FollowGap + tall / ImGuiHelpers.GlobalScale <= bar.FollowGap) total += EdgeOf(other, otherScale) * 2;
+        }
+
+        return total;
+    }
+
     // Place d'une barre : sa position libre, collée à un groupe d'icônes (même largeur), ou collée à une autre barre (en bloc).
     private (Vector2 Origin, Vector2 Size, float Scale, float Height, bool Following) Place(TrackerBar bar, Func<Guid, (Vector2 Pos, Vector2 Size)?> groupBox, HashSet<Guid> seen)
     {
@@ -377,7 +397,7 @@ public sealed class BarsOverlay : IDisposable
             following = true;
             // Une barre prend la largeur du groupe ; les formes gardent leur taille, au milieu.
             if (!bar.AsShapes) size.X = box.Size.X;
-            var gapPx = bar.FollowGap * ImGuiHelpers.GlobalScale;
+            var gapPx = bar.FollowGap * ImGuiHelpers.GlobalScale + EdgesBelow(bar, scale);
             var y = bar.FollowAbove ? box.Pos.Y - height - gapPx : box.Pos.Y + box.Size.Y + gapPx;
             origin = ImGui.GetMainViewport().Pos + new Vector2(box.Pos.X + (box.Size.X - size.X) / 2, y) + bar.FollowOffset;
         }
@@ -386,7 +406,7 @@ public sealed class BarsOverlay : IDisposable
         {
             following = true;
             var p = Place(parent, groupBox, seen);
-            var gap = bar.FollowGap * ImGuiHelpers.GlobalScale;
+            var gap = bar.FollowGap * ImGuiHelpers.GlobalScale + EdgeOf(bar, scale) + EdgeOf(parent, p.Scale);
             // Alignée sur la barre parente : centrée pour dessus et dessous, au milieu pour les côtés.
             origin = bar.BarSide switch
             {
@@ -737,7 +757,7 @@ public sealed class BarsOverlay : IDisposable
             var blend = bar.Gradient && bar.Source == BarSource.Gauge && fillColor == bar.Color ? Gauges.Find(bar.GaugeId)?.Gradient : null;
 
             // Contour : dessiné avant tout le reste, il déborde de la barre.
-            var around = bar.Outline ? MathF.Max(1, MathF.Round(bar.OutlineWidth * scale)) : 0;
+            var around = EdgeOf(bar, scale);
             void Around(Vector2 min, Vector2 max, bool full)
             {
                 if (around <= 0 || bar.OutlineFull && !full) return;

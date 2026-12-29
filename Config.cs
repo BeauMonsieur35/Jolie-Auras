@@ -38,7 +38,7 @@ public sealed class Entry
     public bool GlowBuffOnTarget { get; set; }
     // Couleur des surbrillances (blanc = celle du jeu). La surbrillance d'effet a sa propre couleur.
     public Vector4 GlowUsableColor { get; set; } = Vector4.One;
-    public Vector4 GlowBuffColor { get; set; } = new(0.35f, 0.8f, 1f, 1f);
+    public Vector4 GlowBuffColor { get; set; } = Vector4.One;
     // Suivi de la durée d'un effet sur l'icône : le temps de l'effet remplace la recharge tant qu'il est actif (0 = aucun).
     // Clignotement quand il reste moins de BlinkBelow secondes ; vitesse en cycles par seconde environ.
     public bool Blink { get; set; }
