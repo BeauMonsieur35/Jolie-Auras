@@ -271,7 +271,7 @@ public sealed partial class SettingsWindow
         Ui.Row("Image");
         if (e.CustomIcon != 0 && Ui.PlaceButton("D'origine")) { e.CustomIcon = 0; touched = true; }
         if (Ui.PlaceButton("Changer")) { OpenGroupIconPicker(group); customIconEntry = e.Key; }
-        Ui.Picture(Plugin.Textures.GetFromGameIcon(new GameIconLookup(e.CustomIcon != 0 ? e.CustomIcon : plugin.Data.IconOf(e))).GetWrapOrEmpty().Handle);
+        Ui.Picture(Plugin.Textures.GetFromGameIcon(new GameIconLookup(e.CustomIcon != 0 ? e.CustomIcon : plugin.Data.IconOf(e, group.JobId))).GetWrapOrEmpty().Handle);
         Ui.EndRow();
         Ui.EndCard();
 

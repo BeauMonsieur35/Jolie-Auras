@@ -917,7 +917,7 @@ public sealed partial class Overlay
         if (costShown) textLayer.Add(() => DrawCost(group, state, at, size));
 
         // Raccourci clavier de l'action : même emplacement que sur la barre d'action du jeu ; police, couleur et contour réglables.
-        if (Config.ShowKeybinds && slot.Entry.Kind == Kind.Cooldown && !slot.Entry.IsItem && KeyOf(slot) is { Length: > 0 } key)
+        if (Config.ShowKeybinds && slot.Entry.Kind == Kind.Cooldown && KeyOf(slot) is { Length: > 0 } key)
         {
             var keyLook = Keybinds.Layout;
             textLayer.Add(() =>
@@ -1505,6 +1505,7 @@ public sealed partial class Overlay
     // Pendant un combo suivi : la touche de l'étape affichée ; à défaut, celle qui ouvre ce combo.
     private string KeyOf(Slot slot)
     {
+        if (slot.Entry.IsItem) return Keybinds.OfItem(slot.Entry, Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0, plugin.Data);
         // Peinture intelligente : la touche de l'action affichée.
         if (slot.Entry.AutoPaint && GameData.CanPaint(slot.Entry) && Keybinds.Of(slot.State.Id, plugin.Data) is { Length: > 0 } paint) return paint;
         var start = plugin.Data.OnSecondCombo(slot.Entry) ? slot.Entry.SecondCombo : slot.Entry.Id;

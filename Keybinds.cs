@@ -40,14 +40,26 @@ public static unsafe class Keybinds
     // Relu une fois par seconde : l'action peut changer de barre ou de touche.
     public static string Of(uint actionId, GameData data)
     {
-        if ((DateTime.UtcNow - refreshed).TotalSeconds >= 1)
-        {
-            cache.Clear();
-            refreshed = DateTime.UtcNow;
-        }
-
+        Refresh();
         if (cache.TryGetValue(actionId, out var known)) return known;
         return cache[actionId] = Find(actionId, data);
+    }
+
+    // Objet (potion) : la case qui le contient, en qualité normale ou supérieure.
+    public static string OfItem(Entry entry, uint job, GameData data)
+    {
+        Refresh();
+        // Rangé à part des actions, qui peuvent avoir le même numéro.
+        var id = 0x80000000 | (entry.Id != 0 ? entry.Id : 0x40000000 | job);
+        if (cache.TryGetValue(id, out var known)) return known;
+        return cache[id] = Find(id, data, item => data.IsSameItem(entry, item, job));
+    }
+
+    private static void Refresh()
+    {
+        if ((DateTime.UtcNow - refreshed).TotalSeconds < 1) return;
+        cache.Clear();
+        refreshed = DateTime.UtcNow;
     }
 
     // Texte du raccourci : « C » (Ctrl), « S » (Maj), « A » (Alt) puis la touche, par exemple « S5 » ou « C5 ».
@@ -82,14 +94,14 @@ public static unsafe class Keybinds
         return key.Length > 0 ? prefix + key : string.Empty;
     }
 
-    private static string Find(uint actionId, GameData data)
+    private static string Find(uint actionId, GameData data, Func<uint, bool>? item = null)
     {
         try
         {
             var module = RaptureHotbarModule.Instance();
             if (module == null) return string.Empty;
             // D'abord l'action exacte, puis une autre version de la même action (Suppuration / Nécrose), puis la case où elle apparaît sous condition.
-            for (var pass = 0; pass < 3; pass++)
+            for (var pass = 0; pass < (item != null ? 1 : 3); pass++)
             for (uint bar = 0; bar < 10; bar++)
             for (uint slot = 0; slot < 16; slot++)
             {
@@ -105,6 +117,7 @@ public static unsafe class Keybinds
 
                 bool Same(RaptureHotbarModule.HotbarSlotType type, uint id)
                 {
+                    if (item != null) return type == RaptureHotbarModule.HotbarSlotType.Item && item(id);
                     // Sprint est rangé dans les actions générales du jeu.
                     if (type == RaptureHotbarModule.HotbarSlotType.GeneralAction && id == 4) id = GameData.Sprint;
                     else if (type != RaptureHotbarModule.HotbarSlotType.Action) return false;

@@ -463,14 +463,18 @@ public sealed partial class GameData
     private static bool Usable(State state) => !state.Unavailable && !state.Unusable;
 
     // --- Potions : recharge et nombre en inventaire. La potion suit ton job (force, dextérité, intelligence ou esprit).
-    private static uint MainStat(uint job) => job switch
+    // La caractéristique principale vient des données du jeu : 1 force, 2 dextérité, 4 intelligence, 5 esprit.
+    private uint MainStat(uint job) => data.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(job, out var row)
+        ? (uint)row.PrimaryStat switch { 2 => 1u, 4 => 2u, 5 => 3u, _ => 0u }
+        : 0u;
+
+    // Cet objet est-il celui de l'icône ? Pour « Potion de mon job » : toute potion de la caractéristique du job.
+    public bool IsSameItem(Entry entry, uint item, uint job)
     {
-        1 or 19 or 3 or 21 or 32 or 37 or 22 or 34 or 39 or 4 => 0,      // force : tanks, DRG, SAM, RPR
-        2 or 20 or 29 or 30 or 41 or 5 or 23 or 31 or 38 => 1,           // dextérité : MNK, NIN, VPR, BRD, MCH, DNC
-        6 or 24 or 26 or 25 or 7 or 27 or 35 or 42 => 2,                 // intelligence : mages, SMN, RDM, PCT, BLM
-        28 or 33 or 40 => 3,                                             // esprit : soigneurs
-        _ => 0,
-    };
+        // Le jeu ajoute un million au numéro d'un objet de qualité supérieure.
+        if (item >= 1000000) item -= 1000000;
+        return entry.Id != 0 ? item == entry.Id : PotionsFor(job).Any(p => p.Id == item);
+    }
 
     private readonly Dictionary<uint, List<(uint Id, uint Icon, string Name, ushort Level)>> potionCache = new();
 
@@ -955,12 +959,13 @@ public sealed partial class GameData
         return IconOf(new Entry { Kind = Kind.Buff, Id = trackId });
     }
 
-    public uint IconOf(Entry entry)
+    // job : celui du groupe, pour une potion (0 : le job joué).
+    public uint IconOf(Entry entry, uint job = 0)
     {
         if (entry.IsItem)
         {
             if (entry.Id != 0) return data.GetExcelSheet<Lumina.Excel.Sheets.Item>().TryGetRow(entry.Id, out var itemRow) ? itemRow.Icon : 0u;
-            return PickPotion(Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0).Icon;
+            return PickPotion(job != 0 ? job : Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0).Icon;
         }
 
         if (entry.Kind == Kind.Cooldown)

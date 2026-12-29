@@ -482,7 +482,7 @@ public sealed partial class SettingsWindow
             return;
         }
 
-        var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(selected.CustomIcon != 0 ? selected.CustomIcon : plugin.Data.IconOf(selected))).GetWrapOrEmpty();
+        var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(selected.CustomIcon != 0 ? selected.CustomIcon : plugin.Data.IconOf(selected, group.JobId))).GetWrapOrEmpty();
         ImGui.Image(texture.Handle, new Vector2(ImGui.GetFrameHeight() * 1.6f));
         if (ImGui.IsItemHovered())
         {
@@ -2321,8 +2321,8 @@ public sealed partial class SettingsWindow
             else if (i > 0) ImGui.SameLine();
             used += size.X + spacing;
 
-            var iconId = player != null ? plugin.Data.Read(entry, player, target).IconId : plugin.Data.IconOf(entry);
-            if (iconId == 0) iconId = plugin.Data.IconOf(entry);
+            var iconId = player != null && !entry.IsItem ? plugin.Data.Read(entry, player, target).IconId : plugin.Data.IconOf(entry, group.JobId);
+            if (iconId == 0) iconId = plugin.Data.IconOf(entry, group.JobId);
             if (entry.CustomIcon != 0) iconId = entry.CustomIcon;
             var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
             var pos = ImGui.GetCursorScreenPos();
@@ -2821,7 +2821,7 @@ public sealed partial class SettingsWindow
         if (!Ui.Tab("Potions")) return;
         ImGui.TextColored(Ui.Muted, "Réglée d'office : durée de l'effet et surbrillance sur l'icône tant qu'il dure.");
         var sample = new Entry { Kind = Kind.Cooldown, IsItem = true, Id = 0 };
-        var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(plugin.Data.IconOf(sample))).GetWrapOrEmpty();
+        var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(plugin.Data.IconOf(sample, pickerJob))).GetWrapOrEmpty();
         ImGui.Image(texture.Handle, new Vector2(34));
         ImGui.SameLine();
         if (ImGui.Selectable("Potion de mon job##potion"))
