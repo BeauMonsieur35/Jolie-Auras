@@ -6,21 +6,59 @@ namespace JolieAuras;
 // Tout se calcule à part, sans retenir le jeu.
 public static class BodyOutline
 {
-    // Ce qu'il faut savoir à une image donnée. Depth : distance de ce que le jeu a dessiné, une valeur par case.
+    // Ce qu'il faut savoir à une image donnée. Depth : distance de ce que le jeu a dessiné,
+    // une valeur pour un carré de DepthStep cases de côté.
     public sealed record Scene(List<(BodyMesh Mesh, Matrix4x4[] Bones, Matrix4x4 World, uint Shown)> Pieces, Matrix4x4 View, Matrix4x4 Projection,
-        Vector2 Screen, Vector2 Corner, float Cell, int Columns, int Lines, float[] Depth, float Margin);
+        Vector2 Screen, Vector2 Corner, float Cell, int Columns, int Lines, float[] Depth, float Margin, int DepthStep = 1);
+
+    // Ce qu'on garde d'un calcul à l'autre : le contour ne tremble pas quand le personnage bouge à peine.
+    public sealed class Memory
+    {
+        public float[] Field = Array.Empty<float>(), Covered = Array.Empty<float>();
+        public double At = -10;
+    }
+
+    private const int Fine = 3; // chaque case est dessinée en 3 x 3, pour un bord précis
+    private const float New = 0.45f; // part du nouveau calcul, le reste vient des précédents
 
     // Traits à dessiner, en pixels d'écran : le bord de la silhouette là où elle est cachée (ou en entier).
-    public static List<Vector2[]> Trace(Scene scene, bool all = false)
+    public static List<Vector2[]> Trace(Scene scene, bool all = false, Memory? memory = null, double now = 0)
     {
         var (columns, lines) = (scene.Columns, scene.Lines);
+        var sharp = new float[columns * lines * Fine * Fine];
+        foreach (var piece in scene.Pieces) Fill(scene, piece, sharp);
+
         var body = new float[columns * lines]; // distance du personnage, 0 : pas là
-        foreach (var piece in scene.Pieces) Fill(scene, piece, body);
+        var field = new float[columns * lines]; // part de la case qu'il occupe
+        for (var y = 0; y < lines * Fine; y++)
+        for (var x = 0; x < columns * Fine; x++)
+        {
+            var far = sharp[y * columns * Fine + x];
+            if (far <= 0) continue;
+            var i = y / Fine * columns + x / Fine;
+            field[i] += 1f / (Fine * Fine);
+            if (body[i] == 0 || far < body[i]) body[i] = far;
+        }
 
         // Bord adouci : moyenne de chaque case avec ses voisines.
-        var field = new float[columns * lines];
-        for (var i = 0; i < field.Length; i++) field[i] = body[i] > 0 ? 1 : 0;
         field = Blur(Blur(field, columns, lines), columns, lines);
+
+        // Part cachée de chaque case.
+        var covered = new float[columns * lines];
+        for (var i = 0; i < covered.Length; i++)
+            if (body[i] > 0 && scene.Depth[i / columns / scene.DepthStep * (columns / scene.DepthStep) + i % columns / scene.DepthStep] < body[i] - scene.Margin) covered[i] = 1;
+
+        if (memory != null)
+        {
+            if (memory.Field.Length == field.Length && now - memory.At < 0.15)
+                for (var i = 0; i < field.Length; i++)
+                {
+                    field[i] = memory.Field[i] + (field[i] - memory.Field[i]) * New;
+                    covered[i] = memory.Covered[i] + (covered[i] - memory.Covered[i]) * New;
+                }
+
+            (memory.Field, memory.Covered, memory.At) = (field, covered, now);
+        }
 
         bool Hidden(int x, int y)
         {
@@ -30,7 +68,7 @@ public static class BodyOutline
             {
                 if (x + dx < 0 || y + dy < 0 || x + dx >= columns || y + dy >= lines) continue;
                 var i = (y + dy) * columns + x + dx;
-                if (body[i] > 0 && scene.Depth[i] < body[i] - scene.Margin) return true;
+                if (covered[i] > 0.5f) return true;
             }
 
             return false;
@@ -64,6 +102,7 @@ public static class BodyOutline
     private static void Fill(Scene scene, (BodyMesh Mesh, Matrix4x4[] Bones, Matrix4x4 World, uint Shown) piece, float[] body)
     {
         var mesh = piece.Mesh;
+        var (columns, lines) = (scene.Columns * Fine, scene.Lines * Fine);
         var bent = mesh.Bend(piece.Bones, piece.World);
         var flat = new Vector3[bent.Length]; // place dans l'image, et distance
         for (var i = 0; i < bent.Length; i++)
@@ -72,7 +111,7 @@ public static class BodyOutline
             var clip = Vector4.Transform(new Vector4(seen, 1), scene.Projection);
             if (clip.W <= 0.05f) { flat[i] = new Vector3(0, 0, -1); continue; }
             var at = new Vector2(0.5f + clip.X / clip.W / 2, 0.5f - clip.Y / clip.W / 2) * scene.Screen;
-            at = (at - scene.Corner) / scene.Cell - new Vector2(0.5f);
+            at = (at - scene.Corner) / scene.Cell * Fine - new Vector2(0.5f);
             flat[i] = new Vector3(at.X, at.Y, MathF.Abs(seen.Z));
         }
 
@@ -84,9 +123,9 @@ public static class BodyOutline
                 Vector3 a = flat[mesh.Corners[i]], b = flat[mesh.Corners[i + 1]], c = flat[mesh.Corners[i + 2]];
                 if (a.Z <= 0 || b.Z <= 0 || c.Z <= 0) continue;
                 var x0 = Math.Max(0, (int)MathF.Ceiling(MathF.Min(a.X, MathF.Min(b.X, c.X))));
-                var x1 = Math.Min(scene.Columns - 1, (int)MathF.Floor(MathF.Max(a.X, MathF.Max(b.X, c.X))));
+                var x1 = Math.Min(columns - 1, (int)MathF.Floor(MathF.Max(a.X, MathF.Max(b.X, c.X))));
                 var y0 = Math.Max(0, (int)MathF.Ceiling(MathF.Min(a.Y, MathF.Min(b.Y, c.Y))));
-                var y1 = Math.Min(scene.Lines - 1, (int)MathF.Floor(MathF.Max(a.Y, MathF.Max(b.Y, c.Y))));
+                var y1 = Math.Min(lines - 1, (int)MathF.Floor(MathF.Max(a.Y, MathF.Max(b.Y, c.Y))));
                 if (x0 > x1 || y0 > y1) continue;
                 var area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
                 if (MathF.Abs(area) < 1e-6f) continue;
@@ -97,7 +136,7 @@ public static class BodyOutline
                     var v = ((c.X - x) * (a.Y - y) - (c.Y - y) * (a.X - x)) / area;
                     if (u < 0 || v < 0 || u + v > 1) continue;
                     var far = a.Z * u + b.Z * v + c.Z * (1 - u - v);
-                    ref var cell = ref body[y * scene.Columns + x];
+                    ref var cell = ref body[y * columns + x];
                     if (cell == 0 || far < cell) cell = far;
                 }
             }
