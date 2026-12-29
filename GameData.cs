@@ -393,6 +393,14 @@ public sealed partial class GameData
         return (text, recast);
     }
 
+    // Type d'action (Sort, Aptitude…), incantation en secondes, portée et rayon de la zone en mètres (0 : sans objet).
+    public unsafe (string Kind, float Cast, float Range, float Radius) Facts(uint id)
+    {
+        if (!data.GetExcelSheet<ActionRow>().TryGetRow(id, out var action)) return (string.Empty, 0, 0, 0);
+        return (action.ActionCategory.ValueNullable?.Name.ExtractText() ?? string.Empty, action.Cast100ms / 10f,
+            FFXIVClientStructs.FFXIV.Client.Game.ActionManager.GetActionRange(id), action.CastType > 1 ? action.EffectRange : 0);
+    }
+
     // Durées citées dans la description de l action (« Durée : 30s »), pour connaître la durée normale d un effet.
     private readonly Dictionary<(Kind, uint), float[]> describedDurations = new();
     private static readonly System.Text.RegularExpressions.Regex DurationText = new(@"(?:Durée|Duration|Dauer|継続時間)\s*[:：]\s*(\d+(?:[.,]\d+)?)\s*(?:s|sec|秒)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);

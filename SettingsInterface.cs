@@ -124,22 +124,18 @@ public sealed partial class SettingsWindow
         Edge("Contour du texte", Config.JobOutline, v => Config.JobOutline = v, Config.JobOutlineWidth, 4, v => Config.JobOutlineWidth = v, Config.JobOutlineColor, v => Config.JobOutlineColor = v);
         Ui.EndCard();
         Ui.SecondColumn();
-        if (TogCard("Infobulle", Config.Tooltips, v => Config.Tooltips = v, "Au survol des icônes : nom, recharge, coût et description. Celle du jeu ne s'affiche plus."))
+        if (TogCard("Infobulle", Config.Tooltips, v => Config.Tooltips = v, "Au survol des icônes : nom, recharge, coût, portée et description. Celle du jeu ne s'affiche plus."))
         {
             Edge("Contour du texte", Config.TipOutline, v => Config.TipOutline = v, Config.TipOutlineWidth, 4, v => Config.TipOutlineWidth = v, Config.TipOutlineColor, v => Config.TipOutlineColor = v);
-            Ui.Note("Couleurs des termes :");
+            Ui.Note("Couleurs des chiffres :");
             void Term(string text, Vector4 color) => ImGui.TextColored(color, text);
-            Term("Dégâts et puissance", TooltipText.Damage);
+            Term("Dégâts", TooltipText.Damage);
             ImGui.SameLine();
-            Term("Soins et PV", TooltipText.Heal);
+            Term("Soins", TooltipText.Heal);
             ImGui.SameLine();
-            Term("Mana et PM", TooltipText.Mana);
-            Term("Durées et recharge", TooltipText.Time);
+            Term("Durées", TooltipText.Time);
             ImGui.SameLine();
-            Term("Effets et bonus", TooltipText.Effect);
-            Term("Conditions et combo", TooltipText.Condition);
-            ImGui.SameLine();
-            Term("Nombres", TooltipText.Number);
+            Term("Combo et conditions", TooltipText.Condition);
         }
 
         Ui.EndCard();

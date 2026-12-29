@@ -390,24 +390,7 @@ public sealed partial class Overlay
     private void AuraTooltip(Aura aura)
     {
         if (AuraInfo(aura.Id) is not { } info) return;
-        var (edge, thick) = (Config.TipOutlineColor, Config.TipOutline ? Config.TipOutlineWidth : 0);
-        var width = ImGui.GetFontSize() * 24;
-        Ui.PushStyle();
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10));
-        ImGui.BeginTooltip();
-        var gold = new Vector4(1f, 0.85f, 0.45f, 1f);
-        if (Config.TipOutline) Outlined(ImGui.GetCursorScreenPos(), info.Name, edge, thick, gold);
-        ImGui.TextColored(gold, info.Name);
-        TooltipText.Draw($"ID {aura.Id}", width, edge, thick);
-        if (info.Description.Length > 0)
-        {
-            ImGui.Separator();
-            TooltipText.Draw(info.Description, width, edge, thick);
-        }
-
-        ImGui.EndTooltip();
-        ImGui.PopStyleVar();
-        Ui.PopStyle();
+        TipCard(info.Icon, true, info.Name, $"{(info.Harmful ? "Débuff" : "Buff")}, numéro {aura.Id}", Array.Empty<(string, string)>(), info.Description);
     }
 
     // Clic droit sur un de mes buffs : le retire, comme sur ceux du jeu. La fenêtre n'existe que sous la souris.

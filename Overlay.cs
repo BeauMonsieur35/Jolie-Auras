@@ -52,6 +52,7 @@ public sealed partial class Overlay
     public void Dispose()
     {
         fonts.Dispose();
+        tipFont?.Dispose();
         gray.Dispose();
         bars.Dispose();
         meter.Dispose();
@@ -1374,31 +1375,51 @@ public sealed partial class Overlay
         if (mouse.X < at.X || mouse.Y < at.Y || mouse.X >= at.X + size.X || mouse.Y >= at.Y + size.Y) return;
 
         var state = slot.State;
-        var width = ImGui.GetFontSize() * 24;
-        var (edge, thick) = (Config.TipOutlineColor, Config.TipOutline ? Config.TipOutlineWidth : 0);
-        Ui.PushStyle();
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10));
-        ImGui.BeginTooltip();
-        var gold = new Vector4(1f, 0.85f, 0.45f, 1f);
-        if (Config.TipOutline) Outlined(ImGui.GetCursorScreenPos(), state.Name, Config.TipOutlineColor, Config.TipOutlineWidth, gold);
-        ImGui.TextColored(gold, state.Name);
-
+        var facts = new List<(string, string)>();
+        string kind, description;
         if (slot.Entry.IsItem)
         {
-            TooltipText.Draw($"{state.Charges} en inventaire", width, edge, thick);
+            (kind, description) = ("Objet", string.Empty);
+            facts.Add(("En inventaire", $"{state.Charges}"));
+        }
+        else if (slot.Entry.Kind == Kind.Cooldown)
+        {
+            (description, var recast) = plugin.Data.Describe(slot.Entry.Kind, state.Id);
+            (kind, var cast, var range, var radius) = plugin.Data.Facts(state.Id);
+            if (recast > 0) facts.Add(("Recharge", $"{recast:0.#} s"));
+            if (cast > 0) facts.Add(("Incantation", $"{cast:0.##} s"));
+            if (state.MpCost > 0) facts.Add(("Coût", $"{state.MpCost} PM"));
+            if (range > 0) facts.Add(("Portée", $"{range:0.#} m"));
+            if (radius > 0) facts.Add(("Zone", $"{radius:0.#} m"));
         }
         else
         {
-            var (description, recast) = plugin.Data.Describe(slot.Entry.Kind, state.Id);
-            if (recast > 0) TooltipText.Draw($"Recharge : {recast:0.#} s", width, edge, thick);
-            if (slot.Entry.Kind == Kind.Cooldown && state.MpCost > 0) TooltipText.Draw($"Coût : {state.MpCost} PM", width, edge, thick);
-            if (description.Length > 0)
-            {
-                ImGui.Separator();
-                TooltipText.Draw(description, width, edge, thick);
-            }
+            kind = slot.Entry.Kind == Kind.Buff ? "Buff" : "Débuff";
+            description = plugin.Data.Describe(slot.Entry.Kind, state.Id).Description;
         }
 
+        TipCard(state.IconId, slot.Entry is { IsItem: false, Kind: not Kind.Cooldown }, state.Name, kind, facts, description);
+    }
+
+    private Dalamud.Interface.ManagedFontAtlas.IFontHandle? tipFont;
+    private int tipFontSize;
+
+    // Fenêtre de l'infobulle, la même pour les icônes et pour les buffs et débuffs.
+    private void TipCard(uint icon, bool tall, string name, string kind, IReadOnlyList<(string, string)> facts, string description)
+    {
+        Ui.PushStyle();
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12) * ImGuiHelpers.GlobalScale);
+        ImGui.BeginTooltip();
+        // Le nom est un peu plus grand que le texte.
+        var points = (int)MathF.Round(ImGui.GetFontSize() * 1.2f / ImGuiHelpers.GlobalScale);
+        if (tipFont == null || tipFontSize != points)
+        {
+            tipFont?.Dispose();
+            (tipFont, tipFontSize) = (SettingsWindow.MakeFont(points), points);
+        }
+
+        TooltipText.Card(icon == 0 ? null : Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, tall, name, kind, tipFont, facts, description,
+            Config.TipOutlineColor, Config.TipOutline ? Config.TipOutlineWidth : 0);
         ImGui.EndTooltip();
         ImGui.PopStyleVar();
         Ui.PopStyle();

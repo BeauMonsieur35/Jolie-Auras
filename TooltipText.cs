@@ -1,84 +1,236 @@
 using System.Numerics;
 using System.Text.RegularExpressions;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.ManagedFontAtlas;
+using Dalamud.Interface.Utility;
 
 namespace JolieAuras;
 
-// Texte de l'infobulle JolieAuras : certains termes sont colorés (dégâts, soins, mana, durées, effets, conditions).
+// Infobulle JolieAuras : icône et nom, cases (recharge, portée…), puis la description du jeu rangée en blocs, chiffres à droite.
 public static class TooltipText
 {
     public static readonly Vector4 Damage = new(1f, 0.55f, 0.4f, 1f);
     public static readonly Vector4 Heal = new(0.5f, 1f, 0.55f, 1f);
-    public static readonly Vector4 Mana = new(0.6f, 0.7f, 1f, 1f);
     public static readonly Vector4 Time = new(0.5f, 0.85f, 1f, 1f);
-    public static readonly Vector4 Effect = new(1f, 0.85f, 0.4f, 1f);
     public static readonly Vector4 Condition = new(0.95f, 0.6f, 1f, 1f);
     public static readonly Vector4 Number = new(1f, 0.97f, 0.7f, 1f);
-    public static readonly Vector4 Normal = new(0.88f, 0.88f, 0.88f, 1f);
+    private static readonly Vector4 Normal = new(0.88f, 0.88f, 0.88f, 1f);
+    private static readonly Vector4 Title = new(1f, 0.85f, 0.45f, 1f);
 
-    // Les groupes sont testés dans l'ordre : le premier qui correspond donne la couleur. Termes français et anglais.
-    private static readonly (Regex Pattern, Vector4 Color)[] Rules =
+    // Une ligne : une phrase (Label vide), ou un nom à gauche et sa valeur à droite.
+    public readonly record struct Line(string Label, string Text, Vector4 Color);
+
+    // Un bloc : la description principale (sans titre) ou un effet, avec son trait doré.
+    public sealed class Block
     {
-        (new Regex(@"\d+(?:[.,]\d+)?\s?(?:secondes?|sec|s|minutes?|min|seconds?)\b", RegexOptions.IgnoreCase), Time),
-        (new Regex(@"\b(?:dur[ée]e|delai|délai|recharge|recast|incantation|cast time|duration|cooldown)\b", RegexOptions.IgnoreCase), Time),
-        (new Regex(@"\b(?:d[ée]g[âa]ts?|puissance|potency|damage|dommages?|critique|critical)\b", RegexOptions.IgnoreCase), Damage),
-        (new Regex(@"\b(?:soins?|soigne\w*|rend\w*|restaure\w*|r[ée]g[ée]n[ée]r\w*|PV|HP|heal\w*|restores?|recover\w*)\b", RegexOptions.IgnoreCase), Heal),
-        (new Regex(@"\b(?:PM|MP|mana)\b", RegexOptions.IgnoreCase), Mana),
-        (new Regex(@"\b(?:bonus|augmente\w*|r[ée]duit\w*|r[ée]duction|effets?|barri[èe]re|bouclier|shield\w*|increases?|reduces?|effects?|vuln[ée]rabilit[ée]\w*)\b", RegexOptions.IgnoreCase), Effect),
-        (new Regex(@"\b(?:combo|encha[îi]nement|condition|requiert|requis\w*|uniquement|only|requires?|cible|target|portée|range)\b", RegexOptions.IgnoreCase), Condition),
-        (new Regex(@"\d+(?:[.,]\d+)?%?"), Number),
-    };
-
-    private static readonly Regex Splitter = new(string.Join("|", Rules.Select(r => "(" + r.Pattern + ")")), RegexOptions.IgnoreCase);
-
-    // Découpe un texte en morceaux colorés.
-    public static IEnumerable<(string Text, Vector4 Color)> Colorize(string text)
-    {
-        var last = 0;
-        foreach (Match match in Splitter.Matches(text))
-        {
-            if (match.Length == 0) continue;
-            if (match.Index > last) yield return (text[last..match.Index], Normal);
-            var color = Normal;
-            for (var i = 0; i < Rules.Length; i++)
-                if (match.Groups[i + 1].Success) { color = Rules[i].Color; break; }
-            yield return (match.Value, color);
-            last = match.Index + match.Length;
-        }
-
-        if (last < text.Length) yield return (text[last..], Normal);
+        public string Title = string.Empty;
+        public readonly List<Line> Lines = new();
     }
 
-    // Dessine le texte avec retour à la ligne aux mots, dans la fenêtre courante (par exemple une infobulle).
-    public static void Draw(string text, float width, Vector4 edge = default, int thick = 0)
-    {
-        var draw = ImGui.GetWindowDrawList();
-        var start = ImGui.GetCursorScreenPos();
-        var lineHeight = ImGui.GetTextLineHeightWithSpacing();
-        float x = 0, y = 0, maxX = 0;
+    private const RegexOptions Any = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private static readonly Regex Numbers = new(@"\d+(?:[.,]\d+)?(?:\s?(?:%|s\b))?", Any);
+    // « Puissance : 60 Durée : 15s » : un ou plusieurs noms suivis chacun d'un nombre, et rien d'autre.
+    private static readonly Regex Pairs = new(@"^(?:\s*(?<k>[^:.\d][^:.]{1,59}?)\s*:\s*(?<v>\d+(?:[.,]\d+)?\s?(?:%|s|PR|PM|PV|PT|MP|HP|GP|CP)?)(?=\s|\.|$)\.?)+\s*$", Any);
+    private static readonly Regex Named = new(@"^(?<k>[^:.]{2,60}?)\s*:\s*(?<v>\S.*)$", Any);
+    private static readonly Regex Extra = new(@"^(?:effets? additionnels?|additional effects?)$", Any);
+    // Ces noms parlent de l'action entière, pas du dernier effet cité.
+    private static readonly Regex General = new(@"^(?:combo\b|condition|maximum|puissance du combo|combo |rear combo|flank combo|coût|.* cost$)", Any);
+    private static readonly Regex Requirement = new(@"^(?:condition|combo|combo action)$", Any);
+    private static readonly Regex Follows = new(@"^(?:cet effet|ces effets|this effect|these effects)\b", Any);
+    private static readonly Regex Timing = new(@"\b(?:durée|duration|recharge|recast|délai)\b", Any);
+    private static readonly Regex Power = new(@"\b(?:puissance|potency)\b", Any);
+    private static readonly Regex Healing = new(@"\b(?:soins?|PV|HP|cure|heal\w*|barrière|barrier)\b", Any);
+    private static readonly Regex Hitting = new(@"\b(?:attaques?|attacks?|deals?|dégâts périodiques|damage over time|inflige)\b", Any);
+    private static readonly Regex Grants = new(@"^(?:vous )?(?:octroie|grants)\s+(?:l'effet\s+)?(?<n>.+?)(?:\s+(?:à la cible|au lanceur|to target|to self))?\.?$", Any);
 
-        var lines = text.Replace("\r", string.Empty).Split('\n');
-        for (var l = 0; l < lines.Length; l++)
+    private static string Upper(string text) => text.Length == 0 ? text : char.ToUpper(text[0]) + text[1..];
+    private static string Spaced(string value) => Regex.Replace(value.Trim(), @"^(\d+(?:[.,]\d+)?)s$", "$1 s");
+
+    // Range la description du jeu. Une forme inconnue reste une phrase simple : rien n'est perdu.
+    public static List<Block> Parse(string text)
+    {
+        var blocks = new List<Block> { new() };
+        var said = string.Empty; // dernière phrase lue : dit si une puissance soigne ou frappe
+        Block Now() => blocks[^1];
+        void Leave() { if (Now().Title.Length > 0) blocks.Add(new Block()); }
+        Vector4 Tint(string label) =>
+            Timing.IsMatch(label) ? Time
+            : Power.IsMatch(label) ? Healing.IsMatch(label) || (Healing.IsMatch(said) && !Hitting.IsMatch(said)) ? Heal : Damage
+            : Requirement.IsMatch(label) ? Condition : Number;
+        void Row(string label, string value)
         {
-            if (l > 0) { x = 0; y += lineHeight; }
-            foreach (var (part, color) in Colorize(lines[l]))
-            {
-                // Mots et espaces séparés, pour couper la ligne entre deux mots.
-                foreach (var word in Regex.Split(part, @"(?<=\s)|(?=\s)").Where(w => w.Length > 0))
-                {
-                    var size = ImGui.CalcTextSize(word);
-                    var space = string.IsNullOrWhiteSpace(word);
-                    if (x > 0 && !space && x + size.X > width) { x = 0; y += lineHeight; }
-                    if (x == 0 && space) continue;
-                    for (var ring = thick; ring > 0 && !space; ring--)
-                        foreach (var offset in Overlay.Around) draw.AddText(start + new Vector2(x, y) + offset * ring, ImGui.GetColorU32(edge), word);
-                    draw.AddText(start + new Vector2(x, y), ImGui.GetColorU32(color), word);
-                    x += size.X;
-                    maxX = MathF.Max(maxX, x);
-                }
-            }
+            if (General.IsMatch(label)) { Leave(); if (Power.IsMatch(label)) said = string.Empty; }
+            Now().Lines.Add(new Line(Upper(label), Spaced(value), Tint(label)));
         }
 
-        ImGui.Dummy(new Vector2(MathF.Max(maxX, 1), y + lineHeight));
+        foreach (var raw in text.Replace("\r", string.Empty).Replace('\u00a0', ' ').Replace('\u202f', ' ').Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0) continue;
+            if (Pairs.Match(line) is { Success: true } pairs)
+            {
+                for (var i = 0; i < pairs.Groups["k"].Captures.Count; i++)
+                    Row(pairs.Groups["k"].Captures[i].Value.Trim(), pairs.Groups["v"].Captures[i].Value);
+                continue;
+            }
+
+            if (Named.Match(line) is { Success: true } named)
+            {
+                var (label, value) = (named.Groups["k"].Value.Trim(), named.Groups["v"].Value.Trim());
+                if (Extra.IsMatch(label))
+                {
+                    said = value;
+                    // Un effet court donne son nom au bloc.
+                    var brief = value.Length <= 34;
+                    var block = new Block { Title = brief ? Upper(value.TrimEnd('.')) : Upper(label) };
+                    if (!brief) block.Lines.Add(new Line(string.Empty, Upper(value), Normal));
+                    blocks.Add(block);
+                    continue;
+                }
+
+                if (General.IsMatch(label) || (value.Length <= 30 && !value.EndsWith('.'))) { Row(label, value.TrimEnd('.')); continue; }
+
+                // « Clarté de corindon : réduit… » explique l'effet que le bloc d'avant vient d'octroyer : un seul bloc pour les deux.
+                said = value;
+                var last = Now();
+                var given = last.Lines.FindIndex(l => l.Label.Length == 0 && Grants.Match(l.Text) is { Success: true } g && g.Groups["n"].Value.Equals(label, StringComparison.OrdinalIgnoreCase));
+                var inTitle = last.Title.Length > 0 && Grants.Match(last.Title) is { Success: true } t && t.Groups["n"].Value.Equals(label, StringComparison.OrdinalIgnoreCase);
+                var words = new Line(string.Empty, Upper(value), Normal);
+                if (last.Title.Length > 0 && (given >= 0 || inTitle))
+                {
+                    // « Bonus du combo » reste dit : seul « Effet additionnel » laisse toute la place au nom.
+                    last.Title = inTitle || Extra.IsMatch(last.Title) ? Upper(label) : $"{last.Title} : {Upper(label)}";
+                    if (given >= 0) last.Lines[given] = words;
+                    else last.Lines.Insert(0, words);
+                    continue;
+                }
+
+                blocks.Add(new Block { Title = Upper(label), Lines = { words } });
+                continue;
+            }
+
+            if (!Follows.IsMatch(line)) Leave();
+            said = line;
+            Now().Lines.Add(new Line(string.Empty, line, Normal));
+        }
+
+        blocks.RemoveAll(b => b.Title.Length == 0 && b.Lines.Count == 0);
+        return blocks;
+    }
+
+    private static string parsedText = "\0";
+    private static List<Block> parsed = new();
+
+    // Dessine toute l'infobulle dans la fenêtre courante. icon : 0 sans image ; tall : icône d'effet, plus haute que large.
+    public static void Card(ImTextureID? icon, bool tall, string name, string kind, IFontHandle? titleFont, IReadOnlyList<(string Label, string Value)> facts, string description, Vector4 edge = default, int thick = 0)
+    {
+        if (description != parsedText) (parsedText, parsed) = (description, Parse(description));
+
+        var draw = ImGui.GetWindowDrawList();
+        var origin = ImGui.GetCursorScreenPos();
+        var em = ImGui.GetFontSize();
+        var width = MathF.Round(em * 23);
+        var step = MathF.Round(em * 1.35f);
+        var muted = ImGui.GetColorU32(Ui.Muted);
+        float y = 0;
+
+        void Put(float x, float top, string text, uint color)
+        {
+            var at = new Vector2(MathF.Round(origin.X + x), MathF.Round(origin.Y + top));
+            for (var ring = thick; ring > 0; ring--)
+                foreach (var offset in Overlay.Around) draw.AddText(at + offset * ring, ImGui.GetColorU32(edge), text);
+            draw.AddText(at, color, text);
+        }
+
+        // Phrase avec retour à la ligne entre deux mots ; seuls les nombres sont colorés.
+        void Sentence(float x, string text, Vector4 color)
+        {
+            var at = x;
+            foreach (var word in Regex.Split(text, @"(?<=\d)\s(?=%)|\s+").Where(w => w.Length > 0))
+            {
+                var wide = ImGui.CalcTextSize(word).X;
+                if (at > x && at + wide > width) { at = x; y += step; }
+                var last = 0;
+                var pen = at;
+                void Piece(string piece, Vector4 tint)
+                {
+                    if (piece.Length == 0) return;
+                    Put(pen, y, piece, ImGui.GetColorU32(tint));
+                    pen += ImGui.CalcTextSize(piece).X;
+                }
+
+                foreach (Match match in Numbers.Matches(word))
+                {
+                    Piece(word[last..match.Index], color);
+                    Piece(match.Value, color == Normal ? Number : color);
+                    last = match.Index + match.Length;
+                }
+
+                Piece(word[last..], color);
+                at += wide + ImGui.CalcTextSize(" ").X;
+            }
+
+            y += step;
+        }
+
+        // Icône, nom et type.
+        var head = MathF.Round(em * 2.7f);
+        var left = 0f;
+        if (icon is { } picture)
+        {
+            var size = new Vector2(tall ? MathF.Round(head * 0.75f) : head, head);
+            draw.AddImage(picture, origin, origin + size);
+            left = size.X + em * 0.65f;
+        }
+
+        var big = em * 1.2f;
+        using (titleFont != null ? Fonts.Push(titleFont, big) : null)
+        {
+            // Un nom trop long élargit l'infobulle plutôt que d'être coupé.
+            width = MathF.Max(width, MathF.Ceiling(left + ImGui.CalcTextSize(name).X));
+            Put(left, kind.Length > 0 ? 0 : (head - ImGui.GetFontSize()) / 2, name, ImGui.GetColorU32(Title));
+        }
+
+        if (kind.Length > 0) Put(left, big * 1.2f, kind, muted);
+        y = head + em * 0.5f;
+
+        // Cases, deux par ligne.
+        var gap = MathF.Round(em * 0.45f);
+        var cell = (width - gap) / 2;
+        var tallCell = MathF.Round(em * 1.65f);
+        for (var i = 0; i < facts.Count; i++)
+        {
+            var (label, value) = facts[i];
+            var x = i % 2 * (cell + gap);
+            var from = origin + new Vector2(x, y);
+            draw.AddRectFilled(from, from + new Vector2(cell, tallCell), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.06f)));
+            var top = y + (tallCell - em) / 2;
+            Put(x + em * 0.5f, top, label, muted);
+            Put(x + cell - em * 0.5f - ImGui.CalcTextSize(value).X, top, value, ImGui.GetColorU32(Vector4.One));
+            if (i % 2 == 1 || i == facts.Count - 1) y += tallCell + gap;
+        }
+
+        for (var b = 0; b < parsed.Count; b++)
+        {
+            var block = parsed[b];
+            if (b > 0) y += em * 0.4f;
+            var x = block.Title.Length > 0 ? MathF.Round(em * 0.7f) : 0;
+            var start = y;
+            if (block.Title.Length > 0) Sentence(x, block.Title, Title);
+            foreach (var line in block.Lines)
+            {
+                if (line.Label.Length == 0) { Sentence(x, line.Text, line.Color); continue; }
+                Put(x, y, line.Label, muted);
+                var wide = ImGui.CalcTextSize(line.Text).X;
+                // Valeur trop longue pour tenir à droite : dessous, sur plusieurs lignes.
+                if (x + ImGui.CalcTextSize(line.Label).X + em + wide > width) { y += step; Sentence(x, line.Text, line.Color); continue; }
+                Put(width - wide, y, line.Text, ImGui.GetColorU32(line.Color));
+                y += step;
+            }
+
+            if (x > 0) draw.AddRectFilled(origin + new Vector2(0, start), origin + new Vector2(MathF.Max(2, MathF.Round(2 * ImGuiHelpers.GlobalScale)), y - (step - em) / 2), ImGui.GetColorU32(Title with { W = 0.75f }));
+        }
+
+        ImGui.Dummy(new Vector2(width, y - (step - em)));
     }
 }
