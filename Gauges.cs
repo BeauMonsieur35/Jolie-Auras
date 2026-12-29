@@ -39,10 +39,13 @@ public static class Gauges
     private static GaugeDef Gauge(string id, uint job, string label, Func<IJobGauges, float> read) => new(id, job, label, GaugeUnit.Gauge, 100, read);
     private static GaugeDef Timer(string id, uint job, string label, float max, Func<IJobGauges, float> read) => new(id, job, label, GaugeUnit.Seconds, max, read);
 
+    // Cartouches au-delà du maximum normal : seul Cartouche de sang en donne (son effet dure 30 s).
+    private const string ExtraAmmo = "gnb.extra";
+
     // Maximum réel selon le niveau (synchronisation comprise) : Pistosabreur, 2 cartouches avant le niveau 88.
     public static float MaxFor(GaugeDef def, int level) => def.Id switch
     {
-        "gnb.ammo" => level >= 88 ? 3 : 2,
+        "gnb.ammo" or ExtraAmmo => level >= 88 ? 3 : 2,
         _ => def.CellLevels is { } levels ? Math.Max(1, levels.Count(l => level >= l)) : def.Max,
     };
 
@@ -64,6 +67,8 @@ public static class Gauges
         Gauge("drk.blood", DRK, "Sang", g => g.Get<DRKGauge>().Blood),
         Timer("drk.darkside", DRK, "Durée de Ténèbres", 60, g => Sec(g.Get<DRKGauge>().DarksideTimeRemaining)),
         Count("gnb.ammo", GNB, "Cartouches", 3, g => g.Get<GNBGauge>().Ammo),
+        Count(ExtraAmmo, GNB, "Cartouches en excédent (Cartouche de sang)", 3,
+            g => Math.Max(0, g.Get<GNBGauge>().Ammo - ((Plugin.Objects.LocalPlayer?.Level ?? 100) >= 88 ? 3 : 2))),
 
         // Soigneurs
         Count("whm.lily", WHM, "Lys", 3, g => g.Get<WHMGauge>().Lily),
@@ -167,6 +172,9 @@ public static class Gauges
 
         bar.Source = BarSource.Gauge;
         bar.GaugeId = def.Id;
+        // Visible seulement quand il y a des cartouches en trop (« Masquer si vide » reste modifiable).
+        if (def.Id == ExtraAmmo) bar.HideWhenIdle = true;
+        else if (before?.Id == ExtraAmmo) bar.HideWhenIdle = false;
         bar.CellOrder = null;
         bar.Segmented = def.Unit == GaugeUnit.Count;
         bar.Gradient = def.Gradient != null;
