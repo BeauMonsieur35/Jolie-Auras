@@ -381,6 +381,11 @@ public sealed class Config : IPluginConfiguration
     public Dictionary<string, Link>? Links { get; set; }
     // Couleurs de job changées (abréviation anglaise) ; les autres gardent celle de départ.
     public Dictionary<string, Vector4>? JobColors { get; set; }
+    // Fond des fenêtres et de l'infobulle.
+    public Vector4 WindowColor { get; set; } = Ui.BackDefault;
+    // Liseré en haut des fenêtres : dégradé de gauche à droite.
+    public Vector4 StripFrom { get; set; } = Ui.StripBlue;
+    public Vector4 StripTo { get; set; } = Ui.StripGreen;
     // Contour des textes du panneau des jobs et de l'infobulle.
     public bool JobOutline { get; set; }
     public int JobOutlineWidth { get; set; } = 1;

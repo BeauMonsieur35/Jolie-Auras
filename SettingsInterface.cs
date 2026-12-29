@@ -120,6 +120,17 @@ public sealed partial class SettingsWindow
         Num("Pas de la grille", Config.GridSize, 20, 200, v => Config.GridSize = v);
         Num("Aimant des groupes", Config.GroupSnap, 0, 60, v => Config.GroupSnap = v, "Distance à laquelle deux groupes se collent. 0 : aucun aimant.");
         Ui.EndCard();
+        if (Ui.CardButton("Couleurs des fenêtres", "Par défaut", "Réglages, infobulle, panneau des jobs, journal et ALEA.")) { (Config.WindowColor, Config.StripFrom, Config.StripTo) = (Ui.BackDefault, Ui.StripBlue, Ui.StripGreen); touched = true; }
+        Ui.Row("Fond");
+        var back = Config.WindowColor;
+        if (Ui.Swatch(ref back, "fond")) { Config.WindowColor = back; touched = true; }
+        Ui.EndRow();
+        Ui.Row("Liseré", "Le trait de couleur en haut : dégradé de gauche à droite.");
+        var (from, to) = (Config.StripFrom, Config.StripTo);
+        if (Ui.Swatch(ref to, "droite", "à droite")) { Config.StripTo = to; touched = true; }
+        if (Ui.Swatch(ref from, "gauche", "à gauche")) { Config.StripFrom = from; touched = true; }
+        Ui.EndRow();
+        Ui.EndCard();
         Ui.Card("Panneau des jobs");
         Edge("Contour du texte", Config.JobOutline, v => Config.JobOutline = v, Config.JobOutlineWidth, 4, v => Config.JobOutlineWidth = v, Config.JobOutlineColor, v => Config.JobOutlineColor = v);
         Ui.EndCard();
@@ -136,6 +147,10 @@ public sealed partial class SettingsWindow
             Term("Durées", TooltipText.Time);
             ImGui.SameLine();
             Term("Combo et conditions", TooltipText.Condition);
+            Ui.Note("Coin en haut à droite :");
+            Term("GCD", TooltipText.Gcd);
+            ImGui.SameLine();
+            Term("oGCD", TooltipText.OffGcd);
         }
 
         Ui.EndCard();

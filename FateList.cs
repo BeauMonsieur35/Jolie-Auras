@@ -72,6 +72,7 @@ public sealed partial class Overlay
         // Titre écrit par FateControls, avec la police et le contour choisis.
         if (ImGui.Begin("###jolieaurasfates", ref open, flags))
         {
+            Ui.Strip(Config.FateBare ? 0 : 1);
             if (fates.Count == 0) FateHere("Aucun ALÉA dans cette zone", Ui.Muted);
             else if (ImGui.BeginTable("fates", 6, ImGuiTableFlags.SizingFixedFit))
             {

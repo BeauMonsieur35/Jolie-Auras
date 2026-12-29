@@ -350,7 +350,7 @@ public sealed partial class SettingsWindow
             Ui.Row("##suivi" + t);
             if (Ui.Order() is { } move) edit = (t, move);
             Ui.FromLeft = true;
-            Ui.Word(NameOf(tracks[t].Id, tracks[t].OnTarget), new Vector4(0.88f, 0.88f, 0.88f, 1));
+            Ui.Word(NameOf(tracks[t].Id, tracks[t].OnTarget), Ui.Cream);
             Ui.EndRow();
         }
 

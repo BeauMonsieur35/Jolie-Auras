@@ -4,26 +4,77 @@ using Dalamud.Interface.Utility;
 
 namespace JolieAuras;
 
-// Style sobre et épuré des réglages (fond sombre, panneaux plats, titres dorés) et quelques composants maison.
+// Style des fenêtres (bleu nuit et crème, coins arrondis, titres dorés, fin liseré en haut) et quelques composants maison.
 internal static partial class Ui
 {
-    public static readonly Vector4 Gold = new(0.96f, 0.78f, 0.28f, 1f);
+    public static readonly Vector4 Gold = new(1f, 0.76f, 0.12f, 1f);
     public static readonly Vector4 Green = new(0.30f, 0.82f, 0.42f, 1f);
-    public static readonly Vector4 Muted = new(0.58f, 0.58f, 0.58f, 1f);
+    public static readonly Vector4 Muted = new(0.56f, 0.57f, 0.67f, 1f);
+    public static readonly Vector4 Cream = new(0.976f, 0.933f, 0.875f, 1f);
+    public static readonly Vector4 Dim = new(0.35f, 0.36f, 0.46f, 1f);
+    public static readonly Vector4 StripBlue = new(0.12f, 0.24f, 0.62f, 1f);
+    public static readonly Vector4 StripGreen = new(0.56f, 0.95f, 0.62f, 1f);
 
-    // Fond des fenêtres : noir, sans teinte bleue.
-    public static Vector4 Back(float alpha) => new(0.065f, 0.065f, 0.065f, alpha);
+    // Fond des fenêtres, pris dans les réglages avant chaque image. Presque noir, à peine bleuté.
+    public static readonly Vector4 BackDefault = new(0.022f, 0.025f, 0.047f, 0.98f);
+    public static Vector4 BackColor { get; set; } = BackDefault;
+
+    // Le fond (0.065), puis des tons de plus en plus clairs de la même teinte : cartes, champs et boutons.
+    public static Vector4 Night(float v, float a = 1f)
+    {
+        var back = BackColor;
+        var top = MathF.Max(back.X, MathF.Max(back.Y, back.Z));
+        var hue = top < 0.004f ? Vector4.One : Vector4.Lerp(Vector4.One, back / top, 0.45f);
+        var lift = (v - 0.065f) * 1.1f;
+        return new Vector4(Math.Clamp(back.X + hue.X * lift, 0, 1), Math.Clamp(back.Y + hue.Y * lift, 0, 1), Math.Clamp(back.Z + hue.Z * lift, 0, 1), a);
+    }
+
+    public static Vector4 Back(float alpha) => Night(0.065f, alpha);
+
+    private static float Round(float points) => MathF.Round(points * ImGuiHelpers.GlobalScale);
+
+    // Couleurs du liseré, prises dans les réglages avant chaque image.
+    public static (Vector4 From, Vector4 To) StripColors { get; set; } = (StripBlue, StripGreen);
+
+    // Fin liseré en dégradé tout en haut de la fenêtre courante, coins arrondis compris. À appeler juste après Begin.
+    // Une fenêtre transparente (alpha) a un liseré aussi transparent qu'elle.
+    public static void Strip(float alpha = 1)
+    {
+        if (alpha <= 0) return;
+        var draw = ImGui.GetWindowDrawList();
+        var min = ImGui.GetWindowPos();
+        var max = min + ImGui.GetWindowSize();
+        var round = ImGui.GetStyle().WindowRounding;
+        var first = draw.VtxBuffer.Size;
+        draw.PushClipRect(min, new Vector2(max.X, min.Y + MathF.Max(2, Round(3))), false);
+        draw.AddRectFilled(min, new Vector2(max.X, min.Y + round * 2 + Round(6)), 0xFFFFFFFF, round, ImDrawFlags.RoundCornersTop);
+        draw.PopClipRect();
+        // Dessiné en blanc, puis chaque point prend la couleur de sa place.
+        for (var i = first; i < draw.VtxBuffer.Size; i++)
+        {
+            ref var point = ref draw.VtxBuffer.Ref(i);
+            var color = Vector4.Lerp(StripColors.From, StripColors.To, Math.Clamp((point.Pos.X - min.X) / MathF.Max(1, max.X - min.X), 0, 1));
+            color.W *= alpha * (point.Col >> 24) / 255f;
+            point.Col = ImGui.GetColorU32(color);
+        }
+    }
+
+    // Police des titres (Urbanist), posée par la fenêtre de réglages.
+    public static Dalamud.Interface.ManagedFontAtlas.IFontHandle? HeadFont { get; set; }
+    public const float HeadSize = 18;
+
+    public static IDisposable? Heading() => HeadFont == null ? null : Fonts.Push(HeadFont, HeadSize * ImGuiHelpers.GlobalScale);
 
     private const int ColorCount = 40;
     private const int VarCount = 11;
 
     private static void Color(ImGuiCol slot, float r, float g, float b, float a = 1f) =>
-        ImGui.PushStyleColor(slot, new Vector4(r, g, b, a));
+        ImGui.PushStyleColor(slot, r == g && g == b ? Night(r, a) : new Vector4(r, g, b, a));
 
     // À appeler avant Begin ; PopStyle après End.
     public static void PushStyle()
     {
-        Color(ImGuiCol.WindowBg, 0.065f, 0.065f, 0.065f, 0.98f);
+        Color(ImGuiCol.WindowBg, 0.065f, 0.065f, 0.065f, BackColor.W);
         Color(ImGuiCol.ChildBg, 0.085f, 0.085f, 0.085f);
         Color(ImGuiCol.PopupBg, 0.08f, 0.08f, 0.08f, 0.98f);
         Color(ImGuiCol.Border, 0.20f, 0.20f, 0.20f);
@@ -42,14 +93,14 @@ internal static partial class Ui
         Color(ImGuiCol.TabHovered, 0.15f, 0.15f, 0.15f);
         Color(ImGuiCol.TabActive, 0.085f, 0.085f, 0.085f);
         Color(ImGuiCol.Separator, 0.17f, 0.17f, 0.17f);
-        Color(ImGuiCol.Text, 0.88f, 0.88f, 0.88f);
-        Color(ImGuiCol.TextDisabled, 0.52f, 0.52f, 0.52f);
-        Color(ImGuiCol.CheckMark, Green.X, Green.Y, Green.Z);
-        Color(ImGuiCol.SliderGrab, 0.16f, 0.58f, 0.54f);
-        Color(ImGuiCol.SliderGrabActive, 0.24f, 0.76f, 0.70f);
+        Color(ImGuiCol.Text, Cream.X, Cream.Y, Cream.Z);
+        Color(ImGuiCol.TextDisabled, Muted.X, Muted.Y, Muted.Z);
+        Color(ImGuiCol.CheckMark, Gold.X, Gold.Y, Gold.Z);
+        Color(ImGuiCol.SliderGrab, Cream.X, Cream.Y, Cream.Z, 0.85f);
+        Color(ImGuiCol.SliderGrabActive, Cream.X, Cream.Y, Cream.Z);
         Color(ImGuiCol.ScrollbarBg, 0f, 0f, 0f, 0f);
         Color(ImGuiCol.ScrollbarGrab, 0.22f, 0.22f, 0.22f);
-        Color(ImGuiCol.TextSelectedBg, 0.16f, 0.58f, 0.54f, 0.45f);
+        Color(ImGuiCol.TextSelectedBg, Gold.X, Gold.Y, Gold.Z, 0.35f);
 
         // Le reste du thème d'ImGui est bleu par défaut.
         Color(ImGuiCol.TitleBgCollapsed, 0.05f, 0.05f, 0.05f);
@@ -66,12 +117,12 @@ internal static partial class Ui
         Color(ImGuiCol.MenuBarBg, 0.085f, 0.085f, 0.085f);
         Color(ImGuiCol.NavHighlight, 0.45f, 0.45f, 0.45f);
 
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Round(10));
         ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 0f);
-        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, 0f);
-        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 1f);
-        ImGui.PushStyleVar(ImGuiStyleVar.GrabRounding, 0f);
-        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarRounding, 0f);
+        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, Round(8));
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, Round(6));
+        ImGui.PushStyleVar(ImGuiStyleVar.GrabRounding, Round(4));
+        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarRounding, Round(6));
         ImGui.PushStyleVar(ImGuiStyleVar.TabRounding, 0f);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 1f);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 12));

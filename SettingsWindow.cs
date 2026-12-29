@@ -144,8 +144,21 @@ public sealed partial class SettingsWindow
     private IFontHandle? settingsFont;
     private IFontHandle? pickerFont;
 
-    internal static IFontHandle MakeFont(float size) =>
-        Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(size * ImGuiHelpers.GlobalScale)));
+    // Barlow pour les textes, Urbanist pour les titres : polices libres (licence OFL) fournies avec le plugin.
+    // Un caractère absent vient de la police de Dalamud.
+    private static readonly ushort[] Letters = { 0x20, 0x17F, 0x2010, 0x2044, 0x20AC, 0x20AC, 0 };
+    private const float TitleSize = 26;
+
+    internal static IFontHandle MakeFont(float size, bool title = false) =>
+        Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk =>
+        {
+            var pixels = size * ImGuiHelpers.GlobalScale;
+            var file = title ? "Urbanist-ExtraBold.ttf" : "Barlow-Medium.ttf";
+            var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("JolieAuras.Polices." + file)!;
+            var font = tk.AddFontFromStream(stream, new SafeFontConfig { SizePx = pixels, GlyphRanges = Letters }, false, file);
+            tk.AddDalamudAssetFont(Dalamud.DalamudAsset.NotoSansCjkMedium, new SafeFontConfig { SizePx = pixels, MergeFont = font });
+            tk.Font = font;
+        }));
 
     public void Dispose()
     {
@@ -154,11 +167,13 @@ public sealed partial class SettingsWindow
         smallFont?.Dispose();
         previewFonts.Dispose();
         pickerFont?.Dispose();
+        Ui.HeadFont?.Dispose();
+        Ui.HeadFont = null;
     }
 
     public void Draw()
     {
-        settingsFont ??= MakeFont(19);
+        settingsFont ??= MakeFont(20);
         pickerFont ??= MakeFont(21);
 
         // Ouvrir les réglages déverrouille (grille, déplacement) ; les fermer verrouille pour jouer.
@@ -171,7 +186,7 @@ public sealed partial class SettingsWindow
 
         if (IsOpen)
         {
-            using (Fonts.Push(settingsFont, 19 * ImGuiHelpers.GlobalScale))
+            using (Fonts.Push(settingsFont, 20 * ImGuiHelpers.GlobalScale))
                 DrawSettingsWindow();
         }
 
@@ -387,6 +402,7 @@ public sealed partial class SettingsWindow
             : pickerGroupIcon ? (customIconEntry != null ? "Icône personnalisée" : $"Icône repère de : {group.Name}") : $"Ajouter à : {group.Name}";
         if (ImGui.Begin($"{title}###jolieaurapicker2", ref open))
         {
+            Ui.Strip();
             ImGui.InputTextWithHint("##search", "Nom du sort ou de l'effet", ref search, 60);
 
             if (ImGui.BeginTabBar("kinds"))

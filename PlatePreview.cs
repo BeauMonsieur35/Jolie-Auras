@@ -57,6 +57,7 @@ public sealed partial class SettingsWindow
         ImGui.PopStyleVar();
         if (shown)
         {
+            Ui.Strip();
             var kept = Ui.Right;
             Ui.Right = ImGui.GetWindowPos().X + size.X - 14 * scale;
             Seg("Aperçu", new[] { "Ma cible", "Autre", "Au repos" }, platePreview, v => platePreview = v);

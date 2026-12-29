@@ -100,6 +100,7 @@ public sealed partial class MeterWindow
         using (PushMenu()) visible = ImGui.Begin("Journal détaillé###jolieaurasjournal", ref open, ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing);
         if (visible)
         {
+            Ui.Strip();
             var menu = PushMenu();
             for (var i = 0; i < Modes.Length; i++)
             {

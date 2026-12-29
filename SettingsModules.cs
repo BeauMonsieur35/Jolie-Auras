@@ -278,7 +278,7 @@ public sealed partial class SettingsWindow
             if (Ui.Order(info.Kind == CdKind.Custom) is { } move) edit = (i, move);
             Ui.FromLeft = true;
             Ui.Picture(Plugin.Textures.GetFromGameIcon(new GameIconLookup(row.Icon)).GetWrapOrEmpty().Handle);
-            Ui.Word(row.Name.ExtractText(), on ? new Vector4(0.88f, 0.88f, 0.88f, 1) : Ui.Muted);
+            Ui.Word(row.Name.ExtractText(), on ? Ui.Cream : Ui.Muted);
             Ui.Word($"{CooldownBook.RecastOf(id, 100):0.#} s");
             Ui.EndRow();
         }

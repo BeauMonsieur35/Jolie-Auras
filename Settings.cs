@@ -67,7 +67,8 @@ public sealed partial class SettingsWindow
 
     private void DrawSettingsWindow()
     {
-        titleFont ??= MakeFont(25);
+        titleFont ??= MakeFont(TitleSize, true);
+        Ui.HeadFont ??= MakeFont(Ui.HeadSize, true);
         smallFont ??= MakeFont(16);
         var scale = ImGuiHelpers.GlobalScale;
 
@@ -86,16 +87,12 @@ public sealed partial class SettingsWindow
         var (windowAt, windowSize) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
         if (shown)
         {
-            var top = MathF.Round(46 * scale);
+            Ui.Strip();
+            var top = MathF.Round(48 * scale);
             var side = MathF.Round(186 * scale);
             DrawTopBar(top);
 
-            var at = ImGui.GetWindowPos();
             var size = ImGui.GetWindowSize();
-            var line = ImGui.GetColorU32(ImGuiCol.Border);
-            var draw = ImGui.GetWindowDrawList();
-            draw.AddLine(at + new Vector2(0, top), at + new Vector2(size.X, top), line);
-            draw.AddLine(at + new Vector2(side, top), at + new Vector2(side, size.Y), line);
 
             ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
             ImGui.SetCursorPos(new Vector2(1, top + 1));
@@ -145,8 +142,8 @@ public sealed partial class SettingsWindow
         ImGui.InvisibleButton("##deplacer", new Vector2(width, height));
         ImGui.SetItemAllowOverlap();
         if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) ImGui.SetWindowPos(at + ImGui.GetIO().MouseDelta);
-        using (Fonts.Push(titleFont!, 25 * ImGuiHelpers.GlobalScale))
-            ImGui.GetWindowDrawList().AddText(at + new Vector2(14 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Vector4.One), "JolieAuras");
+        using (Fonts.Push(titleFont!, TitleSize * ImGuiHelpers.GlobalScale))
+            ImGui.GetWindowDrawList().AddText(at + new Vector2(14 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Cream), "JolieAuras");
 
         var x = width - frame - 10 * scale;
         ImGui.SetCursorPos(new Vector2(x, y));
@@ -188,13 +185,11 @@ public sealed partial class SettingsWindow
             if (info.Group != group)
             {
                 group = info.Group;
-                // Titre de catégorie : majuscules blanches, soulignées d'un trait doré sur toute la largeur du menu.
+                // Titre de catégorie : discret, dans la police des titres.
                 ImGui.Dummy(new Vector2(1, (i == 0 ? 8 : 14) * scale));
                 var title = ImGui.GetCursorScreenPos() + new Vector2(14 * scale, 0);
-                var line = MathF.Round(title.Y + ImGui.GetFontSize() + 4 * scale);
-                draw.AddText(title, ImGui.GetColorU32(Vector4.One), group.ToUpperInvariant());
-                draw.AddRectFilled(new Vector2(title.X, line), new Vector2(title.X + width - 28 * scale, line + MathF.Max(1, MathF.Round(1.5f * scale))), ImGui.GetColorU32(Ui.Gold with { W = 0.75f }));
-                ImGui.Dummy(new Vector2(1, ImGui.GetFontSize() + 10 * scale));
+                using (Ui.Heading()) draw.AddText(title, ImGui.GetColorU32(Ui.Muted), group);
+                ImGui.Dummy(new Vector2(1, ImGui.GetFontSize() + 5 * scale));
             }
 
             var at = ImGui.GetCursorScreenPos();
@@ -203,8 +198,9 @@ public sealed partial class SettingsWindow
             var on = i == page && settingSearch.Trim().Length == 0;
             // Module désactivé : son nom est grisé.
             var off = info.On != null && !info.On();
-            if (on || hot) draw.AddRectFilled(at, at + new Vector2(width, high), ImGui.GetColorU32(new Vector4(1, 1, 1, on ? 0.09f : 0.04f)));
-            draw.AddText(at + new Vector2(14 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(on ? Ui.Gold : off ? new Vector4(0.42f, 0.42f, 0.42f, 1f) : new Vector4(0.88f, 0.88f, 0.88f, 1f)), info.Name);
+            if (on || hot) draw.AddRectFilled(at, at + new Vector2(width - 4 * scale, high), ImGui.GetColorU32(Ui.Night(on ? 0.15f : 0.1f)), 8 * scale, ImDrawFlags.RoundCornersRight);
+            if (on) draw.AddRectFilled(at, at + new Vector2(MathF.Round(3 * scale), high), ImGui.GetColorU32(Ui.Gold));
+            draw.AddText(at + new Vector2(14 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(on ? Ui.Gold : off ? Ui.Dim : Ui.Cream), info.Name);
         }
 
         ImGui.PopStyleVar();
@@ -217,7 +213,7 @@ public sealed partial class SettingsWindow
         var tab = TabOf(info);
         var before = tab;
         var on = info.On?.Invoke() ?? false;
-        if (Ui.Head(info.Name, Fonts.Push(titleFont!, 25 * ImGuiHelpers.GlobalScale), ref on, info.On != null, info.Tabs, ref tab)) { info.SetOn!(on); touched = true; }
+        if (Ui.Head(info.Name, Fonts.Push(titleFont!, TitleSize * ImGuiHelpers.GlobalScale), ref on, info.On != null, info.Tabs, ref tab)) { info.SetOn!(on); touched = true; }
         if (tab != before) { pageTabs[info.Name] = tab; scrollTop = true; }
         Ui.Page = info.Name;
         Ui.PageTab = tab;
@@ -561,7 +557,9 @@ public sealed partial class SettingsWindow
         Ui.Row(label, help);
         if (on is not { } active) Ui.NoSwitch();
         else if (Ui.Switch(ref active)) { set!(active); touched = true; }
+        if (align != null) Ui.PillWidth = 7.4f;
         var changed = Style(look);
+        Ui.PillWidth = 9;
         if (align is { } a) AlignSegments(a, setAlign!);
         Ui.EndRow();
         return changed;
@@ -572,7 +570,9 @@ public sealed partial class SettingsWindow
         Ui.Row(label);
         if (on is not { } active) Ui.NoSwitch();
         else if (Ui.Switch(ref active)) { set!(active); touched = true; }
+        if (align != null) Ui.PillWidth = 7.4f;
         Style(text, reach, reachY);
+        Ui.PillWidth = 9;
         if (align is { } a) AlignSegments(a, setAlign!);
         Ui.EndRow();
     }

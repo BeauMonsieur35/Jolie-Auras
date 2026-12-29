@@ -98,6 +98,7 @@ public sealed partial class MeterWindow : IDisposable
 
         if (ImGui.Begin("Journal de combat###jolieaurasmeter", flags))
         {
+            Ui.Strip(Config.MeterOpacity / 100f);
             DrawHeader(encounter, history);
             DrawRows(encounter);
 
@@ -196,6 +197,7 @@ public sealed partial class MeterWindow : IDisposable
         ImGui.SetNextWindowPos(viewport.Pos + viewport.Size * new Vector2(0.5f, 0.3f), ImGuiCond.Always, new Vector2(0.5f, 0.5f));
         if (ImGui.Begin("##jolieaurasclearask", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoTitleBar))
         {
+            Ui.Strip();
             ImGui.TextUnformatted("Nouvelle instance : effacer le journal de combat et le journal détaillé (J) ?");
             ImGui.Spacing();
             if (ImGui.Button("Effacer##clearask", new Vector2(120 * scale, 0)))

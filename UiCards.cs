@@ -6,9 +6,8 @@ namespace JolieAuras;
 // Mise en page des réglages : cartes sur deux colonnes, une ligne par réglage (nom à gauche, réglage à droite).
 internal static partial class Ui
 {
-    private static readonly Vector4 CardBack = new(0.105f, 0.105f, 0.105f, 1f);
-    private static readonly Vector4 Teal = new(0.16f, 0.58f, 0.54f, 1f);
-    private static readonly Vector4 Raised = new(0.18f, 0.18f, 0.18f, 1f);
+    private static Vector4 CardBack => Night(0.105f);
+    private static Vector4 Raised => Night(0.18f);
 
     // Bord droit de la zone en cours, en pixels d'écran.
     public static float Right { get; set; }
@@ -96,7 +95,7 @@ internal static partial class Ui
         var at = ImGui.GetCursorScreenPos();
         card = ((Collecting ? "?" : string.Empty) + Page + title, at, Right);
         if (Heights.TryGetValue(card.Key, out var height))
-            ImGui.GetWindowDrawList().AddRectFilled(at, new Vector2(Right, at.Y + height), ImGui.GetColorU32(CardBack));
+            ImGui.GetWindowDrawList().AddRectFilled(at, new Vector2(Right, at.Y + height), ImGui.GetColorU32(CardBack), Round(10));
         ImGui.PushID(title);
         ImGui.Indent(Pad);
         ImGui.SetCursorScreenPos(new Vector2(at.X + Pad, at.Y + Between * 0.7f));
@@ -227,8 +226,14 @@ internal static partial class Ui
             if (foundScroll) { ImGui.SetScrollHereY(0.4f); foundScroll = false; }
         }
 
-        var size = ImGui.CalcTextSize(shown);
-        draw.AddText(new Vector2(rowAt.X, rowAt.Y + (RowHeight - size.Y) / 2), titleRow ? ImGui.GetColorU32(Gold) : ImGui.GetColorU32(ImGuiCol.Text), shown);
+        var high = RowHeight;
+        Vector2 size;
+        using (titleRow ? Heading() : null)
+        {
+            size = ImGui.CalcTextSize(shown);
+            draw.AddText(new Vector2(rowAt.X, rowAt.Y + (high - size.Y) / 2), titleRow ? ImGui.GetColorU32(Gold) : ImGui.GetColorU32(ImGuiCol.Text), shown);
+        }
+
         helpEnd = rowAt.X + size.X;
         if (help.Length > 0) Help(help);
     }
@@ -294,8 +299,8 @@ internal static partial class Ui
         if (pressed) on = !on;
         var draw = ImGui.GetWindowDrawList();
         var radius = size.Y / 2;
-        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(on ? Teal : new Vector4(0.25f, 0.25f, 0.25f, 1f)), radius);
-        draw.AddCircleFilled(new Vector2(on ? at.X + size.X - radius : at.X + radius, at.Y + radius), radius - 2, ImGui.GetColorU32(Vector4.One), 20);
+        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(on ? Gold : Night(0.25f)), radius);
+        draw.AddCircleFilled(new Vector2(on ? at.X + size.X - radius : at.X + radius, at.Y + radius), radius - 2, ImGui.GetColorU32(on ? Night(0.065f) : Cream), 20);
         return pressed;
     }
 
@@ -311,7 +316,11 @@ internal static partial class Ui
 
         var side = ImGui.GetFrameHeight();
         Take(side, side);
-        return ImGui.ColorEdit4("##" + id, ref color, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar);
+        var at = ImGui.GetCursorScreenPos();
+        var changed = ImGui.ColorEdit4("##" + id, ref color, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar);
+        // Contour discret : une couleur sombre reste visible sur la carte.
+        ImGui.GetWindowDrawList().AddRect(at, at + new Vector2(side), ImGui.GetColorU32(Night(0.33f)), Round(6));
+        return changed;
     }
 
     // Texte court dans la ligne.
@@ -351,12 +360,15 @@ internal static partial class Ui
     }
 
     // Bouton « police et taille » avec un petit crayon : ouvre le style du texte.
+    // PillWidth : plus étroit quand la ligne porte aussi l'alignement du texte.
+    public static float PillWidth { get; set; } = 9;
+
     public static bool Pill(string text)
     {
-        var width = FromLeft ? Em * 9 : MathF.Max(Em * 5, MathF.Min(Em * 9, rowRight - FillLeft));
+        var width = FromLeft ? Em * 9 : MathF.Max(Em * 5, MathF.Min(Em * PillWidth, rowRight - FillLeft));
         Take(width, ImGui.GetFrameHeight());
         var at = ImGui.GetCursorScreenPos();
-        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.155f, 0.155f, 0.155f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.Button, Night(0.155f));
         var pressed = ImGui.Button("##style", new Vector2(width, 0));
         ImGui.PopStyleColor();
         var high = ImGui.GetFrameHeight();
@@ -443,9 +455,9 @@ internal static partial class Ui
         var draw = ImGui.GetWindowDrawList();
         var y = at.Y + RowHeight / 2;
         var x = at.X + width * Math.Clamp(part, 0, 1);
-        draw.AddRectFilled(new Vector2(at.X, y - 2), new Vector2(at.X + width, y + 2), ImGui.GetColorU32(new Vector4(0.21f, 0.21f, 0.21f, 1f)));
-        draw.AddRectFilled(new Vector2(at.X, y - 2), new Vector2(x, y + 2), ImGui.GetColorU32(Teal));
-        draw.AddRectFilled(new Vector2(x - 3, y - 7), new Vector2(x + 3, y + 7), ImGui.GetColorU32(hot ? new Vector4(0.24f, 0.76f, 0.70f, 1f) : Teal));
+        draw.AddRectFilled(new Vector2(at.X, y - 2), new Vector2(at.X + width, y + 2), ImGui.GetColorU32(Night(0.21f)), 2);
+        draw.AddRectFilled(new Vector2(at.X, y - 2), new Vector2(x, y + 2), ImGui.GetColorU32(Cream with { W = 0.85f }), 2);
+        draw.AddRectFilled(new Vector2(x - 3, y - 7), new Vector2(x + 3, y + 7), ImGui.GetColorU32(hot ? Gold : Cream), 3);
         return changed;
     }
 
@@ -473,7 +485,7 @@ internal static partial class Ui
         {
             ImGui.SetCursorScreenPos(at + new Vector2(i * (each + 2), 0));
             var on = i == index;
-            ImGui.PushStyleColor(ImGuiCol.Button, on ? new Vector4(0.29f, 0.29f, 0.29f, 1f) : new Vector4(0.155f, 0.155f, 0.155f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.Button, on ? Night(0.29f) : Night(0.155f));
             ImGui.PushStyleColor(ImGuiCol.Text, on ? Gold : Muted);
             if (ImGui.Button($"{names[i]}##{i}", new Vector2(each, 0)) && !on) { index = i; changed = true; }
             ImGui.PopStyleColor(2);
@@ -500,7 +512,7 @@ internal static partial class Ui
             var corner = at + new Vector2(i * (each + 2), 0);
             ImGui.SetCursorScreenPos(corner);
             var on = i == index;
-            ImGui.PushStyleColor(ImGuiCol.Button, on ? new Vector4(0.29f, 0.29f, 0.29f, 1f) : new Vector4(0.155f, 0.155f, 0.155f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.Button, on ? Night(0.29f) : Night(0.155f));
             if (ImGui.Button("##" + i, new Vector2(each, high)) && !on) { index = i; changed = true; }
             ImGui.PopStyleColor();
             if (ImGui.IsItemHovered()) ImGui.SetTooltip(choices[i].Name);
@@ -605,7 +617,7 @@ internal static partial class Ui
         using (font)
         {
             size = ImGui.CalcTextSize(title);
-            ImGui.GetWindowDrawList().AddText(rowAt with { Y = rowAt.Y + (MathF.Max(RowHeight, size.Y) - size.Y) / 2 }, ImGui.GetColorU32(Vector4.One), title);
+            ImGui.GetWindowDrawList().AddText(rowAt with { Y = rowAt.Y + (MathF.Max(RowHeight, size.Y) - size.Y) / 2 }, ImGui.GetColorU32(Cream), title);
         }
 
         var high = MathF.Max(RowHeight, size.Y);

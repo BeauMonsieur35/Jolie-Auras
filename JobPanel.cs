@@ -344,13 +344,17 @@ public sealed unsafe class JobPanel : IDisposable
         if (!Config.JobPanel || player == null) return;
 
         // Même police, même taille et même habillage que la fenêtre des réglages.
-        font ??= SettingsWindow.MakeFont(19);
-        using var pushed = Fonts.Push(font, 19 * ImGuiHelpers.GlobalScale);
+        font ??= SettingsWindow.MakeFont(20);
+        using var pushed = Fonts.Push(font, 20 * ImGuiHelpers.GlobalScale);
         Ui.PushStyle();
         ImGuiHelpers.ForceNextWindowMainViewport();
         var open = true;
         if (ImGui.Begin("Jobs###jolieaurasjobs", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar))
+        {
+            Ui.Strip();
             DrawRows(current);
+        }
+
         ImGui.End();
         Ui.PopStyle();
 

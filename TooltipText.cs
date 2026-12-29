@@ -13,9 +13,11 @@ public static class TooltipText
     public static readonly Vector4 Heal = new(0.5f, 1f, 0.55f, 1f);
     public static readonly Vector4 Time = new(0.5f, 0.85f, 1f, 1f);
     public static readonly Vector4 Condition = new(0.95f, 0.6f, 1f, 1f);
+    public static readonly Vector4 Gcd = new(0.2f, 0.78f, 0.7f, 1f);
+    public static readonly Vector4 OffGcd = new(0.98f, 0.5f, 0.75f, 1f);
     public static readonly Vector4 Number = new(1f, 0.97f, 0.7f, 1f);
-    private static readonly Vector4 Normal = new(0.88f, 0.88f, 0.88f, 1f);
-    private static readonly Vector4 Title = new(1f, 0.85f, 0.45f, 1f);
+    private static readonly Vector4 Normal = Ui.Cream;
+    private static readonly Vector4 Title = Ui.Gold;
 
     // Une ligne : une phrase (Label vide), ou un nom à gauche et sa valeur à droite.
     public readonly record struct Line(string Label, string Text, Vector4 Color);
@@ -122,7 +124,7 @@ public static class TooltipText
     private static List<Block> parsed = new();
 
     // Dessine toute l'infobulle dans la fenêtre courante. icon : 0 sans image ; tall : icône d'effet, plus haute que large.
-    public static void Card(ImTextureID? icon, bool tall, string name, string kind, IFontHandle? titleFont, IReadOnlyList<(string Label, string Value)> facts, string description, Vector4 edge = default, int thick = 0)
+    public static void Card(ImTextureID? icon, bool tall, string name, string kind, IFontHandle? titleFont, IReadOnlyList<(string Label, string Value)> facts, string description, Vector4 edge = default, int thick = 0, bool? gcd = null)
     {
         if (description != parsedText) (parsedText, parsed) = (description, Parse(description));
 
@@ -183,15 +185,36 @@ public static class TooltipText
             left = size.X + em * 0.65f;
         }
 
-        var big = em * 1.2f;
+        var big = MathF.Round(em * 22 / 18);
         using (titleFont != null ? Fonts.Push(titleFont, big) : null)
         {
             // Un nom trop long élargit l'infobulle plutôt que d'être coupé.
-            width = MathF.Max(width, MathF.Ceiling(left + ImGui.CalcTextSize(name).X));
-            Put(left, kind.Length > 0 ? 0 : (head - ImGui.GetFontSize()) / 2, name, ImGui.GetColorU32(Title));
+            width = MathF.Max(width, MathF.Ceiling(left + ImGui.CalcTextSize(name).X + (gcd == null ? 0 : em)));
+            Put(left, kind.Length > 0 ? 0 : (head - ImGui.GetFontSize()) / 2, name, ImGui.GetColorU32(Ui.Cream));
         }
 
         if (kind.Length > 0) Put(left, big * 1.2f, kind, muted);
+
+        // Coin de couleur en haut à droite : GCD ou oGCD, écrit juste dessous.
+        if (gcd is { } main)
+        {
+            var (tint, word) = main ? (Gcd, "GCD") : (OffGcd, "oGCD");
+            var pad = ImGui.GetStyle().WindowPadding;
+            var corner = origin + new Vector2(width + pad.X, -pad.Y);
+            var side = em * 1.5f;
+            // Sous le liseré, et arrondi comme le coin de la fenêtre.
+            var under = MathF.Max(2, MathF.Round(3 * ImGuiHelpers.GlobalScale));
+            var round = ImGui.GetStyle().WindowRounding;
+            draw.PushClipRect(corner + new Vector2(-side, under), corner + new Vector2(0, side), false);
+            draw.PathClear();
+            draw.PathLineTo(corner - new Vector2(side, 0));
+            draw.PathArcTo(corner + new Vector2(-round, round), round, -MathF.PI / 2, 0, 12);
+            draw.PathLineTo(corner + new Vector2(0, side));
+            draw.PathFillConvex(ImGui.GetColorU32(tint));
+            draw.PopClipRect();
+            Put(width - ImGui.CalcTextSize(word).X, big * 1.2f, word, ImGui.GetColorU32(tint));
+        }
+
         y = head + em * 0.5f;
 
         // Cases, deux par ligne.
@@ -203,7 +226,7 @@ public static class TooltipText
             var (label, value) = facts[i];
             var x = i % 2 * (cell + gap);
             var from = origin + new Vector2(x, y);
-            draw.AddRectFilled(from, from + new Vector2(cell, tallCell), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.06f)));
+            draw.AddRectFilled(from, from + new Vector2(cell, tallCell), ImGui.GetColorU32(Ui.Night(0.13f)), MathF.Round(em * 0.4f));
             var top = y + (tallCell - em) / 2;
             Put(x + em * 0.5f, top, label, muted);
             Put(x + cell - em * 0.5f - ImGui.CalcTextSize(value).X, top, value, ImGui.GetColorU32(Vector4.One));
@@ -216,7 +239,8 @@ public static class TooltipText
             if (b > 0) y += em * 0.4f;
             var x = block.Title.Length > 0 ? MathF.Round(em * 0.7f) : 0;
             var start = y;
-            if (block.Title.Length > 0) Sentence(x, block.Title, Title);
+            if (block.Title.Length > 0)
+                using (Ui.Heading()) Sentence(x, block.Title, Title);
             foreach (var line in block.Lines)
             {
                 if (line.Label.Length == 0) { Sentence(x, line.Text, line.Color); continue; }
@@ -228,7 +252,7 @@ public static class TooltipText
                 y += step;
             }
 
-            if (x > 0) draw.AddRectFilled(origin + new Vector2(0, start), origin + new Vector2(MathF.Max(2, MathF.Round(2 * ImGuiHelpers.GlobalScale)), y - (step - em) / 2), ImGui.GetColorU32(Title with { W = 0.75f }));
+            if (x > 0) draw.AddRectFilled(origin + new Vector2(0, start), origin + new Vector2(MathF.Max(2, MathF.Round(2 * ImGuiHelpers.GlobalScale)), y - (step - em) / 2), ImGui.GetColorU32(Title with { W = 0.35f }));
         }
 
         ImGui.Dummy(new Vector2(width, y - (step - em)));

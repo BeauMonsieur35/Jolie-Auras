@@ -53,6 +53,7 @@ public sealed partial class Overlay
     {
         fonts.Dispose();
         tipFont?.Dispose();
+        tipTitle?.Dispose();
         gray.Dispose();
         bars.Dispose();
         meter.Dispose();
@@ -1377,6 +1378,7 @@ public sealed partial class Overlay
         var state = slot.State;
         var facts = new List<(string, string)>();
         string kind, description;
+        bool? gcd = null;
         if (slot.Entry.IsItem)
         {
             (kind, description) = ("Objet", string.Empty);
@@ -1385,7 +1387,7 @@ public sealed partial class Overlay
         else if (slot.Entry.Kind == Kind.Cooldown)
         {
             (description, var recast) = plugin.Data.Describe(slot.Entry.Kind, state.Id);
-            (kind, var cast, var range, var radius) = plugin.Data.Facts(state.Id);
+            (kind, var cast, var range, var radius, gcd) = plugin.Data.Facts(state.Id);
             if (recast > 0) facts.Add(("Recharge", $"{recast:0.#} s"));
             if (cast > 0) facts.Add(("Incantation", $"{cast:0.##} s"));
             if (state.MpCost > 0) facts.Add(("Coût", $"{state.MpCost} PM"));
@@ -1398,28 +1400,26 @@ public sealed partial class Overlay
             description = plugin.Data.Describe(slot.Entry.Kind, state.Id).Description;
         }
 
-        TipCard(state.IconId, slot.Entry is { IsItem: false, Kind: not Kind.Cooldown }, state.Name, kind, facts, description);
+        TipCard(state.IconId, slot.Entry is { IsItem: false, Kind: not Kind.Cooldown }, state.Name, kind, facts, description, gcd);
     }
 
-    private Dalamud.Interface.ManagedFontAtlas.IFontHandle? tipFont;
-    private int tipFontSize;
+    private Dalamud.Interface.ManagedFontAtlas.IFontHandle? tipFont, tipTitle;
 
     // Fenêtre de l'infobulle, la même pour les icônes et pour les buffs et débuffs.
-    private void TipCard(uint icon, bool tall, string name, string kind, IReadOnlyList<(string, string)> facts, string description)
+    private void TipCard(uint icon, bool tall, string name, string kind, IReadOnlyList<(string, string)> facts, string description, bool? gcd = null)
     {
         Ui.PushStyle();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12) * ImGuiHelpers.GlobalScale);
         ImGui.BeginTooltip();
-        // Le nom est un peu plus grand que le texte.
-        var points = (int)MathF.Round(ImGui.GetFontSize() * 1.2f / ImGuiHelpers.GlobalScale);
-        if (tipFont == null || tipFontSize != points)
-        {
-            tipFont?.Dispose();
-            (tipFont, tipFontSize) = (SettingsWindow.MakeFont(points), points);
-        }
+        Ui.Strip();
+        tipFont ??= SettingsWindow.MakeFont(18);
+        tipTitle ??= SettingsWindow.MakeFont(22, true);
+        Ui.HeadFont ??= SettingsWindow.MakeFont(Ui.HeadSize, true);
+        var text = Fonts.Push(tipFont, 18 * ImGuiHelpers.GlobalScale);
 
-        TooltipText.Card(icon == 0 ? null : Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, tall, name, kind, tipFont, facts, description,
-            Config.TipOutlineColor, Config.TipOutline ? Config.TipOutlineWidth : 0);
+        TooltipText.Card(icon == 0 ? null : Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, tall, name, kind, tipTitle, facts, description,
+            Config.TipOutlineColor, Config.TipOutline ? Config.TipOutlineWidth : 0, gcd);
+        text.Dispose();
         ImGui.EndTooltip();
         ImGui.PopStyleVar();
         Ui.PopStyle();
