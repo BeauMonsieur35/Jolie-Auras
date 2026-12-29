@@ -92,7 +92,8 @@ public sealed partial class Overlay
 
             if (icon is < 71000 or >= 72000) other = true;
             if (!name && config.MarkerQuest) quests.Add(icon);
-            if (name && config.ShowMarker && config.MarkerRank) badges.Add(icon);
+            // Statut d'un joueur (novice, mentor...) resté sur une nameplate que le jeu réutilise : pas pour un ennemi.
+            if (name && config.ShowMarker && config.MarkerRank && (icon is < 61500 or >= 61600)) badges.Add(icon);
         }
 
         if (fate == 0 && raw->FateId != 0) fate = FateIcon;

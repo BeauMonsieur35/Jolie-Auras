@@ -54,7 +54,8 @@ public sealed class PeopleConfig
     public int StatusSize { get; set; } = 24;
     // Quêtes et services, au-dessus du nom.
     public bool ShowMarker { get; set; } = true;
-    public int MarkerSize { get; set; } = 40;
+    // 100 : comme le jeu.
+    public int QuestSize { get; set; } = 100;
 
     public bool ShowBar { get; set; } = true;
     public bool HurtOnly { get; set; } = true;
@@ -182,6 +183,8 @@ public sealed partial class Overlay
             }
 
             if (gameBadges.TryGetValue((nint)raw, out var badge)) (person.Marker, person.Status) = ((uint)Math.Max(0, badge.Marker), (uint)Math.Max(0, badge.Name));
+            // Le jeu réutilise ses nameplates : un PNJ peut garder l'icône du joueur d'avant (novice, mentor...).
+            if (!person.Player) person.Status = 0;
             if (thing is ICharacter one)
             {
                 person.Level = one.Level;
@@ -262,8 +265,10 @@ public sealed partial class Overlay
 
         if (config.ShowMarker && person.Marker != 0)
         {
-            var side = Snap(config.MarkerSize * scale);
-            var at = new Vector2(Snap(min.X + (size.X - side) / 2), Snap(top - side - 2 * scale));
+            // Même proportion que le jeu : un simple anneau d'objectif reste plus petit qu'une quête à prendre.
+            var (from, to) = ArtOf(person.Marker);
+            var side = Snap(config.QuestSize * scale * Math.Clamp((to.X - from.X) / 0.75f, 0.3f, 1.2f));
+            var at = new Vector2(Snap(min.X + (size.X - side) / 2), Snap(top - side - 8 * scale));
             DrawArt(draw, person.Marker, at, side);
             top = at.Y;
         }
@@ -360,7 +365,7 @@ public sealed partial class SettingsWindow
             Ui.EndCard();
             if (TogCard("Icône de statut", c.ShowStatus, v => c.ShowStatus = v, "Mentor, absent, jeu de rôle, déconnecté...")) Num("Taille", c.StatusSize, 8, 100, v => c.StatusSize = v);
             Ui.EndCard();
-            if (TogCard("Quêtes et services", c.ShowMarker, v => c.ShowMarker = v, "L'icône au-dessus des PNJ.")) Num("Taille", c.MarkerSize, 8, 150, v => c.MarkerSize = v);
+            if (TogCard("Quêtes et services", c.ShowMarker, v => c.ShowMarker = v, "L'icône au-dessus des PNJ.")) Num("Taille", c.QuestSize, 8, 200, v => c.QuestSize = v);
             Ui.EndCard();
         }
         else
