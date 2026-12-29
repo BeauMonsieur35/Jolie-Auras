@@ -34,12 +34,6 @@ public sealed partial class SettingsWindow
 
         var em = ImGui.GetFontSize();
         Ui.Row("##barre");
-        if (bar != null)
-        {
-            if (Ui.PlaceButton("Gérer la jauge")) ImGui.OpenPopup("gerer");
-            ManageBar(bar);
-        }
-
         Ui.FromLeft = true;
         Ui.List(plugin.Data.JobName(job), () => JobList(job, true, 0, id => barJob = (int)id), em * 11, "job");
         if (bar != null)
@@ -61,7 +55,13 @@ public sealed partial class SettingsWindow
             ImGui.EndPopup();
         }
 
-        if (bar != null && DeleteButton()) { later = () => plugin.Bars.Remove(bar); selectedBar = null; }
+        if (bar != null)
+        {
+            if (DeleteButton()) { later = () => plugin.Bars.Remove(bar); selectedBar = null; }
+            if (OnButton(bar.Enabled)) { bar.Enabled = !bar.Enabled; touched = true; }
+            if (Ui.PlaceButton("Dupliquer")) CopyBar(bar);
+        }
+
         Ui.EndRow();
         if (bar == null) { Ui.Note("Aucune jauge pour ce job."); return; }
         Ui.Gap();
@@ -71,25 +71,12 @@ public sealed partial class SettingsWindow
         ImGui.PopID();
     }
 
-    private void ManageBar(TrackerBar bar)
+    private void CopyBar(TrackerBar bar)
     {
-        if (!ImGui.BeginPopup("gerer")) return;
-        var name = bar.Name;
-        ImGui.SetNextItemWidth(ImGui.GetFontSize() * 13);
-        if (ImGui.InputTextWithHint("##nom", "Nom de la jauge", ref name, 40)) { bar.Name = name; touched = true; }
-        if (ImGui.IsItemDeactivated() && ImGui.IsKeyPressed(ImGuiKey.Enter)) ImGui.CloseCurrentPopup();
-        if (ImGui.MenuItem(bar.Enabled ? "Désactiver" : "Activer")) { bar.Enabled = !bar.Enabled; touched = true; }
-        if (ImGui.MenuItem("Dupliquer"))
-        {
-            var copy = TrackerBar.CopyAll(new[] { bar })[0];
-            copy.Position = bar.Position + new Vector2(0, (bar.AsShapes ? bar.ShapeSize : bar.Height) + 6);
-            later = () => plugin.Bars.Add(copy);
-            selectedBar = copy.Key;
-        }
-
-        if (ImGui.MenuItem("Copier son style aux autres jauges du job")) CopyBarStyle(bar);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Taille, forme, contour, fond, texture et texte. Jamais la couleur, ni ce que la jauge suit.");
-        ImGui.EndPopup();
+        var copy = TrackerBar.CopyAll(new[] { bar })[0];
+        copy.Position = bar.Position + new Vector2(0, (bar.AsShapes ? bar.ShapeSize : bar.Height) + 6);
+        later = () => plugin.Bars.Add(copy);
+        selectedBar = copy.Key;
     }
 
     private void CopyBarStyle(TrackerBar bar)
@@ -116,6 +103,8 @@ public sealed partial class SettingsWindow
     {
         Ui.Split();
         Ui.Card("Suivi");
+        var name = bar.Name;
+        if (Ui.Input("Nom", ref name, "Automatique", 40)) { bar.Name = name; touched = true; }
         Ui.Row("Suivre");
         // Les anciennes barres (action, effet, points de vie) gardent ce qu'elles suivent.
         Ui.List(bar.Source switch
@@ -135,11 +124,17 @@ public sealed partial class SettingsWindow
             if (bar.Kind != Kind.Cooldown) Num("Durée maximale", bar.MaxDuration, 0, 120, v => bar.MaxDuration = v, "De l'effet, pour savoir quand la barre est pleine. 0 : automatique.", "%d s");
         }
 
+        if (plugin.Bars.Any(b => b.JobId == bar.JobId && b != bar))
+        {
+            Ui.Row("Copier le style", "Taille, forme, contour, fond, texture et texte. Jamais la couleur, ni ce que la jauge suit.");
+            if (Ui.PlaceButton("Vers les autres jauges")) CopyBarStyle(bar);
+            Ui.EndRow();
+        }
+
         Ui.EndCard();
 
         DrawBarAnchor(bar);
         Ui.Card("Quand l'afficher");
-        Tog("Affichée", bar.Enabled, v => bar.Enabled = v);
         if (bar.Source is BarSource.Action or BarSource.Gauge)
             Tog("Masquer si vide", bar.HideWhenIdle, v => bar.HideWhenIdle = v, "Quand il n'y a rien à suivre : effet absent, action prête, jauge vide.");
         Tog("En combat seulement", bar.CombatOnly, v => bar.CombatOnly = v);

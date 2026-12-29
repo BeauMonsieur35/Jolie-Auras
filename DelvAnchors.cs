@@ -59,8 +59,20 @@ public static class DelvAnchors
     // Rectangle de l'élément à l'écran, ou nul s'il est introuvable.
     public static (Vector2 Pos, Vector2 Size)? Find(int index, Vector2 screen)
     {
-        if (index <= 0 || index >= Elements.Length) return null;
-        var json = Load(Elements[index].File);
+        return index <= 0 || index >= Elements.Length ? null : Find(Elements[index].File, screen);
+    }
+
+    // Point de départ d'un élément sans taille propre (listes).
+    public static Vector2? Origin(string file, Vector2 screen)
+    {
+        if (Load(file) is not { } json || json["Position"] == null) return null;
+        var hud = Load("Misc/HUD Options.json");
+        return screen / 2 + Vector(json["Position"]) + (hud?.Value<bool?>("UseGlobalHudShift") == true ? Vector(hud["HudOffset"]) : Vector2.Zero);
+    }
+
+    public static (Vector2 Pos, Vector2 Size)? Find(string file, Vector2 screen)
+    {
+        var json = Load(file);
         if (json?["Position"] == null || json["Size"] == null) return null;
 
         var size = Vector(json["Size"]);

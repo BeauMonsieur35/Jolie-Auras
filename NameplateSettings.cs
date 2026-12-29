@@ -156,7 +156,7 @@ public sealed partial class SettingsWindow
                 }
 
                 if (c.ShowName && c.ShowLevel) Text("level", c.Level!);
-                Check("Badges de quête, d'ALÉA et de bestiaire", c.ShowMarker, v => c.ShowMarker = v);
+                Check("Badges d'ALÉA et de bestiaire", c.ShowMarker, v => c.ShowMarker = v);
                 if (Check("Pourcentage de vie", c.ShowPercent, v => c.ShowPercent = v)) Text("percent", c.Percent!);
                 if (Check("Valeur de la vie", c.ShowValue, v => c.ShowValue = v))
                 {

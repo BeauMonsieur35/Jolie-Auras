@@ -184,6 +184,10 @@ public sealed partial class Overlay
                 return new Piece(Whole((last.Position, new Vector2(Math.Clamp(last.IconSize, 16, 200) * scale))), last.Position, p => last.Position = p);
             case "sortpret" when Config.SpellReady is { Enabled: true } ready:
                 return new Piece(Whole((ReadyPlace(ready), ReadySize(ready))), ReadyPlace(ready), p => ready.Position = p);
+            case "experience" when Config.ExpBar is { Enabled: true, Position: { } spot } exp:
+                return new Piece(Whole((spot, ExpSize(exp))), spot, p => exp.Position = p);
+            case "inimitie" when Config.EnemyList is { Enabled: true } foes:
+                return new Piece(Whole((foes.Position, new Vector2(foes.Width, foes.Height) * scale)), foes.Position, p => foes.Position = p);
             case "cooldowns" when Config.Cooldowns is { Enabled: true } tracker && cdBlock.X > 0:
                 return new Piece(Whole((tracker.Position, cdBlock)), tracker.Position, p => tracker.Position = p);
             case "rappels":
@@ -231,7 +235,9 @@ public sealed partial class Overlay
         if (Config.GcdBar.Enabled) list.Add(("gcdbar", "GCD"));
         if (Config.LastCast.Enabled) list.Add(("lastcast", "Dernier sort utilisé"));
         if (Config.SpellReady.Enabled) list.Add(("sortpret", "Sort prêt"));
-        if (Config.Cooldowns is { Enabled: true, Anchored: false }) list.Add(("cooldowns", "Cooldown tracker"));
+        if (Config.ExpBar.Enabled) list.Add(("experience", "Barre d'expérience"));
+        if (Config.EnemyList.Enabled) list.Add(("inimitie", "Liste d'inimitié"));
+        if (Config.Cooldowns is { Enabled: true, Anchored: false }) list.Add(("cooldowns", "Tracker libre"));
         list.Add(("rappels", "Rappels"));
         if (Config.BossBars.Enabled) list.Add(("boss", "Chronologie des boss"));
         for (var i = 0; i < 4; i++) if (Config.Auras.Enabled && Config.Auras.Block(i) is { Show: true, InFrame: false }) list.Add(("effets" + i, AuraNames[i]));

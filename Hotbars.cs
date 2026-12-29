@@ -23,7 +23,7 @@ public sealed unsafe class Hotbars : IDisposable
     // Cadres du jeu remplacés par ceux de JolieAuras : groupe, cible (en un ou plusieurs morceaux) focalisation, et barre de PV et de PM.
     private const int FrameKey = 101;
     private static readonly string[] FrameAddons = { "_PartyList", "_TargetInfo", "_TargetInfoMainTarget", "_TargetInfoBuffDebuff", "_TargetInfoCastBar", "_FocusTargetInfo", "_ParameterWidget", "_AllianceList1", "_AllianceList2",
-        "_Status", "_StatusCustom0", "_StatusCustom1", "_StatusCustom2", "_StatusCustom3" };
+        "_Status", "_StatusCustom0", "_StatusCustom1", "_StatusCustom2", "_StatusCustom3", "_EnemyList", "_Exp" };
 
     public Hotbars() => Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, FrameAddons, KeepHidden);
 
@@ -67,6 +67,13 @@ public sealed unsafe class Hotbars : IDisposable
             if (FrameAddons[i].StartsWith("_Status"))
             {
                 Apply(FrameKey + i, Find(FrameAddons[i]), mine ? BarMode.Never : BarMode.Normal, editing, combat);
+                continue;
+            }
+
+            if (FrameAddons[i] is "_EnemyList" or "_Exp")
+            {
+                var ours = FrameAddons[i] == "_Exp" ? config.ExpBar is { Enabled: true, HideGame: true } : config.EnemyList is { Enabled: true, HideGame: true } && !Plugin.ClientState.IsPvP;
+                Apply(FrameKey + i, Find(FrameAddons[i]), ours ? BarMode.Never : BarMode.Normal, editing, combat);
                 continue;
             }
 

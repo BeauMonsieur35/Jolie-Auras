@@ -46,7 +46,7 @@ public sealed class CdConfig
     public bool Preview { get; set; }
     public bool PreviewFull { get; set; }
 
-    // Place : accroché aux cadres de groupe de DelvUI, ou bloc libre.
+    // Sur les cadres du groupe, ou « Tracker libre » : une liste des joueurs avec leurs sorts.
     public bool Anchored { get; set; } = true;
     public Side Side { get; set; } = Side.Below;
     public Align Align { get; set; } = Align.Start;
@@ -56,7 +56,8 @@ public sealed class CdConfig
     public bool ShowNames { get; set; } = true;
     public int NameSize { get; set; } = 18;
     public CdText? NameText { get; set; }
-    public CdText Names() => NameText ??= new CdText { Font = "Axis", Points = NameSize };
+    public CdText Names() => NameText ??= new CdText { Font = Fonts.Expressway, Points = NameSize };
+    public bool ShowJob { get; set; } = true;
     public int RowGap { get; set; } = 6;
 
     // Accroché à DelvUI : un sort actif monte au milieu de la barre de vie, et revient dans sa rangée pour la recharge.
@@ -357,9 +358,9 @@ public sealed class CooldownBook : IDisposable
     // Aperçu : un faux groupe dont les sorts tournent en boucle.
     public static readonly uint[] PreviewJobs = { 19, 24, 38, 34, 21, 28, 35, 30 };
 
-    public List<Member> PreviewMembers(uint first)
+    public List<Member> PreviewMembers(uint first, bool full)
     {
-        var jobs = PreviewJobs.Where(j => j != first).Prepend(first).Take(Config.PreviewFull ? 8 : 4);
+        var jobs = PreviewJobs.Where(j => j != first).Prepend(first).Take(full ? 8 : 4);
         return jobs.Select((job, i) => new Member((uint)i + 1, plugin.Data.JobName(job), job, 100, i == 0)).ToList();
     }
 
@@ -425,20 +426,36 @@ public sealed partial class Overlay
         if (!config.Enabled) return;
         // Toujours tenu à jour : la détection des sorts s'en sert.
         var members = cooldownBook.Members();
-        var preview = config.Preview;
+        // Déverrouillé : toujours un exemple, comme les autres éléments.
+        // L'aperçu s'arrête avec les réglages : en jeu, seulement les vraies recharges.
+        var preview = (config.Preview && plugin.Settings.IsOpen) || !Config.Locked;
         if (!preview)
         {
-            if (immersed && Config.Locked) return;
+            if (immersed) return;
             if (members.Count <= 1 && !config.ShowSolo) return;
-            if (Config.Locked && config.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat]) return;
-            if (Config.Locked && config.DutyOnly && !Plugin.Condition[ConditionFlag.BoundByDuty]) return;
+            if (config.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat]) return;
+            if (config.DutyOnly && !Plugin.Condition[ConditionFlag.BoundByDuty]) return;
         }
-        else members = cooldownBook.PreviewMembers(plugin.Settings.CooldownJob);
 
         var viewport = ImGui.GetMainViewport();
         var scale = ImGuiHelpers.GlobalScale;
-        if (config.Anchored && Config.PartyFrames.Enabled) members = PartyOrder(Config.PartyFrames, members, m => m.Job, m => m.Self);
-        var frames = !config.Anchored ? null : Config.PartyFrames.Enabled ? PartySpots(Config.PartyFrames, members.Count) : DelvAnchors.PartyFrames(members.Count, viewport.Size);
+        List<(Vector2 Pos, Vector2 Size)>? frames = null;
+        if (config.Anchored && Config.PartyFrames.Enabled)
+        {
+            // Les cadres tels qu'ils viennent d'être dessinés : chaque icône va sur celui de son joueur, jamais sur une place calculée à part.
+            if (partyPlaces.Count == 0) return;
+            members = partyPlaces.Select(p => p.Member).ToList();
+            frames = partyPlaces.Select(p => (p.Pos, p.Size)).ToList();
+            preview |= partySample;
+        }
+        else
+        {
+            if (preview) members = cooldownBook.PreviewMembers(plugin.Settings.CooldownJob, config.PreviewFull);
+            if (config.Anchored) frames = DelvAnchors.PartyFrames(members.Count, viewport.Size);
+        }
+
+        // Ancien réglage : la liste libre ne suit plus d'autre élément.
+        if (Config.Links?.Remove("cooldowns") == true) plugin.Save();
 
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);
@@ -451,16 +468,15 @@ public sealed partial class Overlay
             var step = (config.IconSize + config.Spacing) * scale;
             var perLine = Math.Max(1, config.PerLine);
             var free = viewport.Pos + config.Position;
-            var names = 0f;
+            // Liste : icône du job, nom, puis les sorts, tous alignés.
+            var portrait = frames == null && config.ShowJob ? icon + 6 * scale : 0;
+            var names = portrait;
             if (frames == null && config.ShowNames)
                 using (fonts.Push(config.Names().Font, GameFontFamily.Axis, Math.Clamp(config.Names().Points, 8, 80), Config.ExpresswayPath))
-                    names = members.Max(m => ImGui.CalcTextSize(m.Name).X) + 8 * scale;
+                    names += members.Max(m => ImGui.CalcTextSize(m.Name).X) + 10 * scale;
 
             var onBar = frames != null && config.ActiveOnBar;
-            var fraction = config.Align switch { Align.Center => 0.5f, Align.End => 1f, _ => 0f };
-            // Bloc libre : les rangées s'alignent sur la plus longue possible.
-            var most = members.Where(m => m.Job != 0).Select(m => cooldownBook.Shown(m.Job, m.Level).Count).DefaultIfEmpty(0).Max();
-            var full = Math.Min(perLine, most) * step - config.Spacing * scale;
+            var fraction = frames == null ? 0 : config.Align switch { Align.Center => 0.5f, Align.End => 1f, _ => 0f };
             var top = free.Y;
             var widest = 0f;
             for (var i = 0; i < members.Count; i++)
@@ -479,12 +495,18 @@ public sealed partial class Overlay
 
                 if (frames == null)
                 {
-                    if (list.Count == 0 && config.Visibility != 0) { top += height + config.RowGap * scale; continue; }
+                    // Rien à suivre pour ce job : pas de ligne.
+                    if (all.Count == 0) continue;
+                    var row = new Vector2(MathF.Round(free.X), MathF.Round(top));
+                    if (covers.Any(c => row.X < c.Max.X && row.X + names > c.Min.X && row.Y < c.Max.Y && row.Y + icon > c.Min.Y)) { top += height + config.RowGap * scale; continue; }
+                    widest = MathF.Max(widest, names);
+                    if (config.ShowJob && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62000 + member.Job), out var badge))
+                        ImGui.GetWindowDrawList().AddImage(badge.GetWrapOrEmpty().Handle, row, row + new Vector2(MathF.Round(icon)));
                     if (config.ShowNames)
                         using (fonts.Push(config.Names().Font, GameFontFamily.Axis, Math.Clamp(config.Names().Points, 8, 80), Config.ExpresswayPath))
                         {
                             var named = config.Names();
-                            Outlined(new Vector2(free.X + named.X, top + MathF.Round((icon - ImGui.GetTextLineHeight()) / 2) + named.Y), member.Name, named.OutlineColor, named.Outline ? named.OutlineWidth : 0, named.Color);
+                            Outlined(new Vector2(free.X + portrait + named.X, top + MathF.Round((icon - ImGui.GetTextLineHeight()) / 2) + named.Y), member.Name, named.OutlineColor, named.Outline ? named.OutlineWidth : 0, named.Color);
                         }
                 }
                 else if (i >= frames.Count) break;
@@ -497,7 +519,7 @@ public sealed partial class Overlay
                     var inLine = Math.Min(perLine, list.Count - line * perLine);
                     var width = inLine * step - config.Spacing * scale;
                     Vector2 at;
-                    if (frames == null) at = new Vector2(free.X + names, top) + Slide(member.Id, list[k].Info.Id, new Vector2((full - width) * fraction + column * step, line * step));
+                    if (frames == null) at = new Vector2(free.X + names, top) + Slide(member.Id, list[k].Info.Id, new Vector2(column * step, line * step));
                     else
                     {
                         var (pos, size) = frames[i];

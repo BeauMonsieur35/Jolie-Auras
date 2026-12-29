@@ -406,6 +406,12 @@ public sealed partial class Overlay
         public bool Dead, Raised, Hostile, IsTarget, Far, Player, Away, Leader;
         public Vector4 Color, BorderColor, NameColor;
         public float BorderWidth;
+        // Groupe : à qui est ce cadre, pour le cooldown tracker.
+        public CooldownBook.Member Member;
+        // Liste d'inimitié.
+        public int Threat;
+        public string Letter = string.Empty;
+        public uint Sign;
         public List<PlateEffect> Buffs = new(), Debuffs = new();
         public (string Name, uint Icon, float Now, float Total, bool Interruptible)? Cast;
     }
@@ -444,7 +450,7 @@ public sealed partial class Overlay
         };
     }
 
-    // Membres dans l'ordre des cadres. À rôle égal, l'ordre du jeu. Sert aussi au cooldown tracker : les icônes suivent leur cadre.
+    // Membres dans l'ordre des cadres. À rôle égal, l'ordre du jeu.
     private List<T> PartyOrder<T>(PartyFrameConfig config, IEnumerable<T> members, Func<T, uint> job, Func<T, bool> self)
     {
         if (!config.SortRoles) return members.ToList();
@@ -471,7 +477,7 @@ public sealed partial class Overlay
         return first.Concat(second).ToList();
     }
 
-    // Place de chaque membre, dans l'écran : sert aussi au cooldown tracker.
+    // Place de chaque membre, dans l'écran.
     private List<(Vector2 Pos, Vector2 Size)> PartySpots(PartyFrameConfig config, int count)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -554,6 +560,7 @@ public sealed partial class Overlay
         if (!Config.TargetsStyled) StyleTargets(viewport.Size);
         if (Config.AllFrames == null) ShareFrames();
         ReadHeals(player);
+        partyPlaces.Clear();
         if (party.Enabled && FrameWanted(party)) Team("groupe", party, ReadParty(party, player), ref partyDrag);
         for (var i = 0; i < 2; i++)
         {
@@ -567,6 +574,8 @@ public sealed partial class Overlay
         void Team(string id, PartyFrameConfig party, List<FrameUnit> units, ref Vector2? drag)
         {
             var spots = PartySpots(party, units.Count);
+            if (id == "groupe")
+                for (var i = 0; i < units.Count; i++) partyPlaces.Add((units[i].Member, spots[i].Pos, spots[i].Size));
             if (!Config.Locked && units.Count > 0) SampleEffects(party, units[0]);
             DrawFrameList(id, party, units, spots, covers, ref under);
             if (!Config.Locked && spots.Count > 0)
@@ -584,6 +593,7 @@ public sealed partial class Overlay
         Single("cible", Config.TargetFrame, target, ref targetDrag);
         Single("cibledecible", Config.TargetTargetFrame, TargetOf(target), ref targetTargetDrag);
         Single("focus", Config.FocusFrame, Plugin.Targets.FocusTarget, ref focusDrag);
+        DrawEnemyList(player, covers, ref under);
         hovered = under;
         (overFrame, overFrameNow) = (overFrameNow, string.Empty);
 
@@ -826,12 +836,24 @@ public sealed partial class Overlay
         _ => false,
     });
 
+    // Cadres du groupe à l'écran, avec leur joueur. Exemple : le faux groupe des réglages.
+    private readonly List<(CooldownBook.Member Member, Vector2 Pos, Vector2 Size)> partyPlaces = new();
+    private bool partySample;
+
     private unsafe List<FrameUnit> ReadParty(PartyFrameConfig config, IBattleChara player)
     {
-        if (!Config.Locked)
-            return PartyOrder(config, CooldownBook.PreviewJobs.Take(config.PreviewFour ? 4 : 8).Select((job, i) => (Job: job, Index: i)), m => m.Job, m => m.Index == 0)
-                .Select(m => SampleUnit(config, player, m.Index, m.Job, false)).ToList();
         var members = cooldownBook.Members();
+        // L'aperçu du cooldown tracker a besoin de cadres : un faux groupe quand je suis seul.
+        var tracker = Config.Cooldowns is { Enabled: true, Anchored: true, Preview: true } && plugin.Settings.IsOpen;
+        partySample = !Config.Locked || (tracker && members.Count <= 1 && !config.ShowSolo);
+        if (partySample)
+            return PartyOrder(config, cooldownBook.PreviewMembers(tracker ? plugin.Settings.CooldownJob : CooldownBook.PreviewJobs[0], !Config.Locked ? !config.PreviewFour : Config.Cooldowns.PreviewFull), m => m.Job, m => m.Self)
+                .Select(m =>
+                {
+                    var unit = SampleUnit(config, player, (int)m.Id - 1, m.Job, false);
+                    unit.Member = m;
+                    return unit;
+                }).ToList();
         if (members.Count <= 1 && !config.ShowSolo) return new List<FrameUnit>();
 
         var chased = Chased();
@@ -845,13 +867,13 @@ public sealed partial class Overlay
             if (there != null && there.Address != nint.Zero)
             {
                 var unit = ReadUnit(config, there, player, chased);
-                (unit.Index, unit.Leader) = (i, member.Leader);
+                (unit.Index, unit.Leader, unit.Member) = (i, member.Leader, member);
                 units.Add(unit);
                 continue;
             }
 
             // Trop loin pour être visible : seulement ce que donne la liste d'équipe.
-            var far = new FrameUnit { Index = i, Name = member.Name, Job = member.Job, Level = member.Level, Far = true, Player = true, Away = true, Leader = member.Leader };
+            var far = new FrameUnit { Index = i, Name = member.Name, Job = member.Job, Level = member.Level, Far = true, Player = true, Away = true, Leader = member.Leader, Member = member };
             for (var k = 0; group != null && k < group->MemberCount; k++)
             {
                 ref var known = ref group->PartyMembers[k];
@@ -890,7 +912,7 @@ public sealed partial class Overlay
         if (Shared.ShowHeals) (unit.MyHeal, unit.OtherHeal) = comingHeals.GetValueOrDefault(thing.EntityId);
         unit.Dead = chara.IsDead || (unit.MaxHp > 0 && unit.Hp <= 0);
         // Attaquable (action 7 : attaque automatique).
-        unit.Hostile = !unit.Player && ActionManager.CanUseActionOnTarget(7, (GameObjectStruct*)thing.Address);
+        unit.Hostile = config is EnemyListConfig || !unit.Player && ActionManager.CanUseActionOnTarget(7, (GameObjectStruct*)thing.Address);
         if (chara.IsCasting && chara.TotalCastTime > 0)
         {
             var (name, icon) = CastLook(new Cast((byte)chara.CastActionType, chara.CastActionId, 0, 0, 0));
@@ -1101,6 +1123,7 @@ public sealed partial class Overlay
         DrawFrameEffects(config, unit, min, size, mana, scale);
         // Barre de la cible affichée à part : pas deux fois.
         if (config.ShowCast && unit.Cast is { } cast && !(config == Config.TargetFrame && Config.TargetCast.Enabled)) DrawFrameCast(config, cast, source, min, max, scale);
+        if (config is EnemyListConfig foes) DrawEnemyMarks(foes, unit, min, size, scale);
     }
 
     // Au milieu du cadre : tête de mort, ou ange si la résurrection attend.

@@ -149,20 +149,22 @@ public sealed partial class SettingsWindow
     {
         var c = Config.Cooldowns;
         Ui.Split();
+        var free = !c.Anchored;
+        var found = !free && (Config.PartyFrames.Enabled || DelvAnchors.PartyFrames(4, ImGui.GetMainViewport().Size) != null);
         Ui.Card("Emplacement");
-        Seg("Aperçu", new[] { "Non", "Groupe", "8 joueurs" }, !c.Preview ? 0 : c.PreviewFull ? 2 : 1, v => { c.Preview = v > 0; if (v > 0) c.PreviewFull = v == 2; });
-        Tog("Ancrer aux cadres", c.Anchored, v => c.Anchored = v, "Accroche les icônes aux cadres de groupe : ceux de JolieAuras s'ils sont activés, sinon ceux de DelvUI. Sinon : un bloc libre, à déplacer à la souris une fois déverrouillé.");
-        var found = c.Anchored && (Config.PartyFrames.Enabled || DelvAnchors.PartyFrames(4, ImGui.GetMainViewport().Size) != null);
-        if (c.Anchored && !found) Ui.Note("Cadres de groupe introuvables : le bloc libre est utilisé.", new Vector4(1f, 0.6f, 0.3f, 1));
+        Tog("Tracker libre", free, v => c.Anchored = !v, "Une petite liste à part : icône du job, nom du joueur et ses sorts. Déverrouille pour la déplacer à la souris.\nSinon, les icônes sont sur le cadre de chaque joueur du groupe.");
+        Seg("Aperçu", new[] { "Non", "Groupe", "8 joueurs" }, !c.Preview ? 0 : c.PreviewFull ? 2 : 1, v => { c.Preview = v > 0; if (v > 0) c.PreviewFull = v == 2; }, "Faux groupe, tant que les réglages sont ouverts.");
+        if (!free && !found) Ui.Note("Cadres du groupe introuvables : la liste libre est utilisée.", new Vector4(1f, 0.6f, 0.3f, 1));
         if (found || Ui.Collecting)
         {
+            Pick("Côté", CdSides, Math.Max(0, Array.IndexOf(CdSideValues, c.Side)), v => c.Side = CdSideValues[v]);
             Num("Décalage X", c.OffsetX, -300, 300, v => c.OffsetX = v);
             Num("Décalage Y", -c.OffsetY, -300, 300, v => c.OffsetY = -v);
-            Pick("Côté", CdSides, Math.Max(0, Array.IndexOf(CdSideValues, c.Side)), v => c.Side = CdSideValues[v]);
         }
 
         if (!found)
         {
+            Tog("Icône du job", c.ShowJob, v => c.ShowJob = v);
             Ui.Row("Nom des joueurs");
             var names = c.ShowNames;
             if (Ui.Switch(ref names)) { c.ShowNames = names; touched = true; }
@@ -172,14 +174,13 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
-        if (!found) LinkCard("cooldowns");
 
         Ui.Card("Icônes");
         Num("Taille", c.IconSize, 14, 80, v => c.IconSize = v);
         Num("Écart", c.Spacing, 0, 20, v => c.Spacing = v);
         Num("Par ligne", c.PerLine, 1, 20, v => c.PerLine = v);
         // Sur les côtés d'un cadre, les icônes se rangent toujours contre lui.
-        if (!found || c.Side is Side.Below or Side.Above) Seg("Alignement", new[] { "Gauche", "Centre", "Droite" }, Math.Max(0, Array.IndexOf(CdAlignValues, c.Align)), v => c.Align = CdAlignValues[v]);
+        if (Ui.Collecting || (found && c.Side is Side.Below or Side.Above)) Seg("Alignement", new[] { "Gauche", "Centre", "Droite" }, Math.Max(0, Array.IndexOf(CdAlignValues, c.Align)), v => c.Align = CdAlignValues[v]);
         Tog("Resserrer", c.Collapse, v => c.Collapse = v, "Les icônes restantes prennent la place de celles qui disparaissent.");
         Ui.EndCard();
 
@@ -391,10 +392,18 @@ public sealed partial class SettingsWindow
                 TextCard("Texte de vie 1", c.ShowPercent, v => c.ShowPercent = v, TextTags.Life, c.PercentShown, v => c.PercentTag = v, c.Percent!, c.PercentAlign, v => c.PercentAlign = v);
                 TextCard("Texte de vie 2", c.ShowValue, v => c.ShowValue = v, TextTags.Life, c.ValueShown, v => c.ValueTag = v, c.Value!, c.ValueAlign, v => c.ValueAlign = v);
                 TextCard("Cible de l'ennemi", c.ShowVictim, v => c.ShowVictim = v, TextTags.All, c.VictimTag ?? "[cible]", v => c.VictimTag = v, c.Victim, c.VictimAlign, v => c.VictimAlign = v);
+                if (TogCard("Quêtes", c.MarkerQuest, v => c.MarkerQuest = v, "L'icône d'objectif de quête, au-dessus de l'ennemi."))
+                {
+                    Num("Taille", c.QuestSize, 8, 150, v => c.QuestSize = v);
+                    Num("Décalage X", c.QuestX, -300, 300, v => c.QuestX = v);
+                    Num("Décalage Y", -c.QuestY, -300, 300, v => c.QuestY = -v);
+                }
+
+                Ui.EndCard();
                 if (TogCard("Badges", c.ShowMarker, v => c.ShowMarker = v, "Petites icônes qui montrent que l'ennemi sert à quelque chose."))
                 {
-                    Tog("Quête", c.MarkerQuest, v => c.MarkerQuest = v, "Et les autres icônes que le jeu met sur l'ennemi.");
                     Tog("ALÉA", c.MarkerFate, v => c.MarkerFate = v);
+                    Tog("Rang", c.MarkerRank, v => c.MarkerRank = v, "L'icône que le jeu met devant le nom de l'ennemi.");
                     Tog("Bestiaire", c.MarkerHunt, v => c.MarkerHunt = v, "Ennemi qu'il te reste à vaincre : page en cours de ta classe ou de ta grande compagnie.");
                     Num("Taille", c.MarkerSize, 8, 100, v => c.MarkerSize = v);
                     FramePlacing(c.MarkerPlace ?? FramePlace.Above, v => c.MarkerPlace = v, c.MarkerAlign, v => c.MarkerAlign = v);

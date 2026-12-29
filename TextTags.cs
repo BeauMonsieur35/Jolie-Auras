@@ -169,7 +169,7 @@ public sealed partial class SettingsWindow
 {
     // Carte complète d'un texte : la même pour les nameplates, les cadres et leurs incantations.
     private void TextCard(string title, bool on, Action<bool> set, (string Label, string Tag)[] choices, string tag, Action<string> setTag, CdText style, Align align, Action<Align> setAlign,
-        string help = "", FramePlace? place = null, Action<FramePlace>? setPlace = null, Action? more = null)
+        string help = "", FramePlace? place = null, Action<FramePlace>? setPlace = null, Action? more = null, string tagHelp = TextTags.Help)
     {
         if (TogCard(title, on, set, help))
         {
@@ -182,7 +182,7 @@ public sealed partial class SettingsWindow
             });
             Ui.EndRow();
             var text = tag;
-            if (Ui.Input("Tag", ref text, "[nom] [pourcent] [valeur]", 120, TextTags.Help)) { setTag(text); touched = true; }
+            if (Ui.Input("Tag", ref text, "[nom] [pourcent] [valeur]", 120, tagHelp)) { setTag(text); touched = true; }
             Ui.Row("Police et couleur");
             Style(style, 0);
             Ui.EndRow();

@@ -176,13 +176,13 @@ public sealed partial class Overlay
         }
 
         DrawTextLayer();
-        DrawCooldowns(covers, immersed);
         DrawLastCast(player, covers, immersed);
         DrawSpellReady(player, covers, immersed);
         DrawCastBar(player, covers);
         DrawTargetCast(Plugin.Targets.Target ?? Plugin.Targets.SoftTarget, player, covers);
         DrawGcdBar(player, covers, immersed);
         DrawBoss(covers);
+        DrawExpBar(player.ClassJob.RowId, covers);
         DrawAuras(player, target, covers);
         DrawMessagePlaces();
         damageNumbers.Draw(covers);
@@ -195,6 +195,8 @@ public sealed partial class Overlay
         // En dernier : la fenêtre créée après les autres se range derrière elles.
         nint overFrame = nint.Zero, overPlate = nint.Zero;
         DrawFrames(player, covers, ref overFrame);
+        // Après les cadres : chaque joueur retrouve le sien.
+        DrawCooldowns(covers, immersed);
         DrawNameplates(player, covers, ref overPlate);
         MouseOver(overFrame != nint.Zero || ImGui.GetIO().WantCaptureMouse ? overFrame : overPlate, overFrame == nint.Zero);
 

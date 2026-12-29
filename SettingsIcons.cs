@@ -78,17 +78,11 @@ public sealed partial class SettingsWindow
         ImGui.PopID();
     }
 
-    // Job, groupe, nouveau groupe, et le menu du groupe.
+    // Job, groupe, et tout ce qu'on peut faire du groupe.
     private void DrawGroupRow(uint job, Group? group, List<Group> available)
     {
         var em = ImGui.GetFontSize();
         Ui.Row("##groupe");
-        if (group != null)
-        {
-            if (Ui.PlaceButton("Gérer le groupe")) ImGui.OpenPopup("gerer");
-            ManageGroup(group);
-        }
-
         Ui.FromLeft = true;
         Ui.List(plugin.Data.JobName(job), () => JobList(job, true, 0, id => editJob = (int)id), em * 11, "job");
         if (group != null)
@@ -109,11 +103,20 @@ public sealed partial class SettingsWindow
             selectedEntry = null;
         }
 
-        if (group != null && DeleteButton()) later = () => DeleteGroup(group);
+        if (group != null)
+        {
+            if (DeleteButton()) later = () => DeleteGroup(group);
+            if (OnButton(group.Enabled)) { group.Enabled = !group.Enabled; touched = true; }
+            if (Ui.PlaceButton("Dupliquer")) later = () => CopyGroup(group);
+        }
+
         Ui.EndRow();
     }
 
-    // Le même pour un groupe et pour une jauge : rouge, et toujours avec Maj.
+    // Les mêmes pour un groupe et pour une jauge.
+    private static bool OnButton(bool on) => Ui.PlaceButton((on ? "Désactiver" : "Activer") + "##marche");
+
+    // Rouge, et toujours avec Maj.
     private static bool DeleteButton()
     {
         var pressed = Ui.PlaceButton("Supprimer", true) && ImGui.GetIO().KeyShift;
@@ -121,31 +124,14 @@ public sealed partial class SettingsWindow
         return pressed;
     }
 
-    private void ManageGroup(Group group)
+    private void CopyGroup(Group group)
     {
-        if (!ImGui.BeginPopup("gerer")) return;
-        var name = group.Name;
-        ImGui.SetNextItemWidth(ImGui.GetFontSize() * 13);
-        if (ImGui.InputTextWithHint("##nom", "Nom du groupe", ref name, 40)) { group.Name = name; touched = true; }
-        if (ImGui.IsItemDeactivated() && ImGui.IsKeyPressed(ImGuiKey.Enter)) ImGui.CloseCurrentPopup();
-        if (ImGui.MenuItem(group.Enabled ? "Désactiver" : "Activer")) { group.Enabled = !group.Enabled; touched = true; }
-        if (ImGui.MenuItem("Dupliquer"))
-            later = () =>
-            {
-                var copy = Group.CopyAll(new[] { group }).First();
-                copy.Name = $"{group.Name} (copie)";
-                copy.Parent = null;
-                (copy.Position, copy.AutoPlace) = (group.Position + new Vector2(30, 30), false);
-                plugin.Groups.Add(copy);
-            };
-        // Le premier groupe du job est celui que suivent les éléments attachés aux « Icônes du job en cours ».
-        if (group.JobId != 0 && plugin.Groups.FirstOrDefault(g => g.JobId == group.JobId && g.Enabled) != group && ImGui.MenuItem("Mettre en premier"))
-            later = () =>
-            {
-                plugin.Groups.Remove(group);
-                plugin.Groups.Insert(Math.Max(0, plugin.Groups.FindIndex(g => g.JobId == group.JobId)), group);
-            };
-        ImGui.EndPopup();
+        var copy = Group.CopyAll(new[] { group }).First();
+        copy.Name = $"{group.Name} (copie)";
+        copy.Parent = null;
+        (copy.Position, copy.AutoPlace) = (group.Position + new Vector2(30, 30), false);
+        plugin.Groups.Add(copy);
+        (selectedGroup, selectedEntry) = (copy.Key, null);
     }
 
     private void GiveGroup(Group group, uint job)
@@ -174,6 +160,8 @@ public sealed partial class SettingsWindow
     private void DrawGroupCards(Group group)
     {
         Ui.Card("Groupe");
+        var name = group.Name;
+        if (Ui.Input("Nom", ref name, "Nom du groupe", 40)) { group.Name = name; touched = true; }
         Ui.Row("Job", "Les jobs où ce groupe s'affiche.");
         Ui.List(plugin.Data.JobName(group.JobId), () => JobList(group.JobId, true, 0, id => later = () => GiveGroup(group, id)), 0, "jobgroupe");
         Ui.EndRow();
@@ -183,6 +171,18 @@ public sealed partial class SettingsWindow
         Seg("Sens", new[] { "Ligne", "Colonne" }, group.Vertical ? 1 : 0, v => group.Vertical = v == 1);
         AlignRow(group);
         Tog("Resserrer", group.Collapse, v => group.Collapse = v, "Les autres icônes prennent la place de celle qui est masquée.");
+        if (group.JobId != 0 && plugin.Groups.FirstOrDefault(g => g.JobId == group.JobId && g.Enabled) != group)
+        {
+            Ui.Row("Ordre", "Les éléments attachés aux « Icônes du job en cours » suivent le premier groupe du job.");
+            if (Ui.PlaceButton("Mettre en premier"))
+                later = () =>
+                {
+                    plugin.Groups.Remove(group);
+                    plugin.Groups.Insert(Math.Max(0, plugin.Groups.FindIndex(g => g.JobId == group.JobId)), group);
+                };
+            Ui.EndRow();
+        }
+
         Ui.EndCard();
 
         Ui.Card("Quand l'afficher");
