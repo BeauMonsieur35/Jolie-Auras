@@ -12,13 +12,10 @@ using GameObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 namespace JolieAuras;
 
 // Le contour du jeu disparaît derrière un boss ou un décor : la partie cachée du personnage est redessinée par-dessus,
-// en silhouette sombre bordée de doré. Forme simplifiée, tirée de la pose du personnage.
+// d'un contour doré qui suit ses vrais modèles.
 public sealed class SelfShape : IDisposable
 {
     public static readonly Vector4 Gold = new(1, 0.84f, 0.22f, 1);
-
-    // Un morceau de membre : sa place à l'écran, sa demi-largeur, et s'il est caché.
-    internal readonly record struct Spot(Vector2 At, float Half, bool Hidden);
 
     private static readonly string[] Names =
     {
@@ -27,14 +24,14 @@ public sealed class SelfShape : IDisposable
         "j_asi_a_l", "j_asi_b_l", "j_asi_d_l", "j_asi_e_l", "j_asi_a_r", "j_asi_b_r", "j_asi_d_r", "j_asi_e_r",
     };
 
-    // Membres : d'un os à l'autre, demi-largeur de chaque bout en part de la largeur d'épaules.
-    private static readonly (int From, int To, float Start, float End)[] Limbs =
+    // Membres : d'un os à l'autre.
+    private static readonly (int From, int To)[] Limbs =
     {
-        (0, 1, 0.42f, 0.44f), (1, 2, 0.4f, 0.18f), (2, 3, 0.17f, 0.17f),
-        (6, 9, 0.2f, 0.2f), (12, 16, 0.3f, 0.3f),
-        (6, 7, 0.19f, 0.15f), (7, 8, 0.15f, 0.13f), (9, 10, 0.19f, 0.15f), (10, 11, 0.15f, 0.13f),
-        (12, 13, 0.29f, 0.21f), (13, 14, 0.21f, 0.15f), (14, 15, 0.15f, 0.13f),
-        (16, 17, 0.29f, 0.21f), (17, 18, 0.21f, 0.15f), (18, 19, 0.15f, 0.13f),
+        (0, 1), (1, 2), (2, 3),
+        (6, 9), (12, 16),
+        (6, 7), (7, 8), (9, 10), (10, 11),
+        (12, 13), (13, 14), (14, 15),
+        (16, 17), (17, 18), (18, 19),
     };
 
     private const int Steps = 4; // points par membre
@@ -42,6 +39,12 @@ public sealed class SelfShape : IDisposable
 
     private readonly DepthView depth = new();
     private double toldAt = -100;
+    private readonly SelfBody body3d = new();
+    // Contour affiché, la place de la poitrine quand il a été calculé, et le calcul en cours.
+    private (List<Vector2[]> Traces, Vector2 Chest, double At) outline = (new(), default, -10);
+    private Task<List<Vector2[]>>? tracing;
+    private Vector2 tracedChest;
+    private double tracedAt = -10;
     private readonly int[] bones = new int[Names.Length];
     private nint bonesOf;
     private double bonesAt = -10;
@@ -50,7 +53,7 @@ public sealed class SelfShape : IDisposable
 
     public void Dispose() => depth.Dispose();
 
-    public unsafe void Draw(IGameObject self, SelfGlowConfig config)
+    public unsafe void Draw(IGameObject self, SelfGlowConfig config, List<(Vector2 Min, Vector2 Max)> covers)
     {
         var body = (GameObject*)self.Address;
         if (body == null || body->DrawObject == null || !body->DrawObject->IsVisible) return;
@@ -70,7 +73,7 @@ public sealed class SelfShape : IDisposable
         float Away(Vector3 place) => MathF.Abs(Vector3.Transform(place, view).Z);
         var joints = Joints(body->DrawObject);
         var tall = margin > 1 ? margin : joints != null ? Math.Clamp(joints[3].Y - self.Position.Y + 0.4f, 0.8f, 3f) : 2;
-        if (config.Ring) Ring(self, config.RingColor, Math.Clamp(config.RingSize, 30, 200) / 100f, fresh ? at => depth.Distance((at - screen.Pos) / screen.Size) : null, Away, tall, delta);
+        if (config.Ring) Ring(self, config.RingColor, Math.Clamp(config.RingSize, 30, 200) / 100f, fresh ? at => depth.Distance((at - screen.Pos) / screen.Size) : null, Away, eye, tall, delta, covers);
         if (!config.Through || joints == null)
         {
             if (fresh) depth.End();
@@ -78,56 +81,72 @@ public sealed class SelfShape : IDisposable
         }
 
 
-        Spot? At(Vector3 place, float half)
+        void At(Vector3 place)
         {
             var slot = index++;
-            if (!Plugin.GameGui.WorldToScreen(place, out var at) || !Plugin.GameGui.WorldToScreen(place + right * half, out var side)) return null;
+            if (!Plugin.GameGui.WorldToScreen(place, out var at)) return;
             if (fresh) blocked[slot] = depth.Distance((at - screen.Pos) / screen.Size) is { } there && there < Away(place) - margin;
             hidden[slot] = Math.Clamp(hidden[slot] + (blocked[slot] ? delta : -delta), 0, 1);
-            return new Spot(at, Vector2.Distance(at, side), hidden[slot] >= 0.5f);
         }
 
-        var wide = Math.Clamp(Vector3.Distance(joints[6], joints[9]), 0.05f, 3f);
-        var parts = new List<Spot[]>();
+        // Quelques points le long des membres : au moins un caché, et le contour est calculé.
         foreach (var limb in Limbs)
-        {
-            var line = new List<Spot>();
             for (var i = 0; i <= Steps; i++)
-            {
-                var part = (float)i / Steps;
-                if (At(Vector3.Lerp(joints[limb.From], joints[limb.To], part), wide * (limb.Start + (limb.End - limb.Start) * part)) is { } spot) line.Add(spot);
-            }
+                At(Vector3.Lerp(joints[limb.From], joints[limb.To], (float)i / Steps));
 
-            parts.Add(line.ToArray());
+        At(joints[3]);
+        var now = ImGui.GetTime();
+        Plugin.GameGui.WorldToScreen(joints[1], out var chest);
+        if (tracing is { IsCompleted: true })
+        {
+            if (tracing.IsCompletedSuccessfully) outline = (tracing.Result, tracedChest, now);
+            else Plugin.Log.Warning($"Silhouette : {tracing.Exception?.InnerException}");
+            tracing = null;
         }
 
-        var (head, headHalf) = Head(joints, wide);
-        if (At(head, headHalf) is { } top) parts.Add(new[] { top });
+        var covered = hidden.Any(h => h >= 0.5f);
         if (fresh)
         {
-            // Trace pour la mise au point, toutes les 20 secondes au plus.
-            if (ImGui.GetTime() - toldAt > 20)
+            if (covered && tracing == null && now - tracedAt > 1 / 40.0)
             {
-                toldAt = ImGui.GetTime();
-                Plugin.GameGui.WorldToScreen(joints[1], out var chest);
-                Plugin.Log.Information($"Silhouette : {depth.About} ; poitrine à {Away(joints[1]):0.00}, dessiné à {depth.Distance((chest - screen.Pos) / screen.Size):0.00} ; {blocked.Count(b => b)} points cachés sur {blocked.Length}");
+                // Une petite image autour du personnage, assez large pour son arme.
+                var middle = self.Position + new Vector3(0, tall / 2, 0);
+                Plugin.GameGui.WorldToScreen(middle, out var center);
+                Plugin.GameGui.WorldToScreen(middle + right, out var yard);
+                var reach = Vector2.Distance(center, yard) * (Math.Clamp(joints[3].Y - self.Position.Y, 0.5f, 3) * 0.7f + 0.7f);
+                if (reach is > 5 and < 4000)
+                {
+                    var cell = MathF.Max(1.5f, reach * 2 / 260);
+                    var count = (int)MathF.Ceiling(reach * 2 / cell);
+                    var corner = center - screen.Pos - new Vector2(reach);
+                    var drawn = new float[count * count];
+                    for (var y = 0; y < count; y++)
+                    for (var x = 0; x < count; x++)
+                        drawn[y * count + x] = depth.Distance((corner + new Vector2(x + 0.5f, y + 0.5f) * cell) / screen.Size) ?? float.MaxValue;
+                    var scene = new BodyOutline.Scene(body3d.Pieces(body->DrawObject, now), view, cameras->GetActiveCamera()->SceneCamera.RenderCamera->ProjectionMatrix, screen.Size, corner, cell, count, count, drawn, margin);
+                    (tracedChest, tracedAt, var origin) = (chest, now, screen.Pos);
+                    tracing = Task.Run(() =>
+                    {
+                        var traces = BodyOutline.Trace(scene);
+                        foreach (var trace in traces)
+                            for (var i = 0; i < trace.Length; i++) trace[i] += origin;
+                        return traces;
+                    });
+                }
+            }
+
+            // Trace pour la mise au point, toutes les 20 secondes au plus.
+            if (covered && now - toldAt > 20)
+            {
+                toldAt = now;
+                Plugin.Log.Information($"Silhouette : poitrine à {Away(joints[1]):0.00}, dessiné à {depth.Distance((chest - screen.Pos) / screen.Size):0.00} ; {blocked.Count(b => b)} points cachés sur {blocked.Length} ; {body3d.About} ; {outline.Traces.Count} traits");
             }
 
             depth.End();
         }
 
-        Paint(ImGui.GetBackgroundDrawList(), parts, Gold, MathF.Max(2, MathF.Round(2 * ImGuiHelpers.GlobalScale)));
-    }
-
-    // Tête : entre les oreilles, assez grosse aussi pour un Lalafell.
-    internal static (Vector3 At, float Half) Head(Vector3[] joints, float wide)
-    {
-        var up = joints[3] - joints[2];
-        up = up.LengthSquared() > 1e-6f ? Vector3.Normalize(up) : Vector3.UnitY;
-        var ears = Vector3.Distance(joints[4], joints[5]);
-        if (ears < wide * 0.2f) return (joints[3] + up * wide * 0.3f, wide * 0.42f);
-        var half = Math.Clamp(ears * 0.58f, wide * 0.35f, wide * 1.1f);
-        return ((joints[4] + joints[5]) / 2 + up * half * 0.15f, half);
+        // Entre deux calculs, le contour suit la poitrine.
+        if (covered && now - outline.At < 0.3) Paint(ImGui.GetBackgroundDrawList(), outline.Traces, chest - outline.Chest, Gold, ImGuiHelpers.GlobalScale, covers);
     }
 
     // Cercle au sol : rayon (1 : la hitbox) et force de la couleur. Un voile léger, un bord lumineux, un halo dehors.
@@ -137,7 +156,7 @@ public sealed class SelfShape : IDisposable
     private readonly float[] stepped = new float[Sides * Bands.Length];
 
     // Hitbox du personnage : le cercle passe derrière ses jambes, mais reste visible à travers un boss.
-    private void Ring(IGameObject self, Vector4 color, float size, Func<Vector2, float?>? drawn, Func<Vector3, float> away, float tall, float delta)
+    private void Ring(IGameObject self, Vector4 color, float size, Func<Vector2, float?>? drawn, Func<Vector3, float> away, Vector3 eye, float tall, float delta, List<(Vector2 Min, Vector2 Max)> covers)
     {
         Vector3 Ground(Vector2 way) => self.Position + new Vector3(way.X, 0, way.Y) * self.HitboxRadius * size;
         Vector2? Place(Vector2 way) => Plugin.GameGui.WorldToScreen(Ground(way), out var at) ? at : null;
@@ -145,17 +164,28 @@ public sealed class SelfShape : IDisposable
         {
             if (drawn != null)
             {
-                var front = drawn(at) is { } there ? away(Ground(way)) - there : 0;
+                var ground = Ground(way);
+                var far = away(ground);
+                var front = drawn(at) is { } there ? far - there : 0;
                 // Dessiné juste devant ce bout de sol : c'est mon personnage (ou ma monture), le cercle passe derrière. Plus loin devant : un obstacle.
-                var mine = front > 0.06f && front < tall;
+                var mine = front > 0 && front < tall && Above(ground, eye, self.Position, front / far);
                 stepped[index] = Math.Clamp(stepped[index] + (mine ? delta : -delta), 0, 1);
             }
 
             return 1 - stepped[index];
-        });
+        }, covers);
     }
 
-    internal static void PaintRing(ImDrawListPtr draw, Func<Vector2, Vector2?> place, Vector4 color, float facing, Func<int, Vector2, Vector2, float> shown)
+    // Ce qui est dessiné devant ce bout de sol est-il assez haut pour être le personnage ? L'herbe et les bosses ne comptent pas :
+    // près des jambes, quelques centimètres suffisent ; vers le bord du cercle, il en faut davantage.
+    internal static bool Above(Vector3 ground, Vector3 eye, Vector3 center, float part)
+    {
+        var drawn = ground + (eye - ground) * part;
+        var aside = Vector2.Distance(new Vector2(drawn.X, drawn.Z), new Vector2(center.X, center.Z));
+        return drawn.Y - center.Y > 0.06f + 0.2f * Math.Clamp((aside - 0.15f) / 0.25f, 0, 1);
+    }
+
+    internal static void PaintRing(ImDrawListPtr draw, Func<Vector2, Vector2?> place, Vector4 color, float facing, Func<int, Vector2, Vector2, float> shown, List<(Vector2 Min, Vector2 Max)> covers)
     {
         var spots = new (Vector2 At, float Force)[Sides * Bands.Length];
         for (var i = 0; i < Sides; i++)
@@ -166,6 +196,11 @@ public sealed class SelfShape : IDisposable
             spots[i * Bands.Length + b] = (at, Bands[b].Force * shown(i * Bands.Length + b, way, at));
         }
 
+        Around(draw, spots.Select(s => s.At), 20, covers, () => PaintRing(draw, spots, place, color, facing));
+    }
+
+    private static void PaintRing(ImDrawListPtr draw, (Vector2 At, float Force)[] spots, Func<Vector2, Vector2?> place, Vector4 color, float facing)
+    {
         uint Ink(float force) => ImGui.ColorConvertFloat4ToU32(color with { W = color.W * force });
         var uv = ImGui.GetFontTexUvWhitePixel();
         draw.PrimReserve(Sides * (Bands.Length - 1) * 6, spots.Length);
@@ -190,82 +225,63 @@ public sealed class SelfShape : IDisposable
             draw.AddQuadFilled(a, c, e, g, Ink(spots[0].Force / Bands[0].Force));
     }
 
-    // Lueur autour de la silhouette : un quadrillage dont la couleur s'éteint avec la distance au corps.
-    private static void Halo(ImDrawListPtr draw, List<Spot[]> parts, Vector4 color, float reach)
+    // Dessine sans passer devant les fenêtres du jeu : le même dessin, découpé dans chaque zone libre autour d'elles.
+    private static void Around(ImDrawListPtr draw, IEnumerable<Vector2> points, float edge, List<(Vector2 Min, Vector2 Max)> covers, Action paint)
     {
-        var bones = new List<(Spot A, Spot B)>();
-        foreach (var part in parts)
-            for (var i = 0; i < part.Length; i++)
-            {
-                if (!part[i].Hidden) continue;
-                var last = i;
-                while (last + 1 < part.Length && part[last + 1].Hidden) last++;
-                bones.Add((part[i], part[last]));
-                i = last;
-            }
-
-        if (bones.Count == 0) return;
         Vector2 min = new(float.MaxValue), max = new(float.MinValue);
-        foreach (var (a, b) in bones)
+        foreach (var point in points) (min, max) = (Vector2.Min(min, point), Vector2.Max(max, point));
+        if (min.X > max.X) return;
+        min -= new Vector2(edge);
+        max += new Vector2(edge);
+        foreach (var (from, to) in Free(min, max, covers))
         {
-            var wide = new Vector2(MathF.Max(a.Half, b.Half) + reach);
-            (min, max) = (Vector2.Min(min, Vector2.Min(a.At, b.At) - wide), Vector2.Max(max, Vector2.Max(a.At, b.At) + wide));
-        }
-
-        var size = max - min;
-        var cell = MathF.Max(3, MathF.Max(size.X, size.Y) / 70);
-        var (columns, lines) = ((int)MathF.Ceiling(size.X / cell), (int)MathF.Ceiling(size.Y / cell));
-        if (columns < 1 || lines < 1) return;
-        var uv = ImGui.GetFontTexUvWhitePixel();
-        draw.PrimReserve(columns * lines * 6, (columns + 1) * (lines + 1));
-        var first = draw.VtxCurrentIdx;
-        for (var y = 0; y <= lines; y++)
-        for (var x = 0; x <= columns; x++)
-        {
-            var at = min + new Vector2(x, y) * cell;
-            var near = float.MaxValue;
-            foreach (var (a, b) in bones)
-            {
-                var way = b.At - a.At;
-                var part = way.LengthSquared() < 0.01f ? 0 : Math.Clamp(Vector2.Dot(at - a.At, way) / way.LengthSquared(), 0, 1);
-                near = MathF.Min(near, Vector2.Distance(at, a.At + way * part) - (a.Half + (b.Half - a.Half) * part));
-            }
-
-            var glow = 1 - Math.Clamp(near / reach, 0, 1);
-            draw.PrimWriteVtx(at, uv, ImGui.ColorConvertFloat4ToU32(color with { W = color.W * 0.7f * glow * glow }));
-        }
-
-        for (var y = 0; y < lines; y++)
-        for (var x = 0; x < columns; x++)
-        {
-            var corner = (uint)(first + y * (columns + 1) + x);
-            var below = (uint)(corner + columns + 1);
-            foreach (var index in new[] { corner, corner + 1, below + 1, corner, below + 1, below }) draw.PrimWriteIdx((ushort)index);
+            draw.PushClipRect(from, to, true);
+            paint();
+            draw.PopClipRect();
         }
     }
 
-    // D'abord tout en couleur et un peu plus large, puis le sombre par-dessus : seul le tour reste coloré.
-    internal static void Paint(ImDrawListPtr draw, List<Spot[]> parts, Vector4 color, float edge)
+    // Ce qui reste d'un rectangle une fois les fenêtres retirées, en morceaux qui ne se recouvrent pas.
+    internal static List<(Vector2 Min, Vector2 Max)> Free(Vector2 min, Vector2 max, List<(Vector2 Min, Vector2 Max)> covers)
     {
-        Halo(draw, parts, color, edge * 5);
-        Layer(edge, ImGui.ColorConvertFloat4ToU32(color));
-        Layer(0, ImGui.ColorConvertFloat4ToU32(new Vector4(0.03f, 0.03f, 0.05f, 1)));
-
-        void Layer(float more, uint ink)
+        // Pixels entiers : pas de trait clair ou sombre à la jointure de deux morceaux.
+        static Vector2 Whole(Vector2 v) => new(MathF.Round(v.X), MathF.Round(v.Y));
+        var free = new List<(Vector2 Min, Vector2 Max)> { (Whole(min), Whole(max)) };
+        foreach (var cover in covers)
         {
-            foreach (var part in parts)
-                for (var i = 0; i < part.Length; i++)
-                {
-                    if (!part[i].Hidden) continue;
-                    draw.AddCircleFilled(part[i].At, part[i].Half + more, ink, 40);
-                    if (i == 0 || !part[i - 1].Hidden) continue;
-                    var (a, b) = (part[i - 1], part[i]);
-                    var way = b.At - a.At;
-                    if (way.LengthSquared() < 0.01f) continue;
-                    way = Vector2.Normalize(way);
-                    var side = new Vector2(-way.Y, way.X);
-                    draw.AddQuadFilled(a.At + side * (a.Half + more), b.At + side * (b.Half + more), b.At - side * (b.Half + more), a.At - side * (a.Half + more), ink);
-                }
+            var (low, high) = (Whole(cover.Min), Whole(cover.Max));
+            var left = new List<(Vector2 Min, Vector2 Max)>();
+            foreach (var (a, b) in free)
+            {
+                if (low.X >= b.X || high.X <= a.X || low.Y >= b.Y || high.Y <= a.Y) { left.Add((a, b)); continue; }
+                var top = MathF.Max(a.Y, low.Y);
+                var bottom = MathF.Min(b.Y, high.Y);
+                if (low.Y > a.Y) left.Add((a, new Vector2(b.X, low.Y)));
+                if (high.Y < b.Y) left.Add((new Vector2(a.X, high.Y), b));
+                if (low.X > a.X) left.Add((new Vector2(a.X, top), new Vector2(low.X, bottom)));
+                if (high.X < b.X) left.Add((new Vector2(high.X, top), new Vector2(b.X, bottom)));
+            }
+
+            free = left;
+        }
+
+        return free;
+    }
+
+    // Le contour : une lueur douce, puis le trait.
+    internal static void Paint(ImDrawListPtr draw, List<Vector2[]> traces, Vector2 shift, Vector4 color, float scale, List<(Vector2 Min, Vector2 Max)> covers) =>
+        Around(draw, traces.SelectMany(t => t).Select(p => p + shift), 6 * scale, covers, () => PaintTraces(draw, traces, shift, color, scale));
+
+    private static void PaintTraces(ImDrawListPtr draw, List<Vector2[]> traces, Vector2 shift, Vector4 color, float scale)
+    {
+        foreach (var (force, width) in new[] { (0.12f, 9f), (0.22f, 5f), (1f, 2f) })
+        {
+            var ink = ImGui.ColorConvertFloat4ToU32(color with { W = color.W * force });
+            foreach (var trace in traces)
+            {
+                foreach (var point in trace) draw.PathLineTo(point + shift);
+                draw.PathStroke(ink, ImDrawFlags.None, width * scale);
+            }
         }
     }
 

@@ -266,6 +266,11 @@ public sealed partial class Overlay
         public bool Wall, Attackable;
         public float Alpha, Lift;
         public Vector2 Corner; // coin dessiné à l'image précédente
+        // Noms : hauteur au-dessus du personnage, place voulue et vitesse à l'image précédente, et s'il est posé.
+        public float Height, Speed;
+        public Vector2 Wanted;
+        public bool Resting;
+        public double PlacedAt = -10;
     }
 
     private readonly record struct PlateEffect(uint Icon, float Left, bool Mine);

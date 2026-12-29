@@ -9,7 +9,7 @@ public sealed class SelfGlowConfig
 {
     public bool Enabled { get; set; }
     public bool CombatOnly { get; set; }
-    // Partie cachée par un boss ou un décor : silhouette sombre par-dessus.
+    // Partie cachée par un boss ou un décor : son contour reste visible.
     public bool Through { get; set; } = true;
     // Cercle de la hitbox, au sol.
     public bool Ring { get; set; } = true;
@@ -66,7 +66,7 @@ public sealed partial class SettingsWindow
         var c = Config.SelfGlow;
         Ui.Split();
         Ui.Card("Contour", "Autour de ton personnage, sur ton écran seulement.");
-        Tog("Visible à travers", c.Through, v => c.Through = v, "Caché par un boss ou un décor, ton personnage apparaît en silhouette sombre.");
+        Tog("Visible à travers", c.Through, v => c.Through = v, "Caché par un boss ou un décor, le contour de ton personnage reste visible.");
         TogTint("Cercle de hitbox", c.Ring, v => c.Ring = v, c.RingColor, v => c.RingColor = v, "À tes pieds. La pointe montre où tu regardes. Le point au centre est l'endroit que touchent les zones des ennemis.");
         if (c.Ring || Ui.Collecting) Num("Taille du cercle", c.RingSize, 30, 200, v => c.RingSize = v, "100 % : la vraie hitbox.", "%d %%");
         Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);

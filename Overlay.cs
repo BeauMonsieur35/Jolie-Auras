@@ -179,6 +179,20 @@ public sealed partial class Overlay
         // Joué (verrouillé) : un groupe s'efface tant qu'une fenêtre du jeu le recouvre.
         var covers = Config.Locked && Config.AvoidWindows ? GameWindows() : new List<(Vector2 Min, Vector2 Max)>();
         var origin = ImGui.GetMainViewport().Pos;
+        // En premier : le cercle et le contour du personnage passent derrière tout le reste.
+        if (Config.SelfGlow is { Enabled: true } glow && (!glow.CombatOnly || Plugin.Condition[ConditionFlag.InCombat]))
+        {
+            // Même pendant la mise en place, jamais par-dessus une fenêtre du jeu.
+            var windows = covers;
+            if (!Config.Locked && Config.AvoidWindows)
+            {
+                windows = GameWindows();
+                tips.Clear();
+            }
+
+            selfShape.Draw(player, glow, windows);
+        }
+
         // Immersion : les icônes et les barres se cachent sur une monture (en jeu seulement, pas pendant la mise en place).
         var immersed = Config.Locked && Config.Immersion && Plugin.Condition[ConditionFlag.Mounted];
         if (!immersed)
@@ -206,8 +220,6 @@ public sealed partial class Overlay
         DrawExpBar(player.ClassJob.RowId, covers);
         DrawAuras(player, target, covers);
         DrawMessagePlaces();
-        if (Config.SelfGlow is { Enabled: true } glow && (!glow.CombatOnly || Plugin.Condition[ConditionFlag.InCombat]))
-            selfShape.Draw(player, glow);
 
         damageNumbers.Draw(covers);
         meter.Draw(covers);

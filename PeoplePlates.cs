@@ -171,6 +171,10 @@ public sealed partial class Overlay
             raw->GetNamePlateWorldPosition(&spot);
             Vector3 world = spot;
             if (world == Vector3.Zero) world = thing.Position + new Vector3(0, raw->GetHeight() + 0.4f, 0);
+            // Assis, sur une monture, à terre : la hauteur change d'un coup, le nom y glisse.
+            var height = world.Y - thing.Position.Y;
+            memory.Height = time - memory.PlacedAt > 0.5 ? height : height + (memory.Height - height) * MathF.Exp(-7 * ImGui.GetIO().DeltaTime);
+            world.Y = thing.Position.Y + memory.Height;
             if ((away > config.MaxDistance && !isTarget) || !Plugin.GameGui.WorldToScreen(world, out var foot, out var seen) || !seen) { memory.Alpha = 0; continue; }
             // Décalé d'un ennemi à l'autre : tous les murs ne sont pas cherchés à la même image.
             if (time - memory.WallAt > 0.2 + i % 8 * 0.02)
@@ -246,17 +250,51 @@ public sealed partial class Overlay
         ImGui.PopStyleVar();
     }
 
+    // Place d'un nom à l'écran. En mouvement, il suit au plus près sans sauter de pixel en pixel ;
+    // à l'arrêt, il se pose en douceur sur un pixel entier (texte net) et ignore le balancement du personnage.
+    private static Vector2 Follow(PlateMemory memory, Vector2 wanted, double time, float delta)
+    {
+        if (time - memory.PlacedAt > 0.5 || Vector2.Distance(memory.Corner, wanted) > 150)
+        {
+            // Vient d'apparaître, ou la caméra a sauté.
+            (memory.Corner, memory.Wanted, memory.Speed, memory.Resting) = (new Vector2(Snap(wanted.X), Snap(wanted.Y)), wanted, 0, true);
+            memory.PlacedAt = time;
+            return memory.Corner;
+        }
+
+        memory.PlacedAt = time;
+        delta = Math.Clamp(delta, 0.001f, 0.1f);
+        var speed = Vector2.Distance(wanted, memory.Wanted) / delta;
+        memory.Speed += (speed - memory.Speed) * (1 - MathF.Exp(-12 * delta));
+        memory.Wanted = wanted;
+        if (memory.Resting && Vector2.Distance(memory.Corner, wanted) < 1.2f) return memory.Corner;
+
+        memory.Resting = false;
+        var still = memory.Speed < 6;
+        var goal = still ? new Vector2(Snap(wanted.X), Snap(wanted.Y)) : wanted;
+        var gap = goal - memory.Corner;
+        // Doux pour un petit écart, de plus en plus vif pour un grand : le nom ne traîne pas quand la caméra tourne.
+        memory.Corner += gap * (1 - MathF.Exp(-(8 + 25 * gap.Length()) * delta));
+        if (still && Vector2.Distance(goal, memory.Corner) < 0.03f) (memory.Corner, memory.Resting) = (goal, true);
+        return memory.Corner;
+    }
+
     // De bas en haut : barre de vie, titre et nom (ou nom et titre). L'icône de quête est celle du jeu.
     private void DrawPerson(PeopleConfig config, Person person, float scale)
     {
         var draw = ImGui.GetWindowDrawList();
         var size = new Vector2(MathF.Round(config.Width * scale), MathF.Max(2, MathF.Round(config.Height * scale)));
         var min = new Vector2(person.Foot.X - size.X / 2, person.Foot.Y - size.Y);
-        if (plateMemory.TryGetValue(person.Id, out var memory)) min = memory.Corner = new Vector2(Steady(memory.Corner.X, min.X), Steady(memory.Corner.Y, min.Y));
-        else min = new Vector2(Snap(min.X), Snap(min.Y));
+        if (plateMemory.TryGetValue(person.Id, out var memory)) min = Follow(memory, min, ImGui.GetTime(), ImGui.GetIO().DeltaTime);
+        // Tout est dessiné sur des pixels entiers, puis décalé de la fraction restante : le nom avance sans à-coups.
+        var exact = min;
+        min = new Vector2(Snap(min.X), Snap(min.Y));
+        var rest = exact - min;
+        var from = draw.VtxBuffer.Size;
         var max = min + size;
         // La place de la barre est toujours gardée : le nom ne bouge pas quand elle apparaît.
-        var top = person.HasLife && config.ShowBar ? min.Y - Snap(2 * scale) : max.Y;
+        var room = Glide(config, person.Id, 7, person.HasLife && config.ShowBar ? 1 : 0);
+        var top = Snap(max.Y - (size.Y + Snap(2 * scale)) * room);
         (person.ClickMin, person.ClickMax) = (new Vector2(person.Foot.X, top), new Vector2(person.Foot.X, top));
 
         if (config.ShowBar && person.HasLife && (!config.HurtOnly || person.Hp < person.MaxHp))
@@ -277,6 +315,12 @@ public sealed partial class Overlay
         else { Title(); Name(); }
 
         person.ClickMin.Y = MathF.Min(person.ClickMin.Y, top);
+        if (rest != Vector2.Zero)
+            for (var p = from; p < draw.VtxBuffer.Size; p++)
+            {
+                ref var point = ref draw.VtxBuffer.Ref(p);
+                point.Pos += rest;
+            }
 
         void Title()
         {
