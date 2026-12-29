@@ -1005,6 +1005,7 @@ public sealed class BarsOverlay : IDisposable
                 ImGui.SetCursorScreenPos(origin);
                 ImGui.InvisibleButton($"##drag{bar.Key}", size);
                 if (ImGui.IsItemHovered() || ImGui.IsItemActive()) Mark?.Invoke(bar, origin, size);
+                Overlay.RightClick(() => plugin.Settings.Focus(bar));
                 if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) {
                     if (following) bar.FollowOffset += ImGui.GetIO().MouseDelta;
                     else

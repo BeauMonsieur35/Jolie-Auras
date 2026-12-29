@@ -84,6 +84,7 @@ public sealed partial class Overlay
 
         fateBox = (ImGui.GetWindowPos(), ImGui.GetWindowPos() + ImGui.GetWindowSize());
         FateControls();
+        if (!Config.Locked && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows) && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) plugin.Settings.Show("aleas");
         ImGui.End();
     }
 

@@ -227,6 +227,10 @@ public sealed class Config : IPluginConfiguration
     public int HighlightSpeed { get; set; } = 40;
     public BarMode[] Bars { get; set; } = new BarMode[10];
     public BarMode InventoryMode { get; set; }
+    // « Quête suivante de l'épopée ».
+    public BarMode StoryMode { get; set; }
+    // Fenêtre de réglages en « Style rétro ».
+    public bool RetroStyle { get; set; }
 
     // Texte de recharge.
     public Vector4 CooldownColor { get; set; } = Vector4.One;

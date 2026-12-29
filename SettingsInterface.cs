@@ -96,8 +96,14 @@ public sealed partial class SettingsWindow
 
         Ui.EndCard();
         Ui.SecondColumn();
+        Ui.Card("Immersion");
+        Tog("Cacher sur une monture", Config.Immersion, v => Config.Immersion = v, "Cache toutes les icônes et barres, y compris celles accrochées à DelvUI. Elles restent visibles une fois déverrouillé.");
+        Ui.EndCard();
         Ui.Card("Inventaire");
         Pick("Sacs", ShortBarModes, (int)Config.InventoryMode, v => Config.InventoryMode = (BarMode)v);
+        Ui.EndCard();
+        Ui.Card("Quêtes");
+        Pick("Quête suivante de l'épopée", ShortBarModes, (int)Config.StoryMode, v => Config.StoryMode = (BarMode)v);
         Ui.EndCard();
         Ui.Join();
     }
@@ -105,9 +111,11 @@ public sealed partial class SettingsWindow
     private void DrawGeneralPage()
     {
         Ui.Split();
+        Ui.Card("Fenêtre de réglages");
+        Tog("Style rétro", Config.RetroStyle, v => Config.RetroStyle = v, "Bleu nuit et crème, avec des lignes arrondies. Seule cette fenêtre change.");
+        Ui.EndCard();
         Ui.Card("Icônes et barres");
         Tog("Sous les fenêtres du jeu", Config.AvoidWindows, v => Config.AvoidWindows = v, "Tous les modules s'effacent tant qu'une fenêtre ou un menu du jeu (inventaire, carte...) les recouvre.");
-        Tog("Cacher sur une monture", Config.Immersion, v => Config.Immersion = v, "Cache toutes les icônes et barres, y compris celles accrochées à DelvUI. Elles restent visibles une fois déverrouillé.");
         Ui.EndCard();
         Ui.Card("Alignement", "Visible quand l'affichage est déverrouillé.");
         Tog("Grille", Config.ShowGrid, v => Config.ShowGrid = v);

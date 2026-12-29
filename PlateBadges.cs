@@ -11,7 +11,7 @@ using PlayerStateStruct = FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState;
 
 namespace JolieAuras;
 
-// Badges d'une nameplate : quête, ALÉA, bestiaire, rang.
+// Badges d'une nameplate : ALÉA, bestiaire, rang.
 public sealed partial class Overlay
 {
     private const uint FateIcon = 60093, HuntIcon = 21;
@@ -71,86 +71,28 @@ public sealed partial class Overlay
         }
     }
 
-    // Quêtes : au-dessus, comme le jeu. Le reste : à côté de la barre.
-    private unsafe (List<uint> Quests, List<uint> Badges) BadgesOf(NameplateConfig config, IBattleNpc npc)
+    // Les icônes de quête ne sont pas ici : le jeu affiche les siennes.
+    private unsafe List<uint> BadgesOf(NameplateConfig config, IBattleNpc npc)
     {
-        List<uint> quests = new(), badges = new();
-        if (!config.ShowMarker && !config.MarkerQuest) return (quests, badges);
+        var badges = new List<uint>();
+        if (!config.ShowMarker) return badges;
         var raw = (GameObjectStruct*)npc.Address;
         gameBadges.TryGetValue(npc.Address, out var game);
+        var icon = (uint)Math.Max(0, game.Name);
         // Un seul badge d'ALÉA : celui de la carte, avec son sigle ; sinon celui du jeu, puis le badge vide.
         var fate = raw->FateId != 0 ? Plugin.Fates.FirstOrDefault(f => f.FateId == raw->FateId)?.MapIconId ?? 0 : 0;
-        var other = false;
-        foreach (var (icon, name) in new[] { ((uint)Math.Max(0, (int)raw->NamePlateIconId), false), ((uint)Math.Max(0, game.Marker), false), ((uint)Math.Max(0, game.Name), true) })
+        if (PlainFate(icon) || icon is FateIcon or (>= 60500 and < 60600) or (>= 60720 and < 60740))
         {
-            if (icon == 0 || badges.Contains(icon) || quests.Contains(icon)) continue;
-            if (PlainFate(icon) || icon is FateIcon or (>= 60500 and < 60600) or (>= 60720 and < 60740))
-            {
-                if (fate == 0 || PlainFate(fate)) fate = icon;
-                continue;
-            }
-
-            if (icon is < 71000 or >= 72000) other = true;
-            if (!name && config.MarkerQuest) quests.Add(icon);
-            // Statut d'un joueur (novice, mentor...) resté sur une nameplate que le jeu réutilise : pas pour un ennemi.
-            if (name && config.ShowMarker && config.MarkerRank && (icon is < 61500 or >= 61600)) badges.Add(icon);
+            if (fate == 0 || PlainFate(fate)) fate = icon;
         }
+        // Statut d'un joueur (novice, mentor...) resté sur une nameplate que le jeu réutilise : pas pour un ennemi.
+        else if (icon != 0 && config.MarkerRank && (icon is < 61500 or >= 61600)) badges.Add(icon);
 
         if (fate == 0 && raw->FateId != 0) fate = FateIcon;
-        if (!config.ShowMarker) return (quests, badges);
         if (config.MarkerFate && fate != 0) badges.Add(fate);
         // Le jeu ne donne rien pour le bestiaire : on l'ajoute.
-        if (config.MarkerHunt && !other && hunted.Contains(npc.NameId)) badges.Add(HuntIcon);
-        return (quests, badges);
-    }
-
-    // Certaines icônes du jeu (objectif de quête) sont toutes petites au milieu d'une grande image vide : on ne garde que le dessin.
-    private static readonly Dictionary<uint, (Vector2 From, Vector2 To)> iconArt = new();
-
-    private static (Vector2 From, Vector2 To) ArtOf(uint icon)
-    {
-        if (iconArt.TryGetValue(icon, out var known)) return known;
-        var whole = (Vector2.Zero, Vector2.One);
-        try
-        {
-            var path = $"ui/icon/{icon / 1000 * 1000:000000}/{icon:000000}";
-            var file = Plugin.DataManager.GetFile<Lumina.Data.Files.TexFile>(path + "_hr1.tex") ?? Plugin.DataManager.GetFile<Lumina.Data.Files.TexFile>(path + ".tex");
-            if (file == null) return iconArt[icon] = whole;
-            int wide = file.Header.Width, high = file.Header.Height, left = wide, top = high, right = -1, low = -1;
-            var pixels = file.ImageData;
-            for (var y = 0; y < high; y++)
-                for (var x = 0; x < wide; x++)
-                    if (pixels[(y * wide + x) * 4 + 3] > 40)
-                        (left, top, right, low) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x), Math.Max(low, y));
-            if (right < left) return iconArt[icon] = whole;
-            // Toujours un carré : l'icône n'est pas déformée.
-            var side = Math.Min(Math.Min(wide, high), Math.Max(right - left, low - top) + 1 + wide / 32);
-            var corner = new Vector2(Math.Clamp((left + right + 1 - side) / 2f, 0, wide - side), Math.Clamp((top + low + 1 - side) / 2f, 0, high - side));
-            var size = new Vector2(wide, high);
-            return iconArt[icon] = (corner / size, (corner + new Vector2(side)) / size);
-        }
-        catch { return iconArt[icon] = whole; }
-    }
-
-    private static void DrawArt(ImDrawListPtr draw, uint icon, Vector2 at, float side)
-    {
-        if (!Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(icon), out var texture)) return;
-        var (from, to) = ArtOf(icon);
-        draw.AddImage(texture.GetWrapOrEmpty().Handle, at, at + new Vector2(side), from, to, ImGui.GetColorU32(Vector4.One));
-    }
-
-    // Au-dessus du nom et des effets, au milieu.
-    private static void DrawQuests(NameplateConfig config, List<uint> quests, Vector2 min, float wide, float top, float global, float scale)
-    {
-        if (quests.Count == 0) return;
-        var side = Snap(config.QuestSize * scale);
-        var gap = Snap(2 * scale);
-        var at = new Vector2(Snap(min.X + (wide - quests.Count * (side + gap) + gap) / 2 + config.QuestX * global), Snap(top - side - 3 * scale + config.QuestY * global));
-        foreach (var icon in quests)
-        {
-            DrawArt(ImGui.GetWindowDrawList(), icon, at, side);
-            at.X += side + gap;
-        }
+        if (config.MarkerHunt && hunted.Contains(npc.NameId)) badges.Add(HuntIcon);
+        return badges;
     }
 
     // Devant le nom, ou centrés au-dessus de toute la nameplate.
@@ -166,7 +108,8 @@ public sealed partial class Overlay
         // À gauche, le premier reste contre la barre et les suivants s'éloignent.
         foreach (var icon in config.MarkerPlace is FramePlace.Left or FramePlace.LeftTop or FramePlace.LeftBottom ? Enumerable.Reverse(badges) : badges)
         {
-            DrawArt(draw, icon, at, side);
+            if (!Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(icon), out var texture)) continue;
+            draw.AddImage(texture.GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
             at.X += side + gap;
         }
     }

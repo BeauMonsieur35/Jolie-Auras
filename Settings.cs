@@ -22,38 +22,40 @@ public sealed partial class SettingsWindow
     private IFontHandle? smallFont;
     private readonly Fonts previewFonts = new();
 
+    // Activer un module cache toujours l'élément du jeu qu'il remplace ; on peut le remontrer ensuite.
     private PageInfo[] Pages => pageList ??= new PageInfo[]
     {
         new("Affichage", "Icônes", new[] { "Groupe", "Conditions", "Toutes les icônes" }, DrawIconPage),
         new("Affichage", "Jauges de job", new[] { "Jauge", "Couleurs" }, DrawBarPage),
-        new("Affichage", "Cooldown tracker", NoTabs, _ => DrawTrackerPage(), () => Config.Cooldowns.Enabled, v => Config.Cooldowns.Enabled = v),
-        new("Affichage", "Incantation", new[] { "Joueur", "Cible" }, t => DrawTimerPage(CastOf(t)), () => CastOf(CastTab).Enabled, v => CastOf(CastTab).Enabled = v),
+        new("Affichage", "Incantation", new[] { "Joueur", "Cible" }, t => DrawTimerPage(CastOf(t)), () => CastOf(CastTab).Enabled, v => (CastOf(CastTab).Enabled, CastOf(CastTab).HideGame) = (v, v || CastOf(CastTab).HideGame)),
         new("Affichage", "GCD", NoTabs, _ => DrawTimerPage(Config.GcdBar), () => Config.GcdBar.Enabled, v => Config.GcdBar.Enabled = v),
+        new("Affichage", "Sort prêt", NoTabs, _ => DrawSpellReadyPage(), () => Config.SpellReady.Enabled, v => Config.SpellReady.Enabled = v),
         new("Cadres", "Tous les cadres", NoTabs, _ => DrawSharedFrames()),
-        new("Cadres", "Joueur", FrameTabs, t => DrawFramePage(Config.PlayerFrame, t), () => Config.PlayerFrame.Enabled, v => Config.PlayerFrame.Enabled = v),
-        new("Cadres", "Groupe", FrameTabs, t => DrawFramePage(Config.PartyFrames, t), () => Config.PartyFrames.Enabled, v => Config.PartyFrames.Enabled = v),
-        new("Cadres", "Alliance 1", FrameTabs, t => DrawFramePage(Config.AllianceOne, t), () => Config.AllianceOne.Enabled, v => Config.AllianceOne.Enabled = v),
-        new("Cadres", "Alliance 2", FrameTabs, t => DrawFramePage(Config.AllianceTwo, t), () => Config.AllianceTwo.Enabled, v => Config.AllianceTwo.Enabled = v),
-        new("Cadres", "Cible", FrameTabs, t => DrawFramePage(Config.TargetFrame, t), () => Config.TargetFrame.Enabled, v => Config.TargetFrame.Enabled = v),
-        new("Cadres", "Cible de la cible", FrameTabs, t => DrawFramePage(Config.TargetTargetFrame, t), () => Config.TargetTargetFrame.Enabled, v => Config.TargetTargetFrame.Enabled = v),
-        new("Cadres", "Focalisation", FrameTabs, t => DrawFramePage(Config.FocusFrame, t), () => Config.FocusFrame.Enabled, v => Config.FocusFrame.Enabled = v),
+        new("Cadres", "Joueur", FrameTabs, t => DrawFramePage(Config.PlayerFrame, t), () => Config.PlayerFrame.Enabled, v => (Config.PlayerFrame.Enabled, Config.PlayerFrame.HideGame) = (v, v || Config.PlayerFrame.HideGame)),
+        new("Cadres", "Groupe", FrameTabs, t => DrawFramePage(Config.PartyFrames, t), () => Config.PartyFrames.Enabled, v => (Config.PartyFrames.Enabled, Config.PartyFrames.HideGame) = (v, v || Config.PartyFrames.HideGame)),
+        new("Cadres", "Alliance 1", FrameTabs, t => DrawFramePage(Config.AllianceOne, t), () => Config.AllianceOne.Enabled, v => (Config.AllianceOne.Enabled, Config.AllianceOne.HideGame) = (v, v || Config.AllianceOne.HideGame)),
+        new("Cadres", "Alliance 2", FrameTabs, t => DrawFramePage(Config.AllianceTwo, t), () => Config.AllianceTwo.Enabled, v => (Config.AllianceTwo.Enabled, Config.AllianceTwo.HideGame) = (v, v || Config.AllianceTwo.HideGame)),
+        new("Cadres", "Cible", FrameTabs, t => DrawFramePage(Config.TargetFrame, t), () => Config.TargetFrame.Enabled, v => (Config.TargetFrame.Enabled, Config.TargetFrame.HideGame) = (v, v || Config.TargetFrame.HideGame)),
+        new("Cadres", "Cible de la cible", FrameTabs, t => DrawFramePage(Config.TargetTargetFrame, t), () => Config.TargetTargetFrame.Enabled, v => (Config.TargetTargetFrame.Enabled, Config.TargetTargetFrame.HideGame) = (v, v || Config.TargetTargetFrame.HideGame)),
+        new("Cadres", "Focalisation", FrameTabs, t => DrawFramePage(Config.FocusFrame, t), () => Config.FocusFrame.Enabled, v => (Config.FocusFrame.Enabled, Config.FocusFrame.HideGame) = (v, v || Config.FocusFrame.HideGame)),
+        new("Cadres", "Liste d'inimitié", EnemyTabs, DrawEnemyPage, () => Config.EnemyList.Enabled, v => (Config.EnemyList.Enabled, Config.EnemyList.HideGame) = (v, v || Config.EnemyList.HideGame)),
+        new("Cadres", "Buffs et débuffs", AuraTabs, DrawAuraPage, () => Config.Auras.Enabled, v => (Config.Auras.Enabled, Config.Auras.HideGame) = (v, v || Config.Auras.HideGame)),
+        new("Cadres", "Cooldown tracker", NoTabs, _ => DrawTrackerPage(), () => Config.Cooldowns.Enabled, v => Config.Cooldowns.Enabled = v),
         new("Interface", "Carte et quêtes", NoTabs, _ => DrawMapPage()),
         new("Interface", "Curseur", NoTabs, _ => DrawCursorPage(), () => Config.CursorRing, v => Config.CursorRing = v),
-        new("Interface", "Barres du jeu", NoTabs, _ => DrawGameBarsPage()),
         new("Interface", "Nameplates", new[] { "Barre", "Couleurs", "Distance", "Textes", "Effets", "Incantation" }, DrawPlatePage, () => Config.Nameplates.Enabled, v => Config.Nameplates.Enabled = v),
-        new("Interface", "Général", NoTabs, _ => DrawGeneralPage()),
-        new("Interface", "Profils", NoTabs, _ => DrawProfilePage()),
+        new("Interface", "Noms", new[] { "Qui", "Textes", "Barre de vie" }, DrawPeoplePage, () => Config.People.Enabled, v => Config.People.Enabled = v),
+        new("Interface", "Barre d'expérience", NoTabs, _ => DrawExpPage(), () => Config.ExpBar.Enabled, v => (Config.ExpBar.Enabled, Config.ExpBar.HideGame) = (v, v || Config.ExpBar.HideGame)),
         new("Combat", "Journal", NoTabs, _ => DrawMeterPage(), () => Config.MeterEnabled, v => Config.MeterEnabled = v),
         new("Combat", "Textes flottants", new[] { "Dégâts", "Soins", "Apparence", "Cacher du jeu" }, DrawFlyPage, () => Config.FlyEnabled, v => Config.FlyEnabled = v),
         new("Combat", "Rappels", NoTabs, _ => DrawReminderPage()),
-        new("Expérimental", "Chronologie des boss", NoTabs, _ => DrawBossPage(), () => Config.BossBars.Enabled, v => Config.BossBars.Enabled = v),
-        new("Expérimental", "Buffs et débuffs", AuraTabs, DrawAuraPage, () => Config.Auras.Enabled, v => Config.Auras.Enabled = v),
-        new("Expérimental", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v),
-        new("Expérimental", "Sort prêt", NoTabs, _ => DrawSpellReadyPage(), () => Config.SpellReady.Enabled, v => Config.SpellReady.Enabled = v),
-        new("Expérimental", "Liste d'inimitié", EnemyTabs, DrawEnemyPage, () => Config.EnemyList.Enabled, v => Config.EnemyList.Enabled = v),
-        new("Expérimental", "Joueurs et PNJ", new[] { "Qui", "Textes", "Barre de vie" }, DrawPeoplePage, () => Config.People.Enabled, v => Config.People.Enabled = v),
-        new("Expérimental", "Barre d'expérience", NoTabs, _ => DrawExpPage(), () => Config.ExpBar.Enabled, v => Config.ExpBar.Enabled = v),
-        new("Expérimental", "Frost UI", NoTabs, _ => FrostInstaller.Draw()),
+        new("Combat", "Chronologie des boss", NoTabs, _ => DrawBossPage(), () => Config.BossBars.Enabled, v => Config.BossBars.Enabled = v),
+        // Nouveaux modules : catégorie « Expérimental », ici, tant qu'ils ne sont pas validés.
+        new("Réglages", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v),
+        new("Réglages", "Masquer l'interface", NoTabs, _ => DrawGameBarsPage()),
+        new("Réglages", "Frost UI", NoTabs, _ => FrostInstaller.Draw()),
+        new("Réglages", "Général", NoTabs, _ => DrawGeneralPage()),
+        new("Réglages", "Profils", NoTabs, _ => DrawProfilePage()),
     };
 
     // L'interrupteur de la page « Incantation » est celui de l'onglet ouvert.
@@ -75,6 +77,7 @@ public sealed partial class SettingsWindow
         Ui.PushFields();
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 4) * scale);
         ImGui.SetNextWindowSize(new Vector2(1160, 800) * scale, ImGuiCond.FirstUseEver);
+        if (bringUp) { ImGui.SetNextWindowFocus(); bringUp = false; }
         ImGui.SetNextWindowSizeConstraints(new Vector2(820, 420) * scale, new Vector2(4000, 4000));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         var shown = ImGui.Begin("JolieAuras###jolieaurasettings3", ref IsOpen, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse);
@@ -141,7 +144,7 @@ public sealed partial class SettingsWindow
         ImGui.InvisibleButton("##deplacer", new Vector2(width, height));
         ImGui.SetItemAllowOverlap();
         if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) ImGui.SetWindowPos(at + ImGui.GetIO().MouseDelta);
-        using (titleFont!.Available ? titleFont.Push() : null)
+        using (PushTitle())
             ImGui.GetWindowDrawList().AddText(at + new Vector2(14 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Vector4.One), "JolieAuras");
 
         var x = width - frame - 10 * scale;
@@ -188,8 +191,9 @@ public sealed partial class SettingsWindow
                 ImGui.Dummy(new Vector2(1, (i == 0 ? 8 : 14) * scale));
                 var title = ImGui.GetCursorScreenPos() + new Vector2(14 * scale, 0);
                 var line = MathF.Round(title.Y + ImGui.GetFontSize() + 4 * scale);
-                draw.AddText(title, ImGui.GetColorU32(Vector4.One), group.ToUpperInvariant());
-                draw.AddRectFilled(new Vector2(title.X, line), new Vector2(title.X + width - 28 * scale, line + MathF.Max(1, MathF.Round(1.5f * scale))), ImGui.GetColorU32(Ui.Gold with { W = 0.75f }));
+                if (Ui.Retro) Ui.MenuTitle(title, title.X + width - 28 * scale, group);
+                else draw.AddText(title, ImGui.GetColorU32(Vector4.One), group.ToUpperInvariant());
+                if (!Ui.Retro) draw.AddRectFilled(new Vector2(title.X, line), new Vector2(title.X + width - 28 * scale, line + MathF.Max(1, MathF.Round(1.5f * scale))), ImGui.GetColorU32(Ui.Gold with { W = 0.75f }));
                 ImGui.Dummy(new Vector2(1, ImGui.GetFontSize() + 10 * scale));
             }
 
@@ -197,6 +201,7 @@ public sealed partial class SettingsWindow
             if (ImGui.InvisibleButton("##page" + i, new Vector2(width, high))) { page = i; settingSearch = string.Empty; scrollTop = true; }
             var hot = ImGui.IsItemHovered();
             var on = i == page && settingSearch.Trim().Length == 0;
+            if (Ui.Retro) { Ui.MenuPage(at, new Vector2(width, high), info.Name, on, hot, info.On?.Invoke() ?? true); continue; }
             if (on || hot) draw.AddRectFilled(at, at + new Vector2(width, high), ImGui.GetColorU32(new Vector4(1, 1, 1, on ? 0.09f : 0.04f)));
             draw.AddText(at + new Vector2(14 * scale, (high - ImGui.GetFontSize()) / 2), on ? ImGui.GetColorU32(Ui.Gold) : ImGui.GetColorU32(ImGuiCol.Text), info.Name);
         }
@@ -211,7 +216,7 @@ public sealed partial class SettingsWindow
         var tab = TabOf(info);
         var before = tab;
         var on = info.On?.Invoke() ?? false;
-        if (Ui.Head(info.Name, titleFont!.Available ? titleFont.Push() : null, ref on, info.On != null, info.Tabs, ref tab)) { info.SetOn!(on); touched = true; }
+        if (Ui.Head(info.Name, PushTitle(), ref on, info.On != null, info.Tabs, ref tab)) { info.SetOn!(on); touched = true; }
         if (tab != before) { pageTabs[info.Name] = tab; scrollTop = true; }
         Ui.Page = info.Name;
         Ui.PageTab = tab;

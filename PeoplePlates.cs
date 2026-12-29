@@ -48,14 +48,24 @@ public sealed class PeopleConfig
     public bool ShowTitle { get; set; } = true;
     public CdText Title { get; set; } = new() { Font = Fonts.Expressway, Points = 16 };
     public bool ShowJob { get; set; } = true;
-    public int JobSize { get; set; } = 28;
+    public int JobSize { get; set; } = 30;
     // Mentor, absent, jeu de rôle, déconnecté...
     public bool ShowStatus { get; set; } = true;
-    public int StatusSize { get; set; } = 24;
-    // Quêtes et services, au-dessus du nom.
-    public bool ShowMarker { get; set; } = true;
-    // 100 : comme le jeu.
-    public int QuestSize { get; set; } = 100;
+    public int StatusSize { get; set; } = 30;
+    // Tailles d'icônes d'avant (28 et 24) passées une seule fois à 30, si personne ne les a changées.
+    public bool IconsSized { get; set; }
+
+    [System.Runtime.Serialization.OnSerializing]
+    internal void OnSaving(System.Runtime.Serialization.StreamingContext _) => IconsSized = true;
+
+    [System.Runtime.Serialization.OnDeserialized]
+    internal void OnLoaded(System.Runtime.Serialization.StreamingContext _)
+    {
+        if (IconsSized) return;
+        if (JobSize == 28) JobSize = 30;
+        if (StatusSize == 24) StatusSize = 30;
+        IconsSized = true;
+    }
 
     public bool ShowBar { get; set; } = true;
     public bool HurtOnly { get; set; } = true;
@@ -80,15 +90,18 @@ public sealed partial class Overlay
         public Vector2 Foot;
         public string Name = string.Empty, Title = string.Empty;
         public bool TitleFirst, Player, IsTarget, HasLife;
-        public uint Job, Status, Marker;
+        public uint Job, Status;
         public int Level;
         public float Hp, MaxHp, Shield, Distance, Alpha = 1;
         public Vector4 Color;
         public Vector2 ClickMin, ClickMax;
     }
 
-    // Les glyphes du jeu (icônes dans les noms) n'existent pas dans nos polices.
-    private static string PlainName(string text) => string.Concat(text.Where(c => c is not (>= '\uE000' and <= '\uF8FF'))).Trim();
+    // Les glyphes du jeu (icônes dans les noms) et ses césures invisibles n'existent pas dans nos polices.
+    private static string PlainName(string text) => string.Concat(text.Where(c => c is not ((>= '\uE000' and <= '\uF8FF') or '\u00AD') && !char.IsControl(c))).Trim();
+
+    // Texte brut du jeu : ses codes (césure, couleur...) sont retirés.
+    private static string PlainName(ReadOnlySpan<byte> text) => PlainName(Dalamud.Game.Text.SeStringHandling.SeString.Parse(text).TextValue);
 
     private static PersonKind? KindOf(IGameObject thing, IBattleChara player)
     {
@@ -179,10 +192,10 @@ public sealed partial class Overlay
             if (info->NamePlateIndex < atk->NamePlateInfoEntries.Length)
             {
                 ref var words = ref atk->NamePlateInfoEntries[info->NamePlateIndex];
-                if ((ulong)words.ObjectId == id) (person.Title, person.TitleFirst) = (PlainName(words.Title.ToString()), words.IsPrefix);
+                if ((ulong)words.ObjectId == id) (person.Title, person.TitleFirst) = (PlainName(words.Title.AsSpan()), words.IsPrefix);
             }
 
-            if (gameBadges.TryGetValue((nint)raw, out var badge)) (person.Marker, person.Status) = ((uint)Math.Max(0, badge.Marker), (uint)Math.Max(0, badge.Name));
+            if (gameBadges.TryGetValue((nint)raw, out var badge)) person.Status = (uint)Math.Max(0, badge.Name);
             // Le jeu réutilise ses nameplates : un PNJ peut garder l'icône du joueur d'avant (novice, mentor...).
             if (!person.Player) person.Status = 0;
             if (thing is ICharacter one)
@@ -233,7 +246,7 @@ public sealed partial class Overlay
         ImGui.PopStyleVar();
     }
 
-    // De bas en haut : barre de vie, titre et nom (ou nom et titre), marque de quête.
+    // De bas en haut : barre de vie, titre et nom (ou nom et titre). L'icône de quête est celle du jeu.
     private void DrawPerson(PeopleConfig config, Person person, float scale)
     {
         var draw = ImGui.GetWindowDrawList();
@@ -263,16 +276,6 @@ public sealed partial class Overlay
         if (person.TitleFirst) { Name(); Title(); }
         else { Title(); Name(); }
 
-        if (config.ShowMarker && person.Marker != 0)
-        {
-            // Même proportion que le jeu : un simple anneau d'objectif reste plus petit qu'une quête à prendre.
-            var (from, to) = ArtOf(person.Marker);
-            var side = Snap(config.QuestSize * scale * Math.Clamp((to.X - from.X) / 0.75f, 0.3f, 1.2f));
-            var at = new Vector2(Snap(min.X + (size.X - side) / 2), Snap(top - side - 8 * scale));
-            DrawArt(draw, person.Marker, at, side);
-            top = at.Y;
-        }
-
         person.ClickMin.Y = MathF.Min(person.ClickMin.Y, top);
 
         void Title()
@@ -284,21 +287,23 @@ public sealed partial class Overlay
         void Name()
         {
             if (name.Length == 0) return;
-            var (left, middle) = Line(config.Name, name);
-            // Devant le nom, qui reste centré.
-            if (config.ShowStatus && person.Status != 0) Before(person.Status, config.StatusSize);
-            if (config.ShowJob && person.Job != 0) Before(62000 + person.Job, config.JobSize);
+            var (left, right, middle) = Line(config.Name, name);
+            // Le job devant le nom, le statut derrière. Le nom reste centré.
+            if (config.ShowJob && person.Job != 0) Beside(62000 + person.Job, config.JobSize, false);
+            if (config.ShowStatus && person.Status != 0) Beside(person.Status, config.StatusSize, true);
 
-            void Before(uint icon, int points)
+            void Beside(uint icon, int points, bool after)
             {
                 var side = Snap(points * scale);
-                left -= side + Snap(2 * scale);
-                Icon(icon, new Vector2(left, Snap(middle - side / 2)), side);
-                person.ClickMin.X = MathF.Min(person.ClickMin.X, left);
+                var gap = Snap(2 * scale);
+                var x = after ? Snap(right) + gap : left - side - gap;
+                Icon(icon, new Vector2(x, Snap(middle - side / 2)), side);
+                person.ClickMin.X = MathF.Min(person.ClickMin.X, x);
+                person.ClickMax.X = MathF.Max(person.ClickMax.X, x + side);
             }
         }
 
-        (float Left, float Middle) Line(CdText style, string text)
+        (float Left, float Right, float Middle) Line(CdText style, string text)
         {
             var line = Snap((style.Points + 2) * scale);
             top -= line;
@@ -306,7 +311,7 @@ public sealed partial class Overlay
             person.ClickMin.X = MathF.Min(person.ClickMin.X, left);
             person.ClickMax.X = MathF.Max(person.ClickMax.X, left + wide);
             person.ClickMax.Y = MathF.Max(person.ClickMax.Y, top + line);
-            return (left, top + line / 2 + style.Y);
+            return (left, left + wide, top + line / 2 + style.Y);
         }
 
         void Icon(uint icon, Vector2 at, float side)
@@ -363,9 +368,7 @@ public sealed partial class SettingsWindow
             Ui.SecondColumn();
             if (TogCard("Icône du job", c.ShowJob, v => c.ShowJob = v)) Num("Taille", c.JobSize, 8, 100, v => c.JobSize = v);
             Ui.EndCard();
-            if (TogCard("Icône de statut", c.ShowStatus, v => c.ShowStatus = v, "Mentor, absent, jeu de rôle, déconnecté...")) Num("Taille", c.StatusSize, 8, 100, v => c.StatusSize = v);
-            Ui.EndCard();
-            if (TogCard("Quêtes et services", c.ShowMarker, v => c.ShowMarker = v, "L'icône au-dessus des PNJ.")) Num("Taille", c.QuestSize, 8, 200, v => c.QuestSize = v);
+            if (TogCard("Icône de statut", c.ShowStatus, v => c.ShowStatus = v, "À droite du nom : novice, mentor, absent, jeu de rôle, déconnecté...")) Num("Taille", c.StatusSize, 8, 100, v => c.StatusSize = v);
             Ui.EndCard();
         }
         else

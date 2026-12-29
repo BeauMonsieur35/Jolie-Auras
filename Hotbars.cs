@@ -19,20 +19,22 @@ public sealed unsafe class Hotbars : IDisposable
 
     private const int InventoryKey = 100;
     private const string InventoryAddon = "_BagWidget";
+    private const int StoryKey = 99;
+    private const string StoryAddon = "ScenarioTree";
 
     // Cadres du jeu remplacés par ceux de JolieAuras : groupe, cible (en un ou plusieurs morceaux) focalisation, et barre de PV et de PM.
     private const int FrameKey = 101;
     private static readonly string[] FrameAddons = { "_PartyList", "_TargetInfo", "_TargetInfoMainTarget", "_TargetInfoBuffDebuff", "_TargetInfoCastBar", "_FocusTargetInfo", "_ParameterWidget", "_AllianceList1", "_AllianceList2",
-        "_Status", "_StatusCustom0", "_StatusCustom1", "_StatusCustom2", "_StatusCustom3", "_EnemyList", "_Exp" };
+        "_Status", "_StatusCustom0", "_StatusCustom1", "_StatusCustom2", "_StatusCustom3", "_EnemyList", "_Exp", "_CastBar" };
 
-    public Hotbars() => Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, FrameAddons, KeepHidden);
+    public Hotbars() => Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, FrameAddons.Append(StoryAddon), KeepHidden);
 
     // Le jeu remet son opacité quand il les anime : cachés de nouveau juste avant d'être dessinés.
     private void KeepHidden(AddonEvent type, AddonArgs args)
     {
         var at = Array.IndexOf(FrameAddons, args.AddonName);
         var addon = (AtkUnitBase*)args.Addon.Address;
-        if (at >= 0 && original.ContainsKey(FrameKey + at) && addon != null && addon->RootNode != null) addon->RootNode->Color.A = 0;
+        if (original.ContainsKey(args.AddonName == StoryAddon ? StoryKey : FrameKey + at) && addon != null && addon->RootNode != null) addon->RootNode->Color.A = 0;
     }
 
     public void Update(Config config)
@@ -56,6 +58,7 @@ public sealed unsafe class Hotbars : IDisposable
             Apply(i, Bar(i), config.Bars[i], editing, combat);
 
         Apply(InventoryKey, Find(InventoryAddon), config.InventoryMode, editing, combat);
+        Apply(StoryKey, Find(StoryAddon), config.StoryMode, editing, combat);
         // Buffs et débuffs du jeu : cachés quand le module affiche les deux sortes.
         var auras = config.Auras;
         // Un bloc laissé à un cadre éteint ne compte pas : plus rien ne montrerait ses effets.
@@ -70,9 +73,15 @@ public sealed unsafe class Hotbars : IDisposable
                 continue;
             }
 
-            if (FrameAddons[i] is "_EnemyList" or "_Exp")
+            if (FrameAddons[i] is "_EnemyList" or "_Exp" or "_CastBar")
             {
-                var ours = FrameAddons[i] == "_Exp" ? config.ExpBar is { Enabled: true, HideGame: true } : config.EnemyList is { Enabled: true, HideGame: true } && !Plugin.ClientState.IsPvP;
+                var ours = FrameAddons[i] switch
+                {
+                    "_Exp" => config.ExpBar is { Enabled: true, HideGame: true },
+                    // La nôtre ne se montre qu'en combat : celle du jeu revient en dehors.
+                    "_CastBar" => config.CastBar is { Enabled: true, HideGame: true } && (combat || !config.CastBar.CombatOnly),
+                    _ => config.EnemyList is { Enabled: true, HideGame: true } && !Plugin.ClientState.IsPvP,
+                };
                 Apply(FrameKey + i, Find(FrameAddons[i]), ours ? BarMode.Never : BarMode.Normal, editing, combat);
                 continue;
             }
@@ -82,7 +91,7 @@ public sealed unsafe class Hotbars : IDisposable
                 "_PartyList" => config.PartyFrames, "_FocusTargetInfo" => config.FocusFrame, "_ParameterWidget" => config.PlayerFrame,
                 "_AllianceList1" => config.AllianceOne, "_AllianceList2" => config.AllianceTwo, _ => config.TargetFrame,
             };
-            Apply(FrameKey + i, Find(FrameAddons[i]), (frame.Enabled && frame.HideGame) || (theirs && FrameAddons[i] == "_TargetInfoBuffDebuff") || (config.TargetCast.Enabled && FrameAddons[i] == "_TargetInfoCastBar") ? BarMode.Never : BarMode.Normal, editing, combat);
+            Apply(FrameKey + i, Find(FrameAddons[i]), (frame.Enabled && frame.HideGame) || (theirs && FrameAddons[i] == "_TargetInfoBuffDebuff") || (config.TargetCast is { Enabled: true, HideGame: true } && FrameAddons[i] == "_TargetInfoCastBar") ? BarMode.Never : BarMode.Normal, editing, combat);
         }
     }
 
@@ -151,5 +160,7 @@ public sealed unsafe class Hotbars : IDisposable
 
         var inventory = Find(InventoryAddon);
         if (inventory != null && inventory->RootNode != null) Restore(InventoryKey, inventory);
+        var story = Find(StoryAddon);
+        if (story != null && story->RootNode != null) Restore(StoryKey, story);
     }
 }

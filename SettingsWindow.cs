@@ -34,7 +34,77 @@ public sealed partial class SettingsWindow
         IsOpen = true;
         focused = group.Key;
         editJob = (int)group.JobId;
+        bringUp = true;
     }
+
+    // Clic droit sur une icône déverrouillée : son groupe, avec elle choisie.
+    public void Focus(Group group, Entry entry)
+    {
+        Focus(group);
+        lastJob = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
+        (selectedGroup, selectedEntry) = (group.Key, entry.Key);
+    }
+
+    // Clic droit sur une jauge déverrouillée.
+    public void Focus(TrackerBar bar)
+    {
+        barLastJob = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
+        (barJob, selectedBar) = ((int)bar.JobId, bar.Key);
+        Show("Jauges de job", 0);
+    }
+
+    // Clic droit sur un autre élément déverrouillé : sa page, et le bon onglet.
+    public void Show(string id)
+    {
+        if (PlaceOf(id) is { } place) Show(place.Page, place.Tab);
+    }
+
+    private void Show(string name, int tab)
+    {
+        var at = Array.FindIndex(Pages, p => p.Name == name);
+        if (at < 0) return;
+        (IsOpen, page, scrollTop, bringUp, focused, settingSearch) = (true, at, true, true, null, string.Empty);
+        // Même page, onglet gardé : seulement si l'élément n'en demande pas un précis.
+        if (tab >= 0) pageTabs[name] = tab;
+    }
+
+    // Page et onglet (-1 : celui déjà ouvert) de chaque élément qui se déplace.
+    internal static (string Page, int Tab)? PlaceOf(string id)
+    {
+        // Rangées d'effets d'un cadre : « effetsjoueurbuffs ». Le module Buffs et débuffs : « effets0 » à « effets3 ».
+        if (id.StartsWith("effets"))
+        {
+            var rest = id[6..];
+            if (rest.Length == 1) return ("Buffs et débuffs", rest[0] - '0');
+            return PlaceOf("cadre" + rest.Replace("debuffs", string.Empty).Replace("buffs", string.Empty)) is { } frame ? (frame.Page, 3) : null;
+        }
+
+        return id switch
+        {
+            "cadrejoueur" => ("Joueur", -1),
+            "cadregroupe" => ("Groupe", -1),
+            "cadrealliance1" => ("Alliance 1", -1),
+            "cadrealliance2" => ("Alliance 2", -1),
+            "cadrecible" => ("Cible", -1),
+            "cadrecibledecible" => ("Cible de la cible", -1),
+            "cadrefocus" => ("Focalisation", -1),
+            "castbar" => ("Incantation", 0),
+            "castcible" => ("Incantation", 1),
+            "gcdbar" or "lastcast" => ("GCD", -1),
+            "sortpret" => ("Sort prêt", -1),
+            "cooldowns" => ("Cooldown tracker", -1),
+            "inimitie" => ("Liste d'inimitié", -1),
+            "experience" => ("Barre d'expérience", -1),
+            "annonces" or "conseils" => ("Messages du jeu", -1),
+            "boss" => ("Chronologie des boss", -1),
+            "rappels" => ("Rappels", -1),
+            "journal" => ("Journal", -1),
+            "aleas" => ("Carte et quêtes", -1),
+            _ => null,
+        };
+    }
+
+    private bool bringUp; // la fenêtre repasse devant
 
     // Choisir l'icône repère d'un groupe : même liste que pour ajouter une icône, mais on ne garde que l'image.
     private bool pickerGroupIcon;
@@ -80,6 +150,7 @@ public sealed partial class SettingsWindow
         titleFont?.Dispose();
         smallFont?.Dispose();
         previewFonts.Dispose();
+        DropRetro();
         pickerFont?.Dispose();
     }
 
@@ -98,10 +169,18 @@ public sealed partial class SettingsWindow
 
         if (IsOpen)
         {
-            using (settingsFont.Available ? settingsFont.Push() : null)
+            if (!Config.OldSettings) StartRetro();
+            try
             {
-                if (Config.OldSettings) DrawSettings();
-                else DrawSettingsWindow();
+                using (PushText())
+                {
+                    if (Config.OldSettings) DrawSettings();
+                    else DrawSettingsWindow();
+                }
+            }
+            finally
+            {
+                Ui.Retro = false;
             }
         }
 

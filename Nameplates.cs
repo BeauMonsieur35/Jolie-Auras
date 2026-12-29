@@ -10,6 +10,8 @@ using Dalamud.Interface.Utility;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
+using AtkResNode = FFXIVClientStructs.FFXIV.Component.GUI.AtkResNode;
+using NodeType = FFXIVClientStructs.FFXIV.Component.GUI.NodeType;
 using ActionManager = FFXIVClientStructs.FFXIV.Client.Game.ActionManager;
 using CameraManager = FFXIVClientStructs.FFXIV.Client.Game.Control.CameraManager;
 using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
@@ -122,15 +124,10 @@ public sealed class NameplateConfig
     public CdText Victim { get; set; } = new() { Font = Fonts.Expressway, Points = 14 };
     // Icône de quête ou de marque (taille 0 : pas encore calculée).
     public int MarkerSize { get; set; }
-    public bool MarkerQuest { get; set; } = true;
     public bool MarkerFate { get; set; } = true;
     public bool MarkerHunt { get; set; } = true;
     // Icône que le jeu met devant le nom : rang de l'ennemi.
     public bool MarkerRank { get; set; } = true;
-    // Quêtes, au-dessus de la nameplate (taille 0 : pas encore calculée).
-    public int QuestSize { get; set; }
-    public int QuestX { get; set; }
-    public int QuestY { get; set; }
     // Ancien réglage.
     public bool MarkerAbove { get; set; }
     // Place des badges contre la barre, sans lien avec le nom (nulle : ancien réglage, converti une fois).
@@ -173,13 +170,6 @@ public sealed class NameplateConfig
         }
 
         if (MarkerSize <= 0) MarkerSize = Math.Clamp((int)MathF.Round((Name.Points + 2) * 1.4f), 8, 100);
-        if (QuestSize <= 0)
-        {
-            // Avant, les quêtes étaient avec les autres badges : éteintes avec eux.
-            QuestSize = 50;
-            MarkerQuest &= ShowMarker;
-        }
-
         Debuffs ??= new FrameEffects
         {
             Show = ShowEffects, OnlyMine = OnlyMine, HidePermanent = false, Size = EffectSize, Gap = EffectGap, Max = EffectMax, X = EffectX, Y = EffectY,
@@ -288,7 +278,7 @@ public sealed partial class Overlay
         public Vector2 Foot;
         public string Name = string.Empty, Victim = string.Empty, CastTarget = string.Empty;
         public int Level;
-        public List<uint> Badges = new(), Quests = new();
+        public List<uint> Badges = new();
         public float Hp, MaxHp, Shield, Distance, Alpha = 1, Scale = 1, Lift;
         public bool IsTarget, InCombat, Stay;
         public Vector4 Color, BorderColor, NameColor;
@@ -303,7 +293,8 @@ public sealed partial class Overlay
     // Ennemis dont la nameplate du jeu est remplacée, et instant du dernier dessin.
     private readonly HashSet<nint> plateOwners = new();
     private double platesAt = -10;
-    private readonly byte?[] plateAlpha = new byte?[64];
+    // Morceaux de nameplates du jeu rendus transparents, avec leur opacité d'avant.
+    private readonly Dictionary<nint, byte> plateHidden = new();
 
     private void StartNameplates()
     {
@@ -325,11 +316,12 @@ public sealed partial class Overlay
 
     private void ForgetGamePlates(AddonEvent type, AddonArgs args)
     {
-        Array.Clear(plateAlpha);
+        plateHidden.Clear();
         plateNodes.Clear();
     }
 
-    // La nameplate du jeu devient transparente, sans être retirée : elle garde son clic pour cibler.
+    // Le nom et la barre du jeu deviennent transparents, sans être retirés : ils gardent leur clic pour cibler.
+    // Son icône de quête reste : c'est la seule, JolieAuras n'en dessine pas.
     private unsafe void HideGamePlates(AddonEvent type, AddonArgs args)
     {
         plateNodes.Clear();
@@ -339,8 +331,8 @@ public sealed partial class Overlay
         var module = ui->GetUI3DModule();
         if (module == null) return;
 
-        Span<bool> ours = stackalloc bool[plateAlpha.Length];
-        var slots = Math.Min(plateAlpha.Length, AddonNamePlate.NumNamePlateObjects);
+        Span<bool> ours = stackalloc bool[AddonNamePlate.NumNamePlateObjects];
+        var slots = ours.Length;
         // Interface cachée, cinématique, option coupée : celles du jeu reviennent.
         if ((Config.Nameplates.Enabled || Config.People.Enabled) && ImGui.GetTime() - platesAt < 0.3)
         {
@@ -354,39 +346,39 @@ public sealed partial class Overlay
                 ours[info->NamePlateIndex] = true;
                 ref var slot = ref addon->NamePlateObjectArray[info->NamePlateIndex];
                 if (slot.NameplateCollision != null) plateNodes[(nint)slot.NameplateCollision] = (nint)info->GameObject;
-                if (slot.MarkerCollision != null) plateNodes[(nint)slot.MarkerCollision] = nint.Zero;
             }
         }
 
-        for (var i = 0; i < slots; i++)
+        for (var i = 0; i < slots; i++) FadePlate(ref addon->NamePlateObjectArray[i], ours[i]);
+    }
+
+    private unsafe void FadePlate(ref AddonNamePlate.NamePlateObject slot, bool hide)
+    {
+        if (slot.RootComponentNode == null || slot.RootComponentNode->Component == null || (!hide && plateHidden.Count == 0)) return;
+        ref var parts = ref slot.RootComponentNode->Component->UldManager;
+        for (var i = 0; i < parts.NodeListCount; i++)
         {
-            var root = addon->NamePlateObjectArray[i].RootComponentNode;
-            if (root == null) continue;
-            var node = &root->AtkResNode;
-            if (ours[i])
+            var node = parts.NodeList[i];
+            if (node == null || node == (AtkResNode*)slot.MarkerIcon) continue;
+            // Le nom a son conteneur ; la barre de vie est faite d'images posées à côté.
+            if (node != slot.NameContainer && (node->Type != NodeType.Image || IsUnder(node, slot.NameContainer))) continue;
+            if (hide)
             {
-                plateAlpha[i] ??= node->Color.A;
+                plateHidden.TryAdd((nint)node, node->Color.A);
                 node->SetAlpha(0);
             }
-            else if (plateAlpha[i] is { } before)
-            {
-                node->SetAlpha(before == 0 ? (byte)255 : before);
-                plateAlpha[i] = null;
-            }
+            else if (plateHidden.Remove((nint)node, out var before)) node->SetAlpha(before == 0 ? (byte)255 : before);
         }
+
+        static bool IsUnder(AtkResNode* node, AtkResNode* parent) => parent != null && node->ParentNode == parent;
     }
 
     private unsafe void RestoreGamePlates()
     {
         var addon = (AddonNamePlate*)Plugin.GameGui.GetAddonByName("NamePlate").Address;
         if (addon == null || addon->NamePlateObjectArray == null) return;
-        for (var i = 0; i < Math.Min(plateAlpha.Length, AddonNamePlate.NumNamePlateObjects); i++)
-        {
-            if (plateAlpha[i] is not { } before) continue;
-            var root = addon->NamePlateObjectArray[i].RootComponentNode;
-            if (root != null) root->AtkResNode.SetAlpha(before == 0 ? (byte)255 : before);
-            plateAlpha[i] = null;
-        }
+        for (var i = 0; i < AddonNamePlate.NumNamePlateObjects; i++) FadePlate(ref addon->NamePlateObjectArray[i], false);
+        plateHidden.Clear();
     }
 
     private void DrawNameplates(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers, ref nint hovered)
@@ -490,10 +482,10 @@ public sealed partial class Overlay
             for (var i = 0; i < Math.Min(state->Hater.HaterCount, state->Hater.Haters.Length); i++)
                 threat[state->Hater.Haters[i].EntityId] = state->Hater.Haters[i].Enmity;
 
-        if (config.ShowMarker || config.MarkerQuest)
+        if (config.ShowMarker)
         {
             ReadGameBadges();
-            if (config.ShowMarker && config.MarkerHunt) ReadHunted(player, time);
+            if (config.MarkerHunt) ReadHunted(player, time);
         }
 
         var target = Plugin.Targets.Target?.GameObjectId ?? 0;
@@ -563,7 +555,6 @@ public sealed partial class Overlay
             memory.Alpha += (alpha - memory.Alpha) * step;
             if (memory.Alpha < 0.02f) continue;
 
-            var (quests, badges) = BadgesOf(config, npc);
             var plate = new Plate
             {
                 Id = id,
@@ -571,8 +562,7 @@ public sealed partial class Overlay
                 Foot = foot,
                 Name = npc.Name.TextValue,
                 Level = npc.Level,
-                Badges = badges,
-                Quests = quests,
+                Badges = BadgesOf(config, npc),
                 Hp = npc.CurrentHp,
                 MaxHp = MathF.Max(1, npc.MaxHp),
                 Shield = npc.ShieldPercentage / 100f,
@@ -728,7 +718,6 @@ public sealed partial class Overlay
             Name = "Ennemi d'exemple", Victim = "Ma cible", CastTarget = "Cible du sort", Distance = 12, Level = level, Hp = 54000, MaxHp = 100000, Shield = 0.15f, IsTarget = target, InCombat = fighting, Scale = target ? config.TargetScale / 100f : 1,
             Cast = !fighting ? null : ("Incantation", 0, (float)(ImGui.GetTime() % 3), 3, true),
         };
-        if (config.MarkerQuest) plate.Quests.Add(71204);
         if (config.MarkerRank) plate.Badges.Add(61707);
         if (config.MarkerFate) plate.Badges.Add(60501);
         if (config.MarkerHunt) plate.Badges.Add(HuntIcon);
@@ -756,7 +745,6 @@ public sealed partial class Overlay
         }
 
         if (config.ShowMarker && config.MarkerPlace == FramePlace.Above && plate.Badges.Count > 0) top = MathF.Max(top, (config.Height + config.MarkerSize + 3) * scale - config.MarkerY * global);
-        if (plate.Quests.Count > 0) top += MathF.Max(0, (config.QuestSize + 3) * scale - config.QuestY * global);
         plate.Foot += new Vector2(config.OffsetX, -config.OffsetY) * global;
         plate.Min = new Vector2(plate.Foot.X - width / 2, plate.Foot.Y - top);
         plate.Max = new Vector2(plate.Foot.X + width / 2, plate.Foot.Y + low);
@@ -875,10 +863,6 @@ public sealed partial class Overlay
         if (config.ShowCast && plate.Cast != null) plate.ClickMax.Y += Snap(config.CastGap * scale) + MathF.Max(2, Snap(config.CastHeight * scale));
 
         DrawBadges(config, plate.Badges, min, size, global, scale);
-        var above = 0f;
-        foreach (var (wanted, count) in new[] { (config.Debuffs, plate.Effects.Count), (config.Buffs, plate.Buffs.Count) })
-            if (wanted is { Show: true, Place: FramePlace.Above } && count > 0) above = MathF.Max(above, wanted.Size * (Config.Mask ? 1 : 4 / 3f) * scale + 3 * scale - wanted.Y * global);
-        DrawQuests(config, plate.Quests, min, size.X, top - above, global, scale);
 
         // Au-dessus du nom, sous la place de l'incantation, ou de chaque côté de la barre.
         var below = max.Y + (config.ShowCast ? Snap(config.CastGap * scale) + MathF.Max(2, Snap(config.CastHeight * scale)) : 0);

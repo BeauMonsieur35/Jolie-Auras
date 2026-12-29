@@ -7,9 +7,9 @@ namespace JolieAuras;
 // Style sobre et épuré des réglages (fond sombre, panneaux plats, titres dorés) et quelques composants maison.
 internal static partial class Ui
 {
-    public static readonly Vector4 Gold = new(0.96f, 0.78f, 0.28f, 1f);
+    public static Vector4 Gold => Retro ? new Vector4(1f, 0.76f, 0.10f, 1f) : new Vector4(0.96f, 0.78f, 0.28f, 1f);
     public static readonly Vector4 Green = new(0.30f, 0.82f, 0.42f, 1f);
-    public static readonly Vector4 Muted = new(0.58f, 0.58f, 0.58f, 1f);
+    public static Vector4 Muted => Retro ? new Vector4(0.66f, 0.64f, 0.63f, 1f) : new Vector4(0.58f, 0.58f, 0.58f, 1f);
 
     // Fond des fenêtres : noir, sans teinte bleue.
     public static Vector4 Back(float alpha) => new(0.065f, 0.065f, 0.065f, alpha);
@@ -18,7 +18,7 @@ internal static partial class Ui
     private const int VarCount = 11;
 
     private static void Color(ImGuiCol slot, float r, float g, float b, float a = 1f) =>
-        ImGui.PushStyleColor(slot, new Vector4(r, g, b, a));
+        ImGui.PushStyleColor(slot, Retro ? RetroTint(slot, new Vector4(r, g, b, a)) : new Vector4(r, g, b, a));
 
     // À appeler avant Begin ; PopStyle après End.
     public static void PushStyle()
@@ -66,12 +66,12 @@ internal static partial class Ui
         Color(ImGuiCol.MenuBarBg, 0.085f, 0.085f, 0.085f);
         Color(ImGuiCol.NavHighlight, 0.45f, 0.45f, 0.45f);
 
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Round(0, 12));
         ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 0f);
-        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, 0f);
-        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 1f);
-        ImGui.PushStyleVar(ImGuiStyleVar.GrabRounding, 0f);
-        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarRounding, 0f);
+        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, Round(0, 8));
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, Round(1, 14));
+        ImGui.PushStyleVar(ImGuiStyleVar.GrabRounding, Round(0, 8));
+        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarRounding, Round(0, 8));
         ImGui.PushStyleVar(ImGuiStyleVar.TabRounding, 0f);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 1f);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 12));
@@ -159,12 +159,26 @@ internal static partial class Ui
         return StepButton("+") ? 1 : step;
     }
 
+    private static float StepSide => Retro ? MathF.Round(ImGui.GetFontSize() * 1.15f) : ImGui.GetFontSize() + 10;
+
     private static bool StepButton(string sign)
     {
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, Vector2.Zero);
         ImGui.PushButtonRepeat(true);
-        var side = ImGui.GetFontSize() + 10;
+        var side = StepSide;
+        if (Retro)
+        {
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+            ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Zero);
+        }
+
         var pressed = ImGui.Button(sign, new Vector2(side));
+        if (Retro)
+        {
+            ImGui.PopStyleColor();
+            ImGui.PopStyleVar();
+        }
+
         ImGui.PopButtonRepeat();
         ImGui.PopStyleVar();
         return pressed;

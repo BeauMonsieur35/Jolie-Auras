@@ -485,6 +485,7 @@ public sealed partial class Overlay
                 ImGui.GetWindowDrawList().AddRectFilled(origin, origin + size, ImGui.GetColorU32(new Vector4(0.13f, 0.13f, 0.13f, 0.8f)));
                 ImGui.SetCursorScreenPos(origin);
                 ImGui.InvisibleButton("##vide", size);
+                RightClick(() => plugin.Settings.Focus(group));
                 DragGroup(group);
             }
 
@@ -1218,6 +1219,7 @@ public sealed partial class Overlay
         {
             ImGui.InvisibleButton("##roledrag", total);
             if (ImGui.IsItemHovered() || roleDragging) MarkBlock("rappels", topLeft, total);
+            RightClick(() => plugin.Settings.Show("rappels"));
             if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
             {
                 var screen = viewport.Size;
@@ -1542,6 +1544,8 @@ public sealed partial class Overlay
         var entry = slot.Entry;
 
         ImGui.TextUnformatted(slot.State.Name);
+        ImGui.Separator();
+        if (ImGui.MenuItem("Ouvrir les réglages")) plugin.Settings.Focus(group, entry);
         ImGui.Separator();
 
         // Réglage de base : une règle de la section « Conditions » passe avant lui.

@@ -67,6 +67,7 @@ public sealed partial class SettingsWindow
         }
 
         Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
+        if (gcd == null) Tog("Cacher celle du jeu", c.HideGame, v => c.HideGame = v);
         Ui.EndCard();
 
         Ui.SecondColumn();
@@ -392,14 +393,6 @@ public sealed partial class SettingsWindow
                 TextCard("Texte de vie 1", c.ShowPercent, v => c.ShowPercent = v, TextTags.Life, c.PercentShown, v => c.PercentTag = v, c.Percent!, c.PercentAlign, v => c.PercentAlign = v);
                 TextCard("Texte de vie 2", c.ShowValue, v => c.ShowValue = v, TextTags.Life, c.ValueShown, v => c.ValueTag = v, c.Value!, c.ValueAlign, v => c.ValueAlign = v);
                 TextCard("Cible de l'ennemi", c.ShowVictim, v => c.ShowVictim = v, TextTags.All, c.VictimTag ?? "[cible]", v => c.VictimTag = v, c.Victim, c.VictimAlign, v => c.VictimAlign = v);
-                if (TogCard("Quêtes", c.MarkerQuest, v => c.MarkerQuest = v, "L'icône d'objectif de quête, au-dessus de l'ennemi."))
-                {
-                    Num("Taille", c.QuestSize, 8, 150, v => c.QuestSize = v);
-                    Num("Décalage X", c.QuestX, -300, 300, v => c.QuestX = v);
-                    Num("Décalage Y", -c.QuestY, -300, 300, v => c.QuestY = -v);
-                }
-
-                Ui.EndCard();
                 if (TogCard("Badges", c.ShowMarker, v => c.ShowMarker = v, "Petites icônes qui montrent que l'ennemi sert à quelque chose."))
                 {
                     Tog("ALÉA", c.MarkerFate, v => c.MarkerFate = v);

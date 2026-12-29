@@ -8,6 +8,8 @@
   <ItemGroup>
     <EmbeddedResource Include="TexturesBarres\*.png" />
     <EmbeddedResource Include="images\icon.png" />
+    <EmbeddedResource Include="Polices\*.ttf" />
+    <None Include="Polices\*.txt" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="Timelines\cactbot.zip" />
     <EmbeddedResource Include="Timelines\types.txt" />
     <EmbeddedResource Include="Timelines\vus.json" />

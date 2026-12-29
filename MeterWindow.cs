@@ -104,6 +104,7 @@ public sealed partial class MeterWindow : IDisposable
             // Place et taille gardées quand on la déplace ou l'agrandit (déverrouillé).
             if (!Config.Locked)
             {
+                if (ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows) && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) plugin.Settings.Show("journal");
                 var pos = ImGui.GetWindowPos() - ImGui.GetMainViewport().Pos;
                 var size = ImGui.GetWindowSize();
                 if ((pos != Config.MeterPos || size != Config.MeterSize) && !ImGui.IsMouseDown(ImGuiMouseButton.Left))

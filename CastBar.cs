@@ -32,6 +32,8 @@ public abstract class TimerBarConfig
     public int Height { get; set; } = 24;
     public int Alpha { get; set; } = 100;
     public bool CombatOnly { get; set; }
+    // Barre d'incantation du jeu : cachée quand la nôtre la remplace.
+    public bool HideGame { get; set; } = true;
 
     public Vector4 Color { get; set; } = new(0.78f, 0.84f, 0.66f, 1f);
     public Vector4 BackColor { get; set; } = new(0x3B / 255f, 0x3B / 255f, 0x3F / 255f, 0.9f);
