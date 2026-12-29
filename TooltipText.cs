@@ -17,7 +17,8 @@ public static class TooltipText
     public static readonly Vector4 OffGcd = new(0.98f, 0.5f, 0.75f, 1f);
     public static readonly Vector4 Number = new(1f, 0.97f, 0.7f, 1f);
     private static readonly Vector4 Normal = Ui.Cream;
-    private static readonly Vector4 Title = Ui.Gold;
+    // Toujours jaune : ne suit pas la couleur du liseré.
+    private static readonly Vector4 Title = Ui.StripDefault;
 
     // Une ligne : une phrase (Label vide), ou un nom à gauche et sa valeur à droite.
     public readonly record struct Line(string Label, string Text, Vector4 Color);
@@ -124,7 +125,7 @@ public static class TooltipText
     private static List<Block> parsed = new();
 
     // Dessine toute l'infobulle dans la fenêtre courante. icon : 0 sans image ; tall : icône d'effet, plus haute que large.
-    public static void Card(ImTextureID? icon, bool tall, string name, string kind, IFontHandle? titleFont, IReadOnlyList<(string Label, string Value)> facts, string description, Vector4 edge = default, int thick = 0, bool? gcd = null)
+    public static void Card(ImTextureID? icon, bool tall, string name, string kind, Func<IDisposable?> titleFont, Func<IDisposable?> headFont, IReadOnlyList<(string Label, string Value)> facts, string description, Vector4 body, Vector4 edge = default, int thick = 0, bool? gcd = null)
     {
         if (description != parsedText) (parsedText, parsed) = (description, Parse(description));
 
@@ -143,6 +144,9 @@ public static class TooltipText
                 foreach (var offset in Overlay.Around) draw.AddText(at + offset * ring, ImGui.GetColorU32(edge), text);
             draw.AddText(at, color, text);
         }
+
+        // Texte courant : la couleur choisie.
+        Vector4 Ink(Vector4 color) => color == Normal ? body : color;
 
         // Phrase avec retour à la ligne entre deux mots ; seuls les nombres sont colorés.
         void Sentence(float x, string text, Vector4 color)
@@ -163,12 +167,12 @@ public static class TooltipText
 
                 foreach (Match match in Numbers.Matches(word))
                 {
-                    Piece(word[last..match.Index], color);
+                    Piece(word[last..match.Index], Ink(color));
                     Piece(match.Value, color == Normal ? Number : color);
                     last = match.Index + match.Length;
                 }
 
-                Piece(word[last..], color);
+                Piece(word[last..], Ink(color));
                 at += wide + ImGui.CalcTextSize(" ").X;
             }
 
@@ -186,11 +190,11 @@ public static class TooltipText
         }
 
         var big = MathF.Round(em * 22 / 18);
-        using (titleFont != null ? Fonts.Push(titleFont, big) : null)
+        using (titleFont())
         {
             // Un nom trop long élargit l'infobulle plutôt que d'être coupé.
             width = MathF.Max(width, MathF.Ceiling(left + ImGui.CalcTextSize(name).X + (gcd == null ? 0 : em)));
-            Put(left, kind.Length > 0 ? 0 : (head - ImGui.GetFontSize()) / 2, name, ImGui.GetColorU32(Ui.Cream));
+            Put(left, kind.Length > 0 ? 0 : (head - ImGui.GetFontSize()) / 2, name, ImGui.GetColorU32(body));
         }
 
         if (kind.Length > 0) Put(left, big * 1.2f, kind, muted);
@@ -240,7 +244,7 @@ public static class TooltipText
             var x = block.Title.Length > 0 ? MathF.Round(em * 0.7f) : 0;
             var start = y;
             if (block.Title.Length > 0)
-                using (Ui.Heading()) Sentence(x, block.Title, Title);
+                using (headFont()) Sentence(x, block.Title, Title);
             foreach (var line in block.Lines)
             {
                 if (line.Label.Length == 0) { Sentence(x, line.Text, line.Color); continue; }
@@ -248,7 +252,7 @@ public static class TooltipText
                 var wide = ImGui.CalcTextSize(line.Text).X;
                 // Valeur trop longue pour tenir à droite : dessous, sur plusieurs lignes.
                 if (x + ImGui.CalcTextSize(line.Label).X + em + wide > width) { y += step; Sentence(x, line.Text, line.Color); continue; }
-                Put(width - wide, y, line.Text, ImGui.GetColorU32(line.Color));
+                Put(width - wide, y, line.Text, ImGui.GetColorU32(Ink(line.Color)));
                 y += step;
             }
 

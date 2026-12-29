@@ -70,15 +70,18 @@ public sealed partial class Overlay
             if (action == 0 || action == GameData.Sprint || !sheet.TryGetRow(action, out var row) || !Mine(row, group)) { readySeen.Remove(group); continue; }
 
             var most = ActionManager.GetMaxCharges(action, player.Level);
-            var ready = most > 1 ? (int)manager->GetCurrentCharges(action) : active ? 0 : 1;
-            var recast = !active ? before.Recast : most > 1 ? ActionManager.GetAdjustedRecastTime(ActionType.Action, action) / 1000f : detail->Total;
+            var (total, elapsed) = GameData.RealRecast(action, player.Level, detail->Total, detail->Elapsed);
+            if (elapsed <= 0 && detail->Elapsed > 0) active = false; // déjà prêt à ce niveau, même si le jeu compte encore
+            if (!active && !known) continue;
+            var ready = most > 1 ? Math.Min((int)manager->GetCurrentCharges(action), most) : active ? 0 : 1;
+            var recast = !active ? before.Recast : most > 1 ? ActionManager.GetAdjustedRecastTime(ActionType.Action, action) / 1000f : total;
             if (known && ready > before.Ready && recast >= Config.SpellReady.MinRecast)
             {
                 (done ??= new List<uint>()).Add(action);
                 if (before.Left > 1.5f) early++;
             }
 
-            if (active) readySeen[group] = new ReadySeen(action, ready, recast > 0 ? recast - detail->Elapsed % recast : 0, recast);
+            if (active) readySeen[group] = new ReadySeen(action, ready, recast > 0 ? recast - elapsed % recast : 0, recast);
             else readySeen.Remove(group);
         }
 

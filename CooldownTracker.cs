@@ -338,8 +338,7 @@ public sealed class CooldownBook : IDisposable
         if (member.Self)
         {
             var manager = ActionManager.Instance();
-            var total = manager->GetRecastTime(ActionType.Action, id);
-            var elapsed = manager->GetRecastTimeElapsed(ActionType.Action, id);
+            var (total, elapsed) = GameData.RealRecast(id, (uint)member.Level, manager->GetRecastTime(ActionType.Action, id), manager->GetRecastTimeElapsed(ActionType.Action, id));
             var most = Math.Max(1, (int)ActionManager.GetMaxCharges(id, (uint)member.Level));
             if (elapsed <= 0 || total <= elapsed) return new Reading(id, active, 0, recast, most, most);
             if (most == 1) return new Reading(id, active, total - elapsed, total, 0, 1);

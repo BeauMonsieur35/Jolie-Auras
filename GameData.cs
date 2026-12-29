@@ -393,13 +393,25 @@ public sealed partial class GameData
         return (text, recast);
     }
 
-    // Type d'action (Sort, Aptitude…), incantation en secondes, portée et rayon de la zone en mètres (0 : sans objet).
-    public unsafe (string Kind, float Cast, float Range, float Radius, bool Gcd) Facts(uint id)
+    // Une charge gagnée plus tard (Aurore, niveau 84) : avant ce niveau, le jeu compte quand même le temps de toutes les charges.
+    // Ramené aux charges du niveau actuel ; écoulé à 0 quand elles sont toutes revenues.
+    public static unsafe (float Total, float Elapsed) RealRecast(uint id, uint level, float total, float elapsed)
     {
-        if (!data.GetExcelSheet<ActionRow>().TryGetRow(id, out var action)) return (string.Empty, 0, 0, 0, false);
+        var most = Math.Max(1, (int)ActionManager.GetMaxCharges(id, level));
+        if (elapsed <= 0 || ActionManager.GetMaxCharges(id, 100) <= most) return (total, elapsed);
+        return RealRecast(total, elapsed, ActionManager.GetAdjustedRecastTime(ActionType.Action, id) / 1000f * most);
+    }
+
+    internal static (float Total, float Elapsed) RealRecast(float total, float elapsed, float limit) =>
+        limit <= 0 || total <= limit + 0.5f ? (total, elapsed) : (limit, elapsed >= limit ? 0 : elapsed);
+
+    // Type d'action (Sort, Aptitude…), incantation en secondes, portée et rayon de la zone en mètres, niveau d'obtention (0 : sans objet).
+    public unsafe (string Kind, float Cast, float Range, float Radius, bool Gcd, int Level) Facts(uint id)
+    {
+        if (!data.GetExcelSheet<ActionRow>().TryGetRow(id, out var action)) return (string.Empty, 0, 0, 0, false, 0);
         return (action.ActionCategory.ValueNullable?.Name.ExtractText() ?? string.Empty, action.Cast100ms / 10f,
             FFXIVClientStructs.FFXIV.Client.Game.ActionManager.GetActionRange(id), action.CastType > 1 ? action.EffectRange : 0,
-            action.CooldownGroup == 58 || action.AdditionalCooldownGroup == 58);
+            action.CooldownGroup == 58 || action.AdditionalCooldownGroup == 58, action.ClassJobLevel);
     }
 
     // Durées citées dans la description de l action (« Durée : 30s »), pour connaître la durée normale d un effet.
@@ -1035,9 +1047,8 @@ public sealed partial class GameData
             return new State(false, 0, 0, row.Icon, row.Name.ExtractText(), Unavailable: true, Id: id);
 
         var max = ActionManager.GetMaxCharges(id, player.Level);
-        var total = manager->GetRecastTime(ActionType.Action, id);
-        var elapsed = manager->GetRecastTimeElapsed(ActionType.Action, id);
-        var charges = max > 1 ? (int)manager->GetCurrentCharges(id) : 0;
+        var (total, elapsed) = RealRecast(id, player.Level, manager->GetRecastTime(ActionType.Action, id), manager->GetRecastTimeElapsed(ActionType.Action, id));
+        var charges = max > 1 ? Math.Min((int)manager->GetCurrentCharges(id), max) : 0;
         var remaining = elapsed > 0 ? Math.Max(0, total - elapsed) : 0;
 
         var duration = total;

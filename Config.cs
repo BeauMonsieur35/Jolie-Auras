@@ -389,6 +389,12 @@ public sealed class Config : IPluginConfiguration
     public bool JobOutline { get; set; }
     public int JobOutlineWidth { get; set; } = 1;
     public Vector4 JobOutlineColor { get; set; } = new(0, 0, 0, 1);
+    // Texte de l'infobulle ; police vide : celle des réglages.
+    public string TipFont { get; set; } = string.Empty;
+    // Taille de toute l'infobulle, en % : actions et objets, puis buffs et débuffs.
+    public int TipActionSize { get; set; } = 100;
+    public int TipAuraSize { get; set; } = 100;
+    public Vector4 TipColor { get; set; } = Ui.Cream;
     public bool TipOutline { get; set; }
     public int TipOutlineWidth { get; set; } = 1;
     public Vector4 TipOutlineColor { get; set; } = new(0, 0, 0, 1);

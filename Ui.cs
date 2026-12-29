@@ -7,12 +7,20 @@ namespace JolieAuras;
 // Style des fenêtres (bleu nuit et crème, coins arrondis, titres dorés, fin liseré en haut) et quelques composants maison.
 internal static partial class Ui
 {
-    public static readonly Vector4 Gold = new(1f, 0.76f, 0.12f, 1f);
+    // Titres, choix en cours et repères : la couleur du liseré, éclaircie si elle est trop sombre pour être lue.
+    public static Vector4 Gold
+    {
+        get
+        {
+            var light = Light(StripColor);
+            return (light < 0.45f ? Vector4.Lerp(StripColor, Vector4.One, (0.45f - light) / (1 - light)) : StripColor) with { W = 1 };
+        }
+    }
     public static readonly Vector4 Green = new(0.30f, 0.82f, 0.42f, 1f);
     public static readonly Vector4 Muted = new(0.56f, 0.57f, 0.67f, 1f);
     public static readonly Vector4 Cream = new(0.976f, 0.933f, 0.875f, 1f);
     public static readonly Vector4 Dim = new(0.35f, 0.36f, 0.46f, 1f);
-    public static readonly Vector4 StripDefault = new(0.15f, 0.82f, 0.93f, 1f); // cyan
+    public static readonly Vector4 StripDefault = new(1f, 0.76f, 0.12f, 1f); // jaune
 
     // Fond des fenêtres, pris dans les réglages avant chaque image. Presque noir, à peine bleuté.
     public static readonly Vector4 BackDefault = new(0.022f, 0.025f, 0.047f, 0.98f);
@@ -37,7 +45,8 @@ internal static partial class Ui
 
     // Interrupteurs allumés et cases cochées : la couleur du liseré, toujours opaque.
     private static Vector4 Accent => StripColor with { W = 1 };
-    private static bool Bright(Vector4 color) => color.X * 0.3f + color.Y * 0.59f + color.Z * 0.11f > 0.35f;
+    private static float Light(Vector4 color) => color.X * 0.3f + color.Y * 0.59f + color.Z * 0.11f;
+    private static bool Bright(Vector4 color) => Light(color) > 0.35f;
 
     // Fin liseré tout en haut de la fenêtre courante, coins arrondis compris. À appeler juste après Begin.
     // Une fenêtre transparente (alpha) a un liseré aussi transparent qu'elle.

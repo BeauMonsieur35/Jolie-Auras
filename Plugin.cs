@@ -112,6 +112,8 @@ public sealed partial class Plugin : IDalamudPlugin
         }
 
         config.Tiers ??= Config.DefaultTiers();
+        // Cyan d'origine de la version 0.28.126, jamais choisi à la main : il redevient jaune.
+        if (config.StripColor == new System.Numerics.Vector4(0.15f, 0.82f, 0.93f, 1f)) config.StripColor = Ui.StripDefault;
         if (config.Version < 4)
         {
             // Couleurs du coût en mana relevées sur la barre d'action du jeu.

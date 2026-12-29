@@ -254,11 +254,12 @@ public sealed partial class Overlay
     }
 
     // Vrai si « id » suit déjà « other », directement ou non : l'attacher dans l'autre sens ferait une boucle.
-    internal bool Follows(string id, string other)
+    // now : sur ce job seulement. Sinon, un groupe d'icônes compte comme « icônes du job », car il peut l'être sur un autre job ; jamais la potion.
+    internal bool Follows(string id, string other, bool now = false)
     {
         for (var turns = 0; turns < 50; turns++)
         {
-            if (Real(id) == Real(other) || (id == JobIcons && other.StartsWith("g:"))) return true;
+            if (Real(id) == Real(other) || (!now && id == JobIcons && other.StartsWith("g:") && !(Config.Potion is { } potion && IdOf(potion) == other))) return true;
             if (Config.Links == null || !Config.Links.TryGetValue(Real(id), out var link)) return false;
             id = link.To;
         }
@@ -348,7 +349,7 @@ public sealed partial class Overlay
         PlateBorder(at, at + size, 2, Ui.Gold, ImGui.GetForegroundDrawList());
         if (Config.Links == null) return;
         var origin = ImGui.GetMainViewport().Pos;
-        foreach (var other in Config.Links.Keys.Where(k => k != id && Follows(k, id)))
+        foreach (var other in Config.Links.Keys.Where(k => k != id && Follows(k, id, true)))
             if (PieceOf(other) is { Move: not null } piece) PlateBorder(origin + piece.Box.Pos, origin + piece.Box.Pos + piece.Box.Size, 2, Ui.Gold, ImGui.GetForegroundDrawList());
     }
 }

@@ -418,7 +418,7 @@ public sealed partial class SettingsWindow
     private sealed class TextLook
     {
         public string Font = string.Empty;
-        public bool OwnFont = true, OwnColor = true, OwnOutline = true, DalamudFont, Percent, Place = true;
+        public bool OwnFont = true, OwnSize = true, OwnColor = true, OwnOutline = true, DalamudFont, Percent, Place = true;
         public int Size, Min = 8, Max = 80;
         public Vector4 Color;
         public bool Outline;
@@ -440,7 +440,7 @@ public sealed partial class SettingsWindow
     private bool Style(TextLook look, string id = "style")
     {
         ImGui.PushID(id);
-        if (Ui.Pill($"{(look.OwnFont ? FontLabel(look.Font) : "Taille")} {look.Size}{(look.Percent ? " %" : string.Empty)}")) ImGui.OpenPopup("style");
+        if (Ui.Pill($"{(look.OwnFont ? FontLabel(look.Font) : "Taille")}{(look.OwnSize ? $" {look.Size}{(look.Percent ? " %" : string.Empty)}" : string.Empty)}")) ImGui.OpenPopup("style");
         var changed = false;
         ImGui.PushStyleColor(ImGuiCol.Border, Ui.Gold with { W = 0.7f });
         var open = ImGui.BeginPopup("style");
@@ -462,7 +462,7 @@ public sealed partial class SettingsWindow
                 Ui.EndRow();
             }
 
-            changed |= Ui.Number("Taille", ref look.Size, look.Min, look.Max, string.Empty, look.Percent ? "%d %%" : "%d");
+            if (look.OwnSize) changed |= Ui.Number("Taille", ref look.Size, look.Min, look.Max, string.Empty, look.Percent ? "%d %%" : "%d");
             if (look.OwnColor)
             {
                 Ui.Row("Couleur");
@@ -514,7 +514,7 @@ public sealed partial class SettingsWindow
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(at, at + size, ImGui.GetColorU32(new Vector4(0.42f, 0.44f, 0.36f, 1f)));
         var pixels = Math.Clamp(look.Percent ? 24f * look.Size / 100 : look.Size * ImGuiHelpers.GlobalScale, 8, 80);
-        using (look.OwnFont && look.Font.Length > 0 ? previewFonts.Push(look.Font, GameFontFamily.Axis, pixels, Config.ExpresswayPath) : null)
+        using (look.OwnFont && look.Font.Length > 0 ? previewFonts.Push(look.Font, GameFontFamily.Axis, pixels, Config.ExpresswayPath) : look.OwnFont ? Fonts.Stretch(settingsFont, pixels) : null)
         {
             const string text = "Exemple 12,3";
             var from = at + (size - ImGui.CalcTextSize(text)) / 2;

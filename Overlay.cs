@@ -52,8 +52,7 @@ public sealed partial class Overlay
     public void Dispose()
     {
         fonts.Dispose();
-        tipFont?.Dispose();
-        tipTitle?.Dispose();
+        foreach (var set in tipFonts) set?.Dispose();
         gray.Dispose();
         bars.Dispose();
         meter.Dispose();
@@ -577,23 +576,40 @@ public sealed partial class Overlay
         var size = viewport.Size;
         var center = origin + size / 2;
         var step = Math.Max(10, Config.GridSize);
-        var faint = ImGui.GetColorU32(new Vector4(1, 1, 1, 0.09f));
-        var accent = ImGui.GetColorU32(new Vector4(0.25f, 0.8f, 1, 0.7f));
+        // Chaque ligne a son ombre : visible sur un décor clair comme sur un décor sombre.
+        var faint = ImGui.GetColorU32(new Vector4(1, 1, 1, 0.38f));
+        var shade = ImGui.GetColorU32(new Vector4(0, 0, 0, 0.38f));
+        var accent = ImGui.GetColorU32(new Vector4(0.25f, 0.8f, 1, 0.95f));
+        var dark = ImGui.GetColorU32(new Vector4(0, 0, 0, 0.6f));
+
+        void Upright(float x, float wide, uint color, uint under)
+        {
+            x = MathF.Round(x - wide / 2);
+            draw.AddRectFilled(new Vector2(x - 1, origin.Y), new Vector2(x + wide + 1, origin.Y + size.Y), under);
+            draw.AddRectFilled(new Vector2(x, origin.Y), new Vector2(x + wide, origin.Y + size.Y), color);
+        }
+
+        void Level(float y, float wide, uint color, uint under)
+        {
+            y = MathF.Round(y - wide / 2);
+            draw.AddRectFilled(new Vector2(origin.X, y - 1), new Vector2(origin.X + size.X, y + wide + 1), under);
+            draw.AddRectFilled(new Vector2(origin.X, y), new Vector2(origin.X + size.X, y + wide), color);
+        }
 
         for (var k = 1; k * step < size.X / 2; k++)
         {
-            draw.AddLine(new Vector2(center.X - k * step, origin.Y), new Vector2(center.X - k * step, origin.Y + size.Y), faint);
-            draw.AddLine(new Vector2(center.X + k * step, origin.Y), new Vector2(center.X + k * step, origin.Y + size.Y), faint);
+            Upright(center.X - k * step, 1, faint, shade);
+            Upright(center.X + k * step, 1, faint, shade);
         }
 
         for (var k = 1; k * step < size.Y / 2; k++)
         {
-            draw.AddLine(new Vector2(origin.X, center.Y - k * step), new Vector2(origin.X + size.X, center.Y - k * step), faint);
-            draw.AddLine(new Vector2(origin.X, center.Y + k * step), new Vector2(origin.X + size.X, center.Y + k * step), faint);
+            Level(center.Y - k * step, 1, faint, shade);
+            Level(center.Y + k * step, 1, faint, shade);
         }
 
-        draw.AddLine(new Vector2(center.X, origin.Y), new Vector2(center.X, origin.Y + size.Y), accent, 1.5f);
-        draw.AddLine(new Vector2(origin.X, center.Y), new Vector2(origin.X + size.X, center.Y), accent, 1.5f);
+        Upright(center.X, 2, accent, dark);
+        Level(center.Y, 2, accent, dark);
     }
 
     private void TrySnap(Group group)
@@ -1387,7 +1403,8 @@ public sealed partial class Overlay
         else if (slot.Entry.Kind == Kind.Cooldown)
         {
             (description, var recast) = plugin.Data.Describe(slot.Entry.Kind, state.Id);
-            (kind, var cast, var range, var radius, gcd) = plugin.Data.Facts(state.Id);
+            (kind, var cast, var range, var radius, gcd, var level) = plugin.Data.Facts(state.Id);
+            if (level > 0) kind = kind.Length > 0 ? $"{kind}, niveau {level}" : $"Niveau {level}";
             if (recast > 0) facts.Add(("Recharge", $"{recast:0.#} s"));
             if (cast > 0) facts.Add(("Incantation", $"{cast:0.##} s"));
             if (state.MpCost > 0) facts.Add(("Coût", $"{state.MpCost} PM"));
@@ -1403,21 +1420,48 @@ public sealed partial class Overlay
         TipCard(state.IconId, slot.Entry is { IsItem: false, Kind: not Kind.Cooldown }, state.Name, kind, facts, description, gcd);
     }
 
-    private Dalamud.Interface.ManagedFontAtlas.IFontHandle? tipFont, tipTitle;
+    // Polices d'une infobulle à sa taille : textes, nom et titres des effets.
+    private sealed record TipFonts(int Size) : IDisposable
+    {
+        public int Big => (int)MathF.Round(Size * 22f / 18);
+        public Dalamud.Interface.ManagedFontAtlas.IFontHandle Text { get; } = SettingsWindow.MakeFont(Size);
+        public Dalamud.Interface.ManagedFontAtlas.IFontHandle Title { get; } = SettingsWindow.MakeFont((int)MathF.Round(Size * 22f / 18), true);
+        public Dalamud.Interface.ManagedFontAtlas.IFontHandle Head { get; } = SettingsWindow.MakeFont(Size, true);
+
+        public void Dispose()
+        {
+            Text.Dispose();
+            Title.Dispose();
+            Head.Dispose();
+        }
+    }
+
+    private readonly TipFonts?[] tipFonts = new TipFonts?[2]; // actions, puis buffs et débuffs
 
     // Fenêtre de l'infobulle, la même pour les icônes et pour les buffs et débuffs.
+    // tall : un buff ou un débuff, dont l'icône est plus haute que large.
     private void TipCard(uint icon, bool tall, string name, string kind, IReadOnlyList<(string, string)> facts, string description, bool? gcd = null)
     {
+        var size = (int)MathF.Round(18 * Math.Clamp(tall ? Config.TipAuraSize : Config.TipActionSize, 60, 200) / 100f);
         Ui.PushStyle();
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12) * ImGuiHelpers.GlobalScale);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(MathF.Round(size * 2 / 3f)) * ImGuiHelpers.GlobalScale);
         ImGui.BeginTooltip();
         Ui.Strip();
-        tipFont ??= SettingsWindow.MakeFont(18);
-        tipTitle ??= SettingsWindow.MakeFont(22, true);
-        Ui.HeadFont ??= SettingsWindow.MakeFont(Ui.HeadSize, true);
-        var text = Fonts.Push(tipFont, 18 * ImGuiHelpers.GlobalScale);
+        ref var set = ref tipFonts[tall ? 1 : 0];
+        if (set?.Size != size)
+        {
+            set?.Dispose();
+            set = new TipFonts(size);
+        }
 
-        TooltipText.Card(icon == 0 ? null : Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, tall, name, kind, tipTitle, facts, description,
+        // Police choisie : la même pour tout, sinon celles des réglages.
+        var made = set;
+        IDisposable Face(Dalamud.Interface.ManagedFontAtlas.IFontHandle handle, int points) => Config.TipFont.Length > 0
+            ? fonts.Push(Config.TipFont, GameFontFamily.Axis, points * ImGuiHelpers.GlobalScale, Config.ExpresswayPath)
+            : Fonts.Push(handle, points * ImGuiHelpers.GlobalScale);
+        var text = Face(made.Text, size);
+
+        TooltipText.Card(icon == 0 ? null : Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, tall, name, kind, () => Face(made.Title, made.Big), () => Face(made.Head, size), facts, description, Config.TipColor,
             Config.TipOutlineColor, Config.TipOutline ? Config.TipOutlineWidth : 0, gcd);
         text.Dispose();
         ImGui.EndTooltip();

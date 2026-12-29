@@ -125,7 +125,7 @@ public sealed partial class SettingsWindow
         var back = Config.WindowColor;
         if (Ui.Swatch(ref back, "fond")) { Config.WindowColor = back; touched = true; }
         Ui.EndRow();
-        Ui.Row("Liseré", "Le trait de couleur tout en haut, et les interrupteurs allumés.");
+        Ui.Row("Liseré", "Le trait de couleur tout en haut, les titres et les interrupteurs allumés.");
         var strip = Config.StripColor;
         if (Ui.Swatch(ref strip, "lisere")) { Config.StripColor = strip; touched = true; }
         Ui.EndRow();
@@ -136,7 +136,15 @@ public sealed partial class SettingsWindow
         Ui.SecondColumn();
         if (TogCard("Infobulle", Config.Tooltips, v => Config.Tooltips = v, "Au survol des icônes : nom, recharge, coût, portée et description. Celle du jeu ne s'affiche plus."))
         {
-            Edge("Contour du texte", Config.TipOutline, v => Config.TipOutline = v, Config.TipOutlineWidth, 4, v => Config.TipOutlineWidth = v, Config.TipOutlineColor, v => Config.TipOutlineColor = v);
+            Num("Taille : actions", Config.TipActionSize, 60, 200, v => Config.TipActionSize = v, "", "%d %%");
+            Num("Taille : buffs et débuffs", Config.TipAuraSize, 60, 200, v => Config.TipAuraSize = v, "", "%d %%");
+            var tip = new TextLook { Font = Config.TipFont, OwnSize = false, Size = 20, DalamudFont = true, Place = false, Color = Config.TipColor, Outline = Config.TipOutline, OutlineColor = Config.TipOutlineColor, OutlineWidth = Config.TipOutlineWidth };
+            if (TextRow("Texte", null, null, tip))
+            {
+                (Config.TipFont, Config.TipColor) = (tip.Font, tip.Color);
+                (Config.TipOutline, Config.TipOutlineColor, Config.TipOutlineWidth) = (tip.Outline, tip.OutlineColor, tip.OutlineWidth);
+            }
+
             Ui.Note("Couleurs des chiffres :");
             void Term(string text, Vector4 color) => ImGui.TextColored(color, text);
             Term("Dégâts", TooltipText.Damage);

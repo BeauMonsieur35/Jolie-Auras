@@ -100,6 +100,9 @@ public sealed class Fonts : IDisposable
     // Police seule (fenêtres) : pareil, le texte a sa bonne taille dès la première image.
     public static IDisposable Push(IFontHandle handle, float size) => handle.Available ? handle.Push() : new Stand(null, size);
 
+    // La même police, étirée à une autre taille : pour un aperçu seulement.
+    public static IDisposable Stretch(IFontHandle? handle, float size) => new Stand(handle is { Available: true } ? handle : null, size);
+
     // Police de remplacement, étirée à la taille voulue le temps que la vraie se charge.
     private sealed class Stand : IDisposable
     {
