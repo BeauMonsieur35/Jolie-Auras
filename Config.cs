@@ -266,6 +266,7 @@ public sealed class Config : IPluginConfiguration
     public int QuestTeleportY { get; set; }
     public LastCastConfig LastCast { get; set; } = new();
     public SpellReadyConfig SpellReady { get; set; } = new();
+    public SelfGlowConfig SelfGlow { get; set; } = new();
     public ExpBarConfig ExpBar { get; set; } = new();
     public EnemyListConfig EnemyList { get; set; } = new();
     public PeopleConfig People { get; set; } = new();

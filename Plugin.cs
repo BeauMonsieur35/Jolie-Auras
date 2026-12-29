@@ -44,6 +44,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private readonly Overlay overlay;
     private readonly Hotbars hotbars = new();
     private readonly GameMessages messages;
+    private readonly SelfGlow selfGlow;
     private readonly JobPanel jobPanel;
 
     // Profil du personnage connecté, et identifiant de ce personnage (0 = personne).
@@ -57,6 +58,7 @@ public sealed partial class Plugin : IDalamudPlugin
         Config = LoadConfig();
         foreach (var bar in Config.Profiles.SelectMany(p => p.Bars)) Gauges.SortCanvases(bar);
         messages = new GameMessages(() => Config);
+        selfGlow = new SelfGlow(() => Config.SelfGlow);
         JobTints.Settings = Config;
         // Journal de combat : activé de base seulement si IINACT est installé (une seule fois, ensuite c'est le choix de la case).
         if (!Config.MeterDefaultChecked)
@@ -273,6 +275,7 @@ public sealed partial class Plugin : IDalamudPlugin
         jobPanel.Dispose();
         hotbars.Dispose();
         messages.Dispose();
+        selfGlow.Dispose();
         Save();
     }
 }

@@ -52,6 +52,7 @@ public sealed partial class SettingsWindow
         new("Combat", "Rappels", NoTabs, _ => DrawReminderPage()),
         new("Combat", "Chronologie des boss", NoTabs, _ => DrawBossPage(), () => Config.BossBars.Enabled, v => Config.BossBars.Enabled = v),
         // Nouveaux modules : catégorie « Expérimental », ici, tant qu'ils ne sont pas validés.
+        new("Expérimental", "Surbrillance joueur", NoTabs, _ => DrawSelfGlowPage(), () => Config.SelfGlow.Enabled, v => Config.SelfGlow.Enabled = v),
         new("Réglages", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v),
         new("Réglages", "Masquer l'interface", NoTabs, _ => DrawGameBarsPage()),
         new("Réglages", "Frost UI", NoTabs, _ => FrostInstaller.Draw()),
