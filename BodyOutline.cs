@@ -11,6 +11,21 @@ public static class BodyOutline
     public sealed record Scene(List<(BodyMesh Mesh, Matrix4x4[] Bones, Matrix4x4 World, uint Shown)> Pieces, Matrix4x4 View, Matrix4x4 Projection,
         Vector2 Screen, Vector2 Corner, float Cell, int Columns, int Lines, float[] Depth, float Margin, int DepthStep = 1);
 
+    // Résultat : les traits, et la place occupée par le personnage. Corner et les traits sont en pixels d'écran.
+    public sealed record Shape(List<Vector2[]> Traces, float[] Field, int Columns, Vector2 Corner, float Cell)
+    {
+        public static readonly Shape None = new(new(), Array.Empty<float>(), 0, default, 1);
+
+        // 1 dans la silhouette, 0 dehors, entre les deux sur son bord.
+        public float Inside(Vector2 at)
+        {
+            if (Columns == 0) return 0;
+            var (x, y) = ((int)MathF.Floor((at.X - Corner.X) / Cell), (int)MathF.Floor((at.Y - Corner.Y) / Cell));
+            if (x < 0 || y < 0 || x >= Columns || y >= Field.Length / Columns) return 0;
+            return Math.Clamp((Field[y * Columns + x] - 0.35f) / 0.3f, 0, 1);
+        }
+    }
+
     // Ce qu'on garde d'un calcul à l'autre : le contour ne tremble pas quand le personnage bouge à peine.
     public sealed class Memory
     {
@@ -22,7 +37,7 @@ public static class BodyOutline
     private const float New = 0.45f; // part du nouveau calcul, le reste vient des précédents
 
     // Traits à dessiner, en pixels d'écran : le bord de la silhouette là où elle est cachée (ou en entier).
-    public static List<Vector2[]> Trace(Scene scene, bool all = false, Memory? memory = null, double now = 0)
+    public static Shape Trace(Scene scene, bool all = false, Memory? memory = null, double now = 0)
     {
         var (columns, lines) = (scene.Columns, scene.Lines);
         var sharp = new float[columns * lines * Fine * Fine];
@@ -96,7 +111,7 @@ public static class BodyOutline
             }
         }
 
-        return found;
+        return new Shape(found, field, columns, scene.Corner, scene.Cell);
     }
 
     private static void Fill(Scene scene, (BodyMesh Mesh, Matrix4x4[] Bones, Matrix4x4 World, uint Shown) piece, float[] body)

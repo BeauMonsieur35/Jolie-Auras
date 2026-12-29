@@ -34,7 +34,10 @@ public sealed unsafe class Hotbars : IDisposable
     {
         var at = Array.IndexOf(FrameAddons, args.AddonName);
         var addon = (AtkUnitBase*)args.Addon.Address;
-        if (original.ContainsKey(args.AddonName == StoryAddon ? StoryKey : FrameKey + at) && addon != null && addon->RootNode != null) addon->RootNode->Color.A = 0;
+        if (!original.ContainsKey(args.AddonName == StoryAddon ? StoryKey : FrameKey + at) || addon == null || addon->RootNode == null) return;
+        addon->RootNode->Color.A = 0;
+        // Barre d'incantation : ses morceaux s'animent chacun de leur côté et l'opacité ne les cache pas toujours tous. Pas dessinée du tout.
+        if (args.AddonName == "_CastBar") args.PreventOriginal();
     }
 
     public void Update(Config config)

@@ -41,8 +41,8 @@ public sealed class SelfShape : IDisposable
     private double toldAt = -100;
     private readonly SelfBody body3d = new();
     // Contour affiché, la place du personnage quand il a été calculé, et le calcul en cours.
-    private (List<Vector2[]> Traces, Vector2 Center, double At) outline = (new(), default, -10);
-    private Task<List<Vector2[]>>? tracing;
+    private (BodyOutline.Shape Shape, Vector2 Center, double At) outline = (BodyOutline.Shape.None, default, -10);
+    private Task<BodyOutline.Shape>? tracing;
     private Vector2 tracedCenter;
     private readonly BodyOutline.Memory steady = new();
     private float height = 1; // des pieds à la tête, ne change que si l'écart est net
@@ -76,7 +76,17 @@ public sealed class SelfShape : IDisposable
         float Away(Vector3 place) => MathF.Abs(Vector3.Transform(place, view).Z);
         var joints = Joints(body->DrawObject);
         var tall = margin > 1 ? margin : joints != null ? Math.Clamp(joints[3].Y - self.Position.Y + 0.4f, 0.8f, 3f) : 2;
-        if (config.Ring) Ring(self, config.RingColor, Math.Clamp(config.RingSize, 30, 200) / 100f, fresh ? at => depth.Distance((at - screen.Pos) / screen.Size) : null, Away, eye, tall, delta, covers);
+        var now = ImGui.GetTime();
+        var stand = joints != null ? Math.Clamp(joints[3].Y - self.Position.Y, 0.5f, 3) : height;
+        if (MathF.Abs(stand - height) > 0.25f) height = stand;
+        // La place du modèle dessiné, pas celle du personnage : en course, les deux diffèrent un peu.
+        Vector3 feet = body->DrawObject->Object.Position;
+        var anchor = feet + new Vector3(0, height * 0.6f, 0);
+        Plugin.GameGui.WorldToScreen(anchor, out var center);
+        // Silhouette à l'écran en ce moment : le cercle passe derrière elle aussi.
+        var shape = config.Through && now - outline.At < 0.3 && hidden.Any(h => h >= 0.5f) ? outline.Shape : BodyOutline.Shape.None;
+        var shift = center - outline.Center;
+        if (config.Ring) Ring(self, config.RingColor, Math.Clamp(config.RingSize, 30, 200) / 100f, fresh ? at => depth.Distance((at - screen.Pos) / screen.Size) : null, Away, eye, tall, delta, at => shape.Inside(at - shift), covers);
         if (!config.Through || joints == null)
         {
             if (fresh) depth.End();
@@ -98,14 +108,7 @@ public sealed class SelfShape : IDisposable
                 At(Vector3.Lerp(joints[limb.From], joints[limb.To], (float)i / Steps));
 
         At(joints[3]);
-        var now = ImGui.GetTime();
         Plugin.GameGui.WorldToScreen(joints[1], out var chest);
-        var stand = Math.Clamp(joints[3].Y - self.Position.Y, 0.5f, 3);
-        if (MathF.Abs(stand - height) > 0.25f) height = stand;
-        // La place du modèle dessiné, pas celle du personnage : en course, les deux diffèrent un peu.
-        Vector3 feet = body->DrawObject->Object.Position;
-        var anchor = feet + new Vector3(0, height * 0.6f, 0);
-        Plugin.GameGui.WorldToScreen(anchor, out var center);
         // Le même point avec la caméra qui sert au contour : l'écart entre les deux est rattrapé au dessin.
         // Le jeu décale parfois l'image d'une fraction de pixel (anticrénelage) : pas le contour.
         var projection = (Matrix4x4)cameras->GetActiveCamera()->SceneCamera.RenderCamera->ProjectionMatrix;
@@ -141,18 +144,20 @@ public sealed class SelfShape : IDisposable
                     const int count = 200, step = 2;
                     var cell = reach * 2 / count;
                     var corner = own - screen.Pos - new Vector2(reach);
+                    // L'image des distances suit la caméra affichée, qui peut avoir une image de retard sur celle du modèle.
+                    var seen = corner + center - own;
                     var drawn = new float[count / step * (count / step)];
                     for (var y = 0; y < count / step; y++)
                     for (var x = 0; x < count / step; x++)
-                        drawn[y * (count / step) + x] = depth.Distance((corner + new Vector2(x + 0.5f, y + 0.5f) * cell * step) / screen.Size) ?? float.MaxValue;
+                        drawn[y * (count / step) + x] = depth.Distance((seen + new Vector2(x + 0.5f, y + 0.5f) * cell * step) / screen.Size) ?? float.MaxValue;
                     var scene = new BodyOutline.Scene(body3d.Pieces(body->DrawObject, now), view, projection, screen.Size, corner, cell, count, count, drawn, margin, step);
                     (tracedCenter, tracedAt, var origin) = (own, now, screen.Pos);
                     tracing = Task.Run(() =>
                     {
-                        var traces = BodyOutline.Trace(scene, false, steady, now);
-                        foreach (var trace in traces)
+                        var shape = BodyOutline.Trace(scene, false, steady, now);
+                        foreach (var trace in shape.Traces)
                             for (var i = 0; i < trace.Length; i++) trace[i] += origin;
-                        return traces;
+                        return shape with { Corner = shape.Corner + origin };
                     });
                 }
             }
@@ -161,7 +166,7 @@ public sealed class SelfShape : IDisposable
             if (covered && now - toldAt > 20)
             {
                 toldAt = now;
-                Plugin.Log.Information($"Silhouette : poitrine à {Away(joints[1]):0.00}, dessiné à {depth.Distance((chest - screen.Pos) / screen.Size):0.00} ; {blocked.Count(b => b)} points cachés sur {blocked.Length} ; {body3d.About} ; {outline.Traces.Count} traits ; décalage du jeu {sway:0.00} px, écart de caméra {apart:0.00} px");
+                Plugin.Log.Information($"Silhouette : poitrine à {Away(joints[1]):0.00}, dessiné à {depth.Distance((chest - screen.Pos) / screen.Size):0.00} ; {blocked.Count(b => b)} points cachés sur {blocked.Length} ; {body3d.About} ; {outline.Shape.Traces.Count} traits ; décalage du jeu {sway:0.00} px, écart de caméra {apart:0.00} px");
                 (sway, apart) = (0, 0);
             }
 
@@ -169,7 +174,7 @@ public sealed class SelfShape : IDisposable
         }
 
         // Entre deux calculs, le contour suit le personnage.
-        if (covered && now - outline.At < 0.3) Paint(ImGui.GetBackgroundDrawList(), outline.Traces, center - outline.Center, Gold, ImGuiHelpers.GlobalScale, covers);
+        if (covered && now - outline.At < 0.3) Paint(ImGui.GetBackgroundDrawList(), outline.Shape.Traces, center - outline.Center, Gold, ImGuiHelpers.GlobalScale, covers);
     }
 
     // Cercle au sol : rayon (1 : la hitbox) et force de la couleur. Un voile léger, un bord lumineux, un halo dehors.
@@ -179,7 +184,7 @@ public sealed class SelfShape : IDisposable
     private readonly float[] stepped = new float[Sides * Bands.Length];
 
     // Hitbox du personnage : le cercle passe derrière ses jambes, mais reste visible à travers un boss.
-    private void Ring(IGameObject self, Vector4 color, float size, Func<Vector2, float?>? drawn, Func<Vector3, float> away, Vector3 eye, float tall, float delta, List<(Vector2 Min, Vector2 Max)> covers)
+    private void Ring(IGameObject self, Vector4 color, float size, Func<Vector2, float?>? drawn, Func<Vector3, float> away, Vector3 eye, float tall, float delta, Func<Vector2, float> inside, List<(Vector2 Min, Vector2 Max)> covers)
     {
         Vector3 Ground(Vector2 way) => self.Position + new Vector3(way.X, 0, way.Y) * self.HitboxRadius * size;
         Vector2? Place(Vector2 way) => Plugin.GameGui.WorldToScreen(Ground(way), out var at) ? at : null;
@@ -195,7 +200,7 @@ public sealed class SelfShape : IDisposable
                 stepped[index] = Math.Clamp(stepped[index] + (mine ? delta : -delta), 0, 1);
             }
 
-            return 1 - stepped[index];
+            return MathF.Min(1 - stepped[index], 1 - inside(at));
         }, covers);
     }
 
