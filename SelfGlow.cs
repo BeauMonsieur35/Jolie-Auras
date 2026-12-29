@@ -15,6 +15,8 @@ public sealed class SelfGlowConfig
     public bool Ring { get; set; } = true;
     // En pourcentage : 100, la vraie hitbox.
     public int RingSize { get; set; } = 100;
+    // Point au centre, en pourcentage : ne dépend pas de la taille du cercle.
+    public int DotSize { get; set; } = 100;
     public System.Numerics.Vector4 RingColor { get; set; } = SelfShape.Gold;
 }
 
@@ -68,7 +70,12 @@ public sealed partial class SettingsWindow
         Ui.Card("Contour", "Autour de ton personnage, sur ton écran seulement.");
         Tog("Visible à travers", c.Through, v => c.Through = v, "Caché par un boss ou un décor, le contour de ton personnage reste visible.");
         TogTint("Cercle de hitbox", c.Ring, v => c.Ring = v, c.RingColor, v => c.RingColor = v, "À tes pieds. La pointe montre où tu regardes. Le point au centre est l'endroit que touchent les zones des ennemis.");
-        if (c.Ring || Ui.Collecting) Num("Taille du cercle", c.RingSize, 30, 200, v => c.RingSize = v, "100 % : la vraie hitbox.", "%d %%");
+        if (c.Ring || Ui.Collecting)
+        {
+            Num("Taille du cercle", c.RingSize, 30, 200, v => c.RingSize = v, "100 % : la vraie hitbox.", "%d %%");
+            Num("Taille du point", c.DotSize, 50, 600, v => c.DotSize = v, "Celui du centre. Il garde sa taille quand celle du cercle change.", "%d %%");
+        }
+
         Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
         Ui.EndCard();
         Ui.Join();

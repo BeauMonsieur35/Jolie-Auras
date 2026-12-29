@@ -86,7 +86,7 @@ public sealed class SelfShape : IDisposable
         // Silhouette à l'écran en ce moment : le cercle passe derrière elle aussi.
         var shape = config.Through && now - outline.At < 0.3 && hidden.Any(h => h >= 0.5f) ? outline.Shape : BodyOutline.Shape.None;
         var shift = center - outline.Center;
-        if (config.Ring) Ring(self, config.RingColor, Math.Clamp(config.RingSize, 30, 200) / 100f, fresh ? at => depth.Distance((at - screen.Pos) / screen.Size) : null, Away, eye, tall, delta, at => shape.Inside(at - shift), covers);
+        if (config.Ring) Ring(self, config.RingColor, Math.Clamp(config.RingSize, 30, 200) / 100f, Math.Clamp(config.DotSize, 50, 600) / 100f * 0.05f, fresh ? at => depth.Distance((at - screen.Pos) / screen.Size) : null, Away, eye, tall, delta, at => shape.Inside(at - shift), covers);
         if (!config.Through || joints == null)
         {
             if (fresh) depth.End();
@@ -181,14 +181,17 @@ public sealed class SelfShape : IDisposable
     private static readonly (float Reach, float Force)[] Bands =
         { (0.03f, 0.1f), (0.15f, 0.1f), (0.27f, 0.11f), (0.39f, 0.13f), (0.5f, 0.15f), (0.61f, 0.17f), (0.72f, 0.2f), (0.82f, 0.25f), (0.93f, 0.4f), (0.96f, 1), (1f, 1), (1.03f, 0.4f), (1.12f, 0) };
     private const int Sides = 144;
-    private readonly float[] stepped = new float[Sides * Bands.Length];
+    // Point au centre : plein, bord adouci.
+    private static readonly (float Reach, float Force)[] DotBands = { (0, 1), (0.45f, 1), (0.9f, 1), (1.1f, 0) };
+    private const int DotSides = 24;
+    private readonly float[] stepped = new float[Sides * Bands.Length + DotSides * DotBands.Length];
 
     // Hitbox du personnage : le cercle passe derrière ses jambes, mais reste visible à travers un boss.
-    private void Ring(IGameObject self, Vector4 color, float size, Func<Vector2, float?>? drawn, Func<Vector3, float> away, Vector3 eye, float tall, float delta, Func<Vector2, float> inside, List<(Vector2 Min, Vector2 Max)> covers)
+    private void Ring(IGameObject self, Vector4 color, float size, float dot, Func<Vector2, float?>? drawn, Func<Vector3, float> away, Vector3 eye, float tall, float delta, Func<Vector2, float> inside, List<(Vector2 Min, Vector2 Max)> covers)
     {
         Vector3 Ground(Vector2 way) => self.Position + new Vector3(way.X, 0, way.Y) * self.HitboxRadius * size;
         Vector2? Place(Vector2 way) => Plugin.GameGui.WorldToScreen(Ground(way), out var at) ? at : null;
-        PaintRing(ImGui.GetBackgroundDrawList(), Place, color, self.Rotation, (index, way, at) =>
+        PaintRing(ImGui.GetBackgroundDrawList(), Place, color, self.Rotation, dot / size, (index, way, at) =>
         {
             if (drawn != null)
             {
@@ -213,15 +216,23 @@ public sealed class SelfShape : IDisposable
         return drawn.Y - center.Y > 0.06f + 0.2f * Math.Clamp((aside - 0.15f) / 0.25f, 0, 1);
     }
 
-    internal static void PaintRing(ImDrawListPtr draw, Func<Vector2, Vector2?> place, Vector4 color, float facing, Func<int, Vector2, Vector2, float> shown, List<(Vector2 Min, Vector2 Max)> covers)
+    internal static void PaintRing(ImDrawListPtr draw, Func<Vector2, Vector2?> place, Vector4 color, float facing, float dot, Func<int, Vector2, Vector2, float> shown, List<(Vector2 Min, Vector2 Max)> covers)
     {
-        var spots = new (Vector2 At, float Force)[Sides * Bands.Length];
-        for (var i = 0; i < Sides; i++)
-        for (var b = 0; b < Bands.Length; b++)
+        var spots = new (Vector2 At, float Force)[Sides * Bands.Length + DotSides * DotBands.Length];
+        if (!Fill(0, Sides, Bands, 1) || !Fill(Sides * Bands.Length, DotSides, DotBands, dot)) return;
+
+        bool Fill(int start, int sides, (float Reach, float Force)[] bands, float size)
         {
-            var way = new Vector2(MathF.Cos(i * MathF.Tau / Sides), MathF.Sin(i * MathF.Tau / Sides)) * Bands[b].Reach;
-            if (place(way) is not { } at) return;
-            spots[i * Bands.Length + b] = (at, Bands[b].Force * shown(i * Bands.Length + b, way, at));
+            for (var i = 0; i < sides; i++)
+            for (var b = 0; b < bands.Length; b++)
+            {
+                var way = new Vector2(MathF.Cos(i * MathF.Tau / sides), MathF.Sin(i * MathF.Tau / sides)) * bands[b].Reach * size;
+                if (place(way) is not { } at) return false;
+                var index = start + i * bands.Length + b;
+                spots[index] = (at, bands[b].Force * shown(index, way, at));
+            }
+
+            return true;
         }
 
         Around(draw, spots.Select(s => s.At), 20, covers, () => PaintRing(draw, spots, place, color, facing));
@@ -230,27 +241,30 @@ public sealed class SelfShape : IDisposable
     private static void PaintRing(ImDrawListPtr draw, (Vector2 At, float Force)[] spots, Func<Vector2, Vector2?> place, Vector4 color, float facing)
     {
         uint Ink(float force) => ImGui.ColorConvertFloat4ToU32(color with { W = color.W * force });
-        var uv = ImGui.GetFontTexUvWhitePixel();
-        draw.PrimReserve(Sides * (Bands.Length - 1) * 6, spots.Length);
-        var first = draw.VtxCurrentIdx;
-        foreach (var (at, force) in spots) draw.PrimWriteVtx(at, uv, Ink(force));
-        for (var i = 0; i < Sides; i++)
-        for (var b = 0; b < Bands.Length - 1; b++)
-        {
-            var here = (uint)(first + i * Bands.Length + b);
-            var next = (uint)(first + (i + 1) % Sides * Bands.Length + b);
-            foreach (var index in new[] { here, here + 1, next + 1, here, next + 1, next }) draw.PrimWriteIdx((ushort)index);
-        }
+        Mesh(0, Sides, Bands.Length);
 
-        // Petite pointe devant soi, et le centre : l'endroit que touchent les zones des ennemis.
+        // Petite pointe devant soi, et le point au centre : l'endroit que touchent les zones des ennemis.
         Vector2 Front(float turn, float reach) => new Vector2(MathF.Sin(facing + turn), MathF.Cos(facing + turn)) * reach;
         if (place(Front(0, 1.2f)) is { } tip && place(Front(0.13f, 0.985f)) is { } left && place(Front(-0.13f, 0.985f)) is { } right)
             draw.AddTriangleFilled(tip, left, right, Ink(spots[Near(facing) * Bands.Length + Bands.Length - 3].Force));
         // Rang du côté qui regarde dans cette direction.
         static int Near(float turn) => ((int)MathF.Round((MathF.PI / 2 - turn) / MathF.Tau * Sides) % Sides + Sides) % Sides;
-        const float dot = 0.05f;
-        if (place(new Vector2(dot, 0)) is { } a && place(new Vector2(0, dot)) is { } c && place(new Vector2(-dot, 0)) is { } e && place(new Vector2(0, -dot)) is { } g)
-            draw.AddQuadFilled(a, c, e, g, Ink(spots[0].Force / Bands[0].Force));
+        Mesh(Sides * Bands.Length, DotSides, DotBands.Length);
+
+        void Mesh(int start, int sides, int bands)
+        {
+            var uv = ImGui.GetFontTexUvWhitePixel();
+            draw.PrimReserve(sides * (bands - 1) * 6, sides * bands);
+            var first = draw.VtxCurrentIdx;
+            for (var i = 0; i < sides * bands; i++) draw.PrimWriteVtx(spots[start + i].At, uv, Ink(spots[start + i].Force));
+            for (var i = 0; i < sides; i++)
+            for (var b = 0; b < bands - 1; b++)
+            {
+                var here = (uint)(first + i * bands + b);
+                var next = (uint)(first + (i + 1) % sides * bands + b);
+                foreach (var index in new[] { here, here + 1, next + 1, here, next + 1, next }) draw.PrimWriteIdx((ushort)index);
+            }
+        }
     }
 
     // Dessine sans passer devant les fenêtres du jeu : le même dessin, découpé dans chaque zone libre autour d'elles.
