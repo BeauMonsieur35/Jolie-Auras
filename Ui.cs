@@ -12,8 +12,7 @@ internal static partial class Ui
     public static readonly Vector4 Muted = new(0.56f, 0.57f, 0.67f, 1f);
     public static readonly Vector4 Cream = new(0.976f, 0.933f, 0.875f, 1f);
     public static readonly Vector4 Dim = new(0.35f, 0.36f, 0.46f, 1f);
-    public static readonly Vector4 StripBlue = new(0.12f, 0.24f, 0.62f, 1f);
-    public static readonly Vector4 StripGreen = new(0.56f, 0.95f, 0.62f, 1f);
+    public static readonly Vector4 StripDefault = new(0.15f, 0.82f, 0.93f, 1f); // cyan
 
     // Fond des fenêtres, pris dans les réglages avant chaque image. Presque noir, à peine bleuté.
     public static readonly Vector4 BackDefault = new(0.022f, 0.025f, 0.047f, 0.98f);
@@ -33,10 +32,14 @@ internal static partial class Ui
 
     private static float Round(float points) => MathF.Round(points * ImGuiHelpers.GlobalScale);
 
-    // Couleurs du liseré, prises dans les réglages avant chaque image.
-    public static (Vector4 From, Vector4 To) StripColors { get; set; } = (StripBlue, StripGreen);
+    // Couleur du liseré, prise dans les réglages avant chaque image.
+    public static Vector4 StripColor { get; set; } = StripDefault;
 
-    // Fin liseré en dégradé tout en haut de la fenêtre courante, coins arrondis compris. À appeler juste après Begin.
+    // Interrupteurs allumés et cases cochées : la couleur du liseré, toujours opaque.
+    private static Vector4 Accent => StripColor with { W = 1 };
+    private static bool Bright(Vector4 color) => color.X * 0.3f + color.Y * 0.59f + color.Z * 0.11f > 0.35f;
+
+    // Fin liseré tout en haut de la fenêtre courante, coins arrondis compris. À appeler juste après Begin.
     // Une fenêtre transparente (alpha) a un liseré aussi transparent qu'elle.
     public static void Strip(float alpha = 1)
     {
@@ -45,18 +48,9 @@ internal static partial class Ui
         var min = ImGui.GetWindowPos();
         var max = min + ImGui.GetWindowSize();
         var round = ImGui.GetStyle().WindowRounding;
-        var first = draw.VtxBuffer.Size;
         draw.PushClipRect(min, new Vector2(max.X, min.Y + MathF.Max(2, Round(3))), false);
-        draw.AddRectFilled(min, new Vector2(max.X, min.Y + round * 2 + Round(6)), 0xFFFFFFFF, round, ImDrawFlags.RoundCornersTop);
+        draw.AddRectFilled(min, new Vector2(max.X, min.Y + round * 2 + Round(6)), ImGui.GetColorU32(StripColor with { W = StripColor.W * alpha }), round, ImDrawFlags.RoundCornersTop);
         draw.PopClipRect();
-        // Dessiné en blanc, puis chaque point prend la couleur de sa place.
-        for (var i = first; i < draw.VtxBuffer.Size; i++)
-        {
-            ref var point = ref draw.VtxBuffer.Ref(i);
-            var color = Vector4.Lerp(StripColors.From, StripColors.To, Math.Clamp((point.Pos.X - min.X) / MathF.Max(1, max.X - min.X), 0, 1));
-            color.W *= alpha * (point.Col >> 24) / 255f;
-            point.Col = ImGui.GetColorU32(color);
-        }
     }
 
     // Police des titres (Urbanist), posée par la fenêtre de réglages.
@@ -95,7 +89,7 @@ internal static partial class Ui
         Color(ImGuiCol.Separator, 0.17f, 0.17f, 0.17f);
         Color(ImGuiCol.Text, Cream.X, Cream.Y, Cream.Z);
         Color(ImGuiCol.TextDisabled, Muted.X, Muted.Y, Muted.Z);
-        Color(ImGuiCol.CheckMark, Gold.X, Gold.Y, Gold.Z);
+        ImGui.PushStyleColor(ImGuiCol.CheckMark, Accent);
         Color(ImGuiCol.SliderGrab, Cream.X, Cream.Y, Cream.Z, 0.85f);
         Color(ImGuiCol.SliderGrabActive, Cream.X, Cream.Y, Cream.Z);
         Color(ImGuiCol.ScrollbarBg, 0f, 0f, 0f, 0f);

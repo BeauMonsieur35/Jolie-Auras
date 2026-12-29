@@ -299,8 +299,8 @@ internal static partial class Ui
         if (pressed) on = !on;
         var draw = ImGui.GetWindowDrawList();
         var radius = size.Y / 2;
-        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(on ? Gold : Night(0.25f)), radius);
-        draw.AddCircleFilled(new Vector2(on ? at.X + size.X - radius : at.X + radius, at.Y + radius), radius - 2, ImGui.GetColorU32(on ? Night(0.065f) : Cream), 20);
+        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(on ? Accent : Night(0.25f)), radius);
+        draw.AddCircleFilled(new Vector2(on ? at.X + size.X - radius : at.X + radius, at.Y + radius), radius - 2, ImGui.GetColorU32(on && Bright(Accent) ? Night(0.065f) with { W = 1 } : Cream), 20);
         return pressed;
     }
 

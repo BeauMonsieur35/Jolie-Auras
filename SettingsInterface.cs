@@ -120,15 +120,14 @@ public sealed partial class SettingsWindow
         Num("Pas de la grille", Config.GridSize, 20, 200, v => Config.GridSize = v);
         Num("Aimant des groupes", Config.GroupSnap, 0, 60, v => Config.GroupSnap = v, "Distance à laquelle deux groupes se collent. 0 : aucun aimant.");
         Ui.EndCard();
-        if (Ui.CardButton("Couleurs des fenêtres", "Par défaut", "Réglages, infobulle, panneau des jobs, journal et ALEA.")) { (Config.WindowColor, Config.StripFrom, Config.StripTo) = (Ui.BackDefault, Ui.StripBlue, Ui.StripGreen); touched = true; }
+        if (Ui.CardButton("Couleurs des fenêtres", "Par défaut", "Réglages, infobulle, panneau des jobs, journal et ALÉA.")) { (Config.WindowColor, Config.StripColor) = (Ui.BackDefault, Ui.StripDefault); touched = true; }
         Ui.Row("Fond");
         var back = Config.WindowColor;
         if (Ui.Swatch(ref back, "fond")) { Config.WindowColor = back; touched = true; }
         Ui.EndRow();
-        Ui.Row("Liseré", "Le trait de couleur en haut : dégradé de gauche à droite.");
-        var (from, to) = (Config.StripFrom, Config.StripTo);
-        if (Ui.Swatch(ref to, "droite", "à droite")) { Config.StripTo = to; touched = true; }
-        if (Ui.Swatch(ref from, "gauche", "à gauche")) { Config.StripFrom = from; touched = true; }
+        Ui.Row("Liseré", "Le trait de couleur tout en haut, et les interrupteurs allumés.");
+        var strip = Config.StripColor;
+        if (Ui.Swatch(ref strip, "lisere")) { Config.StripColor = strip; touched = true; }
         Ui.EndRow();
         Ui.EndCard();
         Ui.Card("Panneau des jobs");

@@ -247,7 +247,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private void Draw()
     {
         ResolveProfile();
-        Ui.StripColors = (Config.StripFrom, Config.StripTo);
+        Ui.StripColor = Config.StripColor;
         Ui.BackColor = Config.WindowColor;
         hotbars.Update(Config);
         overlay.Draw();
