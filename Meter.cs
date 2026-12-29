@@ -46,6 +46,7 @@ public sealed class MeterClient : IDisposable
     {
         provider = Plugin.PluginInterface.GetIpcProvider<JObject, bool>(Receiver);
         provider.RegisterFunc(Receive);
+        phase.Listen();
         StartEffectHook();
         StartTickHook();
     }
@@ -62,6 +63,7 @@ public sealed class MeterClient : IDisposable
         {
             clearedAt = DateTime.UtcNow;
             current = null;
+            before = null;
         }
     }
 
@@ -88,38 +90,43 @@ public sealed class MeterClient : IDisposable
             var visit = parts.Count > 0 ? parts.Max(p => p.Visit) : 0;
             if (visit == 0) return null;
             parts.RemoveAll(p => p.Visit != visit);
-
-            var seconds = parts.Sum(p => p.Seconds);
-            var rows = parts.SelectMany(p => p.Combatants.Select(c => (Part: p, Row: c))).GroupBy(x => x.Row.Name).Select(g =>
-            {
-                var damage = g.Sum(x => x.Row.Damage);
-                var healed = g.Sum(x => x.Row.Healed);
-                float Weighted(Func<MeterCombatant, float> pick, Func<MeterCombatant, float> weight)
-                {
-                    var total = g.Sum(x => weight(x.Row));
-                    return total > 0 ? g.Sum(x => pick(x.Row) * weight(x.Row)) / total : 0;
-                }
-
-                return new MeterCombatant(
-                    g.Key, g.Select(x => x.Row.Job).LastOrDefault(j => j.Length > 0) ?? "",
-                    damage, seconds > 0 ? damage / seconds : 0, 0,
-                    Weighted(c => c.CritPct, c => c.Damage), Weighted(c => c.DirectPct, c => c.Damage), Weighted(c => c.CritDirectPct, c => c.Damage),
-                    healed, seconds > 0 ? healed / seconds : 0, 0, Weighted(c => c.OverHealPct, c => c.Healed),
-                    g.Sum(x => x.Row.DamageTaken), g.Sum(x => x.Row.Deaths), g.OrderByDescending(x => x.Row.Damage).Select(x => x.Row.MaxHit).FirstOrDefault(m => m.Length > 0) ?? "",
-                    g.Any(x => x.Row.DamageShield >= 0) ? g.Sum(x => Math.Max(0, x.Row.DamageShield)) : -1);
-            }).ToList();
-
-            var totalDamage = rows.Sum(r => r.Damage);
-            var totalHealed = rows.Sum(r => r.Healed);
-            rows = rows.Select(r => r with { DamagePct = totalDamage > 0 ? r.Damage / totalDamage * 100f : 0, HealedPct = totalHealed > 0 ? r.Healed / totalHealed * 100f : 0 })
-                .OrderByDescending(r => r.Damage).ToList();
-
-            var span = TimeSpan.FromSeconds(seconds);
-            return new MeterEncounter(
-                $"{parts[0].Place} ({parts.Count} combat{(parts.Count > 1 ? "s" : "")})", span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"mm\:ss"), seconds,
-                seconds > 0 ? totalDamage / seconds : 0, totalDamage, seconds > 0 ? totalHealed / seconds : 0, totalHealed,
-                rows.Sum(r => r.DamageTaken), rows.Sum(r => r.Deaths), false, rows);
+            return Combine(parts, $"{parts[0].Place} ({parts.Count} combat{(parts.Count > 1 ? "s" : "")})", false);
         }
+    }
+
+    // Plusieurs combats additionnés.
+    private static MeterEncounter Combine(List<MeterEncounter> parts, string title, bool active)
+    {
+        var seconds = parts.Sum(p => p.Seconds);
+        var rows = parts.SelectMany(p => p.Combatants.Select(c => (Part: p, Row: c))).GroupBy(x => x.Row.Name).Select(g =>
+        {
+            var damage = g.Sum(x => x.Row.Damage);
+            var healed = g.Sum(x => x.Row.Healed);
+            float Weighted(Func<MeterCombatant, float> pick, Func<MeterCombatant, float> weight)
+            {
+                var total = g.Sum(x => weight(x.Row));
+                return total > 0 ? g.Sum(x => pick(x.Row) * weight(x.Row)) / total : 0;
+            }
+
+            return new MeterCombatant(
+                g.Key, g.Select(x => x.Row.Job).LastOrDefault(j => j.Length > 0) ?? "",
+                damage, seconds > 0 ? damage / seconds : 0, 0,
+                Weighted(c => c.CritPct, c => c.Damage), Weighted(c => c.DirectPct, c => c.Damage), Weighted(c => c.CritDirectPct, c => c.Damage),
+                healed, seconds > 0 ? healed / seconds : 0, 0, Weighted(c => c.OverHealPct, c => c.Healed),
+                g.Sum(x => x.Row.DamageTaken), g.Sum(x => x.Row.Deaths), g.OrderByDescending(x => x.Row.Damage).Select(x => x.Row.MaxHit).FirstOrDefault(m => m.Length > 0) ?? "",
+                g.Any(x => x.Row.DamageShield >= 0) ? g.Sum(x => Math.Max(0, x.Row.DamageShield)) : -1);
+        }).ToList();
+
+        var totalDamage = rows.Sum(r => r.Damage);
+        var totalHealed = rows.Sum(r => r.Healed);
+        rows = rows.Select(r => r with { DamagePct = totalDamage > 0 ? r.Damage / totalDamage * 100f : 0, HealedPct = totalHealed > 0 ? r.Healed / totalHealed * 100f : 0 })
+            .OrderByDescending(r => r.Damage).ToList();
+
+        var span = TimeSpan.FromSeconds(seconds);
+        return new MeterEncounter(
+            title, span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"mm\:ss"), seconds,
+            seconds > 0 ? totalDamage / seconds : 0, totalDamage, seconds > 0 ? totalHealed / seconds : 0, totalHealed,
+            rows.Sum(r => r.DamageTaken), rows.Sum(r => r.Deaths), active, rows);
     }
 
     // Du plus récent au plus ancien.
@@ -137,7 +144,8 @@ public sealed class MeterClient : IDisposable
         // À terre pendant que le groupe se bat encore : c'est toujours le même combat.
         var fighting = Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]
                        || (Book.InCombat && Current?.Active == true && Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.Unconscious]);
-        Book.SetCombat(fighting, Current?.Active == true);
+        phase.Update();
+        Book.SetCombat(fighting, Current?.Active == true, phase);
         while (actLines.TryDequeueLine(out var raw)) Book.Process(raw);
         if (Current is { } shownEncounter) Book.SetTotals(shownEncounter);
         if (DateTime.UtcNow < nextTry) return;
@@ -193,8 +201,18 @@ public sealed class MeterClient : IDisposable
                     clearedAt = null;
                 }
                 // Nouveau combat : il appartient à l'instance où il commence, même si sa fin arrive après la sortie.
-                if (current == null || (encounter.Active && (!current.Active || encounter.Seconds < current.Seconds - 3)))
-                    (startVisit, startPlace) = Book.Place;
+                if (current == null || (encounter.Active && (!lastActive || encounter.Seconds < lastSeconds - 3)))
+                {
+                    // Même boss après une interphase : IINACT repart de zéro, on ajoute la suite à ce qui précède.
+                    before = current is { Combatants.Count: > 0 } && phase.Continues(fightPhase) ? current : null;
+                    if (before == null) (startVisit, startPlace) = Book.Place;
+                    else if (archived != null) history.Remove(archived);
+                    (archived, ended, fightPhase) = (null, false, 0);
+                }
+
+                (lastActive, lastSeconds) = (encounter.Active, encounter.Seconds);
+                if (encounter.Active) fightPhase = phase.Fought;
+                if (before != null) encounter = Combine(new List<MeterEncounter> { before, encounter }, encounter.Title, encounter.Active);
                 encounter = encounter with { Visit = startVisit, Place = startPlace };
                 current = encounter;
                 // Combat fini : il part dans l'historique.
@@ -216,6 +234,13 @@ public sealed class MeterClient : IDisposable
 
 
 
+    // Affrontement de boss en cours, et ce qui en a déjà été compté avant une interphase.
+    private readonly BossPhase phase = new();
+    private MeterEncounter? before, archived;
+    private int fightPhase;
+    private bool lastActive;
+    private float lastSeconds;
+
     // Combat fini, en attente du suivant (jusqu'au premier coup).
     private volatile bool ended;
     private int startVisit;
@@ -229,6 +254,7 @@ public sealed class MeterClient : IDisposable
         if (history.Count > 0 && Math.Abs(history[0].Seconds - encounter.Seconds) < 3 && (history[0].Title == encounter.Title || ended))
             history[0] = snapshot with { EndedAt = history[0].EndedAt, Visit = history[0].Visit, Place = history[0].Place };
         else history.Insert(0, snapshot);
+        archived = history[0];
         // 20 combats gardés, plus tous ceux de la dernière instance (100 au plus) pour que « Total » soit complet.
         var latest = history.Max(h => h.Visit);
         for (var i = history.Count - 1; i >= 20; i--)
@@ -498,6 +524,7 @@ public sealed class MeterClient : IDisposable
     }
     public void Dispose()
     {
+        phase.Dispose();
         effectHook?.Dispose();
         controlHook?.Dispose();
         actLines.Dispose();

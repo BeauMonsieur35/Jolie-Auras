@@ -755,8 +755,8 @@ public sealed class BarsOverlay : IDisposable
                 // Une case par part, toutes de même largeur sur la largeur réelle ; la dernière case pleine peut être partielle.
                 var dynamic = bar.Source == BarSource.Gauge && gaugeMax > 0 && Gauges.Find(bar.GaugeId)?.Unit == GaugeUnit.Count;
                 var count = drk ? 3 : Math.Clamp(dynamic ? (int)gaugeMax : bar.SegmentCount, 1, 30);
-                // Cases séparées : au moins la place du contour.
-                var gap = bar.SegmentMerged ? 0 : MathF.Max(bar.SegmentGap * scale, around);
+                // Cases séparées : l'écart choisi reste vide, le contour de chaque case s'ajoute de part et d'autre.
+                var gap = bar.SegmentMerged ? 0 : MathF.Max(MathF.Round(bar.SegmentGap * scale), around > 0 ? 1 : 0) + around * 2;
                 // Cases en pixels entiers sur toute la largeur : les pixels en trop vont à certaines cases (1 px de plus au maximum), de façon symétrique.
                 gap = MathF.Round(gap);
                 var segLeft = MathF.Round(left.X);

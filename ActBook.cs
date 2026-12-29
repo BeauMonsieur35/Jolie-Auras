@@ -134,7 +134,8 @@ public sealed class ActBook : IDisposable
 
     // Appelé à chaque image avec l'état de combat du jeu : un nouveau combat repart de zéro, en reprenant les 3 dernières secondes.
     // Si ACT considère que c'est toujours le même combat (actActive), on continue au lieu de repartir de zéro.
-    public void SetCombat(bool combat, bool actActive)
+    // Pendant un affrontement de boss, une interphase ne coupe pas le combat non plus.
+    public void SetCombat(bool combat, bool actActive, BossPhase? phase = null)
     {
         WatchZone();
         TakeLoaded();
@@ -144,8 +145,21 @@ public sealed class ActBook : IDisposable
         if (!combat) FlushEffects();
         inCombat = combat;
         if (combat) saved = false;
-        if (!combat) combatEnd = DateTime.UtcNow;
-        else if (!(actActive && first != null && totals.Count > 0 && currentVisit == visit)) Restart();
+        if (!combat) (combatEnd, fightPhase) = (DateTime.UtcNow, phase?.Fought ?? 0);
+        else if (actActive && first != null && totals.Count > 0 && currentVisit == visit) return;
+        else if (first != null && players.Count > 0 && phase?.Continues(fightPhase) == true) Resume();
+        else Restart();
+    }
+
+    private int fightPhase; // affrontement de boss du dernier combat
+
+    // Suite du même boss : la pause ne compte pas dans la durée, et les coups portés juste avant le retour en combat sont repris.
+    private void Resume()
+    {
+        var now = DateTime.UtcNow;
+        first += now - last;
+        foreach (var (time, line) in recent.Where(r => r.Time >= now.AddSeconds(-3) && (r.Time - combatEnd).TotalSeconds >= 4).ToList()) Apply(line, time);
+        last = now;
     }
 
     // À chaque changement de zone : une instance (donjon, défi, raid...) reçoit un nouveau numéro, pour regrouper ses combats.
