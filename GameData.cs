@@ -460,6 +460,9 @@ public sealed partial class GameData
         EnsureLineage(player);
         if (PaintStep(entry, player) is > 0 and var step) return ReadPaint(step, entry.Id, player, target);
         var first = ReadCooldown(OnSecondCombo(entry) ? entry.SecondCombo : entry.Id, entry.FollowCombo, entry.NoAuto, player, target);
+        // « Serpent par terre ! » : l'autre Crochets prend la place quand c'est lui qui brille.
+        if (entry.SnakeDown && !first.Highlighted && OtherFang(entry) is > 0 and var fang
+            && ReadCooldown(fang, entry.FollowCombo, entry.NoAuto, player, target) is { Highlighted: true, Unavailable: false } lit) return lit;
         if (entry.ComboDim) first = DimUnlessCombo(first);
         if (entry.Alternate == 0) return first;
 
@@ -956,10 +959,34 @@ public sealed partial class GameData
         return !InCombo(entry.Id) && InCombo(entry.SecondCombo);
     }
 
+    // Rôdeur vipère : ses combos ne sont pas reliés dans les données du jeu, qui transforme le bouton à chaque étape.
+    // Coups qui laissent chaque combo en cours : monocible, puis de zone.
+    private static readonly uint[] ViperSingle = { 34606, 34607, 34608, 34609 };
+    private static readonly uint[] ViperArea = { 34614, 34615, 34616, 34617 };
+
+    internal static uint[]? ViperCombo(uint start) => start switch
+    {
+        34606 or 34607 => ViperSingle,
+        34614 or 34615 => ViperArea,
+        _ => null,
+    };
+
+    // L'autre des deux Crochets (vicieux, frénétiques), 0 pour toute autre action.
+    public static uint OtherFang(Entry entry) => entry.Kind != Kind.Cooldown || entry.IsItem ? 0 : entry.Id switch { 35921 => 35922u, 35922 => 35921u, _ => 0u };
+
+    // Celui des deux que l'icône montre.
+    public unsafe uint FangShown(Entry entry, uint shown)
+    {
+        var other = OtherFang(entry);
+        return entry.SnakeDown && other != 0 && (shown == other || shown == ActionManager.Instance()->GetAdjustedActionId(other)) ? other : entry.Id;
+    }
+
     // Vrai quand le combo qui part de ce sort est en cours.
     public unsafe bool InCombo(uint start)
     {
         var combo = ActionManager.Instance()->Combo;
+        // Bouton déjà transformé par le jeu : son combo est en cours, même si le dernier coup retenu est un autre.
+        if (ViperCombo(start) is { } steps) return (combo.Timer > 0 && steps.Contains(combo.Action)) || ActionManager.Instance()->GetAdjustedActionId(start) != start;
         return combo.Timer > 0 && ComboNext(start, combo.Action) != null;
     }
 
