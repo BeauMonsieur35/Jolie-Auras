@@ -28,7 +28,7 @@ public sealed partial class Overlay
     {
         if (!Config.QuestTeleport) return;
         if (Plugin.Condition[ConditionFlag.BoundByDuty] || Plugin.Condition[ConditionFlag.BetweenAreas]) return;
-        var addon = (AtkUnitBase*)Plugin.GameGui.GetAddonByName("_ToDoList").Address;
+        var addon = Addons.Find("_ToDoList");
         if (addon == null || addon->RootNode == null || !addon->IsVisible) return;
 
         if ((DateTime.UtcNow - questStopsRead).TotalSeconds >= 1)

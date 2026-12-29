@@ -12,7 +12,6 @@ Plugin Dalamud (FFXIV) nommé **JolieAuras** : un suivi de recharges, buffs (sur
 - Dalamud API 15, Dalamud.NET.Sdk 15.0.0, .NET 10, ImGui (Dalamud.Bindings.ImGui), FFXIVClientStructs, Lumina.
 - Compilation : `dotnet build -c Release` dans ce dossier.
 - Fichiers principaux : `Plugin.cs`, `Overlay.cs` (affichage), `SettingsWindow.cs` (fenêtre de réglages), `GameData.cs` (données du jeu, lignées d'actions améliorées, lecture des recharges), `Config.cs`, `Fonts.cs`, `GrayIcons.cs`, `Hotbars.cs`.
-- `Preset.cs` n'est plus utilisé et peut être supprimé.
 
 ## Règles de travail avec l'utilisatrice
 - Réponses **courtes, simples, en français**, étape par étape.

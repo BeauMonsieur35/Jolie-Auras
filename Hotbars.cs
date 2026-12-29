@@ -13,9 +13,11 @@ public sealed unsafe class Hotbars : IDisposable
     // Opacité d'origine des barres que le plugin a modifiées.
     private readonly Dictionary<int, byte> original = new();
 
-    private static AtkUnitBase* Find(string name) => (AtkUnitBase*)Plugin.GameGui.GetAddonByName(name).Address;
+    private static AtkUnitBase* Find(string name) => Addons.Find(name);
 
-    private static AtkUnitBase* Bar(int index) => Find(index == 0 ? "_ActionBar" : $"_ActionBar{index:00}");
+    private static AtkUnitBase* Bar(int index) => Find(BarNames[index]);
+
+    private static readonly string[] BarNames = Enumerable.Range(0, 10).Select(i => i == 0 ? "_ActionBar" : $"_ActionBar{i:00}").ToArray();
 
     private const int InventoryKey = 100;
     private const string InventoryAddon = "_BagWidget";

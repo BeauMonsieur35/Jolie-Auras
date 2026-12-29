@@ -132,7 +132,7 @@ public sealed partial class Overlay
         var ui = UIModule.Instance();
         var module = ui == null ? null : ui->GetUI3DModule();
         var atk = RaptureAtkModule.Instance();
-        var addon = (AddonNamePlate*)Plugin.GameGui.GetAddonByName("NamePlate").Address;
+        var addon = (AddonNamePlate*)Addons.Find("NamePlate");
         if (Plugin.ClientState.IsPvP || module == null || atk == null || addon == null || addon->NamePlateObjectArray == null) return people;
         ReadGameBadges();
         var target = Plugin.Targets.Target?.GameObjectId ?? 0;
@@ -146,6 +146,8 @@ public sealed partial class Overlay
             if (Plugin.Objects.CreateObjectReference((nint)raw) is not { } thing || KindOf(thing, player) is not { } kind) continue;
             var look = config.Of(kind);
             if (look.Show == PersonShow.Game) continue;
+            // Un ennemi mort n'est pas un personnage : il n'a plus de nom.
+            if (thing is IBattleNpc fallen && DeadEnemy(fallen, time)) continue;
             var id = thing.GameObjectId;
             if (!plateMemory.TryGetValue(id, out var memory)) plateMemory[id] = memory = new PlateMemory();
             memory.Seen = time;

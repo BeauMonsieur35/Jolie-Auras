@@ -213,7 +213,15 @@ public sealed partial class Plugin : IDalamudPlugin
         Save();
     }
 
-    public void Save() => PluginInterface.SavePluginConfig(Config);
+    public void Save()
+    {
+        saveAt = 0;
+        PluginInterface.SavePluginConfig(Config);
+    }
+
+    // Pendant un réglage à la souris : tout le fichier était réécrit à chaque image. Une seule fois, une demi-seconde après le dernier changement.
+    private long saveAt;
+    public void SaveSoon() => saveAt = Environment.TickCount64 + 500;
 
     public void ToggleJobPanel() => jobPanel.Toggle();
 
@@ -256,10 +264,20 @@ public sealed partial class Plugin : IDalamudPlugin
         ResolveProfile();
         Ui.StripColor = Config.StripColor;
         Ui.BackColor = Config.WindowColor;
-        hotbars.Update(Config);
-        overlay.Draw();
+        Addons.Read();
+        try
+        {
+            hotbars.Update(Config);
+            overlay.Draw();
+        }
+        finally
+        {
+            Addons.Forget();
+        }
+
         Settings.Draw();
         jobPanel.Draw();
+        if (saveAt != 0 && Environment.TickCount64 >= saveAt) Save();
     }
 
     public void Dispose()

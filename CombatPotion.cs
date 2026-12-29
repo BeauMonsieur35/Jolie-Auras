@@ -52,22 +52,28 @@ public sealed partial class GameData
         var stat = MainStat(job);
         if (potionCache.TryGetValue(stat, out var cached)) return cached;
         var word = stat switch { 1 => "Strength", 2 => "Dexterity", 4 => "Intelligence", 5 => "Mind", _ => null };
-        var list = new List<PotionItem>();
-        if (word != null)
+        return potionCache[stat] = word == null ? new List<PotionItem>()
+            : everyPotion.GetAwaiter().GetResult().Where(p => p.English.EndsWith("of " + word, StringComparison.Ordinal)).Select(p => p.Item).OrderByDescending(p => p.Level).ToList();
+    }
+
+    // Toutes les potions de caractéristique, avec leur nom anglais.
+    private readonly Task<List<(string English, PotionItem Item)>> everyPotion;
+
+    private List<(string English, PotionItem Item)> ReadPotions()
+    {
+        var list = new List<(string, PotionItem)>();
+        var local = data.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+        var effects = data.GetExcelSheet<Lumina.Excel.Sheets.ItemFood>();
+        foreach (var row in data.GetExcelSheet<Lumina.Excel.Sheets.Item>(ClientLanguage.English))
         {
-            var local = data.GetExcelSheet<Lumina.Excel.Sheets.Item>();
-            var effects = data.GetExcelSheet<Lumina.Excel.Sheets.ItemFood>();
-            foreach (var row in data.GetExcelSheet<Lumina.Excel.Sheets.Item>(ClientLanguage.English))
-            {
-                if (row.ItemUICategory.RowId != 44 || !row.Name.ExtractText().EndsWith("of " + word, StringComparison.Ordinal)) continue;
-                if (!local.TryGetRow(row.RowId, out var item) || item.ItemAction.ValueNullable is not { } action) continue;
-                if (action.Data[0] != Medicated || !effects.TryGetRow(action.Data[1], out var effect)) continue;
-                var bonus = effect.Params[0];
-                list.Add(new PotionItem(row.RowId, item.Icon, item.Name.ExtractText(), (ushort)row.LevelItem.RowId, bonus.Value, bonus.Max, bonus.ValueHQ, bonus.MaxHQ, action.Data[2]));
-            }
+            if (row.ItemUICategory.RowId != 44) continue;
+            if (!local.TryGetRow(row.RowId, out var item) || item.ItemAction.ValueNullable is not { } action) continue;
+            if (action.Data[0] != Medicated || !effects.TryGetRow(action.Data[1], out var effect)) continue;
+            var bonus = effect.Params[0];
+            list.Add((row.Name.ExtractText(), new PotionItem(row.RowId, item.Icon, item.Name.ExtractText(), (ushort)row.LevelItem.RowId, bonus.Value, bonus.Max, bonus.ValueHQ, bonus.MaxHQ, action.Data[2])));
         }
 
-        return potionCache[stat] = list.OrderByDescending(p => p.Level).ToList();
+        return list;
     }
 
     // La potion qui rapporte le plus, parmi celles qu'on a. Synchronisé, la caractéristique baisse et les plafonds ne jouent plus :

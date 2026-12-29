@@ -27,6 +27,7 @@ public sealed partial class GameData
     public GameData(IDataManager data)
     {
         this.data = data;
+        everyPotion = Task.Run(ReadPotions); // parcourt tous les objets du jeu : en parallèle, pour ne pas figer la première image
 
         foreach (var row in data.GetExcelSheet<ActionRow>())
         {
@@ -433,25 +434,6 @@ public sealed partial class GameData
         return best;
     }
 
-    // Retrouve un identifiant à partir du nom anglais, quelle que soit la langue du jeu.
-    public uint? FindByEnglishName(Kind kind, string name)
-    {
-        if (kind == Kind.Cooldown)
-        {
-            foreach (var row in data.GetExcelSheet<ActionRow>(ClientLanguage.English))
-                if (row.IsPlayerAction && !row.IsPvP && row.Name.ExtractText() == name)
-                    return row.RowId;
-        }
-        else
-        {
-            foreach (var row in data.GetExcelSheet<StatusRow>(ClientLanguage.English))
-                if (row.Icon != 0 && row.Name.ExtractText() == name)
-                    return row.RowId;
-        }
-
-        return null;
-    }
-
     public State Read(Entry entry, IBattleChara player, IBattleChara? target)
     {
         if (entry.IsItem) return ReadItem(entry, player);
@@ -718,8 +700,13 @@ public sealed partial class GameData
         return false;
     }
 
-    private string NameOf(uint id) =>
-        data.GetExcelSheet<ActionRow>().TryGetRow(id, out var row) ? row.Name.ExtractText() : $"#{id}";
+    // Noms lus à chaque image par les icônes : gardés après la première lecture.
+    private readonly Dictionary<uint, string> actionNames = new(), statusNames = new();
+    private readonly Dictionary<uint, bool> draws = new();
+
+    private string NameOf(uint id) => data.GetExcelSheet<ActionRow>().TryGetRow(id, out var row) ? NameOf(row) : $"#{id}";
+
+    private string NameOf(ActionRow row) => actionNames.TryGetValue(row.RowId, out var name) ? name : actionNames[row.RowId] = row.Name.ExtractText();
 
     // Le jeu ne remplace les actions que pour le job joué : les lignées ne se calculent donc que pour lui.
     private unsafe void EnsureLineage(IBattleChara player)
@@ -730,6 +717,7 @@ public sealed partial class GameData
         lineageLevel = player.Level;
         rootOf.Clear();
         lineageMembers.Clear();
+        comboSteps.Clear();
 
         var manager = ActionManager.Instance();
         if (manager == null) return;
@@ -882,7 +870,7 @@ public sealed partial class GameData
             // Plus les sorts Atout I, II, III et Arcane mineur (pas Tirage).
             or "Play I" or "Play II" or "Play III" or "Minor Arcana";
 
-    private bool IsDraw(uint id) =>
+    private bool IsDraw(uint id) => draws.TryGetValue(id, out var draw) ? draw : draws[id] =
         data.GetExcelSheet<ActionRow>(ClientLanguage.English).TryGetRow(id, out var row)
         && row.Name.ExtractText() is "Astral Draw" or "Umbral Draw";
 
@@ -1024,9 +1012,14 @@ public sealed partial class GameData
     // Étape suivante du combo en cours, si elle appartient à la suite qui part de ce sort ; sinon ce sort.
     private uint ComboStep(uint baseId, uint last) => ComboNext(baseId, last) ?? baseId;
 
-    private uint? ComboNext(uint baseId, uint last)
+    // Demandée à chaque image pour chaque icône : gardée tant que les lignées ne changent pas.
+    private readonly Dictionary<(uint Base, uint Last), uint?> comboSteps = new();
+
+    private uint? ComboNext(uint baseId, uint last) =>
+        last == 0 ? null : comboSteps.TryGetValue((baseId, last), out var known) ? known : comboSteps[(baseId, last)] = FindNext(baseId, last);
+
+    private uint? FindNext(uint baseId, uint last)
     {
-        if (last == 0) return null;
         var queue = new Queue<uint>();
         var seen = new HashSet<uint>();
         queue.Enqueue(baseId);
@@ -1071,7 +1064,7 @@ public sealed partial class GameData
         // Pas encore appris, ou niveau trop bas (synchronisation comprise) : aucune règle ne s'applique.
         if (row.ClassJobLevel > player.Level
             || (row.UnlockLink.RowId != 0 && !Plugin.Unlocks.IsActionUnlocked(row)))
-            return new State(false, 0, 0, row.Icon, row.Name.ExtractText(), Unavailable: true, Id: id);
+            return new State(false, 0, 0, row.Icon, NameOf(row), Unavailable: true, Id: id);
 
         var max = ActionManager.GetMaxCharges(id, player.Level);
         var (total, elapsed) = RealRecast(id, player.Level, manager->GetRecastTime(ActionType.Action, id), manager->GetRecastTimeElapsed(ActionType.Action, id));
@@ -1183,7 +1176,7 @@ public sealed partial class GameData
         if (!unusable && player.IsCasting)
             castBlocked = manager->GetActionStatus(ActionType.Action, id, outOfRange ? 0xE000_0000u : target?.EntityId ?? 0xE000_0000u, false, true) != 0;
 
-        return new State(ready, remaining, charges, row.Icon, row.Name.ExtractText(), highlighted, outOfRange, duration, HasCharges: max > 1, Id: id, Unusable: unusable, GcdRemaining: gcdRemaining, GcdDuration: gcdDuration, MpCost: cost, LackMp: lack, CastBlocked: castBlocked);
+        return new State(ready, remaining, charges, row.Icon, NameOf(row), highlighted, outOfRange, duration, HasCharges: max > 1, Id: id, Unusable: unusable, GcdRemaining: gcdRemaining, GcdDuration: gcdDuration, MpCost: cost, LackMp: lack, CastBlocked: castBlocked);
     }
 
     private static bool IsOutOfRange(ActionRow row, IBattleChara player, IBattleChara? target)
@@ -1203,7 +1196,7 @@ public sealed partial class GameData
         if (!data.GetExcelSheet<StatusRow>().TryGetRow(entry.Id, out var row))
             return new State(false, 0, 0, 0, "?");
 
-        var name = row.Name.ExtractText();
+        if (!statusNames.TryGetValue(entry.Id, out var name)) statusNames[entry.Id] = name = row.Name.ExtractText();
         var holder = entry.Kind == Kind.Buff ? player : target;
         if (holder != null && sameName.TryGetValue(entry.Id, out var ids))
         {

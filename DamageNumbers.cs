@@ -292,12 +292,13 @@ public sealed class DamageNumbers : IDisposable
     {
         var active = Config.FlyHeals && Config.FlyShields && DateTime.UtcNow < shieldUntil;
         var seen = new HashSet<uint>();
+        var me = Plugin.Objects.LocalPlayer?.EntityId;
         foreach (var obj in Plugin.Objects)
         {
             if (obj is not Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter player) continue;
             seen.Add(player.EntityId);
             var hpNow = (int)player.CurrentHp;
-            if (player.EntityId == Plugin.Objects.LocalPlayer?.EntityId && lastHp.TryGetValue(player.EntityId, out var hpPrev) && hpNow < hpPrev)
+            if (player.EntityId == me && lastHp.TryGetValue(player.EntityId, out var hpPrev) && hpNow < hpPrev)
                 lock (myLoss) { myLoss.Add((hpPrev - hpNow, DateTime.UtcNow)); myLoss.RemoveAll(l => (DateTime.UtcNow - l.Time).TotalSeconds > 2); }
             if (lastHp.TryGetValue(player.EntityId, out var hpBefore) && hpNow > hpBefore) hpGain[player.EntityId] = (hpNow - hpBefore, DateTime.UtcNow);
             lastHp[player.EntityId] = hpNow;
@@ -305,7 +306,7 @@ public sealed class DamageNumbers : IDisposable
             lastShield.TryGetValue(player.EntityId, out var before);
             lastShield[player.EntityId] = now;
             if (!active || now <= before || player.MaxHp == 0) continue;
-            if (!Config.FlyHealsOnOthers && player.EntityId != Plugin.Objects.LocalPlayer?.EntityId) continue;
+            if (!Config.FlyHealsOnOthers && player.EntityId != me) continue;
             var amount = (int)MathF.Round((now - before) / 100f * player.MaxHp);
             if (amount <= 0) continue;
             lock (sync)

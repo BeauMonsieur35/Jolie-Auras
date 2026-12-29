@@ -254,7 +254,7 @@ public sealed partial class Overlay
 
     private static unsafe bool AddonHidden(string name)
     {
-        var addon = (FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)Plugin.GameGui.GetAddonByName(name).Address;
+        var addon = Addons.Find(name);
         return addon != null && !addon->IsVisible;
     }
 
@@ -276,7 +276,7 @@ public sealed partial class Overlay
         var viewport = ImGui.GetMainViewport().Pos;
         foreach (var name in WindowNames)
         {
-            var addon = (FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)Plugin.GameGui.GetAddonByName(name).Address;
+            var addon = Addons.Find(name);
             if (addon == null || addon->RootNode == null || !addon->IsVisible) continue;
             var min = viewport + new Vector2(addon->X, addon->Y);
             result.Add((min, min + new Vector2(addon->RootNode->Width, addon->RootNode->Height) * addon->Scale));
@@ -1041,7 +1041,7 @@ public sealed partial class Overlay
         if (!Config.ShowButton && !Config.ShowJobButton) return;
 
         // Le bouton suit la mini-carte (place et taille) ; carte cachée, bouton caché.
-        var map = (FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)Plugin.GameGui.GetAddonByName("_NaviMap").Address;
+        var map = Addons.Find("_NaviMap");
         if (map == null || map->RootNode == null || !map->IsVisible) return;
 
         var scale = map->Scale;

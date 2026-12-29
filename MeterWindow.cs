@@ -39,8 +39,6 @@ public sealed partial class MeterWindow : IDisposable
         [0] = new(0.55f, 0.55f, 0.58f, 1),
     };
 
-    private static Vector4 Hex(uint rgb) => new(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1);
-
     private static string Short(float v) => v >= 1_000_000 ? (v / 1_000_000).ToString("0.00", CultureInfo.InvariantCulture) + "M"
         : v >= 10_000 ? (v / 1000).ToString("0.0", CultureInfo.InvariantCulture) + "k"
         : Overlay.WholeNumber(v);
@@ -632,13 +630,6 @@ public sealed partial class MeterWindow : IDisposable
         new("Blanche Fleur", "WHM", 330_000, 2142, 4.4f, 19.0f, 21.5f, 4.2f, 640_000, 4155, 46, 35, 30_000, 0, ""),
         new("Astro Étoile", "AST", 224_000, 1454, 3.0f, 18.6f, 20.9f, 3.9f, 520_000, 3376, 37, 28, 28_000, 0, ""),
     });
-    private static void Shadowed(ImDrawListPtr draw, Vector2 at, string text)
-    {
-        var black = ImGui.GetColorU32(new Vector4(0, 0, 0, 1));
-        foreach (var o in new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1) })
-            draw.AddText(at + o, black, text);
-        draw.AddText(at, 0xFFFFFFFF, text);
-    }
 
     public void Dispose()
     {

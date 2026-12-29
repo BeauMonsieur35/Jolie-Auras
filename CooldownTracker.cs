@@ -210,7 +210,18 @@ public sealed class CooldownBook : IDisposable
     }
 
     // Membres du groupe, dans l'ordre de la liste d'équipe du jeu (celui des cadres de DelvUI). Les alliés PNJ gardent leur place, sans sorts.
-    public unsafe List<Member> Members()
+    public List<Member> Members()
+    {
+        // Demandée par plusieurs modules : lue une fois par image.
+        var frame = ImGui.GetFrameCount();
+        if (frame == membersFrame) return members;
+        membersFrame = frame;
+        return ReadMembers();
+    }
+
+    private int membersFrame = -1;
+
+    private unsafe List<Member> ReadMembers()
     {
         var self = Plugin.Objects.LocalPlayer;
         members = new List<Member>();
@@ -232,7 +243,7 @@ public sealed class CooldownBook : IDisposable
         else
         {
             var hud = AgentHUD.Instance();
-            var addon = (AddonPartyList*)Plugin.GameGui.GetAddonByName("_PartyList").Address;
+            var addon = (AddonPartyList*)Addons.Find("_PartyList");
             var count = hud == null || addon == null ? 0 : Math.Clamp(addon->MemberCount + addon->TrustCount, 0, hud->PartyMembers.Length);
             for (var i = 0; i < count; i++)
             {

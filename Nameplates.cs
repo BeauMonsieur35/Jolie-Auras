@@ -473,6 +473,15 @@ public sealed partial class Overlay
             System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpanFromNullTerminated(window.Name).IndexOf(part) >= 0;
     }
 
+    // Ennemi à terre. Une fois mort, le jeu dit qu'on ne peut plus l'attaquer : on garde ce qu'on savait de lui vivant.
+    private bool DeadEnemy(IBattleNpc npc, double time)
+    {
+        if (!npc.IsDead && npc.CurrentHp > 0) return false;
+        if (!plateMemory.TryGetValue(npc.GameObjectId, out var memory)) return npc.StatusFlags.HasFlag(StatusFlags.Hostile);
+        memory.Seen = time;
+        return memory.Attackable || npc.StatusFlags.HasFlag(StatusFlags.Hostile);
+    }
+
     private unsafe List<Plate> ReadPlates(NameplateConfig config, IBattleChara player, double time)
     {
         var plates = new List<Plate>();
@@ -501,6 +510,8 @@ public sealed partial class Overlay
         foreach (var thing in Plugin.Objects)
         {
             if (thing is not IBattleNpc npc || npc.BattleNpcKind is not (BattleNpcSubKind.Combatant or BattleNpcSubKind.BNpcPart)) continue;
+            // Mort, en attendant qu'il disparaisse : ni notre nameplate, ni celle du jeu.
+            if (npc.Address != nint.Zero && DeadEnemy(npc, time)) plateOwners.Add(npc.Address);
             if (npc.IsDead || npc.CurrentHp == 0 || !npc.IsTargetable || npc.Address == nint.Zero) continue;
             var id = npc.GameObjectId;
             if (!plateMemory.TryGetValue(id, out var memory)) plateMemory[id] = memory = new PlateMemory();
