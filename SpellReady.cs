@@ -102,7 +102,7 @@ public sealed partial class Overlay
 
     private const float ReadyFrom = 0.88f, ReadyTo = 1.1f;
 
-    // Apparition rapide, puis fondu. L'icône grossit pendant tout ce temps, sans départ ni arrêt brusque.
+    // Apparition rapide, puis fondu. L'icône et son texte grossissent pendant tout ce temps, sans départ ni arrêt brusque.
     internal static (float Alpha, float Zoom) ReadyLook(float part)
     {
         part = Math.Clamp(part, 0, 1);
@@ -231,6 +231,7 @@ public sealed partial class Overlay
             {
                 using var font = fonts.Push(config.Style.Font, GameFontFamily.Axis, Math.Clamp(config.Style.Points, 8, 80), Config.ExpresswayPath);
                 var widest = icons.Max(i => ImGui.CalcTextSize(Words(i.Action)).X) + 16 * ImGuiHelpers.GlobalScale;
+                widest *= ReadyTo; // sa plus grande taille
                 step = Math.Max(step, config.TextSide is Side.Left or Side.Right ? size.X + widest : widest);
             }
 
@@ -249,11 +250,7 @@ public sealed partial class Overlay
                 var from = draw.VtxBuffer.Size;
                 // L'image seule, sans bordure ni cadre.
                 SoftPicture(draw, Plugin.Textures.GetFromGameIcon(new GameIconLookup(row.Icon)).GetWrapOrEmpty().Handle, corner, wide);
-                for (var p = from; p < draw.VtxBuffer.Size; p++)
-                {
-                    ref var point = ref draw.VtxBuffer.Ref(p);
-                    point.Pos = middle + (point.Pos - middle) * (zoom / ReadyTo);
-                }
+                Shrink(from, zoom / ReadyTo);
 
                 var (shine, reach) = ReadyFlash(icons[i].Part);
                 if (config.Flash && shine > 0)
@@ -265,8 +262,30 @@ public sealed partial class Overlay
                     SoftLight(draw, middle, new Vector2(half * 0.09f, half), light);
                 }
 
-                if (config.ShowText) WriteBeside(Words(icons[i].Action), config.Style, config.TextSide, center - size / 2, size);
+                // Le texte grossit avec l'icône, autour du même milieu : écrit lui aussi à sa plus grande taille, puis réduit, pour rester net.
+                if (config.ShowText)
+                {
+                    var points = Math.Clamp(config.Style.Points, 8, 80);
+                    var style = config.Style.Copy();
+                    style.Points = Math.Min(80, (int)MathF.Ceiling(points * ReadyTo));
+                    var ratio = (float)style.Points / points;
+                    (style.X, style.Y) = ((int)MathF.Round(config.Style.X * ratio), (int)MathF.Round(config.Style.Y * ratio));
+                    from = draw.VtxBuffer.Size;
+                    WriteBeside(Words(icons[i].Action), style, config.TextSide, middle - size * ratio / 2, size * ratio);
+                    Shrink(from, zoom / ratio);
+                }
+
                 ImGui.PopStyleVar();
+
+                // Réduit ce qui vient d'être dessiné, autour du milieu de l'icône.
+                void Shrink(int start, float scale)
+                {
+                    for (var p = start; p < draw.VtxBuffer.Size; p++)
+                    {
+                        ref var point = ref draw.VtxBuffer.Ref(p);
+                        point.Pos = middle + (point.Pos - middle) * scale;
+                    }
+                }
             }
         }
 
