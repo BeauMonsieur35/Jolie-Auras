@@ -9,6 +9,8 @@ public sealed class SelfGlowConfig
 {
     public bool Enabled { get; set; }
     public bool CombatOnly { get; set; }
+    // Rang dans Colors.
+    public int Color { get; set; }
     // Partie cachée par un boss ou un décor : son contour reste visible.
     public bool Through { get; set; } = true;
     // Cercle de la hitbox, au sol.
@@ -18,6 +20,19 @@ public sealed class SelfGlowConfig
     // Point au centre, en pourcentage : ne dépend pas de la taille du cercle.
     public int DotSize { get; set; } = 100;
     public System.Numerics.Vector4 RingColor { get; set; } = SelfShape.Gold;
+
+    // Le contour du jeu n'a que ces couleurs toutes faites ; celui de la partie cachée, dessiné par le plugin, prend la plus proche.
+    internal static readonly (string Name, ObjectHighlightColor Game, System.Numerics.Vector4 Mine)[] Colors =
+    {
+        ("Doré", ObjectHighlightColor.Yellow, SelfShape.Gold),
+        ("Orange", ObjectHighlightColor.Orange, new(1, 0.55f, 0.15f, 1)),
+        ("Rouge", ObjectHighlightColor.Red, new(1, 0.27f, 0.25f, 1)),
+        ("Rose", ObjectHighlightColor.Magenta, new(1, 0.35f, 0.85f, 1)),
+        ("Bleu", ObjectHighlightColor.Blue, new(0.3f, 0.6f, 1, 1)),
+        ("Vert", ObjectHighlightColor.Green, new(0.35f, 0.95f, 0.4f, 1)),
+    };
+
+    internal (string Name, ObjectHighlightColor Game, System.Numerics.Vector4 Mine) Tint() => Colors[Math.Clamp(Color, 0, Colors.Length - 1)];
 }
 
 public sealed class SelfGlow : IDisposable
@@ -43,8 +58,7 @@ public sealed class SelfGlow : IDisposable
         var c = config();
         var on = c.Enabled && (!c.CombatOnly || Plugin.Condition[ConditionFlag.InCombat])
                  && !Plugin.Condition[ConditionFlag.WatchingCutscene] && !Plugin.Condition[ConditionFlag.WatchingCutscene78] && !Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent];
-        // Doré : le jaune du jeu, qui n'a que quelques couleurs toutes faites.
-        Paint(on ? ObjectHighlightColor.Yellow : ObjectHighlightColor.None);
+        Paint(on ? c.Tint().Game : ObjectHighlightColor.None);
     }
 
     private unsafe void Paint(ObjectHighlightColor color)
@@ -68,6 +82,7 @@ public sealed partial class SettingsWindow
         var c = Config.SelfGlow;
         Ui.Split();
         Ui.Card("Contour", "Autour de ton personnage, sur ton écran seulement.");
+        Pick("Couleur", SelfGlowConfig.Colors.Select(x => x.Name).ToArray(), c.Color, v => c.Color = v, "Les couleurs que le jeu permet pour ce contour.");
         Tog("Visible à travers", c.Through, v => c.Through = v, "Caché par un boss ou un décor, le contour de ton personnage reste visible.");
         TogTint("Cercle de hitbox", c.Ring, v => c.Ring = v, c.RingColor, v => c.RingColor = v, "À tes pieds. La pointe montre où tu regardes. Le point au centre est l'endroit que touchent les zones des ennemis.");
         if (c.Ring || Ui.Collecting)

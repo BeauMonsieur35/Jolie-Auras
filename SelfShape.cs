@@ -186,7 +186,7 @@ public sealed class SelfShape : IDisposable
         }
 
         // Entre deux calculs, le contour suit le personnage.
-        if (covered && now - outline.At < 0.3) Paint(ImGui.GetBackgroundDrawList(), outline.Shape.Traces, center - outline.Center, Gold, ImGuiHelpers.GlobalScale, covers);
+        if (covered && now - outline.At < 0.3) Paint(ImGui.GetBackgroundDrawList(), outline.Shape.Traces, center - outline.Center, config.Tint().Mine, ImGuiHelpers.GlobalScale, covers);
     }
 
     // Cercle au sol : rayon (1 : la hitbox) et force de la couleur. Un voile léger, un bord lumineux, un halo dehors.
