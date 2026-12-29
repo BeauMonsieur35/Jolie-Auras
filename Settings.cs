@@ -145,7 +145,7 @@ public sealed partial class SettingsWindow
         ImGui.InvisibleButton("##deplacer", new Vector2(width, height));
         ImGui.SetItemAllowOverlap();
         if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) ImGui.SetWindowPos(at + ImGui.GetIO().MouseDelta);
-        using (titleFont!.Available ? titleFont.Push() : null)
+        using (Fonts.Push(titleFont!, 25 * ImGuiHelpers.GlobalScale))
             ImGui.GetWindowDrawList().AddText(at + new Vector2(14 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Vector4.One), "JolieAuras");
 
         var x = width - frame - 10 * scale;
@@ -217,7 +217,7 @@ public sealed partial class SettingsWindow
         var tab = TabOf(info);
         var before = tab;
         var on = info.On?.Invoke() ?? false;
-        if (Ui.Head(info.Name, titleFont!.Available ? titleFont.Push() : null, ref on, info.On != null, info.Tabs, ref tab)) { info.SetOn!(on); touched = true; }
+        if (Ui.Head(info.Name, Fonts.Push(titleFont!, 25 * ImGuiHelpers.GlobalScale), ref on, info.On != null, info.Tabs, ref tab)) { info.SetOn!(on); touched = true; }
         if (tab != before) { pageTabs[info.Name] = tab; scrollTop = true; }
         Ui.Page = info.Name;
         Ui.PageTab = tab;

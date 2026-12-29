@@ -86,8 +86,8 @@ public sealed partial class MeterWindow : IDisposable
         ImGui.SetNextWindowSizeConstraints(new Vector2(160, 80) * scale, new Vector2(2000, 2000));
 
         // Même style que les réglages de JolieAuras : fond sombre, liseré fin, titres dorés ; seule l'opacité du fond change.
-        var font = Font(Math.Clamp(Config.MeterTitleSize, 10, 40));
-        using var pushed = font.Available ? font.Push() : null;
+        var points = Math.Clamp(Config.MeterTitleSize, 10, 40);
+        using var pushed = Fonts.Push(Font(points), points * ImGuiHelpers.GlobalScale);
         Ui.PushStyle();
         ImGui.PushStyleColor(ImGuiCol.WindowBg, Ui.Back(Config.MeterOpacity / 100f));
         ImGui.PushStyleColor(ImGuiCol.Border, Config.MeterWindowBorderColor);
@@ -154,8 +154,8 @@ public sealed partial class MeterWindow : IDisposable
     public bool Moved; // déplacée avec l'élément auquel elle est attachée
     private DateTime eraseUntil; // corbeille : le premier clic demande confirmation jusqu'à cette heure
 
-    private IFontHandle? iconFont;
-    private int iconFontSize;
+    // Une police d'icônes par taille : jamais jetée puis rechargée quand la taille change.
+    private readonly Dictionary<int, IFontHandle> iconFonts = new();
 
     // Bouton carré avec une icône (Font Awesome, fournie par Dalamud), centrée et à la taille du texte de la fenêtre.
     private bool IconButton(Dalamud.Interface.FontAwesomeIcon icon, string id, float square, bool gold = false, Vector4? color = null)
@@ -163,12 +163,8 @@ public sealed partial class MeterWindow : IDisposable
         var pressed = gold ? Ui.GoldButton(id, new Vector2(square)) : ImGui.Button(id, new Vector2(square));
         var min = ImGui.GetItemRectMin();
         var px = Math.Max(8, (int)MathF.Round(ImGui.GetFontSize() * 0.78f));
-        if (iconFont == null || iconFontSize != px)
-        {
-            iconFont?.Dispose();
-            iconFontSize = px;
-            iconFont = Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddFontAwesomeIconFont(new SafeFontConfig { SizePx = px })));
-        }
+        if (!iconFonts.TryGetValue(px, out var iconFont))
+            iconFonts[px] = iconFont = Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddFontAwesomeIconFont(new SafeFontConfig { SizePx = px })));
 
         if (!iconFont.Available) return pressed;
         using (iconFont.Push())
@@ -252,8 +248,7 @@ public sealed partial class MeterWindow : IDisposable
     {
         size = Math.Clamp(size, 10, 40);
         if (font.Length > 0) return gameFonts.Push(font, GameFontFamily.Axis, size * ImGuiHelpers.GlobalScale, Config.ExpresswayPath);
-        var handle = Font(size);
-        return handle.Available ? handle.Push() : null;
+        return Fonts.Push(Font(size), size * ImGuiHelpers.GlobalScale);
     }
 
     // Police de Dalamud à sa vraie taille (nette, comme les réglages), une par taille demandée.
@@ -647,7 +642,7 @@ public sealed partial class MeterWindow : IDisposable
     {
         client.Dispose();
         gameFonts.Dispose();
-        iconFont?.Dispose();
+        foreach (var handle in iconFonts.Values) handle.Dispose();
         foreach (var handle in fontHandles.Values) handle.Dispose();
     }
 }

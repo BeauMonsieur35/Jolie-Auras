@@ -171,12 +171,12 @@ public sealed partial class SettingsWindow
 
         if (IsOpen)
         {
-            using (settingsFont.Available ? settingsFont.Push() : null)
+            using (Fonts.Push(settingsFont, 19 * ImGuiHelpers.GlobalScale))
                 DrawSettingsWindow();
         }
 
         Ui.PushStyle();
-        using (pickerFont.Available ? pickerFont.Push() : null) DrawPicker();
+        using (Fonts.Push(pickerFont, 21 * ImGuiHelpers.GlobalScale)) DrawPicker();
         Ui.PopStyle();
     }
 

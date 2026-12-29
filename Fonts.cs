@@ -87,27 +87,81 @@ public sealed class Fonts : IDisposable
     // Taille réelle d'une police, en pixels entiers.
     public static int Pixels(float size) => Math.Max(8, (int)MathF.Round(size));
 
-    public IDisposable Push(string name, GameFontFamily fallback, float size, string customPath = "") => Handle(name, fallback, size, customPath).Push();
+    public IDisposable Push(string name, GameFontFamily fallback, float size, string customPath = "")
+    {
+        if (Handle(name, fallback, size, customPath) is { Available: true } ready) return ready.Push();
+        // Pas encore chargée : la taille la plus proche déjà prête, sinon la police de Dalamud, mise à la bonne taille.
+        var font = Key(name, fallback, customPath).Font;
+        var pixels = Pixels(size);
+        var close = handles.Where(h => h.Key.Font == font && h.Value.Available).OrderBy(h => Math.Abs(h.Key.Size - pixels)).Select(h => h.Value).FirstOrDefault();
+        return new Stand(close, pixels);
+    }
+
+    // Police seule (fenêtres) : pareil, le texte a sa bonne taille dès la première image.
+    public static IDisposable Push(IFontHandle handle, float size) => handle.Available ? handle.Push() : new Stand(null, size);
+
+    // Police de remplacement, étirée à la taille voulue le temps que la vraie se charge.
+    private sealed class Stand : IDisposable
+    {
+        private readonly IDisposable? held;
+        private readonly ImFontPtr font;
+        private readonly float before;
+        private bool done;
+
+        public Stand(IFontHandle? close, float size)
+        {
+            held = close?.Push();
+            font = close != null ? ImGui.GetFont() : ImGui.GetIO().FontDefault;
+            if (font.IsNull) font = ImGui.GetFont();
+            before = font.Scale;
+            if (font.FontSize > 0) font.Scale = size / font.FontSize;
+            ImGui.PushFont(font);
+        }
+
+        public void Dispose()
+        {
+            if (done) return;
+            done = true;
+            // L'échelle d'abord : la police d'avant, si c'est la même, reprend ainsi sa taille.
+            font.Scale = before;
+            ImGui.PopFont();
+            held?.Dispose();
+        }
+    }
+
+    // Polices en cours de chargement. En demander une autre annule le chargement et le recommence pour toutes :
+    // celles d'une même image partent donc ensemble, les suivantes attendent leur tour.
+    private static readonly List<(IFontHandle Handle, double At)> loading = new();
+    private static int loadingFrame = -1;
+
+    private static bool Busy()
+    {
+        var now = ImGui.GetTime();
+        loading.RemoveAll(l => l.Handle.Available || l.Handle.LoadException != null || now - l.At > 5);
+        return loading.Count > 0 && loadingFrame != ImGui.GetFrameCount();
+    }
+
+    private (string Font, string? File) Key(string name, GameFontFamily fallback, string customPath)
+    {
+        var file = name == Expressway ? FindExpressway(customPath) : null;
+        // Police absente : on garde celle du jeu prévue par défaut pour ce texte.
+        return (file != null ? $"{Expressway}|{file}" : (Family(name) ?? fallback).ToString(), file);
+    }
 
     // Charge une police avant d'en avoir besoin.
     public void Prepare(string name, GameFontFamily fallback, float size, string customPath = "") => Handle(name, fallback, size, customPath);
 
-    private IFontHandle Handle(string name, GameFontFamily fallback, float size, string customPath)
+    private IFontHandle? Handle(string name, GameFontFamily fallback, float size, string customPath)
     {
         var pixels = Pixels(size);
-        var file = name == Expressway ? FindExpressway(customPath) : null;
-        // Police absente : on garde celle du jeu prévue par défaut pour ce texte.
-        var font = file != null ? $"{Expressway}|{file}" : (Family(name) ?? fallback).ToString();
+        var (font, file) = Key(name, fallback, customPath);
         var key = (font, pixels);
 
         if (!handles.TryGetValue(key, out var handle))
         {
-            // Pendant qu'on fait glisser un curseur, on réutilise une police déjà prête.
-            var close = handles.Where(h => h.Key.Font == font)
-                .OrderBy(h => Math.Abs(h.Key.Size - pixels))
-                .Select(h => h.Value)
-                .FirstOrDefault();
-            if (close != null && ImGui.IsMouseDown(ImGuiMouseButton.Left)) return close;
+            // Pendant qu'on fait glisser un curseur, rien n'est chargé si une police proche est déjà prête.
+            if (ImGui.IsMouseDown(ImGuiMouseButton.Left) && handles.Any(h => h.Key.Font == font && h.Value.Available)) return null;
+            if (Busy()) return null;
 
             if (file != null)
                 handle = Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e =>
@@ -115,6 +169,8 @@ public sealed class Fonts : IDisposable
             else
                 handle = Plugin.PluginInterface.UiBuilder.FontAtlas.NewGameFontHandle(new GameFontStyle(Family(name) ?? fallback, pixels));
             handles[key] = handle;
+            loading.Add((handle, ImGui.GetTime()));
+            loadingFrame = ImGui.GetFrameCount();
         }
 
         return handle;
@@ -122,7 +178,12 @@ public sealed class Fonts : IDisposable
 
     public void Dispose()
     {
-        foreach (var handle in handles.Values) handle.Dispose();
+        foreach (var handle in handles.Values)
+        {
+            loading.RemoveAll(l => l.Handle == handle);
+            handle.Dispose();
+        }
+
         handles.Clear();
     }
 }

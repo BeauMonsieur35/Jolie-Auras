@@ -345,7 +345,7 @@ public sealed unsafe class JobPanel : IDisposable
 
         // Même police, même taille et même habillage que la fenêtre des réglages.
         font ??= SettingsWindow.MakeFont(19);
-        using var pushed = font.Available ? font.Push() : null;
+        using var pushed = Fonts.Push(font, 19 * ImGuiHelpers.GlobalScale);
         Ui.PushStyle();
         ImGuiHelpers.ForceNextWindowMainViewport();
         var open = true;
