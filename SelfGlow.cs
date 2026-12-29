@@ -8,9 +8,12 @@ namespace JolieAuras;
 public sealed class SelfGlowConfig
 {
     public bool Enabled { get; set; }
-    // Couleurs du jeu, les seules possibles.
-    public ObjectHighlightColor Color { get; set; } = ObjectHighlightColor.Blue;
     public bool CombatOnly { get; set; }
+    // Partie cachée par un boss ou un décor : silhouette sombre par-dessus.
+    public bool Through { get; set; } = true;
+    // Cercle de la hitbox, au sol.
+    public bool Ring { get; set; } = true;
+    public System.Numerics.Vector4 RingColor { get; set; } = SelfShape.Gold;
 }
 
 public sealed class SelfGlow : IDisposable
@@ -34,10 +37,10 @@ public sealed class SelfGlow : IDisposable
     private void Update(IFramework framework)
     {
         var c = config();
-        var on = c.Enabled && c.Color != ObjectHighlightColor.None
-                 && (!c.CombatOnly || Plugin.Condition[ConditionFlag.InCombat])
+        var on = c.Enabled && (!c.CombatOnly || Plugin.Condition[ConditionFlag.InCombat])
                  && !Plugin.Condition[ConditionFlag.WatchingCutscene] && !Plugin.Condition[ConditionFlag.WatchingCutscene78] && !Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent];
-        Paint(on ? c.Color : ObjectHighlightColor.None);
+        // Doré : le jaune du jeu, qui n'a que quelques couleurs toutes faites.
+        Paint(on ? ObjectHighlightColor.Yellow : ObjectHighlightColor.None);
     }
 
     private unsafe void Paint(ObjectHighlightColor color)
@@ -56,14 +59,13 @@ public sealed class SelfGlow : IDisposable
 
 public sealed partial class SettingsWindow
 {
-    private static readonly string[] GlowNames = { "Rouge", "Vert", "Bleu", "Jaune", "Orange", "Magenta", "Noir" };
-
     private void DrawSelfGlowPage()
     {
         var c = Config.SelfGlow;
         Ui.Split();
         Ui.Card("Contour", "Autour de ton personnage, sur ton écran seulement.");
-        Pick("Couleur", GlowNames, (int)c.Color - 1, v => c.Color = (ObjectHighlightColor)(v + 1), "Les couleurs prévues par le jeu.");
+        Tog("Visible à travers", c.Through, v => c.Through = v, "Caché par un boss ou un décor, ton personnage apparaît en silhouette sombre.");
+        TogTint("Cercle de hitbox", c.Ring, v => c.Ring = v, c.RingColor, v => c.RingColor = v, "À tes pieds. Le point au centre est l'endroit que touchent les zones des ennemis.");
         Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
         Ui.EndCard();
         Ui.Join();

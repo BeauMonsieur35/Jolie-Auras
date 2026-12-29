@@ -26,6 +26,7 @@ public sealed partial class Overlay
     private Entry? dragEntry;
     private bool casting;
     private readonly Dictionary<uint, double> flashes = new();
+    private readonly SelfShape selfShape = new();
     private readonly Dictionary<int, (bool Active, float Elapsed)> recasts = new();
     private Group? dragFrom;
     private readonly BarsOverlay bars;
@@ -204,6 +205,12 @@ public sealed partial class Overlay
         DrawExpBar(player.ClassJob.RowId, covers);
         DrawAuras(player, target, covers);
         DrawMessagePlaces();
+        if (Config.SelfGlow is { Enabled: true } glow && (!glow.CombatOnly || Plugin.Condition[ConditionFlag.InCombat]))
+        {
+            if (glow.Ring) SelfShape.Ring(player, glow.RingColor);
+            if (glow.Through) selfShape.Draw(player);
+        }
+
         damageNumbers.Draw(covers);
         meter.Draw(covers);
         DrawRoleReminder(player, covers);
