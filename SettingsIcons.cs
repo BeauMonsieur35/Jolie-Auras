@@ -206,6 +206,12 @@ public sealed partial class SettingsWindow
             Ui.EndCard();
         }
 
+        DrawAnchorCards(group);
+    }
+
+    // Ce que le groupe suit.
+    private void DrawAnchorCards(Group group)
+    {
         if (group.Parent == null && group.DelvAnchor == 0) LinkCard(Overlay.IdOf(group));
         var anchors = DelvAnchors.Elements.Select(e => e.Label).ToArray();
         var anchor = Math.Clamp(group.DelvAnchor, 0, anchors.Length - 1);
@@ -315,6 +321,7 @@ public sealed partial class SettingsWindow
             Ui.EndCard();
         }
 
+        if (plugin.IsPotion(group)) return;
         Ui.Row("##fin");
         if (Ui.PlaceButton("Retirer l'icône", true))
         {

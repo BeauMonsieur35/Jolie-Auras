@@ -142,6 +142,34 @@ public sealed partial class Overlay
         }
     }
 
+    // Image dont les bords se fondent dans le décor : un quadrillage, de plus en plus transparent vers l'extérieur.
+    private static void SoftPicture(ImDrawListPtr draw, ImTextureID texture, Vector2 at, Vector2 size)
+    {
+        const int cells = 16;
+        const float fade = 0.2f; // part de l'icône qui se fond, de chaque côté
+        draw.PushTextureID(texture);
+        draw.PrimReserve(cells * cells * 6, (cells + 1) * (cells + 1));
+        var first = draw.VtxCurrentIdx;
+        for (var y = 0; y <= cells; y++)
+        for (var x = 0; x <= cells; x++)
+        {
+            var part = new Vector2(x, y) / cells;
+            // Coins arrondis : la distance au bord se mesure depuis le milieu plein de l'image.
+            var beyond = Vector2.Max(Vector2.Abs(part - new Vector2(0.5f)) - new Vector2(0.5f - fade), Vector2.Zero) / fade;
+            var full = 1 - Math.Clamp(beyond.Length(), 0, 1);
+            draw.PrimWriteVtx(at + part * size, new Vector2(0.04f) + part * 0.92f, ImGui.GetColorU32(new Vector4(1, 1, 1, full * full * (3 - 2 * full))));
+        }
+
+        for (var y = 0; y < cells; y++)
+        for (var x = 0; x < cells; x++)
+        {
+            var corner = (uint)(first + y * (cells + 1) + x);
+            foreach (var index in new[] { corner, corner + 1, corner + cells + 2, corner, corner + cells + 2, corner + cells + 1 }) draw.PrimWriteIdx((ushort)index);
+        }
+
+        draw.PopTextureID();
+    }
+
     private void DrawSpellReady(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers, bool immersed)
     {
         var config = Config.SpellReady;
@@ -216,8 +244,8 @@ public sealed partial class Overlay
                 var draw = ImGui.GetWindowDrawList();
                 ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Max(0.001f, alpha * Math.Clamp(config.Alpha, 5, 100) / 100f));
                 var from = draw.VtxBuffer.Size;
-                // Le contour reste bien visible, même quand l'icône est très transparente.
-                DressedIcon(row.Icon, corner, wide, 100f / Math.Clamp(config.Alpha, 5, 100));
+                // L'image seule, sans bordure ni cadre.
+                SoftPicture(draw, Plugin.Textures.GetFromGameIcon(new GameIconLookup(row.Icon)).GetWrapOrEmpty().Handle, corner, wide);
                 for (var p = from; p < draw.VtxBuffer.Size; p++)
                 {
                     ref var point = ref draw.VtxBuffer.Ref(p);

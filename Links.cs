@@ -113,7 +113,7 @@ public sealed partial class Overlay
     {
         var (min, size) = FullBox(group, new HashSet<Guid>());
         var max = min + size;
-        foreach (var other in plugin.Groups.Where(g => ForJob(g, MyJob) && IsChildOf(g, group)))
+        foreach (var other in plugin.Placed.Where(g => ForJob(g, MyJob) && IsChildOf(g, group)))
         {
             var box = FullBox(other, new HashSet<Guid>());
             (min, max) = (Vector2.Min(min, box.Pos), Vector2.Max(max, box.Pos + box.Size));
@@ -155,7 +155,7 @@ public sealed partial class Overlay
         if (id == JobIcons) return MainGroup(MyJob) is { } main ? PieceOf(IdOf(main)) : null;
         if (id.StartsWith("g:"))
         {
-            if (plugin.Groups.FirstOrDefault(g => IdOf(g) == id) is not { } group || !ForJob(group, MyJob)) return null;
+            if (plugin.Placed.FirstOrDefault(g => IdOf(g) == id) is not { } group || !ForJob(group, MyJob)) return null;
             return new Piece(Whole(BlockBox(group)), group.Position, group.DelvAnchor != 0 || RootOf(group) != group ? null : p => (group.Position, group.AutoPlace) = (p, false));
         }
 
@@ -225,6 +225,7 @@ public sealed partial class Overlay
     {
         var list = new List<(string, string)> { (JobIcons, "Icônes du job en cours") };
         foreach (var group in plugin.Groups.Where(g => ForJob(g, MyJob))) list.Add((IdOf(group), "Icônes : " + group.Name));
+        if (Config.Potion is { Enabled: true } potion) list.Add((IdOf(potion), potion.Name));
         foreach (var bar in plugin.Bars.Where(b => b.Enabled && (b.JobId == 0 || b.JobId == MyJob))) list.Add((IdOf(bar), "Jauge : " + plugin.Settings.BarName(bar)));
         foreach (var (id, name, of) in FramePieces) if (of(Config).Enabled) list.Add((id, name));
         if (Config.PartyFrames.Enabled) list.Add(("cadregroupe", "Groupe"));
@@ -249,7 +250,7 @@ public sealed partial class Overlay
     private string Real(string id)
     {
         if (id == JobIcons) return MainGroup(MyJob) is { } main ? IdOf(main) : id;
-        return id.StartsWith("g:") && plugin.Groups.FirstOrDefault(g => IdOf(g) == id) is { } group ? IdOf(RootOf(group)) : id;
+        return id.StartsWith("g:") && plugin.Placed.FirstOrDefault(g => IdOf(g) == id) is { } group ? IdOf(RootOf(group)) : id;
     }
 
     // Vrai si « id » suit déjà « other », directement ou non : l'attacher dans l'autre sens ferait une boucle.

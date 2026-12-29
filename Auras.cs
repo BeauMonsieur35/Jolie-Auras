@@ -18,8 +18,8 @@ public sealed class AuraConfig
     // Cache ceux du jeu.
     public bool HideGame { get; set; } = true;
     public AuraBlock MyBuffs { get; set; } = new() { Tint = AuraTint.Job, Upward = true };
-    public AuraBlock MyDebuffs { get; set; } = new() { Color = AuraBlock.Red };
-    public AuraBlock TargetBuffs { get; set; } = new();
+    public AuraBlock MyDebuffs { get; set; } = new() { Color = AuraBlock.Red, MineBigger = false };
+    public AuraBlock TargetBuffs { get; set; } = new() { MineBigger = false };
     public AuraBlock TargetDebuffs { get; set; } = new() { Color = AuraBlock.Red, Upward = true };
     // Effets jamais affichés, d'après leur numéro dans le jeu.
     public List<uint> Hidden { get; set; } = new();

@@ -154,7 +154,13 @@ public sealed partial class SettingsWindow
         Ui.Card(title, help);
         Tog("Déplacer", place.Move, v => place.Move = v);
         Num("Taille" + "##" + title, place.Zoom, 50, 200, v => place.Zoom = v, format: "%d %%");
-        if (place.Position != null && Ui.PlaceButton("Remettre en haut##" + title)) { place.Position = null; touched = true; }
+        if (place.Position != null || Ui.Collecting)
+        {
+            Ui.Row("Position##" + title);
+            if (Ui.PlaceButton("Remettre en haut")) { place.Position = null; touched = true; }
+            Ui.EndRow();
+        }
+
         Ui.EndCard();
     }
 }

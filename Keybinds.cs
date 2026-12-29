@@ -52,7 +52,9 @@ public static unsafe class Keybinds
         // Rangé à part des actions, qui peuvent avoir le même numéro.
         var id = 0x80000000 | (entry.Id != 0 ? entry.Id : 0x40000000 | job);
         if (cache.TryGetValue(id, out var known)) return known;
-        return cache[id] = Find(id, data, item => data.IsSameItem(entry, item, job));
+        // D'abord la potion montrée, sinon une autre du même type.
+        var text = Find(id, data, item => data.IsSameItem(entry, item, job, true));
+        return cache[id] = text.Length > 0 ? text : Find(id, data, item => data.IsSameItem(entry, item, job, false));
     }
 
     private static void Refresh()

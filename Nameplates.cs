@@ -403,8 +403,6 @@ public sealed partial class Overlay
         config.Ready();
         platesAt = time;
         var plates = ReadPlates(config, player, time);
-        // Ancien design des réglages : l'exemple est à l'écran. Le nouveau a son aperçu à côté de la fenêtre.
-        if (plates.Count == 0 && !Config.Locked && Config.OldSettings) plates.Add(SamplePlate(config, player.Level, true, true));
 
         var scale = ImGuiHelpers.GlobalScale;
         foreach (var plate in plates) Measure(config, plate, scale);

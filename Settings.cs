@@ -30,6 +30,7 @@ public sealed partial class SettingsWindow
         new("Affichage", "Incantation", new[] { "Joueur", "Cible" }, t => DrawTimerPage(CastOf(t)), () => CastOf(CastTab).Enabled, v => (CastOf(CastTab).Enabled, CastOf(CastTab).HideGame) = (v, v || CastOf(CastTab).HideGame)),
         new("Affichage", "GCD", NoTabs, _ => DrawTimerPage(Config.GcdBar), () => Config.GcdBar.Enabled, v => Config.GcdBar.Enabled = v),
         new("Affichage", "Sort prêt", NoTabs, _ => DrawSpellReadyPage(), () => Config.SpellReady.Enabled, v => Config.SpellReady.Enabled = v),
+        new("Affichage", "Potion de combat", new[] { "Icône", "Conditions" }, DrawPotionPage, () => Config.Potion?.Enabled ?? false, v => plugin.PotionGroup.Enabled = v),
         new("Cadres", "Tous les cadres", NoTabs, _ => DrawSharedFrames()),
         new("Cadres", "Joueur", FrameTabs, t => DrawFramePage(Config.PlayerFrame, t), () => Config.PlayerFrame.Enabled, v => (Config.PlayerFrame.Enabled, Config.PlayerFrame.HideGame) = (v, v || Config.PlayerFrame.HideGame)),
         new("Cadres", "Groupe", FrameTabs, t => DrawFramePage(Config.PartyFrames, t), () => Config.PartyFrames.Enabled, v => (Config.PartyFrames.Enabled, Config.PartyFrames.HideGame) = (v, v || Config.PartyFrames.HideGame)),
@@ -144,7 +145,7 @@ public sealed partial class SettingsWindow
         ImGui.InvisibleButton("##deplacer", new Vector2(width, height));
         ImGui.SetItemAllowOverlap();
         if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) ImGui.SetWindowPos(at + ImGui.GetIO().MouseDelta);
-        using (PushTitle())
+        using (titleFont!.Available ? titleFont.Push() : null)
             ImGui.GetWindowDrawList().AddText(at + new Vector2(14 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Vector4.One), "JolieAuras");
 
         var x = width - frame - 10 * scale;
@@ -191,9 +192,8 @@ public sealed partial class SettingsWindow
                 ImGui.Dummy(new Vector2(1, (i == 0 ? 8 : 14) * scale));
                 var title = ImGui.GetCursorScreenPos() + new Vector2(14 * scale, 0);
                 var line = MathF.Round(title.Y + ImGui.GetFontSize() + 4 * scale);
-                if (Ui.Retro) Ui.MenuTitle(title, title.X + width - 28 * scale, group);
-                else draw.AddText(title, ImGui.GetColorU32(Vector4.One), group.ToUpperInvariant());
-                if (!Ui.Retro) draw.AddRectFilled(new Vector2(title.X, line), new Vector2(title.X + width - 28 * scale, line + MathF.Max(1, MathF.Round(1.5f * scale))), ImGui.GetColorU32(Ui.Gold with { W = 0.75f }));
+                draw.AddText(title, ImGui.GetColorU32(Vector4.One), group.ToUpperInvariant());
+                draw.AddRectFilled(new Vector2(title.X, line), new Vector2(title.X + width - 28 * scale, line + MathF.Max(1, MathF.Round(1.5f * scale))), ImGui.GetColorU32(Ui.Gold with { W = 0.75f }));
                 ImGui.Dummy(new Vector2(1, ImGui.GetFontSize() + 10 * scale));
             }
 
@@ -201,9 +201,10 @@ public sealed partial class SettingsWindow
             if (ImGui.InvisibleButton("##page" + i, new Vector2(width, high))) { page = i; settingSearch = string.Empty; scrollTop = true; }
             var hot = ImGui.IsItemHovered();
             var on = i == page && settingSearch.Trim().Length == 0;
-            if (Ui.Retro) { Ui.MenuPage(at, new Vector2(width, high), info.Name, on, hot, info.On?.Invoke() ?? true); continue; }
+            // Module désactivé : son nom est grisé.
+            var off = info.On != null && !info.On();
             if (on || hot) draw.AddRectFilled(at, at + new Vector2(width, high), ImGui.GetColorU32(new Vector4(1, 1, 1, on ? 0.09f : 0.04f)));
-            draw.AddText(at + new Vector2(14 * scale, (high - ImGui.GetFontSize()) / 2), on ? ImGui.GetColorU32(Ui.Gold) : ImGui.GetColorU32(ImGuiCol.Text), info.Name);
+            draw.AddText(at + new Vector2(14 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(on ? Ui.Gold : off ? new Vector4(0.42f, 0.42f, 0.42f, 1f) : new Vector4(0.88f, 0.88f, 0.88f, 1f)), info.Name);
         }
 
         ImGui.PopStyleVar();
@@ -216,7 +217,7 @@ public sealed partial class SettingsWindow
         var tab = TabOf(info);
         var before = tab;
         var on = info.On?.Invoke() ?? false;
-        if (Ui.Head(info.Name, PushTitle(), ref on, info.On != null, info.Tabs, ref tab)) { info.SetOn!(on); touched = true; }
+        if (Ui.Head(info.Name, titleFont!.Available ? titleFont.Push() : null, ref on, info.On != null, info.Tabs, ref tab)) { info.SetOn!(on); touched = true; }
         if (tab != before) { pageTabs[info.Name] = tab; scrollTop = true; }
         Ui.Page = info.Name;
         Ui.PageTab = tab;

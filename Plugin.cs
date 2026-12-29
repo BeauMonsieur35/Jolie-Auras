@@ -8,7 +8,7 @@ using Newtonsoft.Json;
 
 namespace JolieAuras;
 
-public sealed class Plugin : IDalamudPlugin
+public sealed partial class Plugin : IDalamudPlugin
 {
     private const string Command = "/jolieauras";
     private const string ShortCommand = "/ja";

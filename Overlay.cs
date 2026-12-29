@@ -116,10 +116,11 @@ public sealed partial class Overlay
         var slots = new Dictionary<Guid, List<Slot>>();
         var shown = new List<Group>();
 
-        foreach (var group in plugin.Groups)
+        foreach (var group in plugin.Placed)
         {
             if (!group.Enabled || (group.JobId != 0 && group.JobId != player.ClassJob.RowId)) continue;
             if (Config.Locked && group.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat]) continue;
+            if (Config.Locked && plugin.IsPotion(group) && !plugin.Data.HasPotion(player)) continue;
 
             var list = new List<Slot>();
             foreach (var entry in group.Entries)
@@ -200,7 +201,7 @@ public sealed partial class Overlay
         DrawNameplates(player, covers, ref overPlate);
         MouseOver(overFrame != nint.Zero || ImGui.GetIO().WantCaptureMouse ? overFrame : overPlate, overFrame == nint.Zero);
 
-        if (dragEntry != null) HandleEntryDrag(shown, slots);
+        if (dragEntry != null) HandleEntryDrag(shown.Where(g => !plugin.IsPotion(g)).ToList(), slots);
 
 
         // Les suppressions et déplacements sont appliqués après le dessin.
@@ -1519,7 +1520,7 @@ public sealed partial class Overlay
         ImGui.SetCursorScreenPos(at);
         ImGui.InvisibleButton($"##e{entry.Key}", size);
         // Majuscule : l'icône seule, pour la ranger ou la changer de groupe.
-        if (dragEntry == null && dragging == null && ImGui.GetIO().KeyShift && ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+        if (dragEntry == null && dragging == null && !plugin.IsPotion(group) && ImGui.GetIO().KeyShift && ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
         {
             dragEntry = entry;
             dragFrom = group;
@@ -1558,6 +1559,7 @@ public sealed partial class Overlay
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Seulement si utilisable")) pending = () => entry.Visibility = Visibility.WhenUsable;
         if (entry.Kind == Kind.Cooldown && !entry.IsItem && ImGui.MenuItem("Toujours masquer si non débloqué", string.Empty, entry.HideLocked))
             pending = () => entry.HideLocked = !entry.HideLocked;
+        if (plugin.IsPotion(group)) return;
         ImGui.Separator();
 
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem(plugin.Data.HasMonkArea(entry) ? "Variante de zone après un coup de zone" : "Suivre le combo", string.Empty, entry.FollowCombo))

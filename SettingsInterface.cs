@@ -97,7 +97,7 @@ public sealed partial class SettingsWindow
         Ui.EndCard();
         Ui.SecondColumn();
         Ui.Card("Immersion");
-        Tog("Cacher sur une monture", Config.Immersion, v => Config.Immersion = v, "Cache toutes les icônes et barres, y compris celles accrochées à DelvUI. Elles restent visibles une fois déverrouillé.");
+        Tog("Cacher sur une monture", Config.Immersion, v => Config.Immersion = v, "Cache toutes les icônes et barres. Elles restent visibles une fois déverrouillé.");
         Ui.EndCard();
         Ui.Card("Inventaire");
         Pick("Sacs", ShortBarModes, (int)Config.InventoryMode, v => Config.InventoryMode = (BarMode)v);
@@ -111,9 +111,6 @@ public sealed partial class SettingsWindow
     private void DrawGeneralPage()
     {
         Ui.Split();
-        Ui.Card("Fenêtre de réglages");
-        Tog("Style rétro", Config.RetroStyle, v => Config.RetroStyle = v, "Bleu nuit et crème, avec des lignes arrondies. Seule cette fenêtre change.");
-        Ui.EndCard();
         Ui.Card("Icônes et barres");
         Tog("Sous les fenêtres du jeu", Config.AvoidWindows, v => Config.AvoidWindows = v, "Tous les modules s'effacent tant qu'une fenêtre ou un menu du jeu (inventaire, carte...) les recouvre.");
         Ui.EndCard();
@@ -145,9 +142,6 @@ public sealed partial class SettingsWindow
             Term("Nombres", TooltipText.Number);
         }
 
-        Ui.EndCard();
-        Ui.Card("Réglages");
-        Tog("Ancien design", Config.OldSettings, v => Config.OldSettings = v, "Revient à l'ancienne présentation de cette fenêtre. Un bouton en haut permet de retrouver celle-ci.");
         Ui.EndCard();
         Ui.Join();
 

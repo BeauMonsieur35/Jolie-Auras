@@ -463,42 +463,6 @@ public sealed partial class GameData
     private static bool Usable(State state) => !state.Unavailable && !state.Unusable;
 
     // --- Potions : recharge et nombre en inventaire. La potion suit ton job (force, dextérité, intelligence ou esprit).
-    // La caractéristique principale vient des données du jeu : 1 force, 2 dextérité, 4 intelligence, 5 esprit.
-    private uint MainStat(uint job) => data.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(job, out var row)
-        ? (uint)row.PrimaryStat switch { 2 => 1u, 4 => 2u, 5 => 3u, _ => 0u }
-        : 0u;
-
-    // Cet objet est-il celui de l'icône ? Pour « Potion de mon job » : toute potion de la caractéristique du job.
-    public bool IsSameItem(Entry entry, uint item, uint job)
-    {
-        // Le jeu ajoute un million au numéro d'un objet de qualité supérieure.
-        if (item >= 1000000) item -= 1000000;
-        return entry.Id != 0 ? item == entry.Id : PotionsFor(job).Any(p => p.Id == item);
-    }
-
-    private readonly Dictionary<uint, List<(uint Id, uint Icon, string Name, ushort Level)>> potionCache = new();
-
-    // Potions du jeu pour la caractéristique principale de ce job, de la plus forte à la plus faible.
-    private List<(uint Id, uint Icon, string Name, ushort Level)> PotionsFor(uint job)
-    {
-        var stat = MainStat(job);
-        if (potionCache.TryGetValue(stat, out var cached)) return cached;
-        var words = new[] { "Strength", "Dexterity", "Intelligence", "Mind" };
-        var english = data.GetExcelSheet<Lumina.Excel.Sheets.Item>(ClientLanguage.English);
-        var local = data.GetExcelSheet<Lumina.Excel.Sheets.Item>();
-        var list = new List<(uint, uint, string, ushort)>();
-        foreach (var row in english)
-        {
-            if (row.ItemUICategory.RowId != 44) continue;
-            var name = row.Name.ExtractText();
-            if (!name.EndsWith("of " + words[stat], StringComparison.Ordinal)) continue;
-            if (!local.TryGetRow(row.RowId, out var item)) continue;
-            list.Add((row.RowId, item.Icon, item.Name.ExtractText(), (ushort)row.LevelItem.RowId));
-        }
-
-        return potionCache[stat] = list.OrderByDescending(p => p.Item4).ToList();
-    }
-
     private static unsafe int InventoryCount(uint itemId)
     {
         var inventory = InventoryManager.Instance();
@@ -534,15 +498,6 @@ public sealed partial class GameData
         var best = count.OrderByDescending(c => c.Value).First().Key;
         var name = sheet.GetRow(best).Name.ExtractText();
         return (hq.Contains(best) ? best + 1000000 : best, name);
-    }
-
-    // La meilleure potion possédée ; sinon la plus forte du jeu (le compte reste à 0).
-    private (uint Id, uint Icon, string Name) PickPotion(uint job)
-    {
-        var all = PotionsFor(job);
-        foreach (var p in all)
-            if (InventoryCount(p.Id) > 0) return (p.Id, p.Icon, p.Name);
-        return all.Count > 0 ? (all[0].Id, all[0].Icon, all[0].Name) : (0, 0, "Potion");
     }
 
     private unsafe State ReadItem(Entry entry, IBattleChara player)

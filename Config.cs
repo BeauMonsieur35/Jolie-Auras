@@ -229,8 +229,8 @@ public sealed class Config : IPluginConfiguration
     public BarMode InventoryMode { get; set; }
     // « Quête suivante de l'épopée ».
     public BarMode StoryMode { get; set; }
-    // Fenêtre de réglages en « Style rétro ».
-    public bool RetroStyle { get; set; }
+    // Module « Potion de combat » : un groupe à part, d'une seule icône.
+    public Group? Potion { get; set; }
 
     // Texte de recharge.
     public Vector4 CooldownColor { get; set; } = Vector4.One;
@@ -405,8 +405,6 @@ public sealed class Config : IPluginConfiguration
     // Menus (boutons du haut) : même style que le texte des barres, ou leur propre style.
     public bool MeterMenuLikeBars { get; set; } = true;
     public CdText? MeterMenuText { get; set; }
-    // Ancienne présentation de la fenêtre de réglages, gardée en réserve.
-    public bool OldSettings { get; set; }
     public bool MeterShowTitle { get; set; } = true;
     public bool MeterShowTime { get; set; } = true;
     public bool MeterShowBarText { get; set; } = true;

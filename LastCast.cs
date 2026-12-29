@@ -91,15 +91,15 @@ public sealed partial class Overlay
     }
 
     // Icône d'un sort seule, avec le même habillage que les autres icônes.
-    private void DressedIcon(uint icon, Vector2 at, Vector2 size, float edge = 1)
+    private void DressedIcon(uint icon, Vector2 at, Vector2 size)
     {
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty();
         var white = ImGui.GetColorU32(Vector4.One);
         if (Config.IconBorder) IconPicture(ImGui.GetWindowDrawList(), texture.Handle, at, size, true, white);
         else if (Config.Mask) ImGui.GetWindowDrawList().AddImage(texture.Handle, at, at + size, new Vector2(0.04f), new Vector2(0.96f), white);
         else ImGui.GetWindowDrawList().AddImage(texture.Handle, at, at + size, Vector2.Zero, Vector2.One, white);
-        if (Config.IconBorder) IconEdge(at, size, edge);
-        else if (Config.Mask) DrawPart(at, size, 0, 0, new Vector4(1, 1, 1, edge));
+        if (Config.IconBorder) IconEdge(at, size);
+        else if (Config.Mask) DrawPart(at, size, 0, 0);
     }
 
     // Texte à côté d'une icône.
@@ -181,33 +181,4 @@ public sealed partial class Overlay
 
 public sealed partial class SettingsWindow
 {
-    private bool DrawLastCastOptions()
-    {
-        var c = Config.LastCast;
-        var changed = false;
-        Ui.Section("Dernier sort utilisé (GCD)");
-        var enabled = c.Enabled;
-        if (ImGui.Checkbox("Afficher l'icône du dernier sort utilisé##last", ref enabled)) { c.Enabled = enabled; changed = true; }
-        if (!c.Enabled) return changed;
-
-        SubBegin();
-        ImGui.TextDisabled("Déverrouille pour la déplacer à la souris.");
-        var size = c.IconSize;
-        if (Slim("Taille de l'icône##last", ref size, 16, 200)) { c.IconSize = Math.Clamp(size, 16, 200); changed = true; }
-        var alpha = c.Alpha;
-        if (Slim("Opacité (%)##last", ref alpha, 10, 100)) { c.Alpha = Math.Clamp(alpha, 10, 100); changed = true; }
-        var hide = c.HideAfter;
-        if (Slim("Disparaît après (secondes, 0 = jamais)##last", ref hide, 0, 30)) { c.HideAfter = Math.Clamp(hide, 0, 30); changed = true; }
-        var combat = c.CombatOnly;
-        if (ImGui.Checkbox("En combat seulement##last", ref combat)) { c.CombatOnly = combat; changed = true; }
-        SubEnd();
-
-        var name = c.ShowName;
-        if (ImGui.Checkbox("Nom du sort##last", ref name)) { c.ShowName = name; changed = true; }
-        if (!c.ShowName) return changed;
-        var side = Math.Max(0, Array.IndexOf(CdSideValues, c.NameSide));
-        ImGui.SetNextItemWidth(260);
-        if (ImGui.Combo("Place du nom##last", ref side, CdSides, CdSides.Length)) { c.NameSide = CdSideValues[side]; changed = true; }
-        return CooldownText("last", c.Name) || changed;
-    }
 }

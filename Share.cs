@@ -17,9 +17,9 @@ public static class Share
     private static readonly string[] Personal =
     {
         nameof(Config.Version), nameof(Config.Profiles), nameof(Config.DefaultProfile), nameof(Config.Assignments), nameof(Config.Characters), nameof(Config.Groups),
-        nameof(Config.ExpresswayPath), nameof(Config.OldSettings), nameof(Config.Locked), nameof(Config.MeterDefaultChecked), nameof(Config.BarBackMigrated),
+        nameof(Config.ExpresswayPath), nameof(Config.Locked), nameof(Config.MeterDefaultChecked), nameof(Config.BarBackMigrated),
         nameof(Config.MeterEnabled), nameof(Config.MeterHidden), nameof(Config.MeterPreview), nameof(Config.FlyPreview), nameof(Config.JobPanel), nameof(Config.FateHidden),
-        nameof(Config.Bars), nameof(Config.InventoryMode), nameof(Config.StoryMode), nameof(Config.RetroStyle), nameof(Config.RecordFights),
+        nameof(Config.Bars), nameof(Config.InventoryMode), nameof(Config.StoryMode), nameof(Config.RecordFights),
     };
 
     // Aucun nom de type n'est lu dans le texte reçu.
