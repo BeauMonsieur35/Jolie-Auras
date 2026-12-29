@@ -24,6 +24,13 @@ public static class Mechanics
     // Ce que tes combats ont appris ; null : réglage éteint.
     public static MechanicLearner? Learner { get; set; }
 
+    // Seulement ce que disent cactbot et BossMod.
+    public static Mechanic? Sure(uint action)
+    {
+        if (!read) { read = true; Read(); }
+        return sure.TryGetValue(action, out var kind) ? kind : null;
+    }
+
     public static Mechanic Of(TimelineEntry entry)
     {
         if (!read) { read = true; Read(); }

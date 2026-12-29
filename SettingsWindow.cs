@@ -99,7 +99,7 @@ public sealed partial class SettingsWindow
             "inimitie" => ("Liste d'inimitié", -1),
             "experience" => ("Barre d'expérience", -1),
             "annonces" or "conseils" => ("Messages du jeu", -1),
-            "boss" => ("Chronologie des boss", -1),
+            "boss" => ("Chronologie des boss", 0),
             "rappels" => ("Rappels", -1),
             "journal" => ("Journal", -1),
             "aleas" => ("Carte et quêtes", -1),

@@ -50,7 +50,8 @@ public sealed partial class SettingsWindow
         new("Combat", "Journal", NoTabs, _ => DrawMeterPage(), () => Config.MeterEnabled, v => Config.MeterEnabled = v),
         new("Combat", "Textes flottants", new[] { "Dégâts", "Soins", "Apparence", "Cacher du jeu" }, DrawFlyPage, () => Config.FlyEnabled, v => Config.FlyEnabled = v),
         new("Combat", "Rappels", NoTabs, _ => DrawReminderPage()),
-        new("Combat", "Chronologie des boss", NoTabs, _ => DrawBossPage(), () => Config.BossBars.Enabled, v => Config.BossBars.Enabled = v),
+        new("Combat", "Chronologie des boss", new[] { "Chronologie", "Sons de la honte" }, t => { if (t == 1) DrawDodgePage(); else DrawBossPage(); },
+            () => ShameTab ? Config.DodgeSound.Enabled : Config.BossBars.Enabled, v => { if (ShameTab) Config.DodgeSound.Enabled = v; else Config.BossBars.Enabled = v; }),
         // Nouveaux modules : catégorie « Expérimental », à créer ici, tant qu'ils ne sont pas validés.
         new("Réglages", "Surbrillance joueur", NoTabs, _ => DrawSelfGlowPage(), () => Config.SelfGlow.Enabled, v => Config.SelfGlow.Enabled = v),
         new("Réglages", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v),
@@ -60,7 +61,8 @@ public sealed partial class SettingsWindow
         new("Réglages", "Profils", NoTabs, _ => DrawProfilePage()),
     };
 
-    // L'interrupteur de la page « Incantation » est celui de l'onglet ouvert.
+    // L'interrupteur des pages « Incantation » et « Chronologie des boss » est celui de l'onglet ouvert.
+    private bool ShameTab => pageTabs.GetValueOrDefault("Chronologie des boss") == 1;
     private int CastTab => pageTabs.GetValueOrDefault("Incantation");
     private TimerBarConfig CastOf(int tab) => tab == 1 ? Config.TargetCast : Config.CastBar;
 

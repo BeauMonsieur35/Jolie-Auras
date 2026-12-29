@@ -427,6 +427,19 @@ internal static partial class Ui
         return changed;
     }
 
+    // Bouton lecture : un triangle doré.
+    public static bool PlayButton(string id = "lecture")
+    {
+        var side = ImGui.GetFontSize() + 10;
+        Take(side, side);
+        var pressed = ImGui.Button("##" + id, new Vector2(side));
+        var middle = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2;
+        var half = side * 0.22f;
+        ImGui.GetWindowDrawList().AddTriangleFilled(middle + new Vector2(-half * 0.8f, -half), middle + new Vector2(half, 0), middle + new Vector2(-half * 0.8f, half), ImGui.GetColorU32(Gold));
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Écouter");
+        return pressed;
+    }
+
     private static int BoxSteps()
     {
         var side = ImGui.GetFontSize() + 10;

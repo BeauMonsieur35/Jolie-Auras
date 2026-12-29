@@ -365,6 +365,8 @@ public sealed class MeterClient : IDisposable
     public static event Action<uint, uint>? ActionUsed;
     // Soin annoncé par le jeu, avant qu'il s'ajoute aux PV : lanceur, action, cible, montant, critique.
     public static event Action<uint, uint, uint, uint, bool>? HealSeen;
+    // Coup d'un ennemi reçu par toi : action, dégâts ?, effets posés, personnes touchées en même temps.
+    public static event Action<uint, bool, List<uint>, int>? Struck;
     // Tout le groupe est à terre : le combat recommence.
     public static event Action? Wiped;
 
@@ -458,6 +460,19 @@ public sealed class MeterClient : IDisposable
         try
         {
             if (header->ActionType == 1) ActionUsed?.Invoke(casterId, header->ActionId);
+            if (Struck != null && header->ActionType == 1 && casterId >> 28 == 4 && Plugin.Objects.LocalPlayer is { } self)
+                for (var t = 0; t < header->NumTargets && t < 32; t++)
+                {
+                    if (targets[t].ObjectId != self.EntityId) continue;
+                    var struck = false;
+                    var statuses = new List<uint>();
+                    foreach (var effect in effects[t].Effects)
+                        if (effect.Type is 3 or 5 or 6) struck = true;
+                        else if (effect.Type == 0x0E) statuses.Add(effect.Value);
+                    if (struck || statuses.Count > 0) Struck.Invoke(header->ActionId, struck, statuses, header->NumTargets);
+                    break;
+                }
+
             if (header->ActionType == 1 && HealSeen != null)
                 for (var t = 0; t < header->NumTargets && t < 32; t++)
                 {
