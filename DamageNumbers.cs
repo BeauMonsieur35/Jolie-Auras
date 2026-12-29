@@ -711,9 +711,19 @@ public sealed class DamageNumbers : IDisposable
         number.Start = DateTime.UtcNow;
     }
 
+    // Police des chiffres et sa plus grande taille (critiques).
+    private (string Face, float Size) Lettering()
+    {
+        var most = Math.Max(Math.Clamp(Config.FlyDamageSize > 0 ? Config.FlyDamageSize : Config.FlySize, 10, 80), Math.Clamp(Config.FlyHealSize > 0 ? Config.FlyHealSize : Config.FlySize, 10, 80));
+        return (Config.FlyFont.Length > 0 ? Config.FlyFont : Fonts.Expressway, most * ImGuiHelpers.GlobalScale * (Math.Clamp(Config.FlyCritSize, 100, 250) / 100f));
+    }
+
     public void Draw(List<(Vector2 Min, Vector2 Max)> covers)
     {
         if (!Config.FlyEnabled) return;
+        // Chargée d'avance : les premiers chiffres ont tout de suite la bonne police.
+        var (face, largest) = Lettering();
+        fonts.Prepare(face, GameFontFamily.Axis, largest, Config.ExpresswayPath);
         WatchShields();
         List<Number> shown;
         lock (sync)
@@ -748,7 +758,7 @@ public sealed class DamageNumbers : IDisposable
         var duration = Math.Clamp(Config.FlyDuration, 3, 40) / 10f;
 
         // Police chargée à la plus grande taille (critiques) : les autres chiffres sont réduits, donc restent nets.
-        using var font = fonts.Push(Config.FlyFont.Length > 0 ? Config.FlyFont : Fonts.Expressway, GameFontFamily.Axis, MathF.Max(critSize, healCritSize), Config.ExpresswayPath);
+        using var font = fonts.Push(face, GameFontFamily.Axis, largest, Config.ExpresswayPath);
 
         // Aperçu : quelques chiffres au-dessus de ta cible (ou de toi) tant que les réglages sont ouverts.
         if (Config.FlyPreview && plugin.Settings.IsOpen)

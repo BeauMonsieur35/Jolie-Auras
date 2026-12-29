@@ -9,7 +9,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace JolieAuras;
 
-// Flash de l'icône d'un sort au moment où il a fini de recharger.
+// Icône d'un sort, affichée un instant au moment où il a fini de recharger.
 public sealed class SpellReadyConfig
 {
     public bool Enabled { get; set; }
@@ -18,9 +18,6 @@ public sealed class SpellReadyConfig
     public int IconSize { get; set; } = 90;
     public int Alpha { get; set; } = 60;
     public float Duration { get; set; } = 1f;
-    // Éclat de lumière au milieu de l'icône, au début.
-    public bool Flash { get; set; } = true;
-    public Vector4 FlashColor { get; set; } = new(1, 1, 1, 0.9f);
     // Les sorts qui reviennent plus vite ne sont pas annoncés.
     public int MinRecast { get; set; } = 10;
     public bool CombatOnly { get; set; }
@@ -100,6 +97,9 @@ public sealed partial class Overlay
     private static Vector2 ReadySize(SpellReadyConfig c) => new(MathF.Round(Math.Clamp(c.IconSize, 16, 300) * ImGuiHelpers.GlobalScale));
     private static Vector2 ReadyPlace(SpellReadyConfig c) => c.Position ?? (ImGui.GetMainViewport().Size - ReadySize(c)) / 2;
 
+    // Taille du texte à la fin de l'animation, la plus grande.
+    private static int ReadyPoints(SpellReadyConfig c) => Math.Min(80, (int)MathF.Ceiling(Math.Clamp(c.Style.Points, 8, 80) * ReadyTo));
+
     private const float ReadyFrom = 0.88f, ReadyTo = 1.1f;
 
     // Apparition rapide, puis fondu. L'icône et son texte grossissent pendant tout ce temps, sans départ ni arrêt brusque.
@@ -108,41 +108,6 @@ public sealed partial class Overlay
         part = Math.Clamp(part, 0, 1);
         var alpha = part < 0.12f ? part / 0.12f : part < 0.45f ? 1 : 1 - (part - 0.45f) / 0.55f;
         return (alpha * alpha * (3 - 2 * alpha), ReadyFrom + (ReadyTo - ReadyFrom) * part * part * (3 - 2 * part));
-    }
-
-    // Éclat : monte très vite, retombe en douceur, et s'élargit.
-    internal static (float Alpha, float Reach) ReadyFlash(float part)
-    {
-        const float rise = 0.08f, end = 0.6f;
-        if (part <= 0 || part >= end) return (0, 0);
-        var alpha = part < rise ? part / rise : 1 - (part - rise) / (end - rise);
-        var way = 1 - part / end;
-        return (alpha * alpha * (3 - 2 * alpha), 0.45f + 0.55f * (1 - way * way));
-    }
-
-    // Tache de lumière : pleine au milieu, transparente au bord.
-    private static void SoftLight(ImDrawListPtr draw, Vector2 center, Vector2 reach, Vector4 color)
-    {
-        const int sides = 48;
-        var full = ImGui.ColorConvertFloat4ToU32(color);
-        var half = ImGui.ColorConvertFloat4ToU32(color with { W = color.W * 0.35f });
-        var none = ImGui.ColorConvertFloat4ToU32(color with { W = 0 });
-        var uv = ImGui.GetFontTexUvWhitePixel();
-        draw.PrimReserve(sides * 9, sides * 2 + 1);
-        var first = draw.VtxCurrentIdx;
-        draw.PrimWriteVtx(center, uv, full);
-        for (var i = 0; i < sides; i++)
-        {
-            var way = new Vector2(MathF.Cos(i * MathF.Tau / sides), MathF.Sin(i * MathF.Tau / sides)) * reach;
-            draw.PrimWriteVtx(center + way * 0.45f, uv, half);
-            draw.PrimWriteVtx(center + way, uv, none);
-        }
-
-        for (var i = 0; i < sides; i++)
-        {
-            uint near = (uint)(first + 1 + i * 2), nearNext = (uint)(first + 1 + (i + 1) % sides * 2);
-            foreach (var index in new[] { first, near, nearNext, near, near + 1, nearNext + 1, near, nearNext + 1, nearNext }) draw.PrimWriteIdx((ushort)index);
-        }
     }
 
     // Image dont les bords se fondent dans le décor : un quadrillage, de plus en plus transparent vers l'extérieur.
@@ -185,7 +150,7 @@ public sealed partial class Overlay
         var icons = new List<(uint Action, float Part)>();
         if (!Config.Locked)
         {
-            // Déverrouillé : un sort du job en exemple, qui flashe en boucle.
+            // Déverrouillé : un sort du job en exemple, en boucle.
             var job = player.ClassJob.RowId;
             if (readySample.Job != job)
                 readySample = (job, plugin.Data.JobActions(job).Select(a => a.Id)
@@ -229,9 +194,8 @@ public sealed partial class Overlay
             var step = size.X * 1.25f;
             if (config.ShowText && icons.Count > 1)
             {
-                using var font = fonts.Push(config.Style.Font, GameFontFamily.Axis, Math.Clamp(config.Style.Points, 8, 80), Config.ExpresswayPath);
+                using var font = fonts.Push(config.Style.Font, GameFontFamily.Axis, ReadyPoints(config), Config.ExpresswayPath);
                 var widest = icons.Max(i => ImGui.CalcTextSize(Words(i.Action)).X) + 16 * ImGuiHelpers.GlobalScale;
-                widest *= ReadyTo; // sa plus grande taille
                 step = Math.Max(step, config.TextSide is Side.Left or Side.Right ? size.X + widest : widest);
             }
 
@@ -252,22 +216,12 @@ public sealed partial class Overlay
                 SoftPicture(draw, Plugin.Textures.GetFromGameIcon(new GameIconLookup(row.Icon)).GetWrapOrEmpty().Handle, corner, wide);
                 Shrink(from, zoom / ReadyTo);
 
-                var (shine, reach) = ReadyFlash(icons[i].Part);
-                if (config.Flash && shine > 0)
-                {
-                    var light = config.FlashColor with { W = config.FlashColor.W * shine };
-                    var half = wide.X / 2 * reach;
-                    SoftLight(draw, middle, new Vector2(half * 0.8f), light with { W = light.W * 0.8f });
-                    SoftLight(draw, middle, new Vector2(half, half * 0.09f), light);
-                    SoftLight(draw, middle, new Vector2(half * 0.09f, half), light);
-                }
-
                 // Le texte grossit avec l'icône, autour du même milieu : écrit lui aussi à sa plus grande taille, puis réduit, pour rester net.
                 if (config.ShowText)
                 {
                     var points = Math.Clamp(config.Style.Points, 8, 80);
                     var style = config.Style.Copy();
-                    style.Points = Math.Min(80, (int)MathF.Ceiling(points * ReadyTo));
+                    style.Points = ReadyPoints(config);
                     var ratio = (float)style.Points / points;
                     (style.X, style.Y) = ((int)MathF.Round(config.Style.X * ratio), (int)MathF.Round(config.Style.Y * ratio));
                     from = draw.VtxBuffer.Size;
@@ -305,7 +259,6 @@ public sealed partial class SettingsWindow
         Num("Opacité", c.Alpha, 5, 100, v => c.Alpha = v, format: "%d %%");
         var length = c.Duration;
         if (Ui.Number("Durée", ref length, 0.3f, 5f, "Temps d'affichage de l'icône.", "%.1f s")) { c.Duration = length; touched = true; }
-        TogTint("Éclat", c.Flash, v => c.Flash = v, c.FlashColor, v => c.FlashColor = v, "Un petit flash de lumière au milieu de l'icône.");
         if (c.Position != null || Ui.Collecting)
         {
             Ui.Row("Position");

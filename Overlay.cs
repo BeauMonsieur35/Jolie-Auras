@@ -77,6 +77,21 @@ public sealed partial class Overlay
         CutTips();
     }
 
+    // Textes qui n'apparaissent qu'un instant : leur police est chargée d'avance, sinon les premiers s'écrivent dans une autre.
+    private void WarmFonts()
+    {
+        void Warm(CdText style, int points = 0) => fonts.Prepare(style.Font, GameFontFamily.Axis, points > 0 ? points : Math.Clamp(style.Points, 8, 80), Config.ExpresswayPath);
+
+        if (Config.SpellReady is { Enabled: true, ShowText: true }) Warm(Config.SpellReady.Style, ReadyPoints(Config.SpellReady));
+        if (Config.LastCast is { Enabled: true, ShowName: true }) Warm(Config.LastCast.Name);
+        foreach (var cast in new TimerBarConfig[] { Config.CastBar, Config.TargetCast })
+        {
+            if (!cast.Enabled) continue;
+            Warm(cast.Name);
+            if (cast.ShowTime) Warm(cast.Time);
+        }
+    }
+
     private void DrawAll()
     {
         var player = Plugin.Objects.LocalPlayer;
@@ -95,6 +110,8 @@ public sealed partial class Overlay
             MouseOver(nint.Zero);
             return;
         }
+
+        WarmFonts();
 
         // Dialogue avec un PNJ (quête, vendeur, etc.) : tout se cache, sauf la barre d'une interaction en cours.
         if (Plugin.Condition[ConditionFlag.OccupiedInQuestEvent] || Plugin.Condition[ConditionFlag.OccupiedInEvent])

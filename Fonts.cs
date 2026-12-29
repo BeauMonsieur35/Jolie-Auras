@@ -23,6 +23,10 @@ public sealed class Fonts : IDisposable
     };
 
     private readonly Dictionary<(string Font, int Size), IFontHandle> handles = new();
+    // Chaque module a ses polices : la même, déjà prête ailleurs, dépanne le temps qu'une taille se charge.
+    private static readonly List<Fonts> all = new();
+
+    public Fonts() => all.Add(this);
 
     private static GameFontFamily? Family(string name) => Enum.TryParse<GameFontFamily>(name, out var family) ? family : null;
 
@@ -93,7 +97,7 @@ public sealed class Fonts : IDisposable
         // Pas encore chargée : la taille la plus proche déjà prête, sinon la police de Dalamud, mise à la bonne taille.
         var font = Key(name, fallback, customPath).Font;
         var pixels = Pixels(size);
-        var close = handles.Where(h => h.Key.Font == font && h.Value.Available).OrderBy(h => Math.Abs(h.Key.Size - pixels)).Select(h => h.Value).FirstOrDefault();
+        var close = all.SelectMany(f => f.handles).Where(h => h.Key.Font == font && h.Value.Available).OrderBy(h => Math.Abs(h.Key.Size - pixels)).Select(h => h.Value).FirstOrDefault();
         return new Stand(close, pixels);
     }
 
@@ -181,6 +185,7 @@ public sealed class Fonts : IDisposable
 
     public void Dispose()
     {
+        all.Remove(this);
         foreach (var handle in handles.Values)
         {
             loading.RemoveAll(l => l.Handle == handle);
