@@ -1050,12 +1050,12 @@ public sealed partial class Overlay
         var corner = new Vector2(map->X, map->Y) + new Vector2(map->RootNode->Width, map->RootNode->Height) * scale;
         var rectMin = viewport.Pos + corner - size + new Vector2(Config.MapButtonX, Config.MapButtonY) * scale;
 
-        if (Config.ShowButton && Plugin.Textures.GetFromManifestResource(typeof(Overlay).Assembly, "JolieAuras.images.icon.png").GetWrapOrDefault() is { } wrap)
+        if (Config.ShowButton && SettingsWindow.Mog() is { } mog)
         {
             var (left, right) = MapSquare("##jolieaurasbutton", rectMin, size, scale, covers,
                 "JolieAuras : clic pour ouvrir ou fermer les réglages\nClic droit : afficher ou cacher le journal de combat",
-                // Seulement le rond central de l'icône du plugin, avec une marge comme les symboles de la carte.
-                (draw, min, max, tint) => draw.AddImageRounded(wrap.Handle, min, max, new Vector2(0.14f), new Vector2(0.86f), tint, (max.X - min.X) / 2));
+                // Un peu plus grand que les symboles de la carte : son halo compte dans l'image.
+                (draw, min, max, tint) => draw.AddImage(mog, min - (max - min) * 0.12f, max + (max - min) * 0.12f, Vector2.Zero, Vector2.One, tint));
             if (left) plugin.Settings.IsOpen = !plugin.Settings.IsOpen;
             if (right)
             {

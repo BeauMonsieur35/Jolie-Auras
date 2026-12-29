@@ -143,8 +143,20 @@ public sealed partial class SettingsWindow
         ImGui.InvisibleButton("##deplacer", new Vector2(width, height));
         ImGui.SetItemAllowOverlap();
         if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) ImGui.SetWindowPos(at + ImGui.GetIO().MouseDelta);
+        // Le mog du plugin, à cheval sur l'angle de la fenêtre, puis son nom.
+        var draw = ImGui.GetWindowDrawList();
+        var side = MathF.Round(76 * scale);
+        var head = at - new Vector2(MathF.Round(22 * scale), MathF.Round(24 * scale));
+        if (Mog("mog_grand") is { } mog)
+        {
+            // Il dépasse de la fenêtre : sans cela, il serait coupé à son bord.
+            draw.PushClipRectFullScreen();
+            draw.AddImage(mog, head, head + new Vector2(side));
+            draw.PopClipRect();
+        }
+
         using (Fonts.Push(titleFont!, TitleSize * ImGuiHelpers.GlobalScale))
-            ImGui.GetWindowDrawList().AddText(at + new Vector2(14 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Cream), "JolieAuras");
+            draw.AddText(at + new Vector2(56 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Cream), "JolieAuras");
 
         var x = width - frame - 10 * scale;
         ImGui.SetCursorPos(new Vector2(x, y));
@@ -159,6 +171,9 @@ public sealed partial class SettingsWindow
         Ui.Search(ref settingSearch, "Chercher un réglage", 250 * scale);
         ImGui.PopID();
     }
+
+    // Tête de mog sur fond transparent, une fois chargée.
+    internal static ImTextureID? Mog(string name = "mog") => Plugin.Textures.GetFromManifestResource(typeof(SettingsWindow).Assembly, $"JolieAuras.images.{name}.png").GetWrapOrDefault()?.Handle;
 
     private static bool CloseCross(float side)
     {
