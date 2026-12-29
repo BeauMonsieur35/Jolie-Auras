@@ -43,7 +43,7 @@ public sealed partial class MeterWindow : IDisposable
         : v >= 10_000 ? (v / 1000).ToString("0.0", CultureInfo.InvariantCulture) + "k"
         : Overlay.WholeNumber(v);
 
-    public void Draw(List<(Vector2 Min, Vector2 Max)> covers)
+    public void Draw(List<(Vector2 Min, Vector2 Max)> covers, bool away)
     {
         if (!Config.MeterEnabled) return;
         DrawJournal();
@@ -52,11 +52,12 @@ public sealed partial class MeterWindow : IDisposable
         if (Config.MeterHidden)
         {
             client.Update();
-            DrawShowButton();
+            if (!away) DrawShowButton();
             return;
         }
 
         client.Update();
+        if (away) return; // les combats continuent d'être lus
 
         var history = client.History;
         if (shown >= history.Count) shown = -1;
@@ -170,6 +171,7 @@ public sealed partial class MeterWindow : IDisposable
         {
             var text = ((char)icon).ToString();
             var at = min + (new Vector2(square) - ImGui.CalcTextSize(text)) / 2;
+            at.Y -= Lift(text[0]);
             ImGui.GetWindowDrawList().AddText(new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), ImGui.GetColorU32(color ?? (gold ? Ui.Gold : ImGui.GetStyle().Colors[(int)ImGuiCol.Text])), text);
         }
 
@@ -269,9 +271,19 @@ public sealed partial class MeterWindow : IDisposable
 
     private IDisposable? PushMenu() => PushText(MenuLook.Font, MenuLook.Size);
 
+    // Une police laisse plus de place au-dessus des lettres qu'en dessous : de combien remonter un texte pour que ses majuscules
+    // soient au milieu de sa ligne. Un signe ou une icône : d'après son propre dessin.
+    private static unsafe float Lift(char letter)
+    {
+        var font = ImGui.GetFont();
+        var glyph = font.FindGlyph(letter);
+        return glyph == null || font.FontSize <= 0 ? 0 : ((glyph->Y0 + glyph->Y1) / 2 - font.FontSize / 2) * ImGui.GetFontSize() / font.FontSize;
+    }
+
     private void MenuWord(ImDrawListPtr draw, Vector2 at, string text, Vector4? color = null)
     {
         var look = MenuLook;
+        at.Y -= Lift(text is "-" or "+" ? text[0] : 'E');
         Outlined(draw, new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), text, color ?? look.Color, look.Outline, look.Width, look.Edge);
     }
 

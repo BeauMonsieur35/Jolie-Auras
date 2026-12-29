@@ -96,14 +96,25 @@ public sealed partial class SettingsWindow
 
         Ui.EndCard();
         Ui.SecondColumn();
-        Ui.Card("Immersion");
-        Tog("Cacher sur une monture", Config.Immersion, v => Config.Immersion = v, "Cache toutes les icônes et barres. Elles restent visibles une fois déverrouillé.");
-        Ui.EndCard();
         Ui.Card("Inventaire");
         Pick("Sacs", ShortBarModes, (int)Config.InventoryMode, v => Config.InventoryMode = (BarMode)v);
         Ui.EndCard();
         Ui.Card("Quêtes");
         Pick("Quête suivante de l'épopée", ShortBarModes, (int)Config.StoryMode, v => Config.StoryMode = (BarMode)v);
+        Ui.EndCard();
+        Ui.Card("Immersion", "Modules visibles sur une monture. Éteint : caché tant que tu es dessus.");
+        var away = Mounts.Hidden(Config);
+        Tog("Tous", away.Count == 0, v =>
+        {
+            away.Clear();
+            if (!v) away.AddRange(Mounts.Modules);
+        });
+        foreach (var module in Mounts.Modules)
+            Tog(module, !away.Contains(module), v =>
+            {
+                away.Remove(module);
+                if (!v) away.Add(module);
+            });
         Ui.EndCard();
         Ui.Join();
     }

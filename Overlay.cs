@@ -119,7 +119,7 @@ public sealed partial class Overlay
         if (Plugin.Condition[ConditionFlag.OccupiedInQuestEvent] || Plugin.Condition[ConditionFlag.OccupiedInEvent])
         {
             MouseOver(nint.Zero);
-            if (Config.Locked) DrawCastBar(player, Config.AvoidWindows ? GameWindows() : new List<(Vector2 Min, Vector2 Max)>());
+            if (Config.Locked && !Away("Incantation")) DrawCastBar(player, Config.AvoidWindows ? GameWindows() : new List<(Vector2 Min, Vector2 Max)>());
             return;
         }
 
@@ -180,7 +180,7 @@ public sealed partial class Overlay
         var covers = Config.Locked && Config.AvoidWindows ? GameWindows() : new List<(Vector2 Min, Vector2 Max)>();
         var origin = ImGui.GetMainViewport().Pos;
         // En premier : le cercle et le contour du personnage passent derrière tout le reste.
-        if (Config.SelfGlow is { Enabled: true } glow && (!glow.CombatOnly || Plugin.Condition[ConditionFlag.InCombat]))
+        if (Config.SelfGlow is { Enabled: true } glow && !Away("Surbrillance joueur") && (!glow.CombatOnly || Plugin.Condition[ConditionFlag.InCombat]))
         {
             // Même pendant la mise en place, jamais par-dessus une fenêtre du jeu.
             var windows = covers;
@@ -193,46 +193,47 @@ public sealed partial class Overlay
             selfShape.Draw(player, glow, windows);
         }
 
-        // Immersion : les icônes et les barres se cachent sur une monture (en jeu seulement, pas pendant la mise en place).
-        var immersed = Config.Locked && Config.Immersion && Plugin.Condition[ConditionFlag.Mounted];
-        if (!immersed)
+        foreach (var group in shown)
         {
-            foreach (var group in shown)
-            {
-                var (pos, size) = boxes[group.Key];
-                var min = origin + pos;
-                var max = min + size;
-                if (covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y)) continue;
-                DrawGroup(group, slots[group.Key]);
-            }
-
-            bars.Draw(player, target, id => boxes.TryGetValue(id, out var b) ? b : null,
-                (min, max) => covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y));
+            if (Away(plugin.IsPotion(group) ? "Potion de combat" : "Icônes")) continue;
+            var (pos, size) = boxes[group.Key];
+            var min = origin + pos;
+            var max = min + size;
+            if (covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y)) continue;
+            DrawGroup(group, slots[group.Key]);
         }
 
+        if (!Away("Jauges de job"))
+            bars.Draw(player, target, id => boxes.TryGetValue(id, out var b) ? b : null,
+                (min, max) => covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y));
+
         DrawTextLayer();
-        DrawLastCast(player, covers, immersed);
-        DrawSpellReady(player, covers, immersed);
-        DrawCastBar(player, covers);
-        DrawTargetCast(Plugin.Targets.Target ?? Plugin.Targets.SoftTarget, player, covers);
-        DrawGcdBar(player, covers, immersed);
+        DrawLastCast(player, covers, Away("Dernier sort utilisé"));
+        DrawSpellReady(player, covers, Away("Sort prêt"));
+        if (!Away("Incantation"))
+        {
+            DrawCastBar(player, covers);
+            DrawTargetCast(Plugin.Targets.Target ?? Plugin.Targets.SoftTarget, player, covers);
+        }
+
+        DrawGcdBar(player, covers, Away("GCD"));
         DrawBoss(covers);
-        DrawExpBar(player.ClassJob.RowId, covers);
-        DrawAuras(player, target, covers);
+        if (!Away("Barre d'expérience")) DrawExpBar(player.ClassJob.RowId, covers);
+        if (!Away("Buffs et débuffs")) DrawAuras(player, target, covers);
         DrawMessagePlaces();
 
         damageNumbers.Draw(covers);
-        meter.Draw(covers);
+        meter.Draw(covers, Away("Journal"));
         DrawRoleReminder(player, covers);
         DrawButton(covers);
         DrawQuestTeleport(covers);
-        DrawFates(covers);
-        DrawCursorRing(player, target);
+        if (!Away("ALÉA de la zone")) DrawFates(covers);
+        if (!Away("Curseur")) DrawCursorRing(player, target);
         // En dernier : la fenêtre créée après les autres se range derrière elles.
         nint overFrame = nint.Zero, overPlate = nint.Zero;
         DrawFrames(player, covers, ref overFrame);
         // Après les cadres : chaque joueur retrouve le sien.
-        DrawCooldowns(covers, immersed);
+        DrawCooldowns(covers, Away("Cooldown tracker"));
         DrawNameplates(player, covers, ref overPlate);
         MouseOver(overFrame != nint.Zero || ImGui.GetIO().WantCaptureMouse ? overFrame : overPlate, overFrame == nint.Zero);
 
@@ -247,6 +248,9 @@ public sealed partial class Overlay
             plugin.Save();
         }
     }
+
+    // Immersion : module caché tant qu'on est sur une monture.
+    private bool Away(string module) => Mounts.Away(Config, module);
 
     // Vrai quand la barre d'actions et la barre de PV/PM du jeu sont cachées toutes les deux.
     // Les deux sont exigées : on peut en masquer une seule dans sa disposition d'interface.

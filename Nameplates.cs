@@ -408,6 +408,7 @@ public sealed partial class Overlay
         config.Ready();
         platesAt = time;
         var plates = ReadPlates(config, player, time);
+        if (Away("Nameplates")) return; // lues quand même : celles du jeu restent cachées aussi
 
         var scale = ImGuiHelpers.GlobalScale;
         foreach (var plate in plates) Measure(config, plate, scale);

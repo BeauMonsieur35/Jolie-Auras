@@ -227,7 +227,7 @@ public sealed partial class Overlay
         if (!config.Enabled) return;
         platesAt = time;
         var people = ReadPeople(config, player, time);
-        if (people.Count == 0) return;
+        if (people.Count == 0 || Away("Noms")) return; // lus quand même : ceux du jeu restent cachés aussi
         var viewport = ImGui.GetMainViewport();
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);

@@ -561,11 +561,11 @@ public sealed partial class Overlay
         if (Config.AllFrames == null) ShareFrames();
         ReadHeals(player);
         partyPlaces.Clear();
-        if (party.Enabled && FrameWanted(party)) Team("groupe", party, ReadParty(party, player), ref partyDrag);
+        if (party.Enabled && FrameWanted(party) && !Away("Groupe")) Team("groupe", party, ReadParty(party, player), ref partyDrag);
         for (var i = 0; i < 2; i++)
         {
             var alliance = i == 0 ? Config.AllianceOne : Config.AllianceTwo;
-            if (!alliance.Enabled || !FrameWanted(alliance)) continue;
+            if (!alliance.Enabled || !FrameWanted(alliance) || Away("Alliances")) continue;
             // Première fois : en haut à droite, l'une sous l'autre.
             if (alliance.Position == new Vector2(-1)) alliance.Position = new Vector2(viewport.Size.X * 0.98f - (alliance.Width * 2 + alliance.GapX) * scale, viewport.Size.Y * 0.3f + i * ((alliance.Height + alliance.GapY) * 4 + 40) * scale);
             Team("alliance" + (i + 1), alliance, ReadAlliance(alliance, player, i), ref allianceDrags[i]);
@@ -589,11 +589,11 @@ public sealed partial class Overlay
         }
 
         var target = Plugin.Targets.Target ?? Plugin.Targets.SoftTarget;
-        Single("joueur", Config.PlayerFrame, player, ref playerDrag);
-        Single("cible", Config.TargetFrame, target, ref targetDrag);
-        Single("cibledecible", Config.TargetTargetFrame, TargetOf(target), ref targetTargetDrag);
-        Single("focus", Config.FocusFrame, Plugin.Targets.FocusTarget, ref focusDrag);
-        DrawEnemyList(player, covers, ref under);
+        if (!Away("Joueur")) Single("joueur", Config.PlayerFrame, player, ref playerDrag);
+        if (!Away("Cible")) Single("cible", Config.TargetFrame, target, ref targetDrag);
+        if (!Away("Cible de la cible")) Single("cibledecible", Config.TargetTargetFrame, TargetOf(target), ref targetTargetDrag);
+        if (!Away("Focalisation")) Single("focus", Config.FocusFrame, Plugin.Targets.FocusTarget, ref focusDrag);
+        if (!Away("Liste d'inimitié")) DrawEnemyList(player, covers, ref under);
         hovered = under;
         (overFrame, overFrameNow) = (overFrameNow, string.Empty);
 

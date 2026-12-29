@@ -224,7 +224,8 @@ public sealed class Config : IPluginConfiguration
     public bool Flash { get; set; } = true;
     public int FlashIntensity { get; set; } = 100;
     public bool AvoidWindows { get; set; } = true;
-    // Immersion : icônes et barres cachées sur une monture.
+    // Immersion : modules cachés sur une monture (noms de Mounts.Modules). Vide au départ : lu depuis l'ancien réglage « Immersion ».
+    public List<string>? MountHidden { get; set; }
     public bool Immersion { get; set; }
     public int HighlightSpeed { get; set; } = 40;
     public BarMode[] Bars { get; set; } = new BarMode[10];
