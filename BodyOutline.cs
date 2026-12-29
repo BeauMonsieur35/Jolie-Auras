@@ -29,31 +29,46 @@ public static class BodyOutline
     // Ce qu'on garde d'un calcul à l'autre : le contour ne tremble pas quand le personnage bouge à peine.
     public sealed class Memory
     {
-        public float[] Field = Array.Empty<float>(), Covered = Array.Empty<float>();
+        public float[] Field = Array.Empty<float>(), Covered = Array.Empty<float>(), Sharp = Array.Empty<float>();
         public double At = -10;
     }
 
     private const int Fine = 3; // chaque case est dessinée en 3 x 3, pour un bord précis
-    private const float New = 0.45f; // part du nouveau calcul, le reste vient des précédents
+    private const float Catch = 35; // vitesse à laquelle le nouveau calcul remplace les précédents, par seconde
+    private static readonly ParallelOptions Few = new() { MaxDegreeOfParallelism = 4 };
 
     // Traits à dessiner, en pixels d'écran : le bord de la silhouette là où elle est cachée (ou en entier).
     public static Shape Trace(Scene scene, bool all = false, Memory? memory = null, double now = 0)
     {
         var (columns, lines) = (scene.Columns, scene.Lines);
-        var sharp = new float[columns * lines * Fine * Fine];
-        foreach (var piece in scene.Pieces) Fill(scene, piece, sharp);
+        // La grande image resservira au calcul suivant.
+        var sharp = memory?.Sharp ?? Array.Empty<float>();
+        if (sharp.Length != columns * lines * Fine * Fine) sharp = new float[columns * lines * Fine * Fine];
+        else Array.Clear(sharp);
+        if (memory != null) memory.Sharp = sharp;
+        // Les points de chaque morceau sont placés en parallèle, puis les triangles dessinés l'un après l'autre.
+        var flats = new Vector3[scene.Pieces.Count][];
+        Parallel.For(0, flats.Length, Few, i => flats[i] = Flatten(scene, scene.Pieces[i]));
+        for (var i = 0; i < flats.Length; i++) Fill(scene, scene.Pieces[i], flats[i], sharp);
 
         var body = new float[columns * lines]; // distance du personnage, 0 : pas là
         var field = new float[columns * lines]; // part de la case qu'il occupe
-        for (var y = 0; y < lines * Fine; y++)
-        for (var x = 0; x < columns * Fine; x++)
+        Parallel.For(0, lines, Few, line =>
         {
-            var far = sharp[y * columns * Fine + x];
-            if (far <= 0) continue;
-            var i = y / Fine * columns + x / Fine;
-            field[i] += 1f / (Fine * Fine);
-            if (body[i] == 0 || far < body[i]) body[i] = far;
-        }
+            for (var y = line * Fine; y < line * Fine + Fine; y++)
+            {
+                var row = sharp.AsSpan(y * columns * Fine, columns * Fine);
+                // Une ligne vide s'arrête tout de suite.
+                for (var x = row.IndexOfAnyExcept(0f); x >= 0 && x < row.Length; x++)
+                {
+                    var far = row[x];
+                    if (far <= 0) continue;
+                    var i = line * columns + x / Fine;
+                    field[i] += 1f / (Fine * Fine);
+                    if (body[i] == 0 || far < body[i]) body[i] = far;
+                }
+            }
+        });
 
         // Bord adouci : moyenne de chaque case avec ses voisines.
         field = Blur(Blur(field, columns, lines), columns, lines);
@@ -65,11 +80,12 @@ public static class BodyOutline
 
         if (memory != null)
         {
+            var fresh = 1 - MathF.Exp(-Catch * (float)Math.Clamp(now - memory.At, 0, 1));
             if (memory.Field.Length == field.Length && now - memory.At < 0.15)
                 for (var i = 0; i < field.Length; i++)
                 {
-                    field[i] = memory.Field[i] + (field[i] - memory.Field[i]) * New;
-                    covered[i] = memory.Covered[i] + (covered[i] - memory.Covered[i]) * New;
+                    field[i] = memory.Field[i] + (field[i] - memory.Field[i]) * fresh;
+                    covered[i] = memory.Covered[i] + (covered[i] - memory.Covered[i]) * fresh;
                 }
 
             (memory.Field, memory.Covered, memory.At) = (field, covered, now);
@@ -114,12 +130,11 @@ public static class BodyOutline
         return new Shape(found, field, columns, scene.Corner, scene.Cell);
     }
 
-    private static void Fill(Scene scene, (BodyMesh Mesh, Matrix4x4[] Bones, Matrix4x4 World, uint Shown) piece, float[] body)
+    // Points d'un morceau dans la petite image : place et distance.
+    private static Vector3[] Flatten(Scene scene, (BodyMesh Mesh, Matrix4x4[] Bones, Matrix4x4 World, uint Shown) piece)
     {
-        var mesh = piece.Mesh;
-        var (columns, lines) = (scene.Columns * Fine, scene.Lines * Fine);
-        var bent = mesh.Bend(piece.Bones, piece.World);
-        var flat = new Vector3[bent.Length]; // place dans l'image, et distance
+        var bent = piece.Mesh.Bend(piece.Bones, piece.World);
+        var flat = new Vector3[bent.Length];
         for (var i = 0; i < bent.Length; i++)
         {
             var seen = Vector3.Transform(bent[i], scene.View);
@@ -130,6 +145,13 @@ public static class BodyOutline
             flat[i] = new Vector3(at.X, at.Y, MathF.Abs(seen.Z));
         }
 
+        return flat;
+    }
+
+    private static void Fill(Scene scene, (BodyMesh Mesh, Matrix4x4[] Bones, Matrix4x4 World, uint Shown) piece, Vector3[] flat, float[] body)
+    {
+        var mesh = piece.Mesh;
+        var (columns, lines) = (scene.Columns * Fine, scene.Lines * Fine);
         foreach (var (start, count, mask) in mesh.Parts)
         {
             if ((mask & piece.Shown) != mask) continue;
@@ -144,15 +166,20 @@ public static class BodyOutline
                 if (x0 > x1 || y0 > y1) continue;
                 var area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
                 if (MathF.Abs(area) < 1e-6f) continue;
+                area = 1 / area;
+                // D'une case à la suivante, u et v changent toujours d'autant.
+                var (du, dv) = ((b.Y - c.Y) * area, (c.Y - a.Y) * area);
                 for (var y = y0; y <= y1; y++)
-                for (var x = x0; x <= x1; x++)
                 {
-                    var u = ((b.X - x) * (c.Y - y) - (b.Y - y) * (c.X - x)) / area;
-                    var v = ((c.X - x) * (a.Y - y) - (c.Y - y) * (a.X - x)) / area;
-                    if (u < 0 || v < 0 || u + v > 1) continue;
-                    var far = a.Z * u + b.Z * v + c.Z * (1 - u - v);
-                    ref var cell = ref body[y * columns + x];
-                    if (cell == 0 || far < cell) cell = far;
+                    var u = ((b.X - x0) * (c.Y - y) - (b.Y - y) * (c.X - x0)) * area;
+                    var v = ((c.X - x0) * (a.Y - y) - (c.Y - y) * (a.X - x0)) * area;
+                    var row = body.AsSpan(y * columns + x0, x1 - x0 + 1);
+                    for (var x = 0; x < row.Length; x++, u += du, v += dv)
+                    {
+                        if (u < 0 || v < 0 || u + v > 1) continue;
+                        var far = a.Z * u + b.Z * v + c.Z * (1 - u - v);
+                        if (row[x] == 0 || far < row[x]) row[x] = far;
+                    }
                 }
             }
         }
@@ -160,15 +187,11 @@ public static class BodyOutline
 
     private static float[] Blur(float[] from, int columns, int lines)
     {
-        var to = new float[from.Length];
+        // Une ligne de trois, puis une colonne de trois.
+        var (row, to) = (new float[from.Length], new float[from.Length]);
+        for (var i = 1; i < from.Length - 1; i++) row[i] = from[i - 1] + from[i] + from[i + 1];
         for (var y = 1; y < lines - 1; y++)
-        for (var x = 1; x < columns - 1; x++)
-        {
-            float sum = 0;
-            for (var dy = -1; dy <= 1; dy++)
-            for (var dx = -1; dx <= 1; dx++) sum += from[(y + dy) * columns + x + dx];
-            to[y * columns + x] = sum / 9;
-        }
+        for (var i = y * columns + 1; i < (y + 1) * columns - 1; i++) to[i] = (row[i - columns] + row[i] + row[i + columns]) / 9;
 
         return to;
     }

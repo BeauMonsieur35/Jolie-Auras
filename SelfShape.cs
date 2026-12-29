@@ -46,7 +46,8 @@ public sealed class SelfShape : IDisposable
     private Vector2 tracedCenter;
     private readonly BodyOutline.Memory steady = new();
     private float height = 1; // des pieds à la tête, ne change que si l'écart est net
-    private double tracedAt = -10;
+    private float[]? distances; // de ce que le jeu a dessiné autour du personnage, à la dernière lecture
+    private int made, frames; // contours calculés et images affichées, pour la mise au point
     private float sway, apart; // pour la mise au point : les plus grands écarts vus
     private readonly int[] bones = new int[Names.Length];
     private nint bonesOf;
@@ -131,27 +132,33 @@ public sealed class SelfShape : IDisposable
         }
 
         var covered = hidden.Any(h => h >= 0.5f);
-        if (fresh)
+        if (covered && (fresh || distances != null))
         {
-            if (covered && tracing == null && now - tracedAt > 1 / 60.0)
+            // Une petite image autour du personnage, assez large pour son arme. Elle est attachée à ses pieds et toujours
+            // découpée pareil : si elle suivait sa respiration, le contour tremblerait.
+            Plugin.GameGui.WorldToScreen(anchor + right, out var yard);
+            var reach = Vector2.Distance(center, yard) * (height * 0.7f + 0.7f);
+            if (reach is > 5 and < 4000)
             {
-                // Une petite image autour du personnage, assez large pour son arme. Elle est attachée à ses pieds et toujours
-                // découpée pareil : si elle suivait sa respiration, le contour tremblerait.
-                Plugin.GameGui.WorldToScreen(anchor + right, out var yard);
-                var reach = Vector2.Distance(center, yard) * (height * 0.7f + 0.7f);
-                if (reach is > 5 and < 4000)
+                const int count = 200, step = 2;
+                var cell = reach * 2 / count;
+                var corner = own - screen.Pos - new Vector2(reach);
+                if (fresh)
                 {
-                    const int count = 200, step = 2;
-                    var cell = reach * 2 / count;
-                    var corner = own - screen.Pos - new Vector2(reach);
-                    // L'image des distances suit la caméra affichée, qui peut avoir une image de retard sur celle du modèle.
+                    // Les distances n'arrivent que toutes les deux ou trois images : gardées entre-temps, pour refaire le contour à chaque image.
+                    // Elles suivent la caméra affichée, qui peut avoir une image de retard sur celle du modèle.
                     var seen = corner + center - own;
-                    var drawn = new float[count / step * (count / step)];
+                    distances = new float[count / step * (count / step)];
                     for (var y = 0; y < count / step; y++)
                     for (var x = 0; x < count / step; x++)
-                        drawn[y * (count / step) + x] = depth.Distance((seen + new Vector2(x + 0.5f, y + 0.5f) * cell * step) / screen.Size) ?? float.MaxValue;
-                    var scene = new BodyOutline.Scene(body3d.Pieces(body->DrawObject, now), view, projection, screen.Size, corner, cell, count, count, drawn, margin, step);
-                    (tracedCenter, tracedAt, var origin) = (own, now, screen.Pos);
+                        distances[y * (count / step) + x] = depth.Distance((seen + new Vector2(x + 0.5f, y + 0.5f) * cell * step) / screen.Size) ?? float.MaxValue;
+                }
+
+                if (tracing == null && distances != null)
+                {
+                    var scene = new BodyOutline.Scene(body3d.Pieces(body->DrawObject, now), view, projection, screen.Size, corner, cell, count, count, distances, margin, step);
+                    (tracedCenter, var origin) = (own, screen.Pos);
+                    made++;
                     tracing = Task.Run(() =>
                     {
                         var shape = BodyOutline.Trace(scene, false, steady, now);
@@ -161,13 +168,18 @@ public sealed class SelfShape : IDisposable
                     });
                 }
             }
+        }
+        else if (!covered) distances = null;
 
+        if (covered) frames++;
+        if (fresh)
+        {
             // Trace pour la mise au point, toutes les 20 secondes au plus.
             if (covered && now - toldAt > 20)
             {
                 toldAt = now;
-                Plugin.Log.Information($"Silhouette : poitrine à {Away(joints[1]):0.00}, dessiné à {depth.Distance((chest - screen.Pos) / screen.Size):0.00} ; {blocked.Count(b => b)} points cachés sur {blocked.Length} ; {body3d.About} ; {outline.Shape.Traces.Count} traits ; décalage du jeu {sway:0.00} px, écart de caméra {apart:0.00} px");
-                (sway, apart) = (0, 0);
+                Plugin.Log.Information($"Silhouette : poitrine à {Away(joints[1]):0.00}, dessiné à {depth.Distance((chest - screen.Pos) / screen.Size):0.00} ; {blocked.Count(b => b)} points cachés sur {blocked.Length} ; {body3d.About} ; {outline.Shape.Traces.Count} traits ; décalage du jeu {sway:0.00} px, écart de caméra {apart:0.00} px ; {made} contours pour {frames} images");
+                (sway, apart, made, frames) = (0, 0, 0, 0);
             }
 
             depth.End();
