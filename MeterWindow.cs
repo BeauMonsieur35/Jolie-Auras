@@ -64,7 +64,7 @@ public sealed partial class MeterWindow : IDisposable
         if (shown >= history.Count) shown = -1;
         var encounter = shown == -2 ? client.TotalEncounter() : shown < 0 ? client.Current : history[shown];
         if (shown == -2 && encounter == null && Config.MeterHideEmpty) { shown = -1; encounter = client.Current; } // sinon la fenêtre se cacherait
-        if (encounter != null) encounter = WithJournalOverheal(encounter);
+        if (encounter != null) encounter = WithJournalOverheal(shown == -2 ? encounter : client.Complete(encounter)); // « Total » : déjà fait combat par combat
         // Aperçu tant que les réglages sont ouverts (déverrouillé).
         if (Config.MeterPreview && !Config.Locked) encounter = Preview;
 
@@ -398,7 +398,7 @@ public sealed partial class MeterWindow : IDisposable
         {
             if (ImGui.Selectable("Combat en cours", shown == -1)) shown = -1;
             for (var i = 0; i < history.Count; i++)
-                if (ImGui.Selectable($"{history[i].Title}  {history[i].Duration}  ({Short(history[i].Dps)} DPS)##h{i}", shown == i)) shown = i;
+                if (ImGui.Selectable($"{history[i].Title}  {history[i].Duration}  ({Short(client.Complete(history[i]).Dps)} DPS)##h{i}", shown == i)) shown = i;
             ImGui.EndPopup();
         }
     }

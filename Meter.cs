@@ -77,21 +77,61 @@ public sealed class MeterClient : IDisposable
         }
     }
 
+    // Un combat avec les joueurs qu'IINACT a oubliés (voir MeterFill). Fil principal seulement ; refait quatre fois par seconde au plus.
+    private readonly Dictionary<MeterEncounter, (DateTime Until, MeterEncounter Full)> full = new(ReferenceEqualityComparer.Instance);
+
+    public MeterEncounter Complete(MeterEncounter encounter)
+    {
+        var now = DateTime.UtcNow;
+        if (full.TryGetValue(encounter, out var kept) && now < kept.Until) return kept.Full;
+        if (full.Count > 300) full.Clear();
+        var result = encounter;
+        if (!Plugin.ClientState.IsPvP)
+        {
+            var index = encounter.EndedAt == default ? -1 : Book.FightAt(encounter.EndedAt);
+            var fight = index >= 0 ? Book.History[index] : null;
+            // Hors instance, le journal lit aussi les passants : seuls les membres du groupe sont ajoutés.
+            var party = encounter.Visit == 0 ? PartyNames() : null;
+            result = MeterFill.Complete(encounter, fight?.Players ?? Book.Players, fight?.Totals ?? Book.Totals,
+                p => Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>(Dalamud.Game.ClientLanguage.English).TryGetRow(p.Job, out var row) && p.Job != 0
+                    ? row.Abbreviation.ExtractText().ToUpperInvariant() : "",
+                name => party == null || party.Contains(name));
+        }
+
+        // Un vieux combat ne change plus.
+        var old = encounter.EndedAt != default && (DateTime.Now - encounter.EndedAt).TotalSeconds > 30;
+        full[encounter] = (now.AddSeconds(old ? 30 : 0.25), result);
+        return result;
+    }
+
+    private static unsafe HashSet<string> PartyNames()
+    {
+        var names = new HashSet<string>();
+        if (playerName.Length > 0) names.Add(playerName);
+        var manager = FFXIVClientStructs.FFXIV.Client.Game.Group.GroupManager.Instance();
+        if (manager == null) return names;
+        var group = manager->GetGroup(false);
+        for (var i = 0; i < Math.Min((int)group->MemberCount, group->PartyMembers.Length); i++) names.Add(group->PartyMembers[i].NameString);
+        return names;
+    }
+
     // Bouton « Total » : tous les combats de la dernière instance additionnés (dégâts, soins, subis), celui en cours compris.
     // Null si aucun combat en instance n'est connu.
     // DPS et HPS sur la durée cumulée des combats ; pourcentages recalculés ; taux de critique pondérés par les dégâts.
     public MeterEncounter? TotalEncounter()
     {
+        List<MeterEncounter> parts;
         lock (sync)
         {
-            var parts = history.ToList();
+            parts = history.ToList();
             if (current is { Active: true } live)
                 parts.Add(live);
-            var visit = parts.Count > 0 ? parts.Max(p => p.Visit) : 0;
-            if (visit == 0) return null;
-            parts.RemoveAll(p => p.Visit != visit);
-            return Combine(parts, $"{parts[0].Place} ({parts.Count} combat{(parts.Count > 1 ? "s" : "")})", false);
         }
+
+        var visit = parts.Count > 0 ? parts.Max(p => p.Visit) : 0;
+        if (visit == 0) return null;
+        parts.RemoveAll(p => p.Visit != visit);
+        return Combine(parts.Select(Complete).ToList(), $"{parts[0].Place} ({parts.Count} combat{(parts.Count > 1 ? "s" : "")})", false);
     }
 
     // Plusieurs combats additionnés.
