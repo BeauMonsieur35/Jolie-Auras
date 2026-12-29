@@ -377,10 +377,16 @@ internal static partial class Ui
         var cut = label.IndexOf("##", StringComparison.Ordinal);
         var width = ImGui.CalcTextSize(cut < 0 ? label : label[..cut]).X + ImGui.GetStyle().FramePadding.X * 2;
         Take(width, ImGui.GetFrameHeight());
-        if (danger) ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.45f, 0.13f, 0.13f, 1f));
-        else ImGui.PushStyleColor(ImGuiCol.Button, Raised);
+        ImGui.PushStyleColor(ImGuiCol.Button, danger ? new Vector4(0.45f, 0.13f, 0.13f, 1f) : Raised);
+        if (danger)
+        {
+            // Reste rouge au survol et au clic.
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.62f, 0.18f, 0.18f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.72f, 0.22f, 0.22f, 1f));
+        }
+
         var pressed = ImGui.Button(label);
-        ImGui.PopStyleColor();
+        ImGui.PopStyleColor(danger ? 3 : 1);
         return pressed;
     }
 

@@ -84,9 +84,17 @@ public sealed class Fonts : IDisposable
                ?? files.FirstOrDefault();
     }
 
-    public IDisposable Push(string name, GameFontFamily fallback, float size, string customPath = "")
+    // Taille réelle d'une police, en pixels entiers.
+    public static int Pixels(float size) => Math.Max(8, (int)MathF.Round(size));
+
+    public IDisposable Push(string name, GameFontFamily fallback, float size, string customPath = "") => Handle(name, fallback, size, customPath).Push();
+
+    // Charge une police avant d'en avoir besoin.
+    public void Prepare(string name, GameFontFamily fallback, float size, string customPath = "") => Handle(name, fallback, size, customPath);
+
+    private IFontHandle Handle(string name, GameFontFamily fallback, float size, string customPath)
     {
-        var pixels = Math.Max(8, (int)MathF.Round(size));
+        var pixels = Pixels(size);
         var file = name == Expressway ? FindExpressway(customPath) : null;
         // Police absente : on garde celle du jeu prévue par défaut pour ce texte.
         var font = file != null ? $"{Expressway}|{file}" : (Family(name) ?? fallback).ToString();
@@ -99,7 +107,7 @@ public sealed class Fonts : IDisposable
                 .OrderBy(h => Math.Abs(h.Key.Size - pixels))
                 .Select(h => h.Value)
                 .FirstOrDefault();
-            if (close != null && ImGui.IsMouseDown(ImGuiMouseButton.Left)) return close.Push();
+            if (close != null && ImGui.IsMouseDown(ImGuiMouseButton.Left)) return close;
 
             if (file != null)
                 handle = Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e =>
@@ -109,7 +117,7 @@ public sealed class Fonts : IDisposable
             handles[key] = handle;
         }
 
-        return handle.Push();
+        return handle;
     }
 
     public void Dispose()

@@ -48,7 +48,7 @@ public sealed partial class SettingsWindow
                 foreach (var b in bars)
                     if (ImGui.Selectable($"{BarName(b)}###{b.Key}", b.Key == bar.Key)) selectedBar = b.Key;
             }, em * 14, "barre");
-        if (Ui.PlaceButton("+ Jauge")) ImGui.OpenPopup("ajouter");
+        if (Ui.PlaceButton("Ajouter")) ImGui.OpenPopup("ajouter");
         if (ImGui.BeginPopup("ajouter"))
         {
             BarChoices(null, job, def =>
@@ -61,6 +61,7 @@ public sealed partial class SettingsWindow
             ImGui.EndPopup();
         }
 
+        if (bar != null && DeleteButton()) { later = () => plugin.Bars.Remove(bar); selectedBar = null; }
         Ui.EndRow();
         if (bar == null) { Ui.Note("Aucune jauge pour ce job."); return; }
         Ui.Gap();
@@ -87,8 +88,7 @@ public sealed partial class SettingsWindow
         }
 
         if (ImGui.MenuItem("Copier son style aux autres jauges du job")) CopyBarStyle(bar);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Taille, forme, bordure, fond, texture et texte. Jamais la couleur, ni ce que la jauge suit.");
-        if (ImGui.MenuItem("Supprimer (Maj + clic)") && ImGui.GetIO().KeyShift) { later = () => plugin.Bars.Remove(bar); selectedBar = null; }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Taille, forme, contour, fond, texture et texte. Jamais la couleur, ni ce que la jauge suit.");
         ImGui.EndPopup();
     }
 
@@ -102,7 +102,6 @@ public sealed partial class SettingsWindow
             if (bar.Shape < Shapes.Names.Length) other.Shape = bar.Shape;
             // Barre et formes ont chacune leur échelle et leur taille de texte.
             if (other.AsShapes == bar.AsShapes) (other.Scale, other.TextSize) = (bar.Scale, bar.TextSize);
-            other.Border = bar.Border; other.BorderWidth = bar.BorderWidth; other.BorderColor = bar.BorderColor;
             (other.Outline, other.OutlineWidth, other.OutlineColor, other.OutlineFull) = (bar.Outline, bar.OutlineWidth, bar.OutlineColor, bar.OutlineFull);
             other.BackColor = bar.BackColor; other.Texture = bar.Texture;
             other.SegmentMerged = bar.SegmentMerged; other.SegmentGap = bar.SegmentGap;
@@ -169,7 +168,7 @@ public sealed partial class SettingsWindow
         {
             Num("Largeur", (int)bar.Width, 60, 600, v => bar.Width = v);
             Num("Hauteur", (int)bar.Height, 2, 80, v => bar.Height = v);
-            Num("Échelle", bar.Scale, 50, 300, v => bar.Scale = v, "Agrandit la barre, l'icône, la bordure et les séparations. Le texte garde sa taille.", "%d %%");
+            Num("Échelle", bar.Scale, 50, 300, v => bar.Scale = v, "Agrandit la barre, l'icône, le contour et les séparations. Le texte garde sa taille.", "%d %%");
         }
 
         var blend = bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.Gradient != null;
@@ -180,7 +179,6 @@ public sealed partial class SettingsWindow
             One($"Couleur {two.AltLabel}", bar.AltColor, v => bar.AltColor = v);
         One("Fond", bar.BackColor, v => bar.BackColor = v);
         Texture(bar.Texture, v => bar.Texture = v);
-        Edge("Bordure", bar.Border, v => bar.Border = v, bar.BorderWidth, 6, v => bar.BorderWidth = v, bar.BorderColor, v => bar.BorderColor = v);
         Edge("Contour", bar.Outline, v => bar.Outline = v, bar.OutlineWidth, 10, v => bar.OutlineWidth = v, bar.OutlineColor, v => bar.OutlineColor = v);
         if (bar.Outline) Tog("Contour si plein", bar.OutlineFull, v => bar.OutlineFull = v, "Seulement autour de ce qui est plein : chaque forme ou case séparée, sinon toute la barre.");
         Seg("Remplissage", new[] { "Se remplit", "Se vide" }, bar.Reverse ? 0 : 1, v => bar.Reverse = v == 0);

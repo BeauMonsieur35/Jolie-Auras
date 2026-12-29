@@ -129,6 +129,7 @@ public sealed class MeterClient : IDisposable
     public void Update()
     {
         playerName = Plugin.Objects.LocalPlayer?.Name.TextValue ?? playerName;
+        FindServer();
         // Ticks lus dans les lignes d'ACT : transmis ici, sur le fil principal.
         actLines.MyId = Plugin.Objects.LocalPlayer?.EntityId ?? 0;
         while (actLines.TryDequeue(out var line)) ActTick?.Invoke(line.Target, line.Source, line.Heal, line.Amount, line.Status);
@@ -311,11 +312,29 @@ public sealed class MeterClient : IDisposable
     // À part : la chronologie des boss marche aussi quand le journal est coupé.
     public void ReadEnemies()
     {
+        FindServer();
         while (actLines.TryDequeueEnemy(out var line)) EnemyLine?.Invoke(line);
         FromAct = actLines.Connected;
     }
 
     public bool ActConnected => actLines.Connected;
+
+    // Adresse du serveur d'IINACT : le port peut être changé dans ses réglages. Sans réponse, on garde la dernière connue.
+    private DateTime nextServer = DateTime.MinValue;
+
+    private void FindServer()
+    {
+        if (actLines.Connected || DateTime.UtcNow < nextServer) return;
+        nextServer = DateTime.UtcNow.AddSeconds(5);
+        try
+        {
+            var port = Plugin.PluginInterface.GetIpcSubscriber<int>("IINACT.Server.Port").InvokeFunc();
+            var ip = Plugin.PluginInterface.GetIpcSubscriber<string>("IINACT.Server.Ip").InvokeFunc();
+            var ssl = Plugin.PluginInterface.GetIpcSubscriber<bool>("IINACT.Server.SslEnabled").InvokeFunc();
+            actLines.Address = ActLines.At(ip, port, ssl);
+        }
+        catch { /* IINACT absent, ou trop ancien pour donner son adresse */ }
+    }
     // Journal détaillé du combat en cours, d'après les lignes d'ACT.
     public ActBook Book { get; } = new();
     private Hook<FFXIVClientStructs.FFXIV.Client.Network.PacketDispatcher.Delegates.HandleActorControlPacket>? controlHook;

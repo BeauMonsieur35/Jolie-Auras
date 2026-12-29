@@ -23,6 +23,7 @@ public sealed partial class MeterWindow : IDisposable
     private Config Config => plugin.Config;
     public string Status => client.Status;
     public void ReadEnemies() => client.ReadEnemies();
+    public bool ActConnected => client.ActConnected;
 
     // Couleurs des jobs (celles des sites de classement), classes de base comprises.
     // Couleur selon l'élément de la compétence (colonne Aspect du jeu) : feu, glace, vent, terre, foudre, eau.

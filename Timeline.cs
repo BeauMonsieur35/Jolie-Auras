@@ -19,6 +19,39 @@ public sealed class TimelineEntry
     public double Before = 2.5, After = 2.5;
     public string? Jump;               // étiquette ou temps
     public bool ForceJump;
+
+    private static readonly Regex CountRx = new(@"\s*(?<count>(?:#|x)?\d+)\??$");
+
+    // Nom sans son numéro : « Exaflare #2 » et « Exaflare #3 » sont le même sort.
+    public string Base => CountRx.Replace(Name, string.Empty);
+
+    // Nom dans la langue du jeu, d'après les identifiants. « Heavensfall x3 » garde son « x3 ».
+    public string NameIn(Func<uint, (string English, string Local)> read)
+    {
+        if (Ids.Length == 0 || Type == "SystemLogMessage") return Name;
+        var names = Ids.Select(read).Where(n => n.English.Length > 0 && n.Local.Length > 0 && !n.Local.StartsWith("_rsv")).Distinct().OrderByDescending(n => n.English.Length).ToList();
+        string? One(string text)
+        {
+            foreach (var (english, local) in names)
+            {
+                // Le jeu écrit « æ », cactbot parfois « ae ».
+                var start = text.StartsWith(english, StringComparison.OrdinalIgnoreCase) ? english : english.Replace("æ", "ae").Replace("Æ", "Ae");
+                if (!text.StartsWith(start, StringComparison.OrdinalIgnoreCase) || (text.Length > start.Length && char.IsLetter(text[start.Length]))) continue;
+                return char.ToUpper(local[0]) + local[1..] + text[start.Length..].Replace("(random)", "(au hasard)", StringComparison.OrdinalIgnoreCase);
+            }
+
+            return null;
+        }
+
+        // Deux sorts possibles : « Fire III/Blizzard III ».
+        var parts = Name.Split('/');
+        if (parts.Length > 1 && parts.Select(p => One(p.Trim())).ToList() is var each && each.All(p => p != null)) return string.Join(" / ", each);
+        if (One(Name) is { } known) return known;
+        // Élément tiré au hasard : cactbot écrit « Element » à la place du feu, de la glace…
+        if (names.Count < 2 || !Regex.IsMatch(Name, @"\bElement\b")) return Name;
+        var count = CountRx.Match(Name);
+        return "Élément au hasard" + (count.Success ? " " + count.Groups["count"].Value.TrimStart('#', 'x') : string.Empty);
+    }
 }
 
 // Un fichier de chronologie cactbot (ui/raidboss/data).
@@ -31,15 +64,65 @@ public sealed class Timeline
 
     private static readonly Regex LineRx = new(@"^(?<time>\d+(?:\.\d+)?)\s+(?:label\s+""(?<label>[^""]+)""|""(?<name>[^""]*)""(?<rest>.*))$");
     private static readonly Regex TypeRx = new(@"^\s*(?<off>#)?\s*(?<type>\w+)\s*\{(?<params>[^}]*)\}");
-    private static readonly Regex IdRx = new(@"\bid:\s*(?<ids>\[[^\]]*\]|""[^""]*""|'[^']*')");
+    private static readonly Regex IdRx = new(@"\bid:\s*(?<ids>\[(?:\s*(?:""[^""]*""|'[^']*')\s*,?)+\s*\]|""[^""]*""|'[^']*')");
     private static readonly Regex SourceRx = new(@"\bsource:\s*\[?\s*""(?<name>[^""]+)""");
     private static readonly Regex ParamRx = new(@"\bparam1:\s*[""'](?<hex>[0-9A-Fa-f]+)[""']");
-    private static readonly Regex HexRx = new(@"[""'](?<hex>[0-9A-Fa-f]+)[""']");
+    private static readonly Regex HexRx = new(@"[""'](?<hex>[0-9A-Fa-f\[\]()|-]+)[""']");
     private static readonly Regex WindowRx = new(@"\bwindow\s+(?<a>\d+(?:\.\d+)?)(?:,(?<b>\d+(?:\.\d+)?))?");
     private static readonly Regex JumpRx = new(@"\b(?<force>force)?jump\s+(?:""(?<label>[^""]+)""|(?<time>\d+(?:\.\d+)?))");
 
     private static double Number(string s) => double.Parse(s, CultureInfo.InvariantCulture);
     private static uint Hex(string s) => uint.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) ? v : 0;
+
+    // « 83A[5-7] » ou « 82A(9|C) » : tous les identifiants possibles. Vide si l'écriture n'est pas comprise.
+    public static IEnumerable<uint> Expand(string pattern)
+    {
+        var at = 0;
+        List<string>? Any()
+        {
+            var all = new List<string>();
+            var line = new List<string> { string.Empty };
+            while (at < pattern.Length && pattern[at] != ')')
+            {
+                var c = pattern[at++];
+                if (c == '|') { all.AddRange(line); line = new List<string> { string.Empty }; continue; }
+                List<string>? next;
+                if (c == '(')
+                {
+                    next = Any();
+                    if (next == null || at >= pattern.Length) return null;
+                    at++;
+                }
+                else if (c == '[')
+                {
+                    var end = pattern.IndexOf(']', at);
+                    if (end <= at) return null;
+                    next = new List<string>();
+                    for (; at < end; at++)
+                    {
+                        if (at + 2 < end && pattern[at + 1] == '-')
+                        {
+                            for (var v = Hex(pattern[at].ToString()); v <= Hex(pattern[at + 2].ToString()); v++) next.Add(v.ToString("X"));
+                            at += 2;
+                        }
+                        else next.Add(pattern[at].ToString());
+                    }
+
+                    at++;
+                }
+                else if (Uri.IsHexDigit(c)) next = new List<string> { c.ToString() };
+                else return null;
+                line = line.SelectMany(l => next.Select(n => l + n)).ToList();
+                if (line.Count > 256) return null;
+            }
+
+            all.AddRange(line);
+            return all;
+        }
+
+        var found = Any();
+        return found == null || at < pattern.Length ? Array.Empty<uint>() : found.Select(Hex).Where(id => id != 0).Distinct();
+    }
 
     public static Timeline Parse(string text)
     {
@@ -62,7 +145,7 @@ public sealed class Timeline
             if (type.Success)
             {
                 var ids = IdRx.Match(type.Groups["params"].Value);
-                if (ids.Success) entry.Ids = HexRx.Matches(ids.Groups["ids"].Value).Select(h => Hex(h.Groups["hex"].Value)).Where(id => id != 0).ToArray();
+                if (ids.Success) entry.Ids = HexRx.Matches(ids.Groups["ids"].Value).SelectMany(h => Expand(h.Groups["hex"].Value)).Distinct().ToArray();
                 var source = SourceRx.Match(type.Groups["params"].Value);
                 if (source.Success) entry.Source = source.Groups["name"].Value;
                 var param = ParamRx.Match(type.Groups["params"].Value);
@@ -92,6 +175,11 @@ public sealed class Timeline
             entry.Shown = entry.Name.Length > 0 && !entry.Name.StartsWith("--") && !hidden.Contains(entry.Name);
             if (entry.Shown || entry.Type.Length > 0 || entry.Jump != null) timeline.Entries.Add(entry);
         }
+
+        // Ligne sans identifiant : celui du même sort ailleurs dans le combat, pour son nom et son icône (elle ne recale rien).
+        var same = timeline.Entries.Where(e => e.Ids.Length > 0 && e.Shown && e.Type != "SystemLogMessage").GroupBy(e => e.Base).ToDictionary(g => g.Key, g => g.First().Ids);
+        foreach (var e in timeline.Entries)
+            if (e.Ids.Length == 0 && e.Shown && e.Type.Length == 0 && same.TryGetValue(e.Base, out var ids)) e.Ids = ids;
 
         timeline.Entries.Sort((a, b) => a.Time.CompareTo(b.Time));
         timeline.Sealed = timeline.Entries.Any(e => e.Type == "SystemLogMessage" && e.Name == "Start") || timeline.Entries.Count(e => e.Type == "SystemLogMessage") > 0 && timeline.Entries.All(e => e.Type != "InCombat");

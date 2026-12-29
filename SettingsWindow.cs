@@ -15,7 +15,6 @@ public sealed partial class SettingsWindow
     private Guid? focused;
     private bool showAllStatuses;
     private int editJob = -1;
-    private uint copyTarget;
     private uint lastJob = uint.MaxValue;
     private Guid? pickerEntry;
     private Guid? selectedEntry;
@@ -838,14 +837,14 @@ public sealed partial class SettingsWindow
 
         var back = bar.BackColor;
         if (ImGui.ColorEdit4("Couleur du fond##bar", ref back, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.BackColor = back; changed = true; }
-        var border = bar.Border;
-        if (ImGui.Checkbox("Bordure##bar", ref border)) { bar.Border = border; changed = true; }
-        if (bar.Border)
+        var border = bar.Outline;
+        if (ImGui.Checkbox("Contour##bar", ref border)) { bar.Outline = border; changed = true; }
+        if (bar.Outline)
         {
-            var borderWidth = bar.BorderWidth;
-            if (Ui.Float("Épaisseur##border", ref borderWidth, 1, 6, "%.1f")) { bar.BorderWidth = borderWidth; changed = true; }
-            var borderColor = bar.BorderColor;
-            if (ImGui.ColorEdit4("Couleur##border", ref borderColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.BorderColor = borderColor; changed = true; }
+            var borderWidth = bar.OutlineWidth;
+            if (Ui.Float("Épaisseur##border", ref borderWidth, 1, 6, "%.1f")) { bar.OutlineWidth = borderWidth; changed = true; }
+            var borderColor = bar.OutlineColor;
+            if (ImGui.ColorEdit4("Couleur##border", ref borderColor, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar)) { bar.OutlineColor = borderColor; changed = true; }
         }
         if (ImGui.BeginCombo("Texture##bar", bar.Texture.Length == 0 ? "Unie" : bar.Texture.Replace("perso:", string.Empty) + (bar.Texture.StartsWith("perso:") ? " (perso)" : string.Empty)))
         {
@@ -1106,7 +1105,7 @@ public sealed partial class SettingsWindow
                 foreach (var other in plugin.Bars.Where(b => b.JobId == bar.JobId && b != bar))
                 {
                     other.Width = bar.Width; other.Height = bar.Height; other.Scale = bar.Scale;
-                    other.Border = bar.Border; other.BorderWidth = bar.BorderWidth; other.BorderColor = bar.BorderColor;
+                    other.Outline = bar.Outline; other.OutlineWidth = bar.OutlineWidth; other.OutlineColor = bar.OutlineColor;
                     other.BackColor = bar.BackColor; other.Texture = bar.Texture;
                     other.SegmentMerged = bar.SegmentMerged; other.SegmentGap = bar.SegmentGap;
                     other.TextSize = bar.TextSize; other.TextFont = bar.TextFont;
@@ -1777,11 +1776,9 @@ public sealed partial class SettingsWindow
         if (changed) plugin.Save();
     }
 
-    // Outils : copier des groupes, grille d'alignement, barres du jeu à masquer.
+    // Outils : grille d'alignement, barres du jeu à masquer.
     private void DrawTools()
     {
-        Ui.Section("Copier les groupes d'un job vers un autre");
-        DrawCopy();
         Ui.Section("Grille d'alignement");
         DrawGridOptions();
         Ui.Section("Masquer les barres du jeu");
@@ -1789,31 +1786,6 @@ public sealed partial class SettingsWindow
     }
 
     private uint copySource;
-
-    private void DrawCopy()
-    {
-        if (copySource == 0) copySource = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
-
-        if (ImGui.BeginCombo("Depuis le job", plugin.Data.JobName(copySource)))
-        {
-            JobList(copySource, false, 0, id => copySource = id);
-            ImGui.EndCombo();
-        }
-
-        if (ImGui.BeginCombo("Vers le job", copyTarget == 0 ? "Choisir..." : plugin.Data.JobName(copyTarget)))
-        {
-            JobList(copyTarget, false, copySource, id => copyTarget = id);
-            ImGui.EndCombo();
-        }
-
-        var count = plugin.Groups.Count(g => g.JobId == copySource);
-        ImGui.TextDisabled($"{count} groupe(s) à copier.");
-        if (copySource != 0 && copyTarget != 0 && copyTarget != copySource && count > 0 && ImGui.Button("Copier"))
-        {
-            plugin.Groups.AddRange(Group.CopyAll(plugin.Groups.Where(g => g.JobId == copySource).ToList(), copyTarget));
-            plugin.Save();
-        }
-    }
 
     private void DrawGridOptions()
     {

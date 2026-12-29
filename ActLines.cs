@@ -13,7 +13,8 @@ public readonly record struct ActTick(uint Target, uint Source, bool Heal, uint 
 // Elles sont rangées dans des files lues sur le fil principal (voir MeterClient.Update).
 public sealed class ActLines : IDisposable
 {
-    private const string Address = "ws://127.0.0.1:10501/ws";
+    // Adresse habituelle d'IINACT ; la vraie est donnée par IINACT lui-même (voir MeterClient.FindServer).
+    public volatile string Address = "ws://127.0.0.1:10501/ws";
     private readonly CancellationTokenSource stop = new();
     private readonly ConcurrentQueue<ActTick> queue = new();
     private readonly ConcurrentQueue<string[]> lines = new();
@@ -25,6 +26,13 @@ public sealed class ActLines : IDisposable
     public volatile uint MyId;
     public volatile string Status = "Pas encore connecté";
     public volatile bool Connected;
+
+    // Un serveur ouvert à tout le réseau (0.0.0.0, *) se joint par l'adresse de ce PC.
+    public static string At(string? ip, int port, bool ssl)
+    {
+        var host = string.IsNullOrWhiteSpace(ip) || ip is "0.0.0.0" or "*" or "+" or "::" or "[::]" ? "127.0.0.1" : ip.Contains(':') && !ip.StartsWith('[') ? $"[{ip}]" : ip;
+        return $"{(ssl ? "wss" : "ws")}://{host}:{(port is > 0 and < 65536 ? port : 10501)}/ws";
+    }
 
     public ActLines()
     {

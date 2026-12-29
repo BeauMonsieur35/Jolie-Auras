@@ -49,6 +49,7 @@ public sealed partial class SettingsWindow
         new("Expérimental", "Chronologie des boss", NoTabs, _ => DrawBossPage(), () => Config.BossBars.Enabled, v => Config.BossBars.Enabled = v),
         new("Expérimental", "Buffs et débuffs", AuraTabs, DrawAuraPage, () => Config.Auras.Enabled, v => Config.Auras.Enabled = v),
         new("Expérimental", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v),
+        new("Expérimental", "Sort prêt", NoTabs, _ => DrawSpellReadyPage(), () => Config.SpellReady.Enabled, v => Config.SpellReady.Enabled = v),
         new("Expérimental", "Frost UI", NoTabs, _ => FrostInstaller.Draw()),
     };
 

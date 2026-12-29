@@ -101,7 +101,7 @@ public sealed partial class SettingsWindow
                     selectedEntry = null;
                 }
             }, em * 14, "groupe");
-        if (Ui.PlaceButton("+ Groupe"))
+        if (Ui.PlaceButton("Ajouter"))
         {
             var created = Group.Create(NewGroupName(group?.JobId ?? job), group?.JobId ?? job, plugin.Groups);
             later = () => plugin.Groups.Add(created);
@@ -109,7 +109,16 @@ public sealed partial class SettingsWindow
             selectedEntry = null;
         }
 
+        if (group != null && DeleteButton()) later = () => DeleteGroup(group);
         Ui.EndRow();
+    }
+
+    // Le même pour un groupe et pour une jauge : rouge, et toujours avec Maj.
+    private static bool DeleteButton()
+    {
+        var pressed = Ui.PlaceButton("Supprimer", true) && ImGui.GetIO().KeyShift;
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Maj + clic pour supprimer");
+        return pressed;
     }
 
     private void ManageGroup(Group group)
@@ -136,8 +145,20 @@ public sealed partial class SettingsWindow
                 plugin.Groups.Remove(group);
                 plugin.Groups.Insert(Math.Max(0, plugin.Groups.FindIndex(g => g.JobId == group.JobId)), group);
             };
-        if (ImGui.MenuItem("Supprimer (Maj + clic)") && ImGui.GetIO().KeyShift) later = () => DeleteGroup(group);
         ImGui.EndPopup();
+    }
+
+    private void GiveGroup(Group group, uint job)
+    {
+        if (group.JobId == job) return;
+        // Nom donné par le plugin (« PIC », « PIC 2 », « Groupe 3 ») : il suit le job. Un nom choisi ne change pas.
+        var start = group.JobId == 0 ? "Groupe" : plugin.Data.JobAbbreviation(group.JobId);
+        var auto = group.Name == start || (group.Name.StartsWith(start + " ") && int.TryParse(group.Name[(start.Length + 1)..], out _));
+        plugin.Display.GiveTo(group, job);
+        if (auto) group.Name = NewGroupName(job);
+        // La page suit le groupe.
+        if (job != 0) editJob = (int)job;
+        selectedGroup = group.Key;
     }
 
     private void DeleteGroup(Group group)
@@ -153,6 +174,9 @@ public sealed partial class SettingsWindow
     private void DrawGroupCards(Group group)
     {
         Ui.Card("Groupe");
+        Ui.Row("Job", "Les jobs où ce groupe s'affiche.");
+        Ui.List(plugin.Data.JobName(group.JobId), () => JobList(group.JobId, true, 0, id => later = () => GiveGroup(group, id)), 0, "jobgroupe");
+        Ui.EndRow();
         Num("Taille", (int)MathF.Round(group.IconSize), 20, 160, v => group.IconSize = v);
         Num("Écart", (int)MathF.Round(group.Spacing), 0, 20, v => group.Spacing = v);
         Num(group.Vertical ? "Par colonne" : "Par ligne", group.MaxPerLine, 0, 20, v => group.MaxPerLine = v, "0 : illimité.");
@@ -560,38 +584,22 @@ public sealed partial class SettingsWindow
     }
 
     // Copie de la disposition : vers ce job (0 = tous), et nombre de jobs changés par le dernier clic.
-    private bool copyPlace;
     private uint placeTarget;
     private int? placed;
 
     private void DrawCopyCard()
     {
         if (copySource == 0) copySource = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
-        if (!Ui.Fold("Copier d'un job à l'autre", string.Empty, "Icônes : copie tous les groupes d'un job vers un autre.\nDisposition : la première barre des autres jobs prend la même place, la même taille d'icônes, le même nombre par ligne, le même espace et le même alignement. Leurs icônes et leurs autres barres ne changent pas.")) return;
-        Seg("Copier", new[] { "Icônes", "Disposition" }, copyPlace ? 1 : 0, v => (copyPlace, placed) = (v == 1, null));
+        if (!Ui.Fold("Copier la disposition d'un job à l'autre", string.Empty, "La première barre des autres jobs prend la même place, la même taille d'icônes, le même nombre par ligne, le même espace et le même alignement. Leurs icônes et leurs autres barres ne changent pas.")) return;
         Ui.Row("Depuis");
         Ui.List(plugin.Data.JobName(copySource), () => JobList(copySource, false, 0, id => (copySource, placed) = (id, null)));
         Ui.EndRow();
-        if (copyPlace)
-        {
-            Ui.Row("Vers");
-            Ui.List(placeTarget == 0 ? "Tous les jobs" : plugin.Data.JobName(placeTarget), () => JobList(placeTarget, true, copySource, id => (placeTarget, placed) = (id, null)));
-            Ui.EndRow();
-            Ui.Row((placed switch { null => " ", 0 => "Aucune barre à changer", 1 => "1 job changé", _ => $"{placed} jobs changés" }) + "###nombre");
-            if (copySource != 0 && placeTarget != copySource && plugin.Groups.Any(g => g.JobId == copySource && g.Enabled) && Ui.PlaceButton("Copier"))
-                later = () => placed = plugin.Display.CopyLayout(copySource, placeTarget);
-            Ui.EndRow();
-            Ui.EndCard();
-            return;
-        }
-
         Ui.Row("Vers");
-        Ui.List(copyTarget == 0 ? "Choisir" : plugin.Data.JobName(copyTarget), () => JobList(copyTarget, false, copySource, id => copyTarget = id));
+        Ui.List(placeTarget == 0 ? "Tous les jobs" : plugin.Data.JobName(placeTarget), () => JobList(placeTarget, true, copySource, id => (placeTarget, placed) = (id, null)));
         Ui.EndRow();
-        var count = plugin.Groups.Count(g => g.JobId == copySource);
-        Ui.Row($"{count} groupe(s)###nombre");
-        if (copySource != 0 && copyTarget != 0 && copyTarget != copySource && count > 0 && Ui.PlaceButton("Copier"))
-            later = () => plugin.Groups.AddRange(Group.CopyAll(plugin.Groups.Where(g => g.JobId == copySource).ToList(), copyTarget));
+        Ui.Row((placed switch { null => " ", 0 => "Aucune barre à changer", 1 => "1 job changé", _ => $"{placed} jobs changés" }) + "###nombre");
+        if (copySource != 0 && placeTarget != copySource && plugin.Groups.Any(g => g.JobId == copySource && g.Enabled) && Ui.PlaceButton("Copier"))
+            later = () => placed = plugin.Display.CopyLayout(copySource, placeTarget);
         Ui.EndRow();
         Ui.EndCard();
     }

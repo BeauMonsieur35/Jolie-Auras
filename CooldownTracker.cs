@@ -588,12 +588,11 @@ public sealed partial class Overlay
         void Write(float time, CdText? style)
         {
             var own = config.Time(Config);
-            using var font = fonts.Push(style?.Font ?? config.TimeFont ?? Config.CooldownFont, GameFontFamily.TrumpGothic, style != null ? Math.Clamp(style.Points, 8, 80) : own.Size * CooldownSize(time), Config.ExpresswayPath);
             var seconds = (int)MathF.Ceiling(time);
             var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
-            var color = style?.Color ?? CooldownColor(time);
             var outline = style?.Outline ?? config.TimeOutline ?? Config.CooldownOutline ? style?.OutlineWidth ?? config.TimeOutlineWidth ?? Config.CooldownOutlineWidth : 0;
-            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + new Vector2(style?.X ?? own.X, style?.Y ?? own.Y) * (size.X / 44f), text, style?.OutlineColor ?? config.TimeOutlineColor ?? Config.CooldownOutlineColor, outline, color);
+            WriteTime(style?.Font ?? config.TimeFont ?? Config.CooldownFont, style != null ? Math.Clamp(style.Points, 8, 80) : own.Size, text, at + size / 2 + new Vector2(style?.X ?? own.X, style?.Y ?? own.Y) * (size.X / 44f), time, style == null, style?.Color,
+                style?.OutlineColor ?? config.TimeOutlineColor ?? Config.CooldownOutlineColor, outline);
         }
     }
 

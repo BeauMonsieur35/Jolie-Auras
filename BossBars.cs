@@ -61,7 +61,8 @@ public sealed partial class Overlay
     private uint bossZone = uint.MaxValue;
     private Vector2? bossDrag;
     private readonly Dictionary<ulong, (uint Action, float Total)> bossCasts = new();
-    private readonly Dictionary<uint, (string English, string Local)> bossNames = new();
+    private readonly Dictionary<TimelineEntry, string> bossNames = new();
+    internal bool ActConnected => meter.ActConnected;
 
     private readonly MechanicLearner learner = new();
     private static string LearnedPath => Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), "Mecaniques.json");
@@ -156,6 +157,7 @@ public sealed partial class Overlay
         {
             bossZone = zone;
             bossCasts.Clear();
+            bossNames.Clear();
             bossRun = Timeline.ForZone(zone) is { } timeline ? new TimelineRun(timeline) : null;
         }
 
@@ -182,18 +184,12 @@ public sealed partial class Overlay
         run.Update(Clock);
     }
 
-    // Nom dans la langue du jeu, d'après l'identifiant. « Heavensfall x3 » garde son « x3 ».
+    // Nom dans la langue du jeu, cherché une seule fois par ligne.
     private string BossName(TimelineEntry entry)
     {
-        if (entry.Ids.Length == 0 || entry.Type == "SystemLogMessage") return entry.Name;
-        if (!bossNames.TryGetValue(entry.Ids[0], out var name))
-        {
-            string Read(Dalamud.Game.ClientLanguage? language) => Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>(language).TryGetRow(entry.Ids[0], out var row) ? row.Name.ExtractText() : string.Empty;
-            bossNames[entry.Ids[0]] = name = (Read(Dalamud.Game.ClientLanguage.English), Read(null));
-        }
-
-        if (name.English.Length == 0 || name.Local.Length == 0 || !entry.Name.StartsWith(name.English, StringComparison.OrdinalIgnoreCase)) return entry.Name;
-        return char.ToUpper(name.Local[0]) + name.Local[1..] + entry.Name[name.English.Length..];
+        if (bossNames.TryGetValue(entry, out var name)) return name;
+        static string Read(Dalamud.Game.ClientLanguage? language, uint id) => Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>(language).TryGetRow(id, out var row) ? row.Name.ExtractText() : string.Empty;
+        return bossNames[entry] = entry.NameIn(id => (Read(Dalamud.Game.ClientLanguage.English, id), Read(null, id)));
     }
 
     private static Vector2 BossSize(BossBarConfig c, int rows) => c.Fall ? FallSize(c) : new Vector2(c.Width, rows * c.Height + (rows - 1) * c.Gap) * ImGuiHelpers.GlobalScale;
@@ -359,7 +355,8 @@ public sealed partial class SettingsWindow
         if (TogCard("Combats à partager", Config.RecordFights, v => Config.RecordFights = v, "Écrit sur ton PC ce que lancent les ennemis dans tes donjons, défis et raids, pour améliorer la chronologie. Rien n'est envoyé tout seul.\nAucun nom de joueur : seulement les sorts des ennemis, qui ils touchent (joueur 1, joueur 2…), les jobs et la vie.\nIl faut IINACT."))
         {
             if (ImGui.GetTime() - sharedAt > 2 || Ui.Collecting) (shared, sharedAt) = (plugin.Display.BossLog.Count, ImGui.GetTime());
-            Ui.Row(shared == 0 ? "Aucun fichier" : shared == 1 ? "1 fichier" : shared + " fichiers");
+            // Aucun fichier : on dit pourquoi.
+            Ui.Row(shared == 0 && !plugin.Display.ActConnected ? "IINACT n'est pas connecté" : shared == 0 ? "Fais un donjon pour commencer" : shared == 1 ? "1 fichier" : shared + " fichiers");
             if (Ui.PlaceButton("Préparer l'envoi") && shared > 0)
                 plugin.Display.BossLog.Pack(path => System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\""));
             Ui.EndRow();

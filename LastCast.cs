@@ -80,38 +80,42 @@ public sealed partial class Overlay
         if (ImGui.Begin("##jolielastcast", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(config.Alpha, 10, 100) / 100f);
-            var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(row.Icon)).GetWrapOrEmpty();
-            var white = ImGui.GetColorU32(Vector4.One);
-            // Même habillage que les autres icônes.
-            if (Config.IconBorder) IconPicture(ImGui.GetWindowDrawList(), texture.Handle, at, size, true, white);
-            else if (Config.Mask) ImGui.GetWindowDrawList().AddImage(texture.Handle, at, at + size, new Vector2(0.04f), new Vector2(0.96f), white);
-            else ImGui.GetWindowDrawList().AddImage(texture.Handle, at, at + size, Vector2.Zero, Vector2.One, white);
-            if (Config.IconBorder) IconEdge(at, size);
-            else if (Config.Mask) DrawPart(at, size, 0, 0);
-
-            if (config.ShowName)
-            {
-                var style = config.Name;
-                using var font = fonts.Push(style.Font, GameFontFamily.Axis, Math.Clamp(style.Points, 8, 80), Config.ExpresswayPath);
-                var text = row.Name.ExtractText();
-                var wide = ImGui.CalcTextSize(text);
-                var gap = 6 * ImGuiHelpers.GlobalScale;
-                var place = at + config.NameSide switch
-                {
-                    Side.Above => new Vector2((size.X - wide.X) / 2, -wide.Y - gap),
-                    Side.Left => new Vector2(-wide.X - gap, (size.Y - wide.Y) / 2),
-                    Side.Right => new Vector2(size.X + gap, (size.Y - wide.Y) / 2),
-                    _ => new Vector2((size.X - wide.X) / 2, size.Y + gap),
-                } + new Vector2(style.X, style.Y);
-                Outlined(new Vector2(MathF.Round(place.X), MathF.Round(place.Y)), text, style.OutlineColor, style.Outline ? style.OutlineWidth : 0, style.Color);
-            }
-
+            DressedIcon(row.Icon, at, size);
+            if (config.ShowName) WriteBeside(row.Name.ExtractText(), config.Name, config.NameSide, at, size);
             ImGui.PopStyleVar();
         }
 
         ImGui.End();
         ImGui.PopStyleVar();
         if (!Config.Locked) DragModule("lastcast", at, size, config.Position, ref lastCastDrag, p => config.Position = p);
+    }
+
+    // Icône d'un sort seule, avec le même habillage que les autres icônes.
+    private void DressedIcon(uint icon, Vector2 at, Vector2 size)
+    {
+        var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty();
+        var white = ImGui.GetColorU32(Vector4.One);
+        if (Config.IconBorder) IconPicture(ImGui.GetWindowDrawList(), texture.Handle, at, size, true, white);
+        else if (Config.Mask) ImGui.GetWindowDrawList().AddImage(texture.Handle, at, at + size, new Vector2(0.04f), new Vector2(0.96f), white);
+        else ImGui.GetWindowDrawList().AddImage(texture.Handle, at, at + size, Vector2.Zero, Vector2.One, white);
+        if (Config.IconBorder) IconEdge(at, size);
+        else if (Config.Mask) DrawPart(at, size, 0, 0);
+    }
+
+    // Texte à côté d'une icône.
+    private void WriteBeside(string text, CdText style, Side side, Vector2 at, Vector2 size)
+    {
+        using var font = fonts.Push(style.Font, GameFontFamily.Axis, Math.Clamp(style.Points, 8, 80), Config.ExpresswayPath);
+        var wide = ImGui.CalcTextSize(text);
+        var gap = 6 * ImGuiHelpers.GlobalScale;
+        var place = at + side switch
+        {
+            Side.Above => new Vector2((size.X - wide.X) / 2, -wide.Y - gap),
+            Side.Left => new Vector2(-wide.X - gap, (size.Y - wide.Y) / 2),
+            Side.Right => new Vector2(size.X + gap, (size.Y - wide.Y) / 2),
+            _ => new Vector2((size.X - wide.X) / 2, size.Y + gap),
+        } + new Vector2(style.X, style.Y);
+        Outlined(new Vector2(MathF.Round(place.X), MathF.Round(place.Y)), text, style.OutlineColor, style.Outline ? style.OutlineWidth : 0, style.Color);
     }
 
     // Déverrouillé : l'élément lui-même se déplace à la souris.

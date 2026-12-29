@@ -178,6 +178,7 @@ public sealed partial class Overlay
         DrawTextLayer();
         DrawCooldowns(covers, immersed);
         DrawLastCast(player, covers, immersed);
+        DrawSpellReady(player, covers, immersed);
         DrawCastBar(player, covers);
         DrawTargetCast(Plugin.Targets.Target ?? Plugin.Targets.SoftTarget, player, covers);
         DrawGcdBar(player, covers, immersed);
@@ -894,7 +895,8 @@ public sealed partial class Overlay
         var shownTime = slot.BuffLeft > 0 ? slot.BuffLeft : state.Remaining;
         if (shownTime > 0) textLayer.Add(() =>
         {
-            using var font = fonts.Push(Config.CooldownFont, GameFontFamily.TrumpGothic, group.IconSize * 0.68f * Math.Clamp(Config.CooldownTextSize, 40, 300) / 100f * (slot.BuffLeft > 0 && !tracking ? Math.Clamp(slot.Entry.TrackSize, 30, 300) / 100f : CooldownSize(shownTime)), Config.ExpresswayPath);
+            var buff = slot.BuffLeft > 0 && !tracking;
+            var pixels = group.IconSize * 0.68f * Math.Clamp(Config.CooldownTextSize, 40, 300) / 100f * (buff ? Math.Clamp(slot.Entry.TrackSize, 30, 300) / 100f : 1);
             var seconds = (int)MathF.Ceiling(shownTime);
             var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
             // Les décalages sont proportionnels à la taille de l'icône (44 = taille de base).
@@ -903,7 +905,7 @@ public sealed partial class Overlay
             var room = size * 0.6f;
             var textDraw = ImGui.GetWindowDrawList();
             textDraw.PushClipRect(at - room, at + size + room, false);
-            Outlined(at + (size - ImGui.CalcTextSize(text)) / 2 + shift, text, Config.CooldownOutlineColor, Config.CooldownOutline ? Config.CooldownOutlineWidth : 0, look.TextColor ?? (slot.BuffLeft > 0 && !tracking ? slot.Entry.TrackColor : CooldownColor(shownTime)));
+            WriteTime(Config.CooldownFont, pixels, text, at + size / 2 + shift, shownTime, !buff, look.TextColor ?? (buff ? slot.Entry.TrackColor : null), Config.CooldownOutlineColor, Config.CooldownOutline ? Config.CooldownOutlineWidth : 0);
             textDraw.PopClipRect();
         });
 
@@ -1289,28 +1291,52 @@ public sealed partial class Overlay
         draw.PopClipRect();
     }
 
-    // Taille du texte de recharge selon le palier atteint (en %), en même temps que sa couleur.
-    private float CooldownSize(float remaining)
-    {
-        if (!Config.CooldownByTime || Config.Tiers == null) return 1f;
+    // Temps mis pour passer d'un palier au suivant, en secondes.
+    private const float TierFade = 0.5f;
 
-        Tier? best = null;
-        foreach (var tier in Config.Tiers)
+    // Palier du texte de recharge : taille et couleur d'où l'on vient, celles où l'on va, et l'avancée entre les deux (0 à 1).
+    // Tout vient du temps restant : rien à retenir d'une image à l'autre.
+    internal static (float From, float To, float Part, Vector4 Color) TierAt(Config config, float remaining)
+    {
+        if (!config.CooldownByTime || config.Tiers == null) return (1, 1, 1, config.CooldownColor);
+
+        Tier? best = null, above = null;
+        foreach (var tier in config.Tiers)
             if (remaining <= tier.Seconds && (best == null || tier.Seconds < best.Seconds))
                 best = tier;
-        return best == null ? 1f : Math.Clamp(best.SizePercent, 50, 300) / 100f;
+        if (best == null) return (1, 1, 1, config.CooldownColor);
+        foreach (var tier in config.Tiers)
+            if (tier.Seconds > best.Seconds && (above == null || tier.Seconds < above.Seconds))
+                above = tier;
+
+        static float Size(Tier? tier) => tier == null ? 1f : Math.Clamp(tier.SizePercent, 50, 300) / 100f;
+        var part = Math.Clamp((best.Seconds - remaining) / TierFade, 0, 1);
+        part = part * part * (3 - 2 * part); // départ et arrivée en douceur
+        return (Size(above), Size(best), part, Vector4.Lerp(above?.Color ?? config.CooldownColor, best.Color, part));
     }
 
-    // Couleur du texte de recharge : celle du palier atteint, sinon la couleur de base.
-    private Vector4 CooldownColor(float remaining)
+    // Temps de recharge, centré : sa taille glisse d'un palier à l'autre. Sans palier (tiers faux), taille et couleur fixes.
+    private void WriteTime(string fontName, float pixels, string text, Vector2 center, float remaining, bool tiers, Vector4? color, Vector4 edge, float width)
     {
-        if (!Config.CooldownByTime || Config.Tiers == null) return Config.CooldownColor;
+        var (from, to, part, tint) = tiers ? TierAt(Config, remaining) : (1, 1, 1, Vector4.One);
+        // Polices des paliers préparées d'avance : aucune n'est chargée au moment où le texte grossit.
+        if (tiers && Config.CooldownByTime && Config.Tiers != null)
+            foreach (var tier in Config.Tiers) fonts.Prepare(fontName, GameFontFamily.TrumpGothic, pixels * Math.Clamp(tier.SizePercent, 50, 300) / 100f, Config.ExpresswayPath);
 
-        Tier? best = null;
-        foreach (var tier in Config.Tiers)
-            if (remaining <= tier.Seconds && (best == null || tier.Seconds < best.Seconds))
-                best = tier;
-        return best?.Color ?? Config.CooldownColor;
+        var (small, large) = (Fonts.Pixels(pixels * from), Fonts.Pixels(pixels * to));
+        var moving = part < 1 && small != large;
+        // Pendant le passage : la plus grande des deux polices, réduite. Sinon la police à sa vraie taille, parfaitement nette.
+        using var font = fonts.Push(fontName, GameFontFamily.TrumpGothic, moving ? Math.Max(small, large) : large, Config.ExpresswayPath);
+        var draw = ImGui.GetWindowDrawList();
+        var first = draw.VtxBuffer.Size;
+        Outlined(center - ImGui.CalcTextSize(text) / 2, text, edge, width, color ?? tint);
+        if (!moving) return;
+        var ratio = (small + (large - small) * part) / Math.Max(small, large);
+        for (var i = first; i < draw.VtxBuffer.Size; i++)
+        {
+            ref var vertex = ref draw.VtxBuffer.Ref(i);
+            vertex.Pos = center + (vertex.Pos - center) * ratio;
+        }
     }
 
     // Une action vient d'être utilisée quand l'un de ses groupes de recharge (GCD compris) redémarre.

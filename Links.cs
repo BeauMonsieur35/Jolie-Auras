@@ -41,6 +41,24 @@ public sealed partial class Overlay
     private static uint MyJob => Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
     private static bool ForJob(Group group, uint job) => group.Enabled && (group.JobId == 0 || group.JobId == job);
 
+    // Donne un groupe à un autre job, ou à tous (0). Il garde sa place à l'écran, et ceux qui lui sont collés aussi :
+    // un groupe se décolle seulement si l'autre n'est plus toujours affiché avec lui.
+    internal void GiveTo(Group group, uint job)
+    {
+        if (group.JobId == job) return;
+        static bool Together(uint childJob, uint parentJob) => parentJob == 0 || parentJob == childJob;
+        void Free(Group g)
+        {
+            g.Position = FullBox(g, new HashSet<Guid>(), g.JobId != 0 ? g.JobId : group.JobId != 0 ? group.JobId : MyJob).Pos;
+            g.Parent = null;
+        }
+
+        var loose = plugin.Groups.Where(g => g.Parent == group.Key && !Together(g.JobId, job)).ToList();
+        if (plugin.Groups.FirstOrDefault(g => g.Key == group.Parent) is { } parent && !Together(job, parent.JobId)) loose.Add(group);
+        foreach (var g in loose) Free(g);
+        group.JobId = job;
+    }
+
     private Group RootOf(Group group)
     {
         var met = new HashSet<Guid>();
@@ -77,13 +95,13 @@ public sealed partial class Overlay
     }
 
     // Boîte d'un groupe au complet : une icône masquée en jeu ne fait pas bouger ce qui est attaché.
-    private (Vector2 Pos, Vector2 Size) FullBox(Group group, HashSet<Guid> met)
+    private (Vector2 Pos, Vector2 Size) FullBox(Group group, HashSet<Guid> met, uint? job = null)
     {
         var size = BoxSize(group, Math.Max(group.Entries.Count, 1));
         if (DelvAnchors.Find(group.DelvAnchor, ImGui.GetMainViewport().Size) is { } element) return (Beside(element.Pos, element.Size, size, group.DelvSide, 0, 0) + group.DelvOffset, size);
-        if (met.Add(group.Key) && plugin.Groups.FirstOrDefault(g => g.Key == group.Parent) is { } parent && ForJob(parent, MyJob))
+        if (met.Add(group.Key) && plugin.Groups.FirstOrDefault(g => g.Key == group.Parent) is { } parent && ForJob(parent, job ?? MyJob))
         {
-            var box = FullBox(parent, met);
+            var box = FullBox(parent, met, job);
             return (Beside(box.Pos, box.Size, size, group.Side, group.Spacing * ImGuiHelpers.GlobalScale, 0), size);
         }
 
@@ -164,6 +182,8 @@ public sealed partial class Overlay
             case "gcdbar" when Config.GcdBar.Enabled: return Timer(Config.GcdBar);
             case "lastcast" when Config.LastCast is { Enabled: true } last:
                 return new Piece(Whole((last.Position, new Vector2(Math.Clamp(last.IconSize, 16, 200) * scale))), last.Position, p => last.Position = p);
+            case "sortpret" when Config.SpellReady is { Enabled: true } ready:
+                return new Piece(Whole((ReadyPlace(ready), ReadySize(ready))), ReadyPlace(ready), p => ready.Position = p);
             case "cooldowns" when Config.Cooldowns is { Enabled: true } tracker && cdBlock.X > 0:
                 return new Piece(Whole((tracker.Position, cdBlock)), tracker.Position, p => tracker.Position = p);
             case "rappels":
@@ -210,6 +230,7 @@ public sealed partial class Overlay
         if (Config.TargetCast.Enabled) list.Add(("castcible", "Incantation de la cible"));
         if (Config.GcdBar.Enabled) list.Add(("gcdbar", "GCD"));
         if (Config.LastCast.Enabled) list.Add(("lastcast", "Dernier sort utilisé"));
+        if (Config.SpellReady.Enabled) list.Add(("sortpret", "Sort prêt"));
         if (Config.Cooldowns is { Enabled: true, Anchored: false }) list.Add(("cooldowns", "Cooldown tracker"));
         list.Add(("rappels", "Rappels"));
         if (Config.BossBars.Enabled) list.Add(("boss", "Chronologie des boss"));
