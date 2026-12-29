@@ -1,13 +1,11 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Game.ClientState.Objects.Enums;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Interface.Utility;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
-using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
 using CameraManager = FFXIVClientStructs.FFXIV.Client.Game.Control.CameraManager;
-using ObjectKind = Dalamud.Game.ClientState.Objects.Enums.ObjectKind;
 using ObjectType = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType;
 using GameObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
@@ -15,14 +13,12 @@ namespace JolieAuras;
 
 // Le contour du jeu disparaît derrière un boss ou un décor : la partie cachée du personnage est redessinée par-dessus,
 // en silhouette sombre bordée de doré. Forme simplifiée, tirée de la pose du personnage.
-public sealed class SelfShape
+public sealed class SelfShape : IDisposable
 {
     public static readonly Vector4 Gold = new(1, 0.84f, 0.22f, 1);
 
     // Un morceau de membre : sa place à l'écran, sa demi-largeur, et s'il est caché.
     internal readonly record struct Spot(Vector2 At, float Half, bool Hidden);
-    // Un os d'un ennemi, avec l'épaisseur supposée de la chair autour.
-    internal readonly record struct Flesh(Vector3 A, Vector3 B, float Half);
 
     private static readonly string[] Names =
     {
@@ -44,33 +40,50 @@ public sealed class SelfShape
     private const int Steps = 4; // points par membre
     private const float HoldTime = 0.12f; // un obstacle qui passe en un éclair ne fait pas clignoter la silhouette
 
+    private readonly DepthView depth = new();
+    private double toldAt = -100;
     private readonly int[] bones = new int[Names.Length];
     private nint bonesOf;
     private double bonesAt = -10;
+    private readonly bool[] blocked = new bool[Limbs.Length * (Steps + 1) + 1];
     private readonly float[] hidden = new float[Limbs.Length * (Steps + 1) + 1];
 
-    public unsafe void Draw(IGameObject self)
+    public void Dispose() => depth.Dispose();
+
+    public unsafe void Draw(IGameObject self, SelfGlowConfig config)
     {
         var body = (GameObject*)self.Address;
         if (body == null || body->DrawObject == null || !body->DrawObject->IsVisible) return;
         var cameras = CameraManager.Instance();
         if (cameras == null || cameras->GetActiveCamera() == null) return;
         Vector3 eye = cameras->GetActiveCamera()->SceneCamera.Position;
-        if (Joints(body->DrawObject) is not { } joints) return;
-
-        var forward = joints[1] - eye;
+        var forward = self.Position + new Vector3(0, 0.5f, 0) - eye;
         if (forward.Length() < 1.5f) return; // vue à la première personne
         var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
-        var flesh = Enemies(self, eye, joints[1]);
+        var view = cameras->GetActiveCamera()->SceneCamera.ViewMatrix;
+        // Ce qui est dessiné nettement devant un membre le cache. Plus de marge sur une monture, qui n'est pas un obstacle.
+        var margin = Plugin.Condition[ConditionFlag.Mounted] || Plugin.Condition[ConditionFlag.RidingPillion] ? 4f : 0.6f;
+        var fresh = depth.Begin();
+        var screen = ImGui.GetMainViewport();
         var delta = Math.Min(ImGui.GetIO().DeltaTime, 0.1f) / HoldTime;
         var index = 0;
+        float Away(Vector3 place) => MathF.Abs(Vector3.Transform(place, view).Z);
+        var joints = Joints(body->DrawObject);
+        var tall = margin > 1 ? margin : joints != null ? Math.Clamp(joints[3].Y - self.Position.Y + 0.4f, 0.8f, 3f) : 2;
+        if (config.Ring) Ring(self, config.RingColor, Math.Clamp(config.RingSize, 30, 200) / 100f, fresh ? at => depth.Distance((at - screen.Pos) / screen.Size) : null, Away, tall, delta);
+        if (!config.Through || joints == null)
+        {
+            if (fresh) depth.End();
+            return;
+        }
+
 
         Spot? At(Vector3 place, float half)
         {
             var slot = index++;
-            var seen = Blocked(eye, place, flesh);
-            hidden[slot] = Math.Clamp(hidden[slot] + (seen ? delta : -delta), 0, 1);
             if (!Plugin.GameGui.WorldToScreen(place, out var at) || !Plugin.GameGui.WorldToScreen(place + right * half, out var side)) return null;
+            if (fresh) blocked[slot] = depth.Distance((at - screen.Pos) / screen.Size) is { } there && there < Away(place) - margin;
+            hidden[slot] = Math.Clamp(hidden[slot] + (blocked[slot] ? delta : -delta), 0, 1);
             return new Spot(at, Vector2.Distance(at, side), hidden[slot] >= 0.5f);
         }
 
@@ -90,6 +103,19 @@ public sealed class SelfShape
 
         var (head, headHalf) = Head(joints, wide);
         if (At(head, headHalf) is { } top) parts.Add(new[] { top });
+        if (fresh)
+        {
+            // Trace pour la mise au point, toutes les 20 secondes au plus.
+            if (ImGui.GetTime() - toldAt > 20)
+            {
+                toldAt = ImGui.GetTime();
+                Plugin.GameGui.WorldToScreen(joints[1], out var chest);
+                Plugin.Log.Information($"Silhouette : {depth.About} ; poitrine à {Away(joints[1]):0.00}, dessiné à {depth.Distance((chest - screen.Pos) / screen.Size):0.00} ; {blocked.Count(b => b)} points cachés sur {blocked.Length}");
+            }
+
+            depth.End();
+        }
+
         Paint(ImGui.GetBackgroundDrawList(), parts, Gold, MathF.Max(2, MathF.Round(2 * ImGuiHelpers.GlobalScale)));
     }
 
@@ -104,37 +130,124 @@ public sealed class SelfShape
         return ((joints[4] + joints[5]) / 2 + up * half * 0.15f, half);
     }
 
-    // Hitbox du personnage au sol : le cercle, et le point au centre, celui que touchent les zones des ennemis.
-    public static void Ring(IGameObject self, Vector4 color)
-    {
-        const int sides = 64;
-        var points = new List<Vector2>();
-        for (var i = 0; i < sides; i++)
-        {
-            var angle = i * MathF.Tau / sides;
-            if (!Plugin.GameGui.WorldToScreen(self.Position + new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle)) * self.HitboxRadius, out var at)) return;
-            points.Add(at);
-        }
+    // Cercle au sol : rayon (1 : la hitbox) et force de la couleur. Un voile léger, un bord lumineux, un halo dehors.
+    private static readonly (float Reach, float Force)[] Bands =
+        { (0.03f, 0.1f), (0.15f, 0.1f), (0.27f, 0.11f), (0.39f, 0.13f), (0.5f, 0.15f), (0.61f, 0.17f), (0.72f, 0.2f), (0.82f, 0.25f), (0.93f, 0.4f), (0.96f, 1), (1f, 1), (1.03f, 0.4f), (1.12f, 0) };
+    private const int Sides = 144;
+    private readonly float[] stepped = new float[Sides * Bands.Length];
 
-        if (!Plugin.GameGui.WorldToScreen(self.Position, out var middle)) return;
-        PaintRing(ImGui.GetBackgroundDrawList(), points, middle, color, ImGuiHelpers.GlobalScale);
+    // Hitbox du personnage : le cercle passe derrière ses jambes, mais reste visible à travers un boss.
+    private void Ring(IGameObject self, Vector4 color, float size, Func<Vector2, float?>? drawn, Func<Vector3, float> away, float tall, float delta)
+    {
+        Vector3 Ground(Vector2 way) => self.Position + new Vector3(way.X, 0, way.Y) * self.HitboxRadius * size;
+        Vector2? Place(Vector2 way) => Plugin.GameGui.WorldToScreen(Ground(way), out var at) ? at : null;
+        PaintRing(ImGui.GetBackgroundDrawList(), Place, color, self.Rotation, (index, way, at) =>
+        {
+            if (drawn != null)
+            {
+                var front = drawn(at) is { } there ? away(Ground(way)) - there : 0;
+                // Dessiné juste devant ce bout de sol : c'est mon personnage (ou ma monture), le cercle passe derrière. Plus loin devant : un obstacle.
+                var mine = front > 0.06f && front < tall;
+                stepped[index] = Math.Clamp(stepped[index] + (mine ? delta : -delta), 0, 1);
+            }
+
+            return 1 - stepped[index];
+        });
     }
 
-    internal static void PaintRing(ImDrawListPtr draw, List<Vector2> points, Vector2 middle, Vector4 color, float scale)
+    internal static void PaintRing(ImDrawListPtr draw, Func<Vector2, Vector2?> place, Vector4 color, float facing, Func<int, Vector2, Vector2, float> shown)
     {
-        var ink = ImGui.ColorConvertFloat4ToU32(color);
-        var dark = ImGui.ColorConvertFloat4ToU32(new Vector4(0, 0, 0, color.W * 0.7f));
-        foreach (var (tone, width) in new[] { (dark, 4f), (ink, 2f) })
+        var spots = new (Vector2 At, float Force)[Sides * Bands.Length];
+        for (var i = 0; i < Sides; i++)
+        for (var b = 0; b < Bands.Length; b++)
         {
-            foreach (var point in points) draw.PathLineTo(point);
-            draw.PathStroke(tone, ImDrawFlags.Closed, width * scale);
-            draw.AddCircleFilled(middle, (width / 2 + 1.5f) * scale, tone, 16);
+            var way = new Vector2(MathF.Cos(i * MathF.Tau / Sides), MathF.Sin(i * MathF.Tau / Sides)) * Bands[b].Reach;
+            if (place(way) is not { } at) return;
+            spots[i * Bands.Length + b] = (at, Bands[b].Force * shown(i * Bands.Length + b, way, at));
+        }
+
+        uint Ink(float force) => ImGui.ColorConvertFloat4ToU32(color with { W = color.W * force });
+        var uv = ImGui.GetFontTexUvWhitePixel();
+        draw.PrimReserve(Sides * (Bands.Length - 1) * 6, spots.Length);
+        var first = draw.VtxCurrentIdx;
+        foreach (var (at, force) in spots) draw.PrimWriteVtx(at, uv, Ink(force));
+        for (var i = 0; i < Sides; i++)
+        for (var b = 0; b < Bands.Length - 1; b++)
+        {
+            var here = (uint)(first + i * Bands.Length + b);
+            var next = (uint)(first + (i + 1) % Sides * Bands.Length + b);
+            foreach (var index in new[] { here, here + 1, next + 1, here, next + 1, next }) draw.PrimWriteIdx((ushort)index);
+        }
+
+        // Petite pointe devant soi, et le centre : l'endroit que touchent les zones des ennemis.
+        Vector2 Front(float turn, float reach) => new Vector2(MathF.Sin(facing + turn), MathF.Cos(facing + turn)) * reach;
+        if (place(Front(0, 1.2f)) is { } tip && place(Front(0.13f, 0.985f)) is { } left && place(Front(-0.13f, 0.985f)) is { } right)
+            draw.AddTriangleFilled(tip, left, right, Ink(spots[Near(facing) * Bands.Length + Bands.Length - 3].Force));
+        // Rang du côté qui regarde dans cette direction.
+        static int Near(float turn) => ((int)MathF.Round((MathF.PI / 2 - turn) / MathF.Tau * Sides) % Sides + Sides) % Sides;
+        const float dot = 0.05f;
+        if (place(new Vector2(dot, 0)) is { } a && place(new Vector2(0, dot)) is { } c && place(new Vector2(-dot, 0)) is { } e && place(new Vector2(0, -dot)) is { } g)
+            draw.AddQuadFilled(a, c, e, g, Ink(spots[0].Force / Bands[0].Force));
+    }
+
+    // Lueur autour de la silhouette : un quadrillage dont la couleur s'éteint avec la distance au corps.
+    private static void Halo(ImDrawListPtr draw, List<Spot[]> parts, Vector4 color, float reach)
+    {
+        var bones = new List<(Spot A, Spot B)>();
+        foreach (var part in parts)
+            for (var i = 0; i < part.Length; i++)
+            {
+                if (!part[i].Hidden) continue;
+                var last = i;
+                while (last + 1 < part.Length && part[last + 1].Hidden) last++;
+                bones.Add((part[i], part[last]));
+                i = last;
+            }
+
+        if (bones.Count == 0) return;
+        Vector2 min = new(float.MaxValue), max = new(float.MinValue);
+        foreach (var (a, b) in bones)
+        {
+            var wide = new Vector2(MathF.Max(a.Half, b.Half) + reach);
+            (min, max) = (Vector2.Min(min, Vector2.Min(a.At, b.At) - wide), Vector2.Max(max, Vector2.Max(a.At, b.At) + wide));
+        }
+
+        var size = max - min;
+        var cell = MathF.Max(3, MathF.Max(size.X, size.Y) / 70);
+        var (columns, lines) = ((int)MathF.Ceiling(size.X / cell), (int)MathF.Ceiling(size.Y / cell));
+        if (columns < 1 || lines < 1) return;
+        var uv = ImGui.GetFontTexUvWhitePixel();
+        draw.PrimReserve(columns * lines * 6, (columns + 1) * (lines + 1));
+        var first = draw.VtxCurrentIdx;
+        for (var y = 0; y <= lines; y++)
+        for (var x = 0; x <= columns; x++)
+        {
+            var at = min + new Vector2(x, y) * cell;
+            var near = float.MaxValue;
+            foreach (var (a, b) in bones)
+            {
+                var way = b.At - a.At;
+                var part = way.LengthSquared() < 0.01f ? 0 : Math.Clamp(Vector2.Dot(at - a.At, way) / way.LengthSquared(), 0, 1);
+                near = MathF.Min(near, Vector2.Distance(at, a.At + way * part) - (a.Half + (b.Half - a.Half) * part));
+            }
+
+            var glow = 1 - Math.Clamp(near / reach, 0, 1);
+            draw.PrimWriteVtx(at, uv, ImGui.ColorConvertFloat4ToU32(color with { W = color.W * 0.7f * glow * glow }));
+        }
+
+        for (var y = 0; y < lines; y++)
+        for (var x = 0; x < columns; x++)
+        {
+            var corner = (uint)(first + y * (columns + 1) + x);
+            var below = (uint)(corner + columns + 1);
+            foreach (var index in new[] { corner, corner + 1, below + 1, corner, below + 1, below }) draw.PrimWriteIdx((ushort)index);
         }
     }
 
     // D'abord tout en couleur et un peu plus large, puis le sombre par-dessus : seul le tour reste coloré.
     internal static void Paint(ImDrawListPtr draw, List<Spot[]> parts, Vector4 color, float edge)
     {
+        Halo(draw, parts, color, edge * 5);
         Layer(edge, ImGui.ColorConvertFloat4ToU32(color));
         Layer(0, ImGui.ColorConvertFloat4ToU32(new Vector4(0.03f, 0.03f, 0.05f, 1)));
 
@@ -154,71 +267,6 @@ public sealed class SelfShape
                     draw.AddQuadFilled(a.At + side * (a.Half + more), b.At + side * (b.Half + more), b.At - side * (b.Half + more), a.At - side * (a.Half + more), ink);
                 }
         }
-    }
-
-    // Décor (murs, rochers, piliers) ou ennemi entre la caméra et ce point.
-    private static bool Blocked(Vector3 eye, Vector3 place, List<Flesh> flesh)
-    {
-        var way = place - eye;
-        var length = way.Length();
-        // On s'arrête un peu avant : le sol sous les pieds n'est pas un obstacle.
-        if (length > 1 && BGCollisionModule.RaycastMaterialFilter(eye, way / length, out _, length - 0.3f)) return true;
-        foreach (var f in flesh)
-            if (Behind(eye, place, f)) return true;
-        return false;
-    }
-
-    // Le regard, de la caméra au point, traverse-t-il cet os et sa chair ?
-    internal static bool Behind(Vector3 eye, Vector3 place, Flesh f)
-    {
-        Vector3 d1 = place - eye, d2 = f.B - f.A, r = eye - f.A;
-        float a = Vector3.Dot(d1, d1), e = Vector3.Dot(d2, d2), g = Vector3.Dot(d2, r);
-        if (a < 1e-6f) return false;
-        float s, t;
-        var c = Vector3.Dot(d1, r);
-        if (e < 1e-6f) (s, t) = (Math.Clamp(-c / a, 0, 1), 0);
-        else
-        {
-            var b = Vector3.Dot(d1, d2);
-            var span = a * e - b * b;
-            s = span > 1e-6f ? Math.Clamp((b * g - c * e) / span, 0, 1) : 0;
-            t = (b * s + g) / e;
-            if (t < 0) (t, s) = (0, Math.Clamp(-c / a, 0, 1));
-            else if (t > 1) (t, s) = (1, Math.Clamp((b - c) / a, 0, 1));
-        }
-
-        // Tout au bout du regard : l'ennemi est à côté ou derrière, pas devant.
-        if ((1 - s) * MathF.Sqrt(a) < 0.25f) return false;
-        return Vector3.DistanceSquared(eye + d1 * s, f.A + d2 * t) < f.Half * f.Half;
-    }
-
-    // Ennemis assez gros pour cacher quelqu'un, et proches du regard.
-    private static unsafe List<Flesh> Enemies(IGameObject self, Vector3 eye, Vector3 chest)
-    {
-        var list = new List<Flesh>();
-        foreach (var other in Plugin.Objects)
-        {
-            if (other.ObjectKind != ObjectKind.BattleNpc || other.HitboxRadius < 1 || other.Address == self.Address) continue;
-            var around = new Flesh(other.Position, other.Position + new Vector3(0, other.HitboxRadius * 2, 0), other.HitboxRadius * 3);
-            if (!Behind(eye, chest, around)) continue;
-            var shown = ((GameObject*)other.Address)->DrawObject;
-            if (shown == null || !shown->IsVisible || Pose(shown) is not { } pose) continue;
-            var least = other.HitboxRadius * 0.12f;
-            var most = other.HitboxRadius * 0.45f;
-            var places = &pose.Pose->ModelPose;
-            var parents = &pose.Pose->Skeleton->ParentIndices;
-            for (var i = 0; i < places->Length && i < parents->Length; i++)
-            {
-                int parent = (*parents)[i];
-                if (parent <= 0 || parent >= places->Length) continue;
-                var (from, to) = (pose.World(parent), pose.World(i));
-                list.Add(new Flesh(from, to, Math.Clamp(Vector3.Distance(from, to) * 0.45f, least, most)));
-            }
-
-            if (list.Count > 600) break;
-        }
-
-        return list;
     }
 
     // Pose d'un modèle à cette image, et de quoi passer d'un os à sa place dans le monde.

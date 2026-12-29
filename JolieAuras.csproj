@@ -9,6 +9,7 @@
     <EmbeddedResource Include="TexturesBarres\*.png" />
     <EmbeddedResource Include="images\icon.png" />
     <EmbeddedResource Include="Polices\*.ttf" />
+    <Reference Include="TerraFX.Interop.Windows"><HintPath>$(DalamudLibPath)TerraFX.Interop.Windows.dll</HintPath><Private>false</Private></Reference>
     <None Include="Polices\*.txt" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="Timelines\cactbot.zip" />
     <EmbeddedResource Include="Timelines\types.txt" />

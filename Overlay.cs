@@ -58,6 +58,7 @@ public sealed partial class Overlay
         bars.Dispose();
         meter.Dispose();
         damageNumbers.Dispose();
+        selfShape.Dispose();
         cooldownBook.Dispose();
         MeterClient.ActionUsed -= OnLastCast;
         StopBoss();
@@ -206,10 +207,7 @@ public sealed partial class Overlay
         DrawAuras(player, target, covers);
         DrawMessagePlaces();
         if (Config.SelfGlow is { Enabled: true } glow && (!glow.CombatOnly || Plugin.Condition[ConditionFlag.InCombat]))
-        {
-            if (glow.Ring) SelfShape.Ring(player, glow.RingColor);
-            if (glow.Through) selfShape.Draw(player);
-        }
+            selfShape.Draw(player, glow);
 
         damageNumbers.Draw(covers);
         meter.Draw(covers);
