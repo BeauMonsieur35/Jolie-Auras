@@ -398,7 +398,7 @@ public sealed partial class SettingsWindow
                 Ui.EndRow();
             }
 
-            TogTint("Excédent", bar.Overflow, v => bar.Overflow = v, bar.OverflowColor, v => bar.OverflowColor = v, "Au-delà du maximum de base, la part en trop prend cette couleur.");
+            TogTint("Excédent", bar.Overflow, v => bar.Overflow = v, bar.OverflowColor, v => bar.OverflowColor = v, "Au-delà du maximum de base, la part en trop prend cette couleur. Prioritaire sur les conditions.");
             Ui.EndCard();
         }
 

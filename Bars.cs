@@ -660,7 +660,8 @@ public sealed class BarsOverlay : IDisposable
         var fillColor = ready ? bar.ReadyColor : altState ? bar.AltColor : hearts ? bar.HeartsColor : bar.Color;
         // Couleur d'alerte quand la part restante passe sous le seuil (et qu'il reste quelque chose à suivre).
         // Règles de couleur : la première vraie l'emporte sur la couleur de base et sur l'alerte.
-        if (!ready)
+        // En excédent, elles ne comptent plus : le reste de la jauge garde ses couleurs normales sous la couleur d'excédent.
+        if (!ready && overFraction <= 0)
         {
             foreach (var rule in bar.Rules)
             {
