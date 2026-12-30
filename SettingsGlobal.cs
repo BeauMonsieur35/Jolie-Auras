@@ -3,7 +3,7 @@ using Dalamud.Bindings.ImGui;
 
 namespace JolieAuras;
 
-// Page Général : une police ou une texture mise d'un coup dans les parties cochées des modules.
+// Page Général : une police, une texture ou un fond mis d'un coup dans les parties cochées des modules.
 public sealed partial class SettingsWindow
 {
     // Un réglage qu'on peut changer d'un coup. Off : décoché au départ.
@@ -12,7 +12,7 @@ public sealed partial class SettingsWindow
         public string Key => $"{Module}/{(Id.Length > 0 ? Id : Name)}";
     }
 
-    private string? wantedFont, wantedTexture;
+    private string? wantedFont, wantedTexture, wantedBack;
     private readonly HashSet<string> openModules = new();
     // Ce qui a été remplacé la dernière fois, pour revenir en arrière tant que le jeu tourne.
     private readonly Dictionary<string, List<Action>> undo = new();
@@ -52,6 +52,35 @@ public sealed partial class SettingsWindow
         Global("texture", parts, Config.TexturePicks, Start, wantedTexture, wantedTexture.Length == 0 ? "la texture unie" : $"la texture {wantedTexture.Replace("perso:", string.Empty)}",
             "Attention : une texture éclaircit ou assombrit les couleurs. Certaines barres et leurs textes seront peut-être moins lisibles, il faudra alors les reprendre dans leur module.");
         Ui.EndCard();
+    }
+
+    private void DrawGlobalBack()
+    {
+        Ui.Card("Fond des barres", "Met le même fond, couleur et transparence, à toutes les barres cochées, module par module.");
+        var parts = BackParts();
+        bool Start(Part part) => !part.Off;
+        wantedBack ??= Common(parts, Config.BackPicks, Start, string.Empty);
+        // Un simple choix : rien n'est encore changé dans les réglages.
+        var before = touched;
+        One("Couleur", Tone(wantedBack), v => wantedBack = Tone(v));
+        touched = before;
+        var at = ImGui.GetCursorScreenPos();
+        var size = new Vector2(Ui.Right - at.X, ImGui.GetFontSize() * 1.4f);
+        ImGui.GetWindowDrawList().AddRectFilled(at, at + size, ImGui.GetColorU32(Tone(wantedBack)));
+        ImGui.GetWindowDrawList().AddRectFilled(at, at + size with { X = size.X * 0.5f }, ImGui.GetColorU32(Config.StripColor));
+        ImGui.Dummy(size);
+        Global("fond", parts, Config.BackPicks, Start, wantedBack, "ce fond",
+            "Attention : sur un fond trop clair ou trop transparent, certaines barres et leurs textes seront peut-être moins lisibles, il faudra alors les reprendre dans leur module.");
+        Ui.EndCard();
+    }
+
+    // Une couleur, écrite telle quelle dans un texte et relue sans rien perdre.
+    private static string Tone(Vector4 c) => string.Join(' ', new[] { c.X, c.Y, c.Z, c.W }.Select(v => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
+
+    private static Vector4 Tone(string text)
+    {
+        var v = text.Split(' ').Select(t => float.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0).ToArray();
+        return v.Length == 4 ? new Vector4(v[0], v[1], v[2], v[3]) : new Vector4(0.184f, 0.18f, 0.18f, 0.9f);
     }
 
     private static bool Picked(Part part, Dictionary<string, bool> picks, Func<Part, bool> start) => picks.TryGetValue(part.Key, out var on) ? on : start(part);
@@ -297,6 +326,36 @@ public sealed partial class SettingsWindow
         Add("Barre de boss", "Incantation", () => c.BossLife.CastTexture, v => c.BossLife.CastTexture = v);
         Add("Barre de boss", "Puissance", () => c.BossLife.PowerTexture, v => c.BossLife.PowerTexture = v);
         Add("Chronologie des boss", "Barres", () => c.BossBars.Texture, v => c.BossBars.Texture = v);
+        return parts;
+    }
+
+    private List<Part> BackParts()
+    {
+        var c = Config;
+        var parts = new List<Part>();
+        void Add(string module, string name, Func<Vector4> get, Action<Vector4> set, string id = "") => parts.Add(new Part(module, name, () => Tone(get()), v => set(Tone(v)), false, id));
+
+        foreach (var bar in plugin.Bars.OrderBy(b => b.JobId))
+            Add("Jauges de job", $"{plugin.Data.JobName(bar.JobId)} : {BarName(bar)}", () => bar.BackColor, v => bar.BackColor = v, bar.Key.ToString());
+        foreach (var (name, timer) in Timers()) Add(name, "Barre", () => timer.BackColor, v => timer.BackColor = v);
+        // Style sombre : il a son propre fond.
+        foreach (var (name, frame) in AllFrames())
+            if (frame.ColorMode == FrameColor.Dark) Add(name, "Vie, mana et incantation", () => frame.DarkBack, v => frame.DarkBack = v);
+            else Add(name, "Vie, mana et incantation", () => frame.BackColor, v => frame.BackColor = v);
+        for (var i = 0; i < 4; i++)
+        {
+            var block = c.Auras.Block(i);
+            Add("Buffs et débuffs", Overlay.AuraNames[i], () => block.BackColor, v => block.BackColor = v);
+        }
+
+        var plates = c.Nameplates;
+        Add("Nameplates", "Vie", () => plates.BackColor, v => { plates.CastBack ??= plates.BackColor; plates.BackColor = v; });
+        Add("Nameplates", "Incantation", () => plates.CastBack ?? plates.BackColor, v => plates.CastBack = v);
+        Add("Noms", "Vie", () => c.People.BackColor, v => c.People.BackColor = v);
+        Add("Barre d'expérience", "Barre", () => c.ExpBar.BackColor, v => c.ExpBar.BackColor = v);
+        Add("Journal", "Barres", () => c.MeterRowBg, v => c.MeterRowBg = v);
+        Add("Barre de boss", "Vie, incantation et puissance", () => c.BossLife.BackColor, v => c.BossLife.BackColor = v);
+        Add("Chronologie des boss", "Barres", () => c.BossBars.BackColor, v => c.BossBars.BackColor = v);
         return parts;
     }
 

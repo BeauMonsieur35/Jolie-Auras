@@ -479,6 +479,7 @@ public sealed class Config : IPluginConfiguration
     // Page Général : parties cochées pour changer la police ou la texture d'un coup (absente : choix de départ).
     public Dictionary<string, bool> FontPicks { get; set; } = new();
     public Dictionary<string, bool> TexturePicks { get; set; } = new();
+    public Dictionary<string, bool> BackPicks { get; set; } = new(); // pareil, pour le fond des barres
 
     // Police de chaque texte (nom d'une police du jeu, ou « Expressway »), et fichier d'Expressway si elle n'est pas dans les polices de Windows.
     public string CooldownFont { get; set; } = "TrumpGothic";

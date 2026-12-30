@@ -127,6 +127,7 @@ public sealed partial class SettingsWindow
         Ui.Split();
         DrawGlobalFont();
         DrawGlobalTexture();
+        DrawGlobalBack();
         Ui.Card("Boutons de la mini-carte");
         Tog("Réglages", Config.ShowButton, v => Config.ShowButton = v, "Le bouton Jolie-Auras.");
         Tog("Jobs", Config.ShowJobButton, v => Config.ShowJobButton = v, "Ouvre le panneau des jobs.");
