@@ -388,7 +388,7 @@ public sealed class Config : IPluginConfiguration
     public bool MeterHidden { get; set; }
     // Panneau des jobs affiché (bouton de la mini-carte, croix de la fenêtre ou /ja jobs).
     public bool JobPanel { get; set; }
-    // Job au hasard (point d'interrogation du panneau) : jobs jamais tirés, et niveaux acceptés.
+    // Job au hasard (dé magique du panneau) : jobs jamais tirés, et niveaux acceptés.
     public bool JobRoll { get; set; } = true;
     public List<uint> JobRollSkip { get; set; } = new();
     public int JobRollMin { get; set; } = 1;

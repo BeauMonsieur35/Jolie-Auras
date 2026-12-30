@@ -198,10 +198,10 @@ public sealed partial class SettingsWindow
         Ui.EndCard();
     }
 
-    // Ce que le point d'interrogation du panneau des jobs peut tirer.
+    // Ce que le dé magique du panneau des jobs peut tirer.
     private void DrawJobRoll()
     {
-        if (TogCard("Job au hasard", Config.JobRoll, v => Config.JobRoll = v, "Le point d'interrogation du panneau des jobs : un clic te met un job au hasard. Le job actuel et ceux sans équipement ne sont jamais tirés."))
+        if (TogCard("Job au hasard", Config.JobRoll, v => Config.JobRoll = v, "Le dé magique du panneau des jobs : un clic te met un job au hasard. Le job actuel et ceux sans équipement ne sont jamais tirés."))
         {
             Num("Niveau minimum", Config.JobRollMin, 1, 100, v => (Config.JobRollMin, Config.JobRollMax) = (v, Math.Max(v, Config.JobRollMax)));
             Num("Niveau maximum", Config.JobRollMax, 1, 100, v => (Config.JobRollMin, Config.JobRollMax) = (Math.Min(v, Config.JobRollMin), v));

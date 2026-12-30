@@ -432,10 +432,10 @@ public sealed unsafe class JobPanel : IDisposable
         .Where(j => j.Id != current && !Config.JobRollSkip.Contains(j.Id) && LevelOf(j) is var level && level >= Config.JobRollMin && level <= Config.JobRollMax && Ready(j))
         .ToList();
 
-    // Le point d'interrogation, en bas à droite (la ligne des mages est plus courte) : clic, un job au hasard ; clic droit, ses réglages.
+    // Le dé magique, en bas à droite (la ligne des mages est plus courte) : clic, un job au hasard ; clic droit, ses réglages.
     private void DrawRoll(Vector2 at, Vector2 size, uint current)
     {
-        if (SettingsWindow.Mog("hasard") is not { } image) return;
+        if (SettingsWindow.Mog("de") is not { } image) return;
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.SetCursorScreenPos(at);
         var pressed = ImGui.InvisibleButton("##jobhasard", size);
