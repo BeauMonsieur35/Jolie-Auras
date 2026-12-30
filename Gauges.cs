@@ -42,10 +42,12 @@ public static class Gauges
     // Cartouches au-delà du maximum normal : seul Cartouche de sang en donne (son effet dure 30 s).
     private const string ExtraAmmo = "gnb.extra";
 
-    // Maximum réel selon le niveau (synchronisation comprise) : Pistosabreur, 2 cartouches avant le niveau 88.
+    // Maximum réel selon le niveau (synchronisation comprise) : Pistosabreur, 2 cartouches avant le niveau 88 ;
+    // Rôdeur vipère, 2 Âmes ophidiennes avant le 88, et 4 charges de Réminiscence avant le 96.
     public static float MaxFor(GaugeDef def, int level) => def.Id switch
     {
-        "gnb.ammo" or ExtraAmmo => level >= 88 ? 3 : 2,
+        "gnb.ammo" or ExtraAmmo or "vpr.coil" => level >= 88 ? 3 : 2,
+        "vpr.tribute" => level >= 96 ? 5 : 4,
         _ => def.CellLevels is { } levels ? Math.Max(1, levels.Count(l => level >= l)) : def.Max,
     };
 
