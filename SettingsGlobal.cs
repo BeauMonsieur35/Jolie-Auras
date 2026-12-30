@@ -253,6 +253,11 @@ public sealed partial class SettingsWindow
         Add("Journal", "Temps de combat", () => c.MeterTimeFont, v => c.MeterTimeFont = v);
         if (!c.MeterMenuLikeBars) Text("Journal", "Menus", c.MeterMenuText);
         Add("Textes flottants", "Dégâts et soins", () => c.FlyFont.Length > 0 ? c.FlyFont : Fonts.Expressway, v => c.FlyFont = v);
+        Text("Barre de boss", "Nom", c.BossLife.Name);
+        Text("Barre de boss", "Texte 1", c.BossLife.Left);
+        Text("Barre de boss", "Texte 2", c.BossLife.Right);
+        Text("Barre de boss", "Nom du sort", c.BossLife.CastName);
+        Text("Barre de boss", "Temps d'incantation", c.BossLife.CastTime);
         Text("Chronologie des boss", "Nom", c.BossBars.Name);
         Text("Chronologie des boss", "Temps", c.BossBars.Time);
         Add("Infobulle", "Texte", () => c.TipFont, v => c.TipFont = v, true);
@@ -286,6 +291,8 @@ public sealed partial class SettingsWindow
         Add("Noms", "Vie", () => c.People.Texture, v => c.People.Texture = v);
         Add("Barre d'expérience", "Barre", () => c.ExpBar.Texture, v => c.ExpBar.Texture = v);
         Add("Journal", "Barres", () => c.MeterTexture, v => c.MeterTexture = v);
+        Add("Barre de boss", "Vie", () => c.BossLife.Texture, v => c.BossLife.Texture = v);
+        Add("Barre de boss", "Incantation", () => c.BossLife.CastTexture, v => c.BossLife.CastTexture = v);
         Add("Chronologie des boss", "Barres", () => c.BossBars.Texture, v => c.BossBars.Texture = v);
         return parts;
     }

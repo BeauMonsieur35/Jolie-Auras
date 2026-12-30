@@ -186,6 +186,8 @@ public sealed partial class Overlay
                 return new Piece(Whole((ReadyPlace(ready), ReadySize(ready))), ReadyPlace(ready), p => ready.Position = p);
             case "experience" when Config.ExpBar is { Enabled: true, Position: { } spot } exp:
                 return new Piece(Whole((spot, ExpSize(exp))), spot, p => exp.Position = p);
+            case "barreboss" when Config.BossLife is { Enabled: true, Position: { } low } life:
+                return new Piece(Whole((low, BossLifeSize(life))), low, p => life.Position = p);
             case "inimitie" when Config.EnemyList is { Enabled: true } foes:
                 return new Piece(Whole((foes.Position, new Vector2(foes.Width, foes.Height) * scale)), foes.Position, p => foes.Position = p);
             case "cooldowns" when Config.Cooldowns is { Enabled: true } tracker && cdBlock.X > 0:
@@ -240,6 +242,7 @@ public sealed partial class Overlay
         if (Config.EnemyList.Enabled) list.Add(("inimitie", "Liste d'inimitié"));
         if (Config.Cooldowns is { Enabled: true, Anchored: false }) list.Add(("cooldowns", "Tracker libre"));
         list.Add(("rappels", "Rappels"));
+        if (Config.BossLife.Enabled) list.Add(("barreboss", "Barre de boss"));
         if (Config.BossBars.Enabled) list.Add(("boss", "Chronologie des boss"));
         for (var i = 0; i < 4; i++) if (Config.Auras.Enabled && Config.Auras.Block(i) is { Show: true, InFrame: false }) list.Add(("effets" + i, AuraNames[i]));
         if (Config.MeterEnabled) list.Add(("journal", "Journal"));

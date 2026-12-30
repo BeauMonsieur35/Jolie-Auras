@@ -280,6 +280,7 @@ public sealed class Config : IPluginConfiguration
     public SelfGlowConfig SelfGlow { get; set; } = new();
     public DodgeSoundConfig DodgeSound { get; set; } = new();
     public ExpBarConfig ExpBar { get; set; } = new();
+    public BossLifeConfig BossLife { get; set; } = new();
     public EnemyListConfig EnemyList { get; set; } = new();
     public PeopleConfig People { get; set; } = new();
     public CastBarConfig CastBar { get; set; } = new();

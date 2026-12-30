@@ -47,6 +47,7 @@ public sealed partial class Overlay
         StartBoss();
         MeterClient.HealSeen += OnHealSeen;
         StartNameplates();
+        arena.Listen();
         StartHoverCast();
     }
 
@@ -64,6 +65,7 @@ public sealed partial class Overlay
         StopBoss();
         MeterClient.HealSeen -= OnHealSeen;
         StopNameplates();
+        arena.Dispose();
         castHook?.Dispose();
         MouseOver(nint.Zero);
     }
@@ -219,6 +221,7 @@ public sealed partial class Overlay
 
         DrawGcdBar(player, covers, Away("GCD"));
         DrawBoss(covers);
+        DrawBossLife(player, covers);
         if (!Away("Barre d'expérience")) DrawExpBar(player.ClassJob.RowId, covers);
         if (!Away("Buffs et débuffs")) DrawAuras(player, target, covers);
         DrawMessagePlaces();
