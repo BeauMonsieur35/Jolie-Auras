@@ -3,7 +3,7 @@ using Dalamud.Bindings.ImGui;
 
 namespace JolieAuras;
 
-// Pages de l'interface : rappels, carte et quêtes, curseur, barres du jeu, général, profils.
+// Pages de l'interface : rappels, quêtes, panneau de job, curseur, barres du jeu, général, profils.
 public sealed partial class SettingsWindow
 {
     private void DrawReminderPage()
@@ -20,19 +20,9 @@ public sealed partial class SettingsWindow
         Ui.Join();
     }
 
-    private void DrawMapPage()
+    private void DrawQuestPage()
     {
         Ui.Split();
-        Ui.Card("Boutons de la mini-carte");
-        Tog("Réglages", Config.ShowButton, v => Config.ShowButton = v, "Le bouton Jolie-Auras.");
-        Tog("Jobs", Config.ShowJobButton, v => Config.ShowJobButton = v, "Ouvre le panneau des jobs.");
-        Num("Taille", Config.MapButtonSize, 16, 64, v => Config.MapButtonSize = v);
-        Num("Décalage X", Config.MapButtonX, -300, 100, v => Config.MapButtonX = v);
-        Num("Décalage Y", -Config.MapButtonY, -100, 300, v => Config.MapButtonY = -v);
-        // Le bouton des jobs reste accroché à celui de JolieAuras : seul son côté se choisit.
-        Pick("Côté des jobs", new[] { "À gauche", "À droite", "En haut", "En bas" }, Config.JobButtonSide, v => Config.JobButtonSide = v, "Son côté par rapport au bouton des réglages.");
-        Ui.EndCard();
-
         if (TogCard("Téléportation des quêtes", Config.QuestTeleport, v => Config.QuestTeleport = v, "Bouton à côté des quêtes suivies."))
         {
             Num("Taille", Config.QuestTeleportSize, 12, 48, v => Config.QuestTeleportSize = v);
@@ -133,6 +123,15 @@ public sealed partial class SettingsWindow
         Ui.Split();
         DrawGlobalFont();
         DrawGlobalTexture();
+        Ui.Card("Boutons de la mini-carte");
+        Tog("Réglages", Config.ShowButton, v => Config.ShowButton = v, "Le bouton Jolie-Auras.");
+        Tog("Jobs", Config.ShowJobButton, v => Config.ShowJobButton = v, "Ouvre le panneau des jobs.");
+        Num("Taille", Config.MapButtonSize, 16, 64, v => Config.MapButtonSize = v);
+        Num("Décalage X", Config.MapButtonX, -300, 100, v => Config.MapButtonX = v);
+        Num("Décalage Y", -Config.MapButtonY, -100, 300, v => Config.MapButtonY = -v);
+        // Le bouton des jobs reste accroché à celui de JolieAuras : seul son côté se choisit.
+        Pick("Côté des jobs", new[] { "À gauche", "À droite", "En haut", "En bas" }, Config.JobButtonSide, v => Config.JobButtonSide = v, "Son côté par rapport au bouton des réglages.");
+        Ui.EndCard();
         Ui.Card("Icônes et barres");
         Tog("Sous les fenêtres du jeu", Config.AvoidWindows, v => Config.AvoidWindows = v, "Tous les modules s'effacent tant qu'une fenêtre ou un menu du jeu (inventaire, carte...) les recouvre.");
         Ui.EndCard();
@@ -152,10 +151,6 @@ public sealed partial class SettingsWindow
         if (Ui.Swatch(ref strip, "lisere")) { Config.StripColor = strip; touched = true; }
         Ui.EndRow();
         Ui.EndCard();
-        Ui.Card("Panneau des jobs");
-        Edge("Contour du texte", Config.JobOutline, v => Config.JobOutline = v, Config.JobOutlineWidth, 4, v => Config.JobOutlineWidth = v, Config.JobOutlineColor, v => Config.JobOutlineColor = v);
-        Ui.EndCard();
-        DrawJobRoll();
         Ui.SecondColumn();
         if (TogCard("Infobulle", Config.Tooltips, v => Config.Tooltips = v, "Au survol des icônes : nom, recharge, coût, portée et description. Celle du jeu ne s'affiche plus."))
         {
@@ -206,7 +201,7 @@ public sealed partial class SettingsWindow
     // Ce que le point d'interrogation du panneau des jobs peut tirer.
     private void DrawJobRoll()
     {
-        if (TogCard(JobRollCard, Config.JobRoll, v => Config.JobRoll = v, "Le point d'interrogation du panneau des jobs : un clic te met un job au hasard. Le job actuel et ceux sans équipement ne sont jamais tirés."))
+        if (TogCard("Job au hasard", Config.JobRoll, v => Config.JobRoll = v, "Le point d'interrogation du panneau des jobs : un clic te met un job au hasard. Le job actuel et ceux sans équipement ne sont jamais tirés."))
         {
             Num("Niveau minimum", Config.JobRollMin, 1, 100, v => (Config.JobRollMin, Config.JobRollMax) = (v, Math.Max(v, Config.JobRollMax)));
             Num("Niveau maximum", Config.JobRollMax, 1, 100, v => (Config.JobRollMin, Config.JobRollMax) = (Math.Min(v, Config.JobRollMin), v));
@@ -233,14 +228,9 @@ public sealed partial class SettingsWindow
         Ui.EndCard();
     }
 
-    private const string JobRollCard = "Job au hasard";
+    private const string JobPage = "Panneau de job";
 
-    public void OpenJobRoll()
-    {
-        Show("Général", -1);
-        scrollTop = false;
-        Ui.ShowPlace(new Ui.Place(JobRollCard, "Général", 0, string.Empty));
-    }
+    public void OpenJobRoll() => Show(JobPage, -1);
 
     private void DrawProfilePage()
     {

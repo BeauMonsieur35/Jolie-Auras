@@ -247,7 +247,7 @@ public sealed partial class SettingsWindow
         Text("Noms", "Titre", c.People.Title);
         Text("Barre d'expérience", "Texte de gauche", c.ExpBar.Left);
         Text("Barre d'expérience", "Texte de droite", c.ExpBar.Right);
-        Text("Carte et quêtes", "Liste des ALÉA", c.FateText);
+        Text("Quêtes", "Liste des ALÉA", c.FateText);
         Add("Journal", "Barres", () => c.MeterFont, v => c.MeterFont = v);
         Add("Journal", "Titre", () => c.MeterTitleFont, v => c.MeterTitleFont = v);
         Add("Journal", "Temps de combat", () => c.MeterTimeFont, v => c.MeterTimeFont = v);

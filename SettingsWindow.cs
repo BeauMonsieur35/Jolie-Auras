@@ -102,7 +102,7 @@ public sealed partial class SettingsWindow
             "boss" => ("Chronologie des boss", 0),
             "rappels" => ("Rappels", -1),
             "journal" => ("Journal", -1),
-            "aleas" => ("Carte et quêtes", -1),
+            "aleas" => ("Quêtes", -1),
             _ => null,
         };
     }
