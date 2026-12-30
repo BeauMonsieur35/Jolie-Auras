@@ -1149,6 +1149,8 @@ public sealed partial class Overlay
         var radius = Math.Clamp(Config.CursorRingSize, 16, 96) * ImGuiHelpers.GlobalScale / 2;
         var thick = Math.Max(2f, radius * 0.16f);
         var center = ringPos + new Vector2(Config.CursorRingDx, Config.CursorRingDy) * ImGuiHelpers.GlobalScale;
+        // Jamais par-dessus la fenêtre de Jolie-Miroir.
+        if (OnMirror(center, radius * 1.5f)) return;
         var draw = ImGui.GetForegroundDrawList();
         var start = -MathF.PI / 2;
         // Cercle neutre (ombre fine puis couleur « sans cible »), le cristal au nord porte la couleur de la position.
@@ -1437,8 +1439,31 @@ public sealed partial class Overlay
     }
 
     // Infobulle JolieAuras, testée à la position de la souris : la fenêtre verrouillée laisse passer les clics.
+    // Souris sur une vraie fenêtre : les icônes qui sont derrière ne montrent pas leur infobulle.
+    private static unsafe bool UnderWindow()
+    {
+        var over = ImGui.GetCurrentContext().HoveredWindow;
+        return over.Handle != null && over.RootWindow.Handle != null && (over.RootWindow.Flags & ImGuiWindowFlags.NoBackground) == 0;
+    }
+
+    private static unsafe bool OnMirror(Vector2 at, float around)
+    {
+        ref var windows = ref ImGui.GetCurrentContext().Windows;
+        for (var i = 0; i < windows.Size; i++)
+        {
+            var window = windows[i];
+            if (!window.WasActive || window.RootWindow.Handle != window.Handle) continue;
+            if (System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpanFromNullTerminated(window.Name).IndexOf("###joliemiroirgrand"u8) < 0) continue;
+            var (min, max) = (window.Pos - new Vector2(around), window.Pos + window.Size + new Vector2(around));
+            return at.X > min.X && at.Y > min.Y && at.X < max.X && at.Y < max.Y;
+        }
+
+        return false;
+    }
+
     private void Tooltip(Slot slot, Vector2 at, Vector2 size)
     {
+        if (UnderWindow()) return;
         var mouse = ImGui.GetMousePos();
         if (mouse.X < at.X || mouse.Y < at.Y || mouse.X >= at.X + size.X || mouse.Y >= at.Y + size.Y) return;
 

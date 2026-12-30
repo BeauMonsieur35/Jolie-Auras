@@ -389,6 +389,7 @@ public sealed partial class Overlay
 
     private void AuraTooltip(Aura aura)
     {
+        if (UnderWindow()) return;
         if (AuraInfo(aura.Id) is not { } info) return;
         TipCard(info.Icon, true, info.Name, $"{(info.Harmful ? "Débuff" : "Buff")}, ID : {aura.Id}", Array.Empty<(string, string)>(), info.Description);
     }
