@@ -96,7 +96,7 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         var config = PluginInterface.GetPluginConfig() as Config ?? ImportOldConfig();
         var fresh = config == null;
-        config ??= new Config { Version = 5 };
+        config ??= new Config { Version = 6 };
 
         if (!fresh && config.Version < 2)
         {
@@ -119,7 +119,7 @@ public sealed partial class Plugin : IDalamudPlugin
         // Potion : l'ancienne surbrillance bleue, mise d'office, prend la couleur du jeu.
         foreach (var act in config.Potion?.Entries.SelectMany(e => e.Rules).SelectMany(r => r.Then) ?? Enumerable.Empty<IconAct>())
             if (act.Type == ActType.Glow && act.Color == new System.Numerics.Vector4(0.35f, 0.8f, 1f, 1f)) act.Color = System.Numerics.Vector4.One;
-        // Cyan d'origine de la version 0.28.126, jamais choisi à la main : il redevient jaune.
+        // Cyan d'origine de la version 0.28.126, jamais choisi à la main : il prend la couleur du plugin.
         if (config.StripColor == new System.Numerics.Vector4(0.15f, 0.82f, 0.93f, 1f)) config.StripColor = Ui.StripDefault;
         if (config.Version < 4)
         {
@@ -141,7 +141,10 @@ public sealed partial class Plugin : IDalamudPlugin
         // Une barre se place dans « Position » : celles qui utilisaient « Attacher à » restent où elles sont.
         foreach (var id in config.Links?.Keys.Where(k => k.StartsWith("b:")).ToList() ?? new()) config.Links!.Remove(id);
 
-        config.Version = 5;
+        // Le plugin passe du jaune au rose, une seule fois : une autre couleur choisie à la main est gardée.
+        if (config.Version < 6 && config.StripColor is { X: > 0.99f, Y: > 0.69f and < 0.77f, Z: < 0.13f }) config.StripColor = Ui.StripDefault;
+
+        config.Version = 6;
         PluginInterface.SavePluginConfig(config);
         return config;
     }

@@ -18,7 +18,7 @@ public static class TooltipText
     public static readonly Vector4 Number = new(1f, 0.97f, 0.7f, 1f);
     private static readonly Vector4 Normal = Ui.Cream;
     // Toujours jaune : ne suit pas la couleur du liseré.
-    private static readonly Vector4 Title = Ui.StripDefault;
+    private static readonly Vector4 Title = new(1f, 0.76f, 0.12f, 1f);
 
     // Une ligne : une phrase (Label vide), ou un nom à gauche et sa valeur à droite.
     public readonly record struct Line(string Label, string Text, Vector4 Color);
