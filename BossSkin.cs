@@ -25,6 +25,7 @@ public sealed partial class Overlay
         draw.AddRectFilled(min, max, ImGui.GetColorU32(c.BackColor));
         if (c.ShowTrail && trail > life) BossFill(c.Texture, c.Relief, min, max, trail, c.TrailColor);
         BossFill(c.Texture, c.Relief, min, max, life, c.Color);
+        Bordered(c.Border, c.BorderWidth, c.BorderColor, ref min, ref max, scale);
         Vector2 left = new(min.X, (min.Y + max.Y) / 2), right = new(max.X, left.Y);
         switch (c.Style)
         {
@@ -50,6 +51,15 @@ public sealed partial class Overlay
         }
     }
 
+    // Bordure autour de la barre, pas dessus : même très fine, elle garde sa hauteur. Les ornements s'écartent d'autant.
+    private static void Bordered(bool on, int width, Vector4 color, ref Vector2 min, ref Vector2 max, float scale)
+    {
+        if (!on || width <= 0) return;
+        var wide = new Vector2(MathF.Max(1, MathF.Round(width * scale)));
+        (min, max) = (min - wide, max + wide);
+        PlateBorder(min, max, wide.X, color);
+    }
+
     // La couronne prend la place du nom : il monte au-dessus d'elle.
     private static float CrownLift(BossLifeConfig c, float height, float scale) =>
         c is { Style: BossStyle.Crown, Tips: true, NameAlign: Align.Center } && c.Name.Y < 0 ? MathF.Max(0, Snap(CrownTop * BossPart(c, height) - 6 * scale)) : 0;
@@ -64,12 +74,13 @@ public sealed partial class Overlay
         if (c.Style == BossStyle.Thread)
         {
             // Très fine, sous ses textes.
-            min.Y = max.Y + MathF.Max(1, MathF.Round(scale));
+            min.Y = max.Y + MathF.Max(1, MathF.Round(scale)) + (c.CastBorder ? MathF.Round(c.CastBorderWidth * scale) : 0);
             max.Y = min.Y + MathF.Max(2, MathF.Round(tall * 0.28f));
         }
 
         draw.AddRectFilled(min, max, ImGui.GetColorU32(c.BackColor));
         BossFill(c.CastTexture, c.Relief, min, max, part, color);
+        Bordered(c.CastBorder, c.CastBorderWidth, c.CastBorderColor, ref min, ref max, scale);
         var tip = tall / 18 * Math.Clamp(c.TipSize, 30, 300) / 100f;
         Vector2 left = new(min.X, (min.Y + max.Y) / 2), right = new(max.X, left.Y);
         switch (c.Style)

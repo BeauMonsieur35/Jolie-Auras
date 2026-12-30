@@ -16,15 +16,15 @@ public enum BossStyle { Classic, Crown, Thread }
 public sealed class BossLifeConfig
 {
     public bool Enabled { get; set; }
-    public BossStyle Style { get; set; }
+    public BossStyle Style { get; set; } = BossStyle.Thread;
     public bool HidePlate { get; set; } = true; // la nameplate du boss, tant que sa barre est là
     // Nulle : placée au premier affichage.
     public Vector2? Position { get; set; }
-    public int Width { get; set; } = 840;
-    public int Height { get; set; } = 16;
+    public int Width { get; set; } = 1000;
+    public int Height { get; set; } = 25;
     public int Alpha { get; set; } = 100;
     public int Most { get; set; } = 3;     // barres affichées en même temps
-    public int Step { get; set; } = 90;    // d'une barre à l'autre
+    public int Step { get; set; } = 40;    // d'une barre à l'autre
 
     public string Texture { get; set; } = string.Empty;
     public bool Relief { get; set; } = true; // plus clair en haut, plus sombre en bas ; sans texture seulement
@@ -32,6 +32,10 @@ public sealed class BossLifeConfig
     public bool ShowTrail { get; set; } = true;
     public Vector4 TrailColor { get; set; } = new(0.84f, 0.68f, 0.27f, 1f);
     public Vector4 BackColor { get; set; } = new(0.05f, 0.04f, 0.035f, 0.87f);
+
+    public bool Border { get; set; } = true;
+    public int BorderWidth { get; set; } = 1;
+    public Vector4 BorderColor { get; set; } = new(0, 0, 0, 1);
 
     public bool Frame { get; set; } = true;
     public Vector4 FrameColor { get; set; } = new(0.78f, 0.66f, 0.4f, 1f);
@@ -42,31 +46,49 @@ public sealed class BossLifeConfig
     public bool ShowName { get; set; } = true;
     public string NameTag { get; set; } = "[nom]";
     public Align NameAlign { get; set; } = Align.Center;
-    public CdText Name { get; set; } = new() { Font = Fonts.Expressway, Points = 26, Y = -28, Color = new Vector4(0.97f, 0.94f, 0.86f, 1f) };
+    public CdText Name { get; set; } = new() { Font = Fonts.Expressway, Points = 32, Y = -28, Color = new Vector4(0.97f, 0.94f, 0.86f, 1f) };
     public bool ShowLeft { get; set; } = true;
     public string LeftTag { get; set; } = "[pourcent:precis]";
     public Align LeftAlign { get; set; } = Align.Start;
-    public CdText Left { get; set; } = new() { Font = Fonts.Expressway, Points = 20, Y = 26 };
+    public CdText Left { get; set; } = new() { Font = Fonts.Expressway, Points = 22, Y = 16 };
     public bool ShowRight { get; set; } = true;
     public string RightTag { get; set; } = "[degats]";
     public Align RightAlign { get; set; } = Align.End;
-    public CdText Right { get; set; } = new() { Font = Fonts.Expressway, Points = 20, Y = 26 };
+    public CdText Right { get; set; } = new() { Font = Fonts.Expressway, Points = 22, Y = 16 };
 
     public bool ShowCast { get; set; } = true;
-    public int CastWidth { get; set; } = 400;
-    public int CastHeight { get; set; } = 18;
-    public int CastY { get; set; } = 13;   // sous la barre de vie
+    public int CastWidth { get; set; } = 775;
+    public int CastHeight { get; set; } = 35;
+    public int CastY { get; set; } = -32;   // sous la barre de vie
     public string CastTexture { get; set; } = string.Empty;
     public Vector4 CastColor { get; set; } = new(0.56f, 0.56f, 0.6f, 1f);
     public Vector4 InterruptColor { get; set; } = new(0.88f, 0.66f, 0.18f, 1f);
+    public bool CastBorder { get; set; } = true;
+    public int CastBorderWidth { get; set; } = 1;
+    public Vector4 CastBorderColor { get; set; } = new(0, 0, 0, 1);
     public bool ShowCastName { get; set; } = true;
     public string CastNameTag { get; set; } = "[sort]";
     public Align CastNameAlign { get; set; } = Align.Start;
-    public CdText CastName { get; set; } = new() { Font = Fonts.Expressway, Points = 17 };
+    public CdText CastName { get; set; } = new() { Font = Fonts.Expressway, Points = 22, Y = 40 };
     public bool ShowCastTime { get; set; } = true;
     public string CastTimeTag { get; set; } = "[temps]";
     public Align CastTimeAlign { get; set; } = Align.End;
-    public CdText CastTime { get; set; } = new() { Font = Fonts.Expressway, Points = 17 };
+    public CdText CastTime { get; set; } = new() { Font = Fonts.Expressway, Points = 22, Y = 40 };
+
+    // Mesures conseillées : très fin et serré pour le Fil d'or, plus haut pour les autres.
+    private sealed record Layout(int Height, int Step, int TextY, int CastWidth, int CastHeight, int CastY, int CastPoints, int CastTextY);
+    private static Layout Advised(BossStyle style) => style == BossStyle.Thread ? new(25, 40, 16, 775, 35, -32, 22, 40) : new(16, 90, 26, 400, 18, 13, 17, 0);
+
+    // Change de style. Les mesures suivent seulement si personne n'y a touché.
+    public void Wear(BossStyle style)
+    {
+        var mine = new Layout(Height, Step, Left.Y, CastWidth, CastHeight, CastY, CastName.Points, CastName.Y);
+        var kept = mine == Advised(Style) && Right.Y == Left.Y && CastTime.Points == CastName.Points && CastTime.Y == CastName.Y;
+        Style = style;
+        if (!kept) return;
+        (Height, Step, var text, CastWidth, CastHeight, CastY, var points, var cast) = Advised(style);
+        (Left.Y, Right.Y, CastName.Points, CastTime.Points, CastName.Y, CastTime.Y) = (text, text, points, points, cast, cast);
+    }
 }
 
 public sealed partial class Overlay
@@ -114,7 +136,7 @@ public sealed partial class Overlay
         var size = BossLifeSize(c);
         if (c.Position is not { } place)
         {
-            c.Position = place = new Vector2((viewport.Size.X - size.X) / 2, MathF.Round(viewport.Size.Y * 0.72f));
+            c.Position = place = new Vector2((viewport.Size.X - size.X) / 2, MathF.Round(viewport.Size.Y * 0.16f));
             plugin.Save();
         }
 
@@ -341,7 +363,7 @@ public sealed partial class SettingsWindow
         if (tab == 0)
         {
             Ui.Card("Barre", "S'affiche seulement en combat contre un boss : donjon, défi, raid ou combat de quête.\nDéverrouille pour voir un exemple et la déplacer à la souris.");
-            Seg("Style", new[] { "Classique", "Couronne", "Fil d'or" }, (int)c.Style, v => c.Style = (BossStyle)v, "Couronne : cadre doré, une couronne au milieu.\nFil d'or : une barre très fine entre deux filets.\nL'incantation est assortie. Tes couleurs, tes textes et la place restent les mêmes.");
+            Seg("Style", new[] { "Classique", "Couronne", "Fil d'or" }, (int)c.Style, v => c.Wear((BossStyle)v), "Couronne : cadre doré, une couronne au milieu.\nFil d'or : une barre très fine entre deux filets.\nL'incantation est assortie, et tes couleurs restent les mêmes. Si tu n'as pas changé les tailles, elles s'adaptent au style.");
             Num("Largeur", c.Width, 100, 3000, v => c.Width = v);
             Num("Hauteur", c.Height, 4, 80, v => c.Height = v);
             Num("Opacité", c.Alpha, 10, 100, v => c.Alpha = v, format: "%d %%");
@@ -357,6 +379,7 @@ public sealed partial class SettingsWindow
             Tog("Cacher celle du boss", c.HidePlate, v => c.HidePlate = v, "Tant que sa barre est affichée. Celles des renforts restent.");
             Ui.EndCard();
             Ui.Card("Ornements");
+            Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
             TogTint("Cadre", c.Frame, v => c.Frame = v, c.FrameColor, v => c.FrameColor = v);
             TogTint("Pointes", c.Tips, v => c.Tips = v, c.GemColor, v => c.GemColor = v, "La couleur est celle des pierres. Le reste suit le cadre.\nStyle Couronne : la couronne aussi.\nStyle Fil d'or : des losanges, sans pierre.");
             Num("Taille des pointes", c.TipSize, 30, 300, v => c.TipSize = v, format: "%d %%");
@@ -383,6 +406,7 @@ public sealed partial class SettingsWindow
                 One("Couleur", c.CastColor, v => c.CastColor = v);
                 One("À interrompre", c.InterruptColor, v => c.InterruptColor = v);
                 Texture(c.CastTexture, v => c.CastTexture = v);
+                Edge("Bordure", c.CastBorder, v => c.CastBorder = v, c.CastBorderWidth, 6, v => c.CastBorderWidth = v, c.CastBorderColor, v => c.CastBorderColor = v);
             }
 
             Ui.EndCard();
