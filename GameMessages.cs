@@ -144,7 +144,7 @@ public sealed partial class SettingsWindow
     {
         var c = Config.Messages;
         Ui.Split();
-        MessageCard("Annonces", "« Fermeture de l'arène dans… » les autres annonces du jeu, et les défis du carnet.\nDéverrouille pour les déplacer à la souris.", c.Notice);
+        MessageCard("Annonces", "« Fermeture de l'arène dans… », les autres annonces du jeu, et les défis du carnet.\nDéverrouille pour les déplacer à la souris.", c.Notice);
         Ui.SecondColumn();
         MessageCard("Conseils", "Les conseils affichés pendant certains combats.\nDéverrouille pour les déplacer à la souris.", c.Hint);
         Ui.Join();
