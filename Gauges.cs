@@ -91,11 +91,13 @@ public static class Gauges
         Count("nin.kazematoi", NIN, "Kazematoi", 5, g => g.Get<NINGauge>().Kazematoi),
         Gauge("sam.kenki", SAM, "Kenki", g => g.Get<SAMGauge>().Kenki),
         Count("sam.meditation", SAM, "Méditation", 3, g => g.Get<SAMGauge>().MeditationStacks),
-        Count("sam.sen", SAM, "Sen", 3, g =>
+        Count("sam.sen", SAM, "Sen", 3, g => Sens(g).Count(held => held)) with
         {
-            var gauge = g.Get<SAMGauge>();
-            return (gauge.HasSetsu ? 1 : 0) + (gauge.HasGetsu ? 1 : 0) + (gauge.HasKa ? 1 : 0);
-        }),
+            Cells = Sens,
+            CellNames = new[] { "Getsu", "Ka", "Setsu" },
+            CellLevels = new[] { 30, 40, 50 },
+            CellColors = new Vector4[] { new(0.30f, 0.52f, 0.96f, 1), new(0.92f, 0.32f, 0.42f, 1), new(0.86f, 0.94f, 1f, 1) },
+        },
         Gauge("rpr.soul", RPR, "Jauge d'âme", g => g.Get<RPRGauge>().Soul),
         Gauge("rpr.shroud", RPR, "Jauge de l'ombre", g => g.Get<RPRGauge>().Shroud),
         Count("rpr.lemure", RPR, "Lemure", 5, g => g.Get<RPRGauge>().LemureShroud),
@@ -142,6 +144,20 @@ public static class Gauges
             CellColors = new Vector4[] { new(0.85f, 0.32f, 0.27f, 1), new(0.70f, 0.78f, 0.25f, 1), new(0.58f, 0.42f, 0.90f, 1) },
         },
     };
+
+    // Samouraï : lune (Gekko), fleur (Kasha), neige (Yukikaze).
+    private static bool[] Sens(IJobGauges gauges)
+    {
+        var gauge = gauges.Get<SAMGauge>();
+        return new[] { gauge.HasGetsu, gauge.HasKa, gauge.HasSetsu };
+    }
+
+    // Barre de Sen d'avant, d'une seule couleur : chaque case prend celle de son Sen. Une seule fois.
+    public static void PaintSens(TrackerBar bar)
+    {
+        if (bar.Source != BarSource.Gauge || bar.GaugeId != "sam.sen" || bar.SegmentColorsOn || Find(bar.GaugeId)?.CellColors is not { } colors) return;
+        (bar.SegmentColorsOn, bar.SegmentColors) = (true, colors.ToList());
+    }
 
     // Pictomancien : marteau, animal, paysage.
     private static bool[] Canvases(IJobGauges gauges)

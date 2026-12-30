@@ -59,7 +59,7 @@ public sealed partial class Plugin : IDalamudPlugin
     public Plugin()
     {
         Config = LoadConfig();
-        foreach (var bar in Config.Profiles.SelectMany(p => p.Bars)) Gauges.SortCanvases(bar);
+        foreach (var bar in Config.Profiles.SelectMany(p => p.Bars)) { Gauges.SortCanvases(bar); Gauges.PaintSens(bar); }
         messages = new GameMessages(() => Config);
         selfGlow = new SelfGlow(() => Config.SelfGlow);
         dodgeSound = new DodgeSound(() => Config.DodgeSound);
