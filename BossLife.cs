@@ -11,9 +11,12 @@ using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 namespace JolieAuras;
 
 // Barre de vie des boss, façon Dark Souls : grande barre ornée, vie perdue en jaune avant de fondre, derniers dégâts en chiffres.
+public enum BossStyle { Classic, Crown, Thread }
+
 public sealed class BossLifeConfig
 {
     public bool Enabled { get; set; }
+    public BossStyle Style { get; set; }
     public bool HidePlate { get; set; } = true; // la nameplate du boss, tant que sa barre est là
     // Nulle : placée au premier affichage.
     public Vector2? Position { get; set; }
@@ -255,22 +258,15 @@ public sealed partial class Overlay
         var life = Math.Clamp(boss.Hp / MathF.Max(1, boss.MaxHp), 0, 1);
         if (Shared.Smooth && boss.Id != 1) life = Glide(c, boss.Id, 0, life);
 
-        draw.AddRectFilled(min, max, ImGui.GetColorU32(c.BackColor));
-        if (c.ShowTrail && boss.Trail > life) BossFill(c.Texture, c.Relief, min, max, boss.Trail, c.TrailColor);
-        BossFill(c.Texture, c.Relief, min, max, life, c.Color);
-        if (c.Frame) BossFrame(min, max, c.FrameColor, scale);
-        if (c.Tips)
-        {
-            var part = size.Y / 16 * Math.Clamp(c.TipSize, 30, 300) / 100f;
-            BossTip(draw, new Vector2(min.X, (min.Y + max.Y) / 2), -1, part, c, scale);
-            BossTip(draw, new Vector2(max.X, (min.Y + max.Y) / 2), 1, part, c, scale);
-        }
+        BossSkin(draw, c, min, max, life, boss.Trail, scale);
 
         var source = new TagSource(boss.Object, boss.Name, false, boss.Level, 0, boss.Hp, boss.MaxHp, 0, 0, boss.Shield, boss.Distance, false, boss.Cast, string.Empty, string.Empty);
         var pad = 4 * scale;
         // Les dégâts s'effacent deux secondes après le dernier coup.
         var fresh = (float)Math.Clamp(2.5 - (time - boss.LostAt), 0, 1);
-        Text(c.ShowName, c.Name, c.NameTag, c.NameAlign);
+        // La couronne prend la place du nom : il monte au-dessus d'elle.
+        var lift = c is { Style: BossStyle.Crown, Tips: true, NameAlign: Align.Center } && c.Name.Y < 0 ? Snap(CrownTop * BossPart(c, size.Y) - 6 * scale) : 0;
+        Text(c.ShowName, c.Name, c.NameTag, c.NameAlign, MathF.Max(0, lift));
         Text(c.ShowLeft, c.Left, c.LeftTag, c.LeftAlign);
         Text(c.ShowRight, c.Right, c.RightTag, c.RightAlign);
 
@@ -282,7 +278,7 @@ public sealed partial class Overlay
         if (c.Frame) BossFrame(from, from + box, c.FrameColor with { W = c.FrameColor.W * 0.6f }, scale, false);
         CastTexts(source, c.CastNameTag, c.CastTimeTag, from, box, 6 * scale, 1, c.ShowCastName ? c.CastName : null, c.CastNameAlign, c.ShowCastTime ? c.CastTime : null, c.CastTimeAlign);
 
-        void Text(bool on, CdText style, string tag, Align align)
+        void Text(bool on, CdText style, string tag, Align align, float up = 0)
         {
             if (!on) return;
             var hits = tag.Contains("[degats]");
@@ -292,7 +288,7 @@ public sealed partial class Overlay
             // Seul, il s'efface en douceur.
             if (hits && tag.Trim() == "[degats]") ImGui.PushStyleVar(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * fresh);
             else hits = false;
-            PlateText(style, text, min, size, pad, align, 1, style.Color);
+            PlateText(style, text, min - new Vector2(0, up), size, pad, align, 1, style.Color);
             if (hits) ImGui.PopStyleVar();
         }
     }
@@ -347,6 +343,7 @@ public sealed partial class SettingsWindow
         if (tab == 0)
         {
             Ui.Card("Barre", "S'affiche seulement en combat contre un boss : donjon, défi, raid ou combat de quête.\nDéverrouille pour voir un exemple et la déplacer à la souris.");
+            Seg("Style", new[] { "Classique", "Couronne", "Fil d'or" }, (int)c.Style, v => c.Style = (BossStyle)v, "Couronne : cadre doré, une couronne au milieu.\nFil d'or : une barre très fine entre deux filets.\nTes couleurs, tes textes et la place restent les mêmes.");
             Num("Largeur", c.Width, 100, 3000, v => c.Width = v);
             Num("Hauteur", c.Height, 4, 80, v => c.Height = v);
             Num("Opacité", c.Alpha, 10, 100, v => c.Alpha = v, format: "%d %%");
@@ -363,7 +360,7 @@ public sealed partial class SettingsWindow
             Ui.EndCard();
             Ui.Card("Ornements");
             TogTint("Cadre", c.Frame, v => c.Frame = v, c.FrameColor, v => c.FrameColor = v);
-            TogTint("Pointes", c.Tips, v => c.Tips = v, c.GemColor, v => c.GemColor = v, "La couleur est celle de la pierre. Le contour suit le cadre.");
+            TogTint("Pointes", c.Tips, v => c.Tips = v, c.GemColor, v => c.GemColor = v, "La couleur est celle des pierres. Le reste suit le cadre.\nStyle Couronne : la couronne aussi.\nStyle Fil d'or : des losanges, sans pierre.");
             Num("Taille des pointes", c.TipSize, 30, 300, v => c.TipSize = v, format: "%d %%");
             Ui.EndCard();
             Ui.Card("Plusieurs boss", "Une barre chacun, l'une au-dessus de l'autre. En haut de l'écran, elles descendent.");
