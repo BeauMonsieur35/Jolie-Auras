@@ -41,6 +41,8 @@ public sealed partial class Plugin : IDalamudPlugin
     public Config Config { get; }
     public GameData Data { get; }
     public SettingsWindow Settings { get; }
+    private readonly Warmup warmup = new(); // en premier : prépare le code pendant que le reste se charge
+    private bool shown;
     private readonly Overlay overlay;
     private readonly Hotbars hotbars = new();
     private readonly GameMessages messages;
@@ -268,6 +270,8 @@ public sealed partial class Plugin : IDalamudPlugin
 
     private void Draw()
     {
+        if (!warmup.Ready) return;
+        var clock = shown ? null : System.Diagnostics.Stopwatch.StartNew();
         ResolveProfile();
         Ui.StripColor = Config.StripColor;
         Ui.BackColor = Config.WindowColor;
@@ -285,6 +289,9 @@ public sealed partial class Plugin : IDalamudPlugin
         Settings.Draw();
         jobPanel.Draw();
         if (saveAt != 0 && Environment.TickCount64 >= saveAt) Save();
+        if (clock == null) return;
+        shown = true;
+        Log.Information($"Préparé en {warmup.Took} ms, première image en {clock.ElapsedMilliseconds} ms");
     }
 
     public void Dispose()
@@ -294,6 +301,7 @@ public sealed partial class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi -= Open;
         Commands.RemoveHandler(Command);
         Commands.RemoveHandler(ShortCommand);
+        warmup.Dispose();
         FrostInstaller.Stop();
         overlay.Dispose();
         Settings.Dispose();
