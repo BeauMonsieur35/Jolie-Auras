@@ -13,6 +13,15 @@ public sealed partial class GameData
 
     internal static bool IsDanceMove(uint id) => id is >= 15999 and <= 16002;
 
+    // Le pas n'est sur aucune barre : il remplace une action monocible et sa version de zone (description du jeu). Leur touche, connue avant même la danse.
+    public string DanceKey(uint move)
+    {
+        var (single, area) = move switch { 15999 => (15989u, 15993u), 16000 => (15990u, 15994u), 16001 => (15991u, 15995u), _ => (15992u, 15996u) };
+        foreach (var id in new[] { single, area, move })
+            if (Keybinds.Of(id, this) is { Length: > 0 } key) return key;
+        return string.Empty;
+    }
+
     public static bool CanDance(Entry entry) => entry.Kind == Kind.Cooldown && !entry.IsItem && (entry.Id is StandardStep or TechnicalStep || entry.Alternate is StandardStep or TechnicalStep);
 
     // Danse en cours : Pas classique (effet 1818) ou Pas technique (1819), 0 sinon.

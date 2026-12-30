@@ -1676,7 +1676,7 @@ public sealed partial class Overlay
         // Peinture intelligente : la touche de l'action affichée.
         if (slot.Entry.AutoPaint && GameData.CanPaint(slot.Entry) && Keybinds.Of(slot.State.Id, plugin.Data) is { Length: > 0 } paint) return paint;
         // Smart Dancing : la touche du pas à faire.
-        if (slot.Entry.SmartDance && GameData.IsDanceMove(slot.State.Id) && Keybinds.Of(slot.State.Id, plugin.Data) is { Length: > 0 } dance) return dance;
+        if (slot.Entry.SmartDance && GameData.IsDanceMove(slot.State.Id)) return plugin.Data.DanceKey(slot.State.Id);
         var start = plugin.Data.OnSecondCombo(slot.Entry) ? slot.Entry.SecondCombo : plugin.Data.FangShown(slot.Entry, slot.State.Id);
         if (slot.Entry.FollowCombo && (plugin.Data.InCombo(start) || plugin.Data.OnArea(slot.Entry)) && Keybinds.Of(slot.State.Id, plugin.Data) is { Length: > 0 } key) return key;
         return Keybinds.Of(start, plugin.Data);
