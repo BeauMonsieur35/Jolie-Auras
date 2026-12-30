@@ -7,12 +7,19 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 
 namespace JolieAuras;
 
-// Messages que le jeu affiche au milieu de l'écran : déplacés, sans toucher à leur aspect.
+// Messages que le jeu affiche au milieu de l'écran : déplacés, sans toucher à leur aspect. Les textes rouges peuvent se cacher.
 public sealed class GameMessageConfig
 {
     public bool Enabled { get; set; }
     public MessagePlace Notice { get; set; } = new();
     public MessagePlace Hint { get; set; } = new() { Down = 0.17f };
+    // Textes rouges cachés, par sorte.
+    public bool HideErrors { get; set; }
+    public bool HideCosts { get; set; } = true;
+    public bool HideRecast { get; set; } = true;
+    public bool HideReach { get; set; } = true;
+    public bool HideActions { get; set; } = true;
+    public bool HideOthers { get; set; } // inventaire plein, téléportation… : souvent utiles
 }
 
 public sealed class MessagePlace
@@ -31,6 +38,7 @@ public sealed unsafe class GameMessages : IDisposable
     public const string HintAddon = "_TextGimmickHint";
     public const string ChallengeAddon = "_TextContentsNote"; // carnet de défis : mis à la place des annonces
     public const string FeatAddon = "_TextAchievementUnlocked"; // « Haut fait accompli ! » : pareil
+    public const string ErrorAddon = "_TextError";
     private static readonly string[] Addons = { NoticeAddon, HintAddon, ChallengeAddon, FeatAddon };
 
     // Place choisie par le jeu, et dernière place mise par le plugin, pour chaque fenêtre.
@@ -42,6 +50,42 @@ public sealed unsafe class GameMessages : IDisposable
         this.config = config;
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, Addons, Move);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, Addons, Forget);
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, ErrorAddon, Silence);
+    }
+
+    private enum Fault { Cost, Recast, Reach, Action }
+
+    // Messages du jeu pour chaque sorte ; ceux qui n'y sont pas vont avec « Tous les autres ».
+    private static readonly (Fault Kind, uint[] Ids)[] Faults =
+    {
+        (Fault.Cost, [567, 568, 569, 570, 571]),
+        (Fault.Recast, [582]),
+        (Fault.Reach, [562, 563, 564, 565, 566, 597, 598, 599, 606, 648, 1315, 1316, 1317, 3235, 3236, 3237, 9979, 10448]),
+        (Fault.Action, [572, 573, 574, 575, 576, 579, 580, 581]),
+    };
+
+    private Dictionary<string, Fault>? faults; // par texte, dans la langue du jeu
+
+    // Texte rouge : pas dessiné du tout s'il est d'une sorte à cacher.
+    private void Silence(AddonEvent type, AddonArgs args)
+    {
+        var c = config().Messages;
+        var addon = (AtkUnitBase*)args.Addon.Address;
+        if (!c.Enabled || !c.HideErrors || addon == null) return;
+        var node = addon->GetNodeById(2);
+        if (node == null || node->Type != NodeType.Text) return;
+        var text = new Lumina.Text.ReadOnly.ReadOnlySeStringSpan(((AtkTextNode*)node)->NodeText.AsSpan()).ExtractText().Trim();
+        if (faults == null)
+        {
+            faults = new();
+            var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.LogMessage>();
+            foreach (var (kind, ids) in Faults)
+                foreach (var id in ids)
+                    if (sheet.TryGetRow(id, out var row) && row.Text.ExtractText().Trim() is { Length: > 0 } known) faults.TryAdd(known, kind);
+        }
+
+        var hide = !faults.TryGetValue(text, out var fault) ? c.HideOthers : fault switch { Fault.Cost => c.HideCosts, Fault.Recast => c.HideRecast, Fault.Reach => c.HideReach, _ => c.HideActions };
+        if (hide) args.PreventOriginal();
     }
 
     private void Forget(AddonEvent type, AddonArgs args) => places.Remove(args.Addon.Address);
@@ -94,7 +138,7 @@ public sealed unsafe class GameMessages : IDisposable
 
     public void Dispose()
     {
-        Plugin.AddonLifecycle.UnregisterListener(Move, Forget);
+        Plugin.AddonLifecycle.UnregisterListener(Move, Forget, Silence);
         foreach (var name in Addons)
             for (var i = 1; i <= 2; i++)
             {
@@ -146,6 +190,16 @@ public sealed partial class SettingsWindow
         var c = Config.Messages;
         Ui.Split();
         MessageCard("Annonces", "« Fermeture de l'arène dans… », les autres annonces du jeu, les défis du carnet et les hauts faits.\nDéverrouille pour les déplacer à la souris.", c.Notice);
+        if (TogCard("Cacher les textes rouges", c.HideErrors, v => c.HideErrors = v, "Les erreurs que le jeu écrit au milieu de l'écran, comme « Vous n'avez pas assez de PM ». Leur son reste."))
+        {
+            Tog("Pas assez de PM, PV...", c.HideCosts, v => c.HideCosts = v);
+            Tog("Action pas encore prête", c.HideRecast, v => c.HideRecast = v);
+            Tog("Cible et portée", c.HideReach, v => c.HideReach = v, "« La cible est hors de portée », « La cible n'est pas en vue », « Cible invalide »...");
+            Tog("Action impossible", c.HideActions, v => c.HideActions = v, "« Utilisation impossible durant un déplacement », « Les conditions ne sont pas remplies »...");
+            Tog("Tous les autres", c.HideOthers, v => c.HideOthers = v, "Inventaire plein, téléportation impossible... Souvent utiles : montrés au départ.");
+        }
+
+        Ui.EndCard();
         Ui.SecondColumn();
         MessageCard("Conseils", "Les conseils affichés pendant certains combats.\nDéverrouille pour les déplacer à la souris.", c.Hint);
         Ui.Join();
