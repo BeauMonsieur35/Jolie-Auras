@@ -14,6 +14,7 @@ public sealed partial class SettingsWindow
         Tog("Nourriture", Config.FoodReminder, v => Config.FoodReminder = v);
         Tog("Familier absent", Config.PetReminder, v => Config.PetReminder = v, "Invocateur et Érudit.");
         Tog("Kardia", Config.KardiaReminder, v => Config.KardiaReminder = v, "Sage.");
+        Tog("Aussi en combat", Config.RemindersInCombat, v => Config.RemindersInCombat = v);
         Num("Taille", (int)Config.RoleReminderSize, 30, 200, v => Config.RoleReminderSize = v);
         Ui.EndCard();
         LinkCard("rappels");

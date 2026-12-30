@@ -1211,8 +1211,8 @@ public sealed partial class Overlay
     {
         var missing = new List<uint>();
         var unlocked = !Config.Locked;
-        // Jamais en combat (toujours montrés déverrouillé, pour les déplacer).
-        if (!unlocked && Plugin.Condition[ConditionFlag.InCombat]) return;
+        // Toujours montrés déverrouillé, pour les déplacer.
+        if (!unlocked && !Config.RemindersInCombat && Plugin.Condition[ConditionFlag.InCombat]) return;
         if (Config.RoleReminder && player.ClassJob.RowId is 19 or 1 or 21 or 3 or 32 or 37)
         {
             // Posture : Iron Will (Paladin), Defiance (Guerrier), Grit (Chevalier noir), Royal Guard (Pistosabreur).

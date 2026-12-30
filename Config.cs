@@ -251,6 +251,7 @@ public sealed class Config : IPluginConfiguration
     public bool FoodReminder { get; set; } = true;
     public bool PetReminder { get; set; } = true;
     public bool KardiaReminder { get; set; } = true;
+    public bool RemindersInCombat { get; set; } = true;
     public Vector2 RoleReminderOffset { get; set; }
     // Bouton JolieAuras à l écran (icône du plugin).
     public bool ShowButton { get; set; } = true;
