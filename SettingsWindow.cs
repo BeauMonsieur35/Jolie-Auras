@@ -107,6 +107,12 @@ public sealed partial class SettingsWindow
         };
     }
 
+    private void ClosePicker()
+    {
+        (pickerGroup, pickerEntry, pickerBar, pickerCond) = (null, null, null, null);
+        pickerGlow = pickerGroupIcon = false;
+    }
+
     private bool bringUp; // la fenêtre repasse devant
 
     // Choisir l'icône repère d'un groupe : même liste que pour ajouter une icône, mais on ne garde que l'image.
@@ -400,6 +406,7 @@ public sealed partial class SettingsWindow
             ? (pickerGlow ? (pickerTrack ? $"Effet à suivre sur l'icône : {plugin.Data.EntryName(forEntry)}" : $"Effet de surbrillance : {plugin.Data.EntryName(forEntry)}") : $"{(pickerCombo ? "Deuxième combo" : "Action de remplacement")} : {plugin.Data.EntryName(forEntry)}")
             : bar != null ? "Barre de suivi : action ou effet"
             : pickerGroupIcon ? (customIconEntry != null ? "Icône personnalisée" : $"Icône repère de : {group.Name}") : $"Ajouter à : {group.Name}";
+        Escape.Watch("###jolieaurapicker2", ClosePicker);
         if (ImGui.Begin($"{title}###jolieaurapicker2", ref open))
         {
             Ui.Strip();
@@ -419,7 +426,7 @@ public sealed partial class SettingsWindow
         }
 
         ImGui.End();
-        if (!open) { pickerGroup = null; pickerEntry = null; pickerGlow = false; pickerGroupIcon = false; pickerBar = null; pickerCond = null; }
+        if (!open) ClosePicker();
     }
 
     private uint pickerJob;

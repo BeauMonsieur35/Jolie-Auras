@@ -87,6 +87,7 @@ public sealed partial class SettingsWindow
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         var shown = ImGui.Begin("Jolie-Auras###jolieaurasettings3", ref IsOpen, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse);
         ImGui.PopStyleVar();
+        Escape.Watch("###jolieaurasettings3", () => IsOpen = false);
         var (windowAt, windowSize) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
         if (shown)
         {

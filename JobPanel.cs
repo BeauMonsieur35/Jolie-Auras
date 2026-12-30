@@ -34,9 +34,11 @@ public sealed unsafe class JobPanel : IDisposable
 
     public void Toggle()
     {
-        Config.JobPanel = !Config.JobPanel;
+        bringUp = Config.JobPanel = !Config.JobPanel;
         plugin.Save();
     }
+
+    private bool bringUp; // ouvert d'un clic : la fenêtre devient active, et Échap la referme
 
     // Une ligne par rôle, dans l'ordre du jeu, sans les jobs limités ni les artisans.
     private List<(string Label, List<Job> Jobs)> Rows()
@@ -348,6 +350,8 @@ public sealed unsafe class JobPanel : IDisposable
         using var pushed = Fonts.Push(font, 20 * ImGuiHelpers.GlobalScale);
         Ui.PushStyle();
         ImGuiHelpers.ForceNextWindowMainViewport();
+        if (bringUp) { ImGui.SetNextWindowFocus(); bringUp = false; }
+        Escape.Watch("###jolieaurasjobs", Toggle);
         var open = true;
         if (ImGui.Begin("###jolieaurasjobs", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar))
         {

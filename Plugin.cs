@@ -288,6 +288,7 @@ public sealed partial class Plugin : IDalamudPlugin
 
         Settings.Draw();
         jobPanel.Draw();
+        Escape.Draw();
         if (saveAt != 0 && Environment.TickCount64 >= saveAt) Save();
         if (clock == null) return;
         shown = true;

@@ -12,7 +12,7 @@ namespace JolieAuras;
 public sealed partial class MeterWindow
 {
     private static readonly string[] Modes = { "Dégâts", "Soins", "Dégâts subis", "Morts", "DoT et buffs" };
-    private bool journalOpen;
+    private bool journalOpen, bringJournal;
     private int journalMode;
     private string? journalPlayer;
     private bool journalClearAsked; // premier clic sur « Tout effacer » : le deuxième confirme
@@ -24,7 +24,7 @@ public sealed partial class MeterWindow
 
     public void ToggleJournal()
     {
-        journalOpen = !journalOpen;
+        bringJournal = journalOpen = !journalOpen;
         if (journalOpen)
         {
             journalMode = Math.Clamp(Config.MeterMode, 0, 1);
@@ -43,7 +43,7 @@ public sealed partial class MeterWindow
             return;
         }
 
-        journalOpen = true;
+        bringJournal = journalOpen = true;
         journalPlayer = player;
         journalMode = mode;
         journalFight = fight;
@@ -95,9 +95,11 @@ public sealed partial class MeterWindow
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 4) * scale);
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowSize(new Vector2(900, 480) * scale, ImGuiCond.FirstUseEver);
+        if (bringJournal) { ImGui.SetNextWindowFocus(); bringJournal = false; } // ouvert d'un clic : Échap le referme aussitôt
         var open = true;
         bool visible;
         using (PushMenu()) visible = ImGui.Begin("Journal détaillé###jolieaurasjournal", ref open, ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing);
+        Escape.Watch("###jolieaurasjournal", () => journalOpen = false);
         if (visible)
         {
             Ui.Strip();

@@ -195,6 +195,7 @@ public sealed partial class MeterWindow : IDisposable
         ImGuiHelpers.ForceNextWindowMainViewport();
         var viewport = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos + viewport.Size * new Vector2(0.5f, 0.3f), ImGuiCond.Always, new Vector2(0.5f, 0.5f));
+        Escape.Watch("##jolieaurasclearask", () => askClear = false);
         if (ImGui.Begin("##jolieaurasclearask", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoTitleBar))
         {
             Ui.Strip();
