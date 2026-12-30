@@ -225,7 +225,7 @@ public sealed partial class Overlay
         damageNumbers.Draw(covers);
         meter.Draw(covers, Away("Journal"));
         DrawRoleReminder(player, covers);
-        DrawButton(covers);
+        DrawButton();
         DrawQuestTeleport(covers);
         DrawQuestSay(covers);
         if (!Away("ALÉA de la zone")) DrawFates(covers);
@@ -628,10 +628,10 @@ public sealed partial class Overlay
         var center = origin + size / 2;
         var step = Math.Max(10, Config.GridSize);
         // Chaque ligne a son ombre : visible sur un décor clair comme sur un décor sombre.
-        var faint = ImGui.GetColorU32(new Vector4(1, 1, 1, 0.38f));
-        var shade = ImGui.GetColorU32(new Vector4(0, 0, 0, 0.38f));
-        var accent = ImGui.GetColorU32(new Vector4(0.25f, 0.8f, 1, 0.95f));
-        var dark = ImGui.GetColorU32(new Vector4(0, 0, 0, 0.6f));
+        var faint = ImGui.GetColorU32(new Vector4(1, 1, 1, 0.14f));
+        var shade = ImGui.GetColorU32(new Vector4(0, 0, 0, 0.14f));
+        var accent = ImGui.GetColorU32(new Vector4(0.25f, 0.8f, 1, 0.45f));
+        var dark = ImGui.GetColorU32(new Vector4(0, 0, 0, 0.25f));
 
         void Upright(float x, float wide, uint color, uint under)
         {
@@ -1041,9 +1041,11 @@ public sealed partial class Overlay
 
 
     // Boutons carrés fixés au cadre de la mini-carte, dans le style de ses boutons (+, -, boussole) : réglages, et panneau des jobs accroché à côté.
-    private unsafe void DrawButton(List<(Vector2 Min, Vector2 Max)> covers)
+    // Toujours là tant que la mini-carte est affichée, même si une fenêtre du jeu (la grande carte, surtout) passe dessous.
+    private unsafe void DrawButton()
     {
         if (!Config.ShowButton && !Config.ShowJobButton) return;
+        var covers = new List<(Vector2 Min, Vector2 Max)>();
 
         // Le bouton suit la mini-carte (place et taille) ; carte cachée, bouton caché.
         var map = Addons.Find("_NaviMap");
