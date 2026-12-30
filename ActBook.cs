@@ -356,6 +356,7 @@ public sealed class ActBook : IDisposable
     private MeterEncounter? lastEncounter;
     private double actSeconds;
     private float actDamage;
+    private int actFight;
 
     // Appelé à chaque image ; ne travaille que lorsqu'IINACT a envoyé de nouveaux chiffres.
     public void SetTotals(MeterEncounter encounter)
@@ -365,7 +366,9 @@ public sealed class ActBook : IDisposable
         if (inCombat && !encounter.Active) return; // chiffres du combat d'avant
         if (!inCombat && (DateTime.UtcNow - combatEnd).TotalSeconds > 15) return; // combat des autres, sans toi
         // Le total d'ACT retombe : ACT a commencé un nouveau combat.
-        if (encounter.Damage < actDamage * 0.5f)
+        var next = encounter.Fight != actFight;
+        actFight = encounter.Fight;
+        if (next && encounter.Damage < actDamage * 0.5f)
         {
             if (!inCombat) return;
             FlushEffects();

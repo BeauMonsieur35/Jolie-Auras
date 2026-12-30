@@ -27,6 +27,8 @@ public sealed record MeterEncounter(
     public DateTime EndedAt { get; init; }
     // Passage en instance où il a eu lieu (0 : hors instance) : le bouton « Total » additionne ceux du dernier passage.
     public int Visit { get; init; }
+    // Un numéro par combat : le même d'un envoi d'IINACT à l'autre, et après une interphase.
+    public int Fight { get; init; }
     public string Place { get; init; } = "";
 }
 
@@ -100,6 +102,12 @@ public sealed class MeterClient : IDisposable
                 p => Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>(Dalamud.Game.ClientLanguage.English).TryGetRow(p.Job, out var row) && p.Job != 0
                     ? row.Abbreviation.ExtractText().ToUpperInvariant() : "",
                 name => party == null || party.Contains(name));
+            // Combat en cours : un joueur affiché ne disparaît plus, même si le journal et IINACT ne s'accordent plus un instant.
+            if (encounter.EndedAt == default)
+            {
+                result = shownHold.Keep(result, encounter.Fight != shownFight, Book.IsEnemy);
+                shownFight = encounter.Fight;
+            }
         }
 
         // Un vieux combat ne change plus.
@@ -107,6 +115,9 @@ public sealed class MeterClient : IDisposable
         full[encounter] = (now.AddSeconds(old ? 30 : 0.25), result);
         return result;
     }
+
+    private readonly MeterHold shownHold = new();
+    private int shownFight;
 
     private static unsafe HashSet<string> PartyNames()
     {
@@ -251,7 +262,7 @@ public sealed class MeterClient : IDisposable
                 {
                     // Même boss après une interphase : IINACT repart de zéro, on ajoute la suite à ce qui précède.
                     before = current is { Combatants.Count: > 0 } && phase.Continues(fightPhase) ? current : null;
-                    if (before == null) (startVisit, startPlace) = Book.Place;
+                    if (before == null) ((startVisit, startPlace), fightNumber) = (Book.Place, fightNumber + 1);
                     else if (archived != null) history.Remove(archived);
                     (archived, ended, fightPhase) = (null, false, 0);
                 }
@@ -259,7 +270,7 @@ public sealed class MeterClient : IDisposable
                 (lastActive, lastSeconds) = (encounter.Active, encounter.Seconds);
                 if (encounter.Active) fightPhase = phase.Fought;
                 if (before != null) encounter = Combine(new List<MeterEncounter> { before, encounter }, encounter.Title, encounter.Active);
-                encounter = encounter with { Visit = startVisit, Place = startPlace };
+                encounter = encounter with { Visit = startVisit, Place = startPlace, Fight = fightNumber };
                 current = encounter;
                 // Combat fini : il part dans l'historique.
                 if (!encounter.Active)
@@ -290,7 +301,7 @@ public sealed class MeterClient : IDisposable
 
     // Combat fini, en attente du suivant (jusqu'au premier coup).
     private volatile bool ended;
-    private int startVisit;
+    private int startVisit, fightNumber;
     private string startPlace = "";
 
     private void Archive(MeterEncounter encounter)

@@ -11,15 +11,17 @@ public sealed class MeterHold
     public MeterEncounter Keep(MeterEncounter encounter, bool fresh, Func<string, bool> enemy)
     {
         if (fresh) seen.Clear();
+        // Les chiffres d'un joueur perdu ne reculent jamais.
+        var ahead = encounter.Combatants.Where(c => c.Held && seen.TryGetValue(c.Name, out var last) && (last.Damage > c.Damage || last.Healed > c.Healed)).Select(c => c.Name).ToHashSet();
         foreach (var c in encounter.Combatants)
-            if (c.Name != "YOU" && Ally(c) && (c.Damage > 0 || c.Healed > 0)) seen[c.Name] = c;
-        var names = encounter.Combatants.Select(c => c.Name).ToHashSet();
+            if (!ahead.Contains(c.Name) && c.Name != "YOU" && Ally(c) && (c.Damage > 0 || c.Healed > 0)) seen[c.Name] = c;
+        var names = encounter.Combatants.Select(c => c.Name).Where(n => !ahead.Contains(n)).ToHashSet();
         var lost = seen.Values.Where(c => !names.Contains(c.Name)).ToList();
         var alliance = seen.Values.Count(c => c.Job.Length > 0) > 8;
         bool Counts(MeterCombatant c) => Ally(c) || (!alliance && !enemy(c.Name));
         if (lost.Count == 0 && encounter.Combatants.All(Counts)) return encounter;
         var seconds = MeterFill.Exact(encounter);
-        return MeterFill.With(encounter, encounter.Combatants.Where(Counts).Concat(lost.Select(c => c with
+        return MeterFill.With(encounter, encounter.Combatants.Where(c => Counts(c) && !ahead.Contains(c.Name)).Concat(lost.Select(c => c with
         {
             Held = true, Dps = seconds > 0 ? c.Damage / seconds : c.Dps, Hps = seconds > 0 ? c.Healed / seconds : c.Hps,
         })));

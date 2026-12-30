@@ -417,7 +417,7 @@ public sealed partial class MeterWindow : IDisposable
     // Surplus de soin par joueur, calculé par le journal détaillé pour le combat affiché.
     private Dictionary<string, float> journalOverheal = new();
     private DateTime journalOverhealUntil;
-    private int journalOverhealShown = int.MinValue;
+    private int journalOverhealShown = int.MinValue, journalOverhealFight;
 
     // Le surplus d'IINACT est approximatif (HoT, attaques qui soignent leur lanceur) : celui du journal le remplace,
     // pour que la fenêtre et le journal donnent le même effectif. Sans journal pour ce combat, celui d'IINACT reste.
@@ -426,8 +426,11 @@ public sealed partial class MeterWindow : IDisposable
         if (DateTime.UtcNow >= journalOverhealUntil || journalOverhealShown != shown)
         {
             journalOverhealUntil = DateTime.UtcNow.AddSeconds(0.25);
-            journalOverhealShown = shown;
+            // Même combat : un joueur garde son dernier chiffre plutôt que de repasser un instant à celui d'IINACT.
+            var kept = journalOverhealShown == shown && journalOverhealFight == encounter.Fight ? journalOverheal : new();
+            (journalOverhealShown, journalOverhealFight) = (shown, encounter.Fight);
             journalOverheal = ReadJournalOverheal(encounter);
+            foreach (var (name, over) in kept) journalOverheal.TryAdd(name, over);
         }
 
         if (journalOverheal.Count == 0) return encounter;
