@@ -441,6 +441,7 @@ public sealed partial class GameData
 
         EnsureLineage(player);
         if (PaintStep(entry, player) is > 0 and var step) return ReadPaint(step, entry.Id, player, target);
+        if (ReadDance(entry, player, target) is { } dancing) return dancing;
         var first = ReadCooldown(OnSecondCombo(entry) ? entry.SecondCombo : entry.Id, entry.FollowCombo, entry.NoAuto, player, target);
         // « Serpent par terre ! » : l'autre Crochets prend la place quand c'est lui qui brille.
         if (entry.SnakeDown && !first.Highlighted && OtherFang(entry) is > 0 and var fang
@@ -1073,6 +1074,8 @@ public sealed partial class GameData
             id = wanted;
         // Atouts (Astrologue) : le jeu les remplace par Tirage astral/ombral quand aucune carte n'est tirée ; on ne le suit pas.
         if (id != wanted && IsDraw(id) && !IsDraw(wanted)) id = wanted;
+        // Danseur : les pas restent sur l'icône Smart Dancing.
+        if (id != wanted && IsDanceMove(id) && DanceTaken(player)) id = wanted;
         if (!data.GetExcelSheet<ActionRow>().TryGetRow(id, out var row))
             return new State(false, 0, 0, 0, "?");
 

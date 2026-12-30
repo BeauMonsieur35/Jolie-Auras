@@ -258,6 +258,8 @@ public sealed partial class SettingsWindow
         {
             if (GameData.CanPaint(e))
                 Tog("Peinture intelligente", e.AutoPaint, v => e.AutoPaint = v, "Tableau vide : l'icône montre l'action qui peint, et brille hors combat, quand c'est instantané.\nLe temps de recharge de l'Imagi reste affiché dessus, sauf pendant le combo du marteau, qui brille entre ses coups.\nTableau peint : elle passe à l'action qui s'en sert, puis à la suite (combo du marteau, Prisme d'étoiles).");
+            if (GameData.CanDance(e))
+                Tog("Smart Dancing", e.SmartDance, v => e.SmartDance = v, "Pendant la danse, l'icône montre le pas à faire, puis le final.\nLes autres icônes ne se transforment plus en pas.");
             if (GameData.OtherFang(e) != 0)
                 Tog("Serpent par terre !", e.SnakeDown, v => e.SnakeDown = v, "Crochets vicieux et Crochets frénétiques sur la même icône : elle montre celui qui brille.\nQuand aucun ne brille, elle montre l'action choisie.");
             var area = plugin.Data.HasArea(e);
