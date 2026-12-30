@@ -203,11 +203,18 @@ public sealed partial class SettingsWindow
             if (info.Group != group)
             {
                 group = info.Group;
-                // Titre de catégorie : discret, dans la police des titres.
+                // Titre de catégorie : en couleur et souligné, pour ne pas le confondre avec un module désactivé (grisé).
                 ImGui.Dummy(new Vector2(1, (i == 0 ? 8 : 14) * scale));
                 var title = ImGui.GetCursorScreenPos() + new Vector2(14 * scale, 0);
-                using (Ui.Heading()) draw.AddText(title, ImGui.GetColorU32(Ui.Muted), group);
-                ImGui.Dummy(new Vector2(1, ImGui.GetFontSize() + 5 * scale));
+                using (Ui.Heading())
+                {
+                    var size = ImGui.CalcTextSize(group);
+                    var line = MathF.Round(title.Y + size.Y + 1 * scale);
+                    draw.AddText(title, ImGui.GetColorU32(Ui.Gold), group);
+                    draw.AddLine(new Vector2(title.X, line), new Vector2(title.X + size.X, line), ImGui.GetColorU32(Ui.Gold with { W = 0.75f }), MathF.Max(1, MathF.Round(1.5f * scale)));
+                }
+
+                ImGui.Dummy(new Vector2(1, ImGui.GetFontSize() + 9 * scale));
             }
 
             var at = ImGui.GetCursorScreenPos();
