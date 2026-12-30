@@ -293,7 +293,7 @@ public sealed partial class MeterWindow : IDisposable
         var label = ImGui.CalcTextSize(text);
         if (size == default) size = label + ImGui.GetStyle().FramePadding * 2;
         var pressed = gold ? Ui.GoldButton("##" + id, size) : ImGui.Button("##" + id, size);
-        MenuWord(ImGui.GetWindowDrawList(), ImGui.GetItemRectMin() + (size - label) / 2, text, gold ? Ui.Gold : null);
+        MenuWord(ImGui.GetWindowDrawList(), ImGui.GetItemRectMin() + (size - label) / 2, text);
         return pressed;
     }
 
