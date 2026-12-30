@@ -461,6 +461,9 @@ public sealed class Config : IPluginConfiguration
     public int CostX { get; set; }
     public int CostY { get; set; }
 
+    // Police générale : remplace Expressway partout où un texte l'utilise. Les textes réglés sur une autre police ne changent pas.
+    public string MainFont { get; set; } = "Expressway";
+
     // Police de chaque texte (nom d'une police du jeu, ou « Expressway »), et fichier d'Expressway si elle n'est pas dans les polices de Windows.
     public string CooldownFont { get; set; } = "TrumpGothic";
     public string CostFont { get; set; } = "Axis";

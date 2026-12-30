@@ -459,8 +459,11 @@ public sealed partial class SettingsWindow
 
     private const string SameFont = "Celle des réglages";
 
+    // Un texte réglé sur Expressway suit la police générale.
     private static string FontLabel(string font) =>
-        font.Length == 0 ? SameFont : (Fonts.Choices.FirstOrDefault(c => c.Name == font).Label ?? font).Split(" (")[0];
+        font.Length == 0 ? SameFont : font == Fonts.Expressway && Fonts.Main != font ? "Générale" : (Fonts.Choices.FirstOrDefault(c => c.Name == font).Label ?? font).Split(" (")[0];
+
+    private static string MainLabel => Fonts.Choices.FirstOrDefault(c => c.Name == Fonts.Main).Label ?? Fonts.Main;
 
     // Bouton dans une ligne ; vrai quand le style a changé.
     private bool Style(TextLook look, string id = "style")
@@ -483,7 +486,7 @@ public sealed partial class SettingsWindow
                 {
                     if (look.DalamudFont && ImGui.Selectable(SameFont, look.Font.Length == 0)) { look.Font = string.Empty; changed = true; }
                     foreach (var (name, label) in Fonts.Choices)
-                        if (ImGui.Selectable(label, name == look.Font)) { look.Font = name; changed = true; }
+                        if (ImGui.Selectable(name == Fonts.Expressway ? $"Générale : {MainLabel}" : label, name == look.Font)) { look.Font = name; changed = true; }
                 });
                 Ui.EndRow();
             }
@@ -514,7 +517,7 @@ public sealed partial class SettingsWindow
             }
 
             Sample(look, left);
-            if (look.Font == Fonts.Expressway) ExpresswayFile();
+            if (look.Font == Fonts.Expressway && Fonts.Main == Fonts.Expressway) ExpresswayFile();
             if (look.BaseFont.Length > 0 && ImGui.Button("Police et couleur par défaut"))
             {
                 look.Font = look.BaseFont;

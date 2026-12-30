@@ -122,6 +122,17 @@ public sealed partial class SettingsWindow
     private void DrawGeneralPage()
     {
         Ui.Split();
+        Ui.Card("Police des textes", "Change d'un coup tous les textes qui utilisent Expressway. Ceux que tu as réglés sur une autre police ne bougent pas.");
+        Ui.Row("Police générale");
+        Ui.List(MainLabel, () =>
+        {
+            foreach (var (name, label) in Fonts.Choices)
+                if (ImGui.Selectable(label, name == Fonts.Main)) { Config.MainFont = name; touched = true; }
+        });
+        Ui.EndRow();
+        Sample(new TextLook { Font = Fonts.Expressway, Size = 24, Color = Vector4.One, Outline = true, OutlineColor = new Vector4(0, 0, 0, 1) }, ImGui.GetCursorScreenPos().X);
+        if (Fonts.Main == Fonts.Expressway) ExpresswayFile();
+        Ui.EndCard();
         Ui.Card("Icônes et barres");
         Tog("Sous les fenêtres du jeu", Config.AvoidWindows, v => Config.AvoidWindows = v, "Tous les modules s'effacent tant qu'une fenêtre ou un menu du jeu (inventaire, carte...) les recouvre.");
         Ui.EndCard();
