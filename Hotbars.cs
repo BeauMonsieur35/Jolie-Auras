@@ -27,9 +27,22 @@ public sealed unsafe class Hotbars : IDisposable
     // Cadres du jeu remplacés par ceux de JolieAuras : groupe, cible (en un ou plusieurs morceaux) focalisation, et barre de PV et de PM.
     private const int FrameKey = 101;
     private static readonly string[] FrameAddons = { "_PartyList", "_TargetInfo", "_TargetInfoMainTarget", "_TargetInfoBuffDebuff", "_TargetInfoCastBar", "_FocusTargetInfo", "_ParameterWidget", "_AllianceList1", "_AllianceList2",
-        "_Status", "_StatusCustom0", "_StatusCustom1", "_StatusCustom2", "_StatusCustom3", "_EnemyList", "_Exp", "_CastBar", "_ContentGauge" };
+        "_Status", "_StatusCustom0", "_StatusCustom1", "_StatusCustom2", "_StatusCustom3", "_EnemyList", "_Exp", "_CastBar" };
 
-    public Hotbars() => Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, FrameAddons.Append(StoryAddon), KeepHidden);
+    public Hotbars()
+    {
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, FrameAddons.Append(StoryAddon), KeepHidden);
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, GaugeAddon, HideGauge);
+    }
+
+    // Jauge de mission : pas dessinée, mais intacte. Son opacité dit si le jeu la montre vraiment, il ne faut pas l'écraser.
+    private const string GaugeAddon = "_ContentGauge";
+    private bool hideGauge;
+
+    private void HideGauge(AddonEvent type, AddonArgs args)
+    {
+        if (hideGauge && Overlay.GaugeShown) args.PreventOriginal();
+    }
 
     // Le jeu remet son opacité quand il les anime : cachés de nouveau juste avant d'être dessinés.
     private void KeepHidden(AddonEvent type, AddonArgs args)
@@ -58,6 +71,7 @@ public sealed unsafe class Hotbars : IDisposable
         var dragging = stage != null && stage->DragDropManager.IsDragging;
         var editing = (layout != null && layout->IsVisible) || dragging;
         var combat = Plugin.Condition[ConditionFlag.InCombat];
+        hideGauge = !editing && config.BossLife is { Enabled: true, Power: true, PowerHideGame: true };
 
         for (var i = 0; i < config.Bars.Length; i++)
             Apply(i, Bar(i), config.Bars[i], editing, combat);
@@ -79,12 +93,11 @@ public sealed unsafe class Hotbars : IDisposable
                 continue;
             }
 
-            if (FrameAddons[i] is "_EnemyList" or "_Exp" or "_CastBar" or "_ContentGauge")
+            if (FrameAddons[i] is "_EnemyList" or "_Exp" or "_CastBar")
             {
                 var ours = FrameAddons[i] switch
                 {
                     "_Exp" => config.ExpBar is { Enabled: true, HideGame: true },
-                    "_ContentGauge" => config.BossLife is { Enabled: true, Power: true, PowerHideGame: true } && Overlay.GaugeShown,
                     // La nôtre ne se montre qu'en combat : celle du jeu revient en dehors.
                     "_CastBar" => config.CastBar is { Enabled: true, HideGame: true } && (combat || !config.CastBar.CombatOnly),
                     _ => config.EnemyList is { Enabled: true, HideGame: true } && !Plugin.ClientState.IsPvP,
@@ -153,6 +166,7 @@ public sealed unsafe class Hotbars : IDisposable
     public void Dispose()
     {
         Plugin.AddonLifecycle.UnregisterListener(KeepHidden);
+        Plugin.AddonLifecycle.UnregisterListener(HideGauge);
         for (var i = 0; i < FrameAddons.Length; i++)
         {
             var frame = Find(FrameAddons[i]);

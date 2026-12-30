@@ -18,17 +18,46 @@ public sealed partial class Overlay
 
     private readonly BossLifeConfig gaugeSkin = new() { Style = BossStyle.Thread, ShowTrail = false };
 
+    // Vue pour la dernière fois, et remplie au moins une fois depuis qu'elle est là : le jeu garde parfois une jauge vide en attente.
+    private double gaugeSeen = -10;
+    private bool gaugeUsed;
+
+    private (string Name, string Value, float Part)? LiveGauge()
+    {
+        var now = ImGui.GetTime();
+        if (ReadGauge() is not { } gauge) return null;
+        if (now - gaugeSeen > 1) { gaugeUsed = false; Plugin.Log.Information($"Jauge de boss vue : « {gauge.Name} », « {gauge.Value} », {gauge.Part:P0}"); }
+        gaugeSeen = now;
+        if (!gaugeUsed && gauge.Part > 0) { gaugeUsed = true; Plugin.Log.Information($"Jauge de boss affichée : « {gauge.Name} », « {gauge.Value} », {gauge.Part:P0} ; {GaugeState()}"); }
+        return gaugeUsed ? gauge : null;
+    }
+
+    private static unsafe string GaugeState()
+    {
+        var addon = Addons.Find("_ContentGauge");
+        return addon == null ? "absente" : $"drapeaux {addon->VisibilityFlags:X}/{addon->ShowHideFlags:X}, opacité {addon->Alpha}/{addon->RootNode->Color.A}";
+    }
+
+    // Montrée pour de bon : elle et tout ce qui la contient, ni éteint ni transparent.
+    private static unsafe bool Lit(AtkResNode* node)
+    {
+        for (var step = 0; node != null && step < 20; step++, node = node->ParentNode)
+            if (!node->NodeFlags.HasFlag(NodeFlags.Visible) || node->Color.A == 0) return false;
+        return true;
+    }
+
     // Jauge de mission du jeu. L'autre visage de cette fenêtre, un compte à rebours, est laissé au jeu.
     private static unsafe (string Name, string Value, float Part)? ReadGauge()
     {
         var addon = Addons.Find("_ContentGauge");
-        if (addon == null || !addon->IsVisible || addon->RootNode == null) return null;
+        if (addon == null || !addon->IsVisible || addon->VisibilityFlags != 0 || addon->RootNode == null) return null;
         AtkResNode* clock = addon->GetNodeById(2), gauge = addon->GetNodeById(8), bar = addon->GetNodeById(14);
-        if (gauge == null || !gauge->IsVisible() || (clock != null && clock->IsVisible()) || bar == null || (int)bar->Type < 1000) return null;
+        if (gauge == null || !Lit(gauge) || (clock != null && clock->IsVisible()) || bar == null || (int)bar->Type < 1000 || !Lit(bar)) return null;
         var inside = (AtkComponentGaugeBar*)((AtkComponentNode*)bar)->Component;
         if (inside == null || inside->GetComponentType() != ComponentType.GaugeBar || inside->MaxValue <= inside->MinValue) return null;
         var part = Math.Clamp((inside->Values[0].ValueInt - inside->MinValue) / (float)(inside->MaxValue - inside->MinValue), 0, 1);
-        return (Read(9), Read(10), part);
+        // Sans nom : rien à montrer, ce boss n'a pas de jauge.
+        return Read(9) is { Length: > 0 } name ? (name, Read(10), part) : null;
 
         string Read(uint id)
         {
@@ -41,7 +70,7 @@ public sealed partial class Overlay
     // top et low : haut de la première barre de vie et de la dernière.
     private void DrawBossGauge(BossLifeConfig c, bool sample, float left, float top, float low, Vector2 size)
     {
-        if (!c.Power || (sample ? ("Puissance magique d'Ozma", "45", 0.45f) : ReadGauge()) is not var (name, value, part)) return;
+        if (!c.Power || (sample ? ("Puissance magique d'Ozma", "45", 0.45f) : LiveGauge()) is not var (name, value, part)) return;
         if (!sample) gaugeAt = ImGui.GetTime();
         var scale = ImGuiHelpers.GlobalScale;
         var box = new Vector2(MathF.Round(c.PowerWidth * scale), MathF.Max(2, MathF.Round(c.PowerHeight * scale)));
