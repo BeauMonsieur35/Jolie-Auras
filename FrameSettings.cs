@@ -138,6 +138,7 @@ public sealed partial class SettingsWindow
 
         Ui.Card("Quand l'afficher");
         if (party != null && alliance == null) Tog("Hors groupe", party.ShowSolo, v => party.ShowSolo = v, "S'affiche aussi quand je suis seul.");
+        if (party != null && alliance == null) Tog("Me cacher à 4", party.HideSelfFour, v => party.HideSelfFour = v, "Dans un groupe de 4 joueurs ou moins, seulement les autres. À 8, je reste affiché. Mes recharges accrochées à ce cadre se cachent avec lui.");
         Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
         if (c != Config.TargetTargetFrame)
             Tog("Cacher celui du jeu", c.HideGame, v => c.HideGame = v, c == Config.PlayerFrame ? "La barre de PV et de PM." : c == Config.TargetFrame ? "Avec ses effets, son incantation et la cible de la cible." : string.Empty);

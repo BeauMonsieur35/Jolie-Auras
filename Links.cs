@@ -169,10 +169,11 @@ public sealed partial class Overlay
         foreach (var (key, _, of) in FramePieces)
             if (key == id) return of(Config) is { Enabled: true } frame ? new Piece(Whole((frame.Position, new Vector2(frame.Width, frame.Height) * scale)), frame.Position, p => frame.Position = p) : null;
 
+        var four = Config.PartyFrames.HideSelfFour ? 3 : 4;
         switch (id)
         {
             // À quatre ou à huit : le bloc ne bouge pas à chaque arrivée.
-            case "cadregroupe" when Config.PartyFrames.Enabled: return Team(Config.PartyFrames, !Config.Locked ? Config.PartyFrames.PreviewFour ? 4 : 8 : cooldownBook.Members().Count > 4 ? 8 : 4);
+            case "cadregroupe" when Config.PartyFrames.Enabled: return Team(Config.PartyFrames, !Config.Locked ? Config.PartyFrames.PreviewFour ? four : 8 : cooldownBook.Members().Count > 4 ? 8 : four);
             case "cadrealliance1" when Config.AllianceOne.Enabled: return Team(Config.AllianceOne, 8);
             case "cadrealliance2" when Config.AllianceTwo.Enabled: return Team(Config.AllianceTwo, 8);
             case "castbar" when Config.CastBar.Enabled: return Timer(Config.CastBar);

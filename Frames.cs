@@ -402,6 +402,9 @@ public class PartyFrameConfig : UnitFrameConfig
     // Déverrouillé : faux groupe de huit, ou de quatre.
     public bool PreviewFour { get; set; }
     public bool ShowSolo { get; set; }
+    // Groupe de quatre au plus : seulement les autres. Seul, je reste affiché (ShowSolo).
+    public bool HideSelfFour { get; set; }
+    public bool WithoutMe(int count) => HideSelfFour && count is > 1 and <= 4;
     public bool Horizontal { get; set; }
     public int PerLine { get; set; } = 8;
     // Les colonnes suivantes se mettent à gauche ; la première ne bouge pas.
@@ -899,21 +902,27 @@ public sealed partial class Overlay
         var tracker = Config.Cooldowns is { Enabled: true, Anchored: true, Preview: true } && plugin.Settings.IsOpen;
         partySample = !Config.Locked || (tracker && members.Count <= 1 && !config.ShowSolo);
         if (partySample)
-            return PartyOrder(config, cooldownBook.PreviewMembers(tracker ? plugin.Settings.CooldownJob : CooldownBook.PreviewJobs[0], !Config.Locked ? !config.PreviewFour : Config.Cooldowns.PreviewFull), m => m.Job, m => m.Self)
+        {
+            var sample = cooldownBook.PreviewMembers(tracker ? plugin.Settings.CooldownJob : CooldownBook.PreviewJobs[0], !Config.Locked ? !config.PreviewFour : Config.Cooldowns.PreviewFull);
+            var alone = config.WithoutMe(sample.Count);
+            return PartyOrder(config, sample.Where(m => !alone || !m.Self), m => m.Job, m => m.Self)
                 .Select(m =>
                 {
                     var unit = SampleUnit(config, player, (int)m.Id - 1, m.Job, false);
                     unit.Member = m;
                     return unit;
                 }).ToList();
+        }
+
         if (members.Count <= 1 && !config.ShowSolo) return new List<FrameUnit>();
 
         var chased = Chased();
+        var others = config.WithoutMe(members.Count);
 
         var units = new List<FrameUnit>();
         var group = GroupManager.Instance()->GetGroup(false);
         // Le numéro reste celui de la liste du jeu : son menu s'en sert.
-        foreach (var (member, i) in PartyOrder(config, members.Select((m, i) => (Member: m, Index: i)), m => m.Member.Job, m => m.Member.Self))
+        foreach (var (member, i) in PartyOrder(config, members.Select((m, i) => (Member: m, Index: i)).Where(m => !others || !m.Member.Self), m => m.Member.Job, m => m.Member.Self))
         {
             var there = member.Self ? player : Plugin.Objects.SearchByEntityId(member.Id);
             if (there != null && there.Address != nint.Zero)
