@@ -489,7 +489,7 @@ public sealed partial class SettingsWindow
         }
 
         Ui.Card("Jeu");
-        Tog("Cacher ceux du jeu", all.HideGame, v => all.HideGame = v, "Les miens : quand « Mes buffs » et « Mes débuffs » sont affichés tous les deux.\nCeux de la cible : pareil, si la cible est en plusieurs morceaux dans la disposition du jeu.");
+        Tog("Cacher ceux du jeu", all.HideGame, v => all.HideGame = v, "Les miens : quand « Mes buffs » et « Mes débuffs » sont affichés tous les deux. Les effets divers (nourriture, bonus d'expérience...) restent, s'ils sont séparés dans la disposition du jeu.\nCeux de la cible : pareil, si la cible est en plusieurs morceaux dans la disposition du jeu.");
         Ui.EndCard();
         Ui.Join();
     }

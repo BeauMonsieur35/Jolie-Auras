@@ -74,7 +74,8 @@ public sealed unsafe class Hotbars : IDisposable
         {
             if (FrameAddons[i].StartsWith("_Status"))
             {
-                Apply(FrameKey + i, Find(FrameAddons[i]), mine ? BarMode.Never : BarMode.Normal, editing, combat);
+                // Les effets divers (nourriture, bonus d'expérience…) restent toujours : le module ne les remplace pas.
+                Apply(FrameKey + i, Find(FrameAddons[i]), mine && FrameAddons[i] != "_StatusCustom2" ? BarMode.Never : BarMode.Normal, editing, combat);
                 continue;
             }
 
