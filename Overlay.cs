@@ -115,11 +115,12 @@ public sealed partial class Overlay
 
         WarmFonts();
 
-        // Dialogue avec un PNJ (quête, vendeur, etc.) : tout se cache, sauf la barre d'une interaction en cours.
+        // Dialogue avec un PNJ (quête, vendeur, etc.) : tout se cache, sauf la barre d'une interaction en cours et les boutons de la mini-carte.
         if (Plugin.Condition[ConditionFlag.OccupiedInQuestEvent] || Plugin.Condition[ConditionFlag.OccupiedInEvent])
         {
             MouseOver(nint.Zero);
             if (Config.Locked && !Away("Incantation")) DrawCastBar(player, Config.AvoidWindows ? GameWindows() : new List<(Vector2 Min, Vector2 Max)>());
+            DrawButton();
             return;
         }
 
