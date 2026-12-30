@@ -15,6 +15,7 @@ public sealed class TimelineEntry
     public uint[] Ids = Array.Empty<uint>();
     public string Source = string.Empty;
     public bool Boss = true;           // faux : lancée par un renfort, pas par le boss
+    public bool Small;                 // petite attaque répétée sans arrêt et sans incantation
     public uint? Param;                // SystemLogMessage : quelle arène
     public double Before = 2.5, After = 2.5;
     public string? Jump;               // étiquette ou temps
@@ -184,6 +185,8 @@ public sealed class Timeline
         timeline.Entries.Sort((a, b) => a.Time.CompareTo(b.Time));
         timeline.Sealed = timeline.Entries.Any(e => e.Type == "SystemLogMessage" && e.Name == "Start") || timeline.Entries.Count(e => e.Type == "SystemLogMessage") > 0 && timeline.Entries.All(e => e.Type != "InCombat");
         timeline.FindBosses();
+        // Les fichiers de cactbot sont triés à la main : une répétition y est une vraie mécanique.
+        if (text.Contains("# Tiré des journaux de combat.")) timeline.FindSmall();
         return timeline;
     }
 
@@ -198,6 +201,21 @@ public sealed class Timeline
             var most = counts.Values.Max();
             foreach (var e in fight) e.Boss = e.Source.Length == 0 || counts[e.Source] * 2 >= most;
         }
+    }
+
+    // Dans une même arène : au moins dix fois, toutes les 5,5 secondes ou moins, jamais incantée.
+    private void FindSmall()
+    {
+        var cast = Entries.Where(e => e.Type == "StartsUsing").SelectMany(e => e.Ids).ToHashSet();
+        var arena = 0;
+        foreach (var fight in Entries.GroupBy(e => e.Type == "SystemLogMessage" ? ++arena : arena).ToList())
+            foreach (var same in fight.Where(e => e.Shown && e.Type == "Ability").GroupBy(e => e.Base))
+            {
+                var hits = same.OrderBy(e => e.Time).ToList();
+                if (hits.Count < 10 || hits.Any(e => e.Ids.Any(cast.Contains))) continue;
+                var gaps = hits.Zip(hits.Skip(1), (a, b) => b.Time - a.Time).Order().ToList();
+                if (gaps[gaps.Count / 2] <= 5.5) foreach (var e in hits) e.Small = true;
+            }
     }
 
     public double? JumpTarget(TimelineEntry entry)

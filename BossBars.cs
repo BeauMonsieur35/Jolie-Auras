@@ -34,6 +34,8 @@ public sealed class BossBarConfig
     public int Ahead { get; set; } = 30;
     // Sans les capacités des renforts.
     public bool BossOnly { get; set; }
+    // Avec les petites attaques que le boss répète sans arrêt.
+    public bool Small { get; set; }
     // Icônes corrigées d'après qui est touché pendant tes combats.
     public bool Learn { get; set; } = true;
 
@@ -210,7 +212,7 @@ public sealed partial class Overlay
             const int turn = 72;
             rows = names.Select((n, i) => (n.Item1, (float)((n.Item3 - ImGui.GetTime() % turn + turn) % turn), n.Item2, i)).Where(r => r.Item2 <= horizon).OrderBy(r => r.Item2).ToList();
         }
-        else rows = bossRun?.Upcoming(Clock, horizon).Where(u => !c.BossOnly || u.Entry.Boss).Select(u => (BossName(u.Entry), (float)u.Left, c.Icons ? Mechanics.Of(u.Entry) : Mechanic.Other, u.Entry.GetHashCode())).ToList() ?? new();
+        else rows = bossRun?.Upcoming(Clock, horizon).Where(u => (!c.BossOnly || u.Entry.Boss) && (c.Small || !u.Entry.Small)).Select(u => (BossName(u.Entry), (float)u.Left, c.Icons ? Mechanics.Of(u.Entry) : Mechanic.Other, u.Entry.GetHashCode())).ToList() ?? new();
         // Le même sort peut revenir deux fois à l'avance (boucle) : chacun glisse de son côté.
         for (var i = rows.Count - 1; i > 0; i--)
             if (rows.FindIndex(r => r.Key == rows[i].Key) < i) rows[i] = rows[i] with { Key = HashCode.Combine(rows[i].Key, rows.Take(i).Count(r => r.Key == rows[i].Key)) };
@@ -338,6 +340,7 @@ public sealed partial class SettingsWindow
         }
 
         Tog("Boss seulement", c.BossOnly, v => c.BossOnly = v, "Sans les capacités des renforts qui apparaissent pendant le combat.");
+        Tog("Petites attaques", c.Small, v => c.Small = v, "Les attaques sans incantation que le boss répète toutes les 3 à 5 secondes, comme « Feu » de Sire Charibert.");
         if (c.Icons) Tog("Apprendre de mes combats", c.Learn, v => c.Learn = v, "Regarde qui est touché par chaque sort et corrige les icônes : tank buster, dégâts sur tout le monde, se regrouper, s'écarter, repoussée, prison, coup mortel.\nIl faut IINACT et un groupe d'au moins quatre personnes.");
         Ui.EndCard();
 
