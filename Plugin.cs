@@ -96,7 +96,7 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         var config = PluginInterface.GetPluginConfig() as Config ?? ImportOldConfig();
         var fresh = config == null;
-        config ??= new Config { Version = 6 };
+        config ??= new Config { Version = 7 };
 
         if (!fresh && config.Version < 2)
         {
@@ -143,8 +143,10 @@ public sealed partial class Plugin : IDalamudPlugin
 
         // Le plugin passe du jaune au rose, une seule fois : une autre couleur choisie à la main est gardée.
         if (config.Version < 6 && config.StripColor is { X: > 0.99f, Y: > 0.69f and < 0.77f, Z: < 0.13f }) config.StripColor = Ui.StripDefault;
+        // Le rose vif de la version 0.28.152 devient le rose poudré.
+        if (config.Version < 7 && config.StripColor is { X: > 0.99f, Y: > 0.43f and < 0.44f, Z: > 0.677f and < 0.687f }) config.StripColor = Ui.StripDefault;
 
-        config.Version = 6;
+        config.Version = 7;
         PluginInterface.SavePluginConfig(config);
         return config;
     }

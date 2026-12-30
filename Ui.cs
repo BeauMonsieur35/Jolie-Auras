@@ -20,7 +20,7 @@ internal static partial class Ui
     public static readonly Vector4 Muted = new(0.56f, 0.57f, 0.67f, 1f);
     public static readonly Vector4 Cream = new(0.976f, 0.933f, 0.875f, 1f);
     public static readonly Vector4 Dim = new(0.35f, 0.36f, 0.46f, 1f);
-    public static readonly Vector4 StripDefault = new(1f, 0.435f, 0.682f, 1f); // le rose du mog
+    public static readonly Vector4 StripDefault = new(0.89f, 0.604f, 0.706f, 1f); // rose poudré, plus doux que le mog
 
     // Fond des fenêtres, pris dans les réglages avant chaque image. Presque noir, à peine bleuté.
     public static readonly Vector4 BackDefault = new(0.022f, 0.025f, 0.047f, 0.98f);
