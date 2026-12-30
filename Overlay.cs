@@ -1058,12 +1058,8 @@ public sealed partial class Overlay
         {
             var (left, right) = MapSquare("##jolieaurasbutton", rectMin, size, scale, covers,
                 "Jolie-Auras : clic pour ouvrir ou fermer les réglages\nClic droit : afficher ou cacher le journal de combat",
-                // Le mog remplit presque toute son image : à peine agrandi, sinon il touche les bords ; un peu descendu pour être centré.
-                (draw, min, max, tint) =>
-                {
-                    var (grow, down) = ((max - min) * 0.03f, new Vector2(0, (max.Y - min.Y) * 0.03f));
-                    draw.AddImage(mog, min - grow + down, max + grow + down, Vector2.Zero, Vector2.One, tint);
-                });
+                // Un peu plus grand que les symboles de la carte : son halo compte dans l'image.
+                (draw, min, max, tint) => draw.AddImage(mog, min - (max - min) * 0.09f, max + (max - min) * 0.09f, Vector2.Zero, Vector2.One, tint));
             if (left) plugin.Settings.IsOpen = !plugin.Settings.IsOpen;
             if (right)
             {
