@@ -119,6 +119,47 @@ public sealed partial class SettingsWindow
         Ui.Join();
     }
 
+    private const string ManyTextures = "Plusieurs";
+
+    // Textures des barres de tous les modules (les jauges de job, propres à chaque profil, n'en font pas partie).
+    private IEnumerable<string> ModuleTextures()
+    {
+        var c = Config;
+        var shields = new List<ShieldLook> { c.Nameplates.Shield, c.EnemyList.Shield };
+        foreach (var frame in ModuleFrames()) { yield return frame.Texture; shields.Add(frame.Shield); }
+        if (c.AllFrames != null) shields.Add(c.AllFrames.Shield);
+        foreach (var shield in shields) yield return shield.Texture;
+        for (var i = 0; i < 4; i++) yield return c.Auras.Block(i).Texture;
+        foreach (var name in new[] { c.ExpBar.Texture, c.EnemyList.Texture, c.People.Texture, c.CastBar.Texture, c.TargetCast.Texture, c.GcdBar.Texture, c.BossBars.Texture, c.MeterTexture, c.Nameplates.Texture, c.Nameplates.CastTexture ?? c.Nameplates.Texture })
+            yield return name;
+    }
+
+    private void SetModuleTextures(string name)
+    {
+        var c = Config;
+        foreach (var frame in ModuleFrames()) frame.Texture = frame.Shield.Texture = name;
+        if (c.AllFrames != null) c.AllFrames.Shield.Texture = name;
+        for (var i = 0; i < 4; i++) c.Auras.Block(i).Texture = name;
+        c.ExpBar.Texture = c.EnemyList.Texture = c.EnemyList.Shield.Texture = c.People.Texture = c.CastBar.Texture = c.TargetCast.Texture = c.GcdBar.Texture = c.BossBars.Texture = c.MeterTexture = name;
+        c.Nameplates.Texture = c.Nameplates.CastTexture = c.Nameplates.Shield.Texture = name;
+    }
+
+    private UnitFrameConfig[] ModuleFrames() =>
+        new UnitFrameConfig[] { Config.PlayerFrame, Config.TargetFrame, Config.TargetTargetFrame, Config.FocusFrame, Config.PartyFrames, Config.AllianceOne, Config.AllianceTwo };
+
+    // Aperçu : une barre remplie aux trois quarts, de la couleur du liseré.
+    private void TextureSample(string name)
+    {
+        var at = ImGui.GetCursorScreenPos();
+        var size = new Vector2(Ui.Right - at.X, ImGui.GetFontSize() * 1.4f);
+        var draw = ImGui.GetWindowDrawList();
+        var end = at + size with { X = size.X * 0.75f };
+        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.6f)));
+        if (name.Length > 0 && BarsOverlay.BarTexture(name) is { } texture) draw.AddImage(texture.Handle, at, end, Vector2.Zero, new Vector2(0.75f, 1), ImGui.GetColorU32(Config.StripColor));
+        else draw.AddRectFilled(at, end, ImGui.GetColorU32(Config.StripColor));
+        ImGui.Dummy(size);
+    }
+
     private void DrawGeneralPage()
     {
         Ui.Split();
@@ -132,6 +173,11 @@ public sealed partial class SettingsWindow
         Ui.EndRow();
         Sample(new TextLook { Font = Fonts.Expressway, Size = 24, Color = Vector4.One, Outline = true, OutlineColor = new Vector4(0, 0, 0, 1) }, ImGui.GetCursorScreenPos().X);
         if (Fonts.Main == Fonts.Expressway) ExpresswayFile();
+        Ui.EndCard();
+        Ui.Card("Texture des barres", "Change d'un coup les barres de tous les modules. Chacune se règle encore à part ensuite. Les jauges de job gardent la leur.");
+        var used = ModuleTextures().Distinct().ToList();
+        Texture(used.Count == 1 ? used[0] : ManyTextures, SetModuleTextures, "Toutes les barres");
+        if (used.Count == 1) TextureSample(used[0]);
         Ui.EndCard();
         Ui.Card("Icônes et barres");
         Tog("Sous les fenêtres du jeu", Config.AvoidWindows, v => Config.AvoidWindows = v, "Tous les modules s'effacent tant qu'une fenêtre ou un menu du jeu (inventaire, carte...) les recouvre.");
