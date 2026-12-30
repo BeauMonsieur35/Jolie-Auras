@@ -50,6 +50,48 @@ public sealed partial class Overlay
         }
     }
 
+    // La couronne prend la place du nom : il monte au-dessus d'elle.
+    private static float CrownLift(BossLifeConfig c, float height, float scale) =>
+        c is { Style: BossStyle.Crown, Tips: true, NameAlign: Align.Center } && c.Name.Y < 0 ? MathF.Max(0, Snap(CrownTop * BossPart(c, height) - 6 * scale)) : 0;
+
+    // Les deux cadres dorés ne doivent pas se toucher : l'incantation descend un peu.
+    private static float CrownDrop(BossLifeConfig c, float scale) => c is { Style: BossStyle.Crown, ShowCast: true } && c.CastY >= 0 ? Snap(4 * scale) : 0;
+
+    // L'incantation, dans le même style que la vie. min et max : la place des textes.
+    private static void CastSkin(ImDrawListPtr draw, BossLifeConfig c, Vector2 min, Vector2 max, float part, Vector4 color, float scale)
+    {
+        var tall = max.Y - min.Y;
+        if (c.Style == BossStyle.Thread)
+        {
+            // Très fine, sous ses textes.
+            min.Y = max.Y + MathF.Max(1, MathF.Round(scale));
+            max.Y = min.Y + MathF.Max(2, MathF.Round(tall * 0.28f));
+        }
+
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(c.BackColor));
+        BossFill(c.CastTexture, c.Relief, min, max, part, color);
+        var tip = tall / 18 * Math.Clamp(c.TipSize, 30, 300) / 100f;
+        Vector2 left = new(min.X, (min.Y + max.Y) / 2), right = new(max.X, left.Y);
+        switch (c.Style)
+        {
+            case BossStyle.Crown:
+                if (c.Frame) CrownFrame(draw, min, max, c.FrameColor, scale);
+                if (!c.Tips) return;
+                CrownTip(draw, left, -1, tip * 0.86f, c, scale);
+                CrownTip(draw, right, 1, tip * 0.86f, c, scale);
+                return;
+            case BossStyle.Thread:
+                if (c.Frame) ThreadLines(draw, min, max, c.FrameColor, scale);
+                if (!c.Tips) return;
+                ThreadTip(draw, left, -1, tip * 0.7f, c.FrameColor);
+                ThreadTip(draw, right, 1, tip * 0.7f, c.FrameColor);
+                return;
+            default:
+                if (c.Frame) BossFrame(min, max, c.FrameColor with { W = c.FrameColor.W * 0.6f }, scale, false);
+                return;
+        }
+    }
+
     // Du métal éclairé par le haut : height va de 0 (en haut) à 1 (en bas).
     private static uint Metal(Vector4 color, float height)
     {

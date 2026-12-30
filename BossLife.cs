@@ -135,12 +135,14 @@ public sealed partial class Overlay
         if (ImGui.Begin("##joliebarreboss", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
             var row = 0;
+            // La couronne et le nom au-dessus d'elle prennent plus de place.
+            var room = CrownLift(c, size.Y, ImGuiHelpers.GlobalScale) + CrownDrop(c, ImGuiHelpers.GlobalScale);
             // Vers le milieu de l'écran, pour ne jamais en sortir.
             var way = place.Y + size.Y / 2 < viewport.Size.Y / 2 ? -1 : 1;
             foreach (var boss in list)
             {
                 // La première à sa place, les suivantes au-dessus, ou en dessous si elle est en haut de l'écran.
-                var min = at - new Vector2(0, way * Snap(row++ * c.Step * ImGuiHelpers.GlobalScale));
+                var min = at - new Vector2(0, way * Snap(row++ * (c.Step * ImGuiHelpers.GlobalScale + room)));
                 if (covers.Any(o => min.X < o.Max.X && min.X + size.X > o.Min.X && min.Y < o.Max.Y && min.Y + size.Y > o.Min.Y)) continue;
                 var alpha = MathF.Min((float)Math.Clamp((time - boss.Since) / 0.5, 0, 1), 1 - (float)Math.Clamp((time - boss.ShownAt) / Leaving, 0, 1));
                 ImGui.PushStyleVar(ImGuiStyleVar.Alpha, MathF.Max(0.01f, alpha * Math.Clamp(c.Alpha, 10, 100) / 100f));
@@ -264,18 +266,14 @@ public sealed partial class Overlay
         var pad = 4 * scale;
         // Les dégâts s'effacent deux secondes après le dernier coup.
         var fresh = (float)Math.Clamp(2.5 - (time - boss.LostAt), 0, 1);
-        // La couronne prend la place du nom : il monte au-dessus d'elle.
-        var lift = c is { Style: BossStyle.Crown, Tips: true, NameAlign: Align.Center } && c.Name.Y < 0 ? Snap(CrownTop * BossPart(c, size.Y) - 6 * scale) : 0;
-        Text(c.ShowName, c.Name, c.NameTag, c.NameAlign, MathF.Max(0, lift));
+        Text(c.ShowName, c.Name, c.NameTag, c.NameAlign, CrownLift(c, size.Y, scale));
         Text(c.ShowLeft, c.Left, c.LeftTag, c.LeftAlign);
         Text(c.ShowRight, c.Right, c.RightTag, c.RightAlign);
 
         if (!c.ShowCast || boss.Cast is not { } cast) return;
         var box = new Vector2(MathF.Round(c.CastWidth * scale), MathF.Max(2, MathF.Round(c.CastHeight * scale)));
-        var from = new Vector2(Snap(min.X + (size.X - box.X) / 2), max.Y + Snap(c.CastY * scale));
-        draw.AddRectFilled(from, from + box, ImGui.GetColorU32(c.BackColor));
-        BossFill(c.CastTexture, c.Relief, from, from + box, Math.Clamp(cast.Now / cast.Total, 0, 1), cast.Interruptible ? c.InterruptColor : c.CastColor);
-        if (c.Frame) BossFrame(from, from + box, c.FrameColor with { W = c.FrameColor.W * 0.6f }, scale, false);
+        var from = new Vector2(Snap(min.X + (size.X - box.X) / 2), max.Y + Snap(c.CastY * scale) + CrownDrop(c, scale));
+        CastSkin(draw, c, from, from + box, Math.Clamp(cast.Now / cast.Total, 0, 1), cast.Interruptible ? c.InterruptColor : c.CastColor, scale);
         CastTexts(source, c.CastNameTag, c.CastTimeTag, from, box, 6 * scale, 1, c.ShowCastName ? c.CastName : null, c.CastNameAlign, c.ShowCastTime ? c.CastTime : null, c.CastTimeAlign);
 
         void Text(bool on, CdText style, string tag, Align align, float up = 0)
@@ -343,7 +341,7 @@ public sealed partial class SettingsWindow
         if (tab == 0)
         {
             Ui.Card("Barre", "S'affiche seulement en combat contre un boss : donjon, défi, raid ou combat de quête.\nDéverrouille pour voir un exemple et la déplacer à la souris.");
-            Seg("Style", new[] { "Classique", "Couronne", "Fil d'or" }, (int)c.Style, v => c.Style = (BossStyle)v, "Couronne : cadre doré, une couronne au milieu.\nFil d'or : une barre très fine entre deux filets.\nTes couleurs, tes textes et la place restent les mêmes.");
+            Seg("Style", new[] { "Classique", "Couronne", "Fil d'or" }, (int)c.Style, v => c.Style = (BossStyle)v, "Couronne : cadre doré, une couronne au milieu.\nFil d'or : une barre très fine entre deux filets.\nL'incantation est assortie. Tes couleurs, tes textes et la place restent les mêmes.");
             Num("Largeur", c.Width, 100, 3000, v => c.Width = v);
             Num("Hauteur", c.Height, 4, 80, v => c.Height = v);
             Num("Opacité", c.Alpha, 10, 100, v => c.Alpha = v, format: "%d %%");
