@@ -260,8 +260,8 @@ public sealed partial class SettingsWindow
                 Tog("Peinture intelligente", e.AutoPaint, v => e.AutoPaint = v, "Tableau vide : l'icône montre l'action qui peint, et brille hors combat, quand c'est instantané.\nLe temps de recharge de l'Imagi reste affiché dessus, sauf pendant le combo du marteau, qui brille entre ses coups.\nTableau peint : elle passe à l'action qui s'en sert, puis à la suite (combo du marteau, Prisme d'étoiles).");
             if (GameData.OtherFang(e) != 0)
                 Tog("Serpent par terre !", e.SnakeDown, v => e.SnakeDown = v, "Crochets vicieux et Crochets frénétiques sur la même icône : elle montre celui qui brille.\nQuand aucun ne brille, elle montre l'action choisie.");
-            var area = plugin.Data.HasMonkArea(e);
-            Tog(area ? "Variante de zone" : "Suivre le combo", e.FollowCombo, v => e.FollowCombo = v, area ? "Après un coup de zone." : string.Empty);
+            var area = plugin.Data.HasArea(e);
+            Tog(area ? "Variante de zone" : "Suivre le combo", e.FollowCombo, v => e.FollowCombo = v, area ? "Après un coup de zone. Danseur : quand le dernier combo joué était celui de zone." : string.Empty);
             if (e.FollowCombo && !area)
             {
                 Ui.Row("Deuxième combo");

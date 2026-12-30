@@ -1676,7 +1676,7 @@ public sealed partial class Overlay
         // Peinture intelligente : la touche de l'action affichée.
         if (slot.Entry.AutoPaint && GameData.CanPaint(slot.Entry) && Keybinds.Of(slot.State.Id, plugin.Data) is { Length: > 0 } paint) return paint;
         var start = plugin.Data.OnSecondCombo(slot.Entry) ? slot.Entry.SecondCombo : plugin.Data.FangShown(slot.Entry, slot.State.Id);
-        if (slot.Entry.FollowCombo && (plugin.Data.InCombo(start) || plugin.Data.OnMonkArea(slot.Entry)) && Keybinds.Of(slot.State.Id, plugin.Data) is { Length: > 0 } key) return key;
+        if (slot.Entry.FollowCombo && (plugin.Data.InCombo(start) || plugin.Data.OnArea(slot.Entry)) && Keybinds.Of(slot.State.Id, plugin.Data) is { Length: > 0 } key) return key;
         return Keybinds.Of(start, plugin.Data);
     }
 
@@ -1728,9 +1728,9 @@ public sealed partial class Overlay
         if (plugin.IsPotion(group)) return;
         ImGui.Separator();
 
-        if (entry.Kind == Kind.Cooldown && ImGui.MenuItem(plugin.Data.HasMonkArea(entry) ? "Variante de zone après un coup de zone" : "Suivre le combo", string.Empty, entry.FollowCombo))
+        if (entry.Kind == Kind.Cooldown && ImGui.MenuItem(plugin.Data.HasArea(entry) ? "Variante de zone après un coup de zone" : "Suivre le combo", string.Empty, entry.FollowCombo))
             pending = () => entry.FollowCombo = !entry.FollowCombo;
-        if (entry.Kind == Kind.Cooldown && !entry.IsItem && entry.FollowCombo && !plugin.Data.HasMonkArea(entry))
+        if (entry.Kind == Kind.Cooldown && !entry.IsItem && entry.FollowCombo && !plugin.Data.HasArea(entry))
         {
             if (ImGui.MenuItem(entry.SecondCombo == 0 ? "Suivre un deuxième combo..." : "Changer le deuxième combo..."))
                 pending = () => plugin.Settings.OpenPicker(group, entry, combo: true);

@@ -989,17 +989,32 @@ public sealed partial class GameData
     private static readonly HashSet<uint> MonkAreaHits = new() { 62, 25767, 16473, 70 };
     private long monkAreaUntil;
 
+    // Danseur : les deux coups offerts par le combo ont leur variante de zone, montrée quand le dernier combo joué était celui de zone.
+    private static readonly Dictionary<uint, uint> DanceArea = new()
+    {
+        [15991] = 15995, // Cascade inversée -> Moulin à vent ascendant
+        [15992] = 15996, // Fontaine en cascade -> Averse de sang
+    };
+
+    private bool danceArea;
+
+    private uint? AreaOf(uint id) =>
+        Environment.TickCount64 < monkAreaUntil && MonkArea.TryGetValue(id, out var fist) ? fist
+        : danceArea && DanceArea.TryGetValue(id, out var dance) ? dance : null;
+
     // Dernier coup de posture lancé : de zone ou monocible. Les autres actions (méditation, Blitz...) ne changent rien.
-    public void NoteMonkHit(uint action)
+    public void NoteAreaHit(uint action)
     {
         if (MonkAreaHits.Contains(action)) monkAreaUntil = Environment.TickCount64 + 30_000; // durée d'une posture
         else if (MonkArea.ContainsKey(action)) monkAreaUntil = 0;
+        else if (action is 15993 or 15994) danceArea = true;   // Moulin à vent, Averse de lames
+        else if (action is 15989 or 15990) danceArea = false;  // Cascade, Fontaine
     }
 
-    public bool HasMonkArea(Entry entry) => entry.Kind == Kind.Cooldown && !entry.IsItem && MonkArea.ContainsKey(entry.Id);
+    public bool HasArea(Entry entry) => entry.Kind == Kind.Cooldown && !entry.IsItem && (MonkArea.ContainsKey(entry.Id) || DanceArea.ContainsKey(entry.Id));
 
     // Vrai quand l'icône montre la variante de zone de son coup.
-    public bool OnMonkArea(Entry entry) => entry.FollowCombo && HasMonkArea(entry) && Environment.TickCount64 < monkAreaUntil;
+    public bool OnArea(Entry entry) => entry.FollowCombo && HasArea(entry) && AreaOf(entry.Id) != null;
 
     // Première action du combo dont ce sort fait partie (lui-même s'il ouvre le combo ou n'en a pas).
     public uint ComboStart(uint id)
@@ -1044,7 +1059,7 @@ public sealed partial class GameData
         var wanted = start;
         if (followCombo && manager->Combo.Timer > 0)
             wanted = ComboStep(wanted, manager->Combo.Action);
-        if (followCombo && Environment.TickCount64 < monkAreaUntil && MonkArea.TryGetValue(wanted, out var area)) wanted = area;
+        if (followCombo && AreaOf(wanted) is { } area) wanted = area;
         // Combo : si l'action suivante n'est pas débloquée (niveau, synchronisation), on garde l'action de base, sans surbrillance.
         if (wanted != start && data.GetExcelSheet<ActionRow>().TryGetRow(wanted, out var step)
             && (step.ClassJobLevel > player.Level || (step.UnlockLink.RowId != 0 && !Plugin.Unlocks.IsActionUnlocked(step))))
@@ -1162,7 +1177,7 @@ public sealed partial class GameData
         var highlighted = Convert.ToBoolean(manager->IsActionHighlighted(ActionType.Action, id));
 
         // Variante de zone du moine : ce n'est pas une étape de combo, la surbrillance du jeu (posture) suffit.
-        highlighted |= wanted != start && !MonkAreaHits.Contains(wanted);
+        highlighted |= wanted != start && !MonkAreaHits.Contains(wanted) && !DanceArea.ContainsValue(wanted);
 
         var outOfRange = IsOutOfRange(row, player, target);
 
