@@ -132,10 +132,12 @@ public sealed partial class Overlay
         if (ImGui.Begin("##joliebarreboss", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
             var row = 0;
+            // Vers le milieu de l'écran, pour ne jamais en sortir.
+            var way = place.Y + size.Y / 2 < viewport.Size.Y / 2 ? -1 : 1;
             foreach (var boss in list)
             {
-                // La première à sa place, les suivantes au-dessus.
-                var min = at - new Vector2(0, Snap(row++ * c.Step * ImGuiHelpers.GlobalScale));
+                // La première à sa place, les suivantes au-dessus, ou en dessous si elle est en haut de l'écran.
+                var min = at - new Vector2(0, way * Snap(row++ * c.Step * ImGuiHelpers.GlobalScale));
                 if (covers.Any(o => min.X < o.Max.X && min.X + size.X > o.Min.X && min.Y < o.Max.Y && min.Y + size.Y > o.Min.Y)) continue;
                 var alpha = MathF.Min((float)Math.Clamp((time - boss.Since) / 0.5, 0, 1), 1 - (float)Math.Clamp((time - boss.ShownAt) / Leaving, 0, 1));
                 ImGui.PushStyleVar(ImGuiStyleVar.Alpha, MathF.Max(0.01f, alpha * Math.Clamp(c.Alpha, 10, 100) / 100f));
@@ -186,16 +188,17 @@ public sealed partial class Overlay
 
         var here = fighting ? bosses.Values.Where(b => b.Fought && b.Seen == time && b.Object is { IsDead: false, CurrentHp: > 0 }).ToList() : new List<BossSeen>();
         var known = here.Where(b => b.Boss).ToList();
-        // Boss que le jeu ne marque pas : arène fermée, défi ou combat de quête, celui qui a de loin le plus de vie.
+        // Boss que le jeu ne marque pas : arène fermée, défi ou combat de quête, celui qui a de loin le plus de vie, et ceux qui en ont presque autant (les trois Garm).
         if (known.Count == 0 && here.Count > 0 && (arena.Open != 0 || QuestFight(zone)))
         {
             var big = here.MaxBy(b => b.MaxHp)!;
-            if (big.MaxHp >= player.MaxHp * (QuestFight(zone) ? 2.5f : 8)) known.Add(big);
+            if (big.MaxHp >= player.MaxHp * (QuestFight(zone) ? 2.5f : 8)) known.AddRange(here.Where(b => b.MaxHp >= big.MaxHp * 0.75f));
         }
 
         // Entre deux phases, le boss ne peut plus être visé : sa barre reste, sauf si un autre se bat.
         if (known.Exists(b => b.Object!.IsTargetable)) known.RemoveAll(b => !b.Object!.IsTargetable);
-        foreach (var boss in known.OrderBy(b => b.Id).DistinctBy(b => (b.Name, b.Hp, b.MaxHp)).OrderByDescending(b => b.MaxHp).Take(Math.Clamp(c.Most, 1, 6)))
+        // Même nom et même vie entamée : un seul boss en plusieurs morceaux. Au complet, ce sont plusieurs ennemis pas encore touchés.
+        foreach (var boss in known.OrderBy(b => b.Id).DistinctBy(b => (b.Name, b.Hp, b.MaxHp, b.Hp >= b.MaxHp ? b.Id : 0)).OrderByDescending(b => b.MaxHp).Take(Math.Clamp(c.Most, 1, 6)))
         {
             if (time - boss.ShownAt > Leaving) (boss.Since, boss.Trail) = (time, -1);
             boss.ShownAt = time;
@@ -363,7 +366,7 @@ public sealed partial class SettingsWindow
             TogTint("Pointes", c.Tips, v => c.Tips = v, c.GemColor, v => c.GemColor = v, "La couleur est celle de la pierre. Le contour suit le cadre.");
             Num("Taille des pointes", c.TipSize, 30, 300, v => c.TipSize = v, format: "%d %%");
             Ui.EndCard();
-            Ui.Card("Plusieurs boss", "Une barre chacun, l'une au-dessus de l'autre.");
+            Ui.Card("Plusieurs boss", "Une barre chacun, l'une au-dessus de l'autre. En haut de l'écran, elles descendent.");
             Num("Barres au plus", c.Most, 1, 6, v => c.Most = v);
             Num("Écart", c.Step, 20, 300, v => c.Step = v);
             Ui.EndCard();
