@@ -188,6 +188,7 @@ public sealed partial class Overlay
             // S'efface sur les derniers mètres.
             var alpha = isTarget ? 1 : Math.Clamp((config.MaxDistance - away) / MathF.Max(1, config.MaxDistance * 0.2f), 0, 1);
             if (memory.Wall) alpha *= config.WallAlpha / 100f;
+            if (Talks(raw)) alpha = 0; // sa bulle prend la place
             memory.Alpha += (alpha - memory.Alpha) * step;
             if (memory.Alpha < 0.02f) continue;
 

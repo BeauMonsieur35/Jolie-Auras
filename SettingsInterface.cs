@@ -98,6 +98,9 @@ public sealed partial class SettingsWindow
         Ui.Card("Inventaire");
         Pick("Sacs", ShortBarModes, (int)Config.InventoryMode, v => Config.InventoryMode = (BarMode)v);
         Ui.EndCard();
+        Ui.Card("Noms");
+        Tog("PNJ qui parlent", Config.HideTalkingNames, v => Config.HideTalkingNames = v, "Cache le nom d'un PNJ tant que sa bulle de dialogue est affichée. Marche avec les noms du jeu et ceux de Jolie-Auras.");
+        Ui.EndCard();
         Ui.Card("Quêtes");
         Pick("Quête suivante de l'épopée", ShortBarModes, (int)Config.StoryMode, v => Config.StoryMode = (BarMode)v);
         Ui.EndCard();

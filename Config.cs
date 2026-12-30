@@ -268,6 +268,8 @@ public sealed class Config : IPluginConfiguration
     public int QuestTeleportX { get; set; }
     public int QuestTeleportY { get; set; }
     // Phrases à écrire pour une quête (« En mode de discussion Dire, saisir… »).
+    // Nom des PNJ caché pendant qu'ils parlent dans une bulle.
+    public bool HideTalkingNames { get; set; } = true;
     public bool QuestSay { get; set; } = true;
     public bool QuestSayRight { get; set; }
     public int QuestSaySize { get; set; } = 22;

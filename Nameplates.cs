@@ -339,7 +339,8 @@ public sealed partial class Overlay
         Span<bool> ours = stackalloc bool[AddonNamePlate.NumNamePlateObjects];
         var slots = ours.Length;
         // Interface cachée, cinématique, option coupée : celles du jeu reviennent.
-        if ((Config.Nameplates.Enabled || Config.People.Enabled) && ImGui.GetTime() - platesAt < 0.3)
+        var replaced = (Config.Nameplates.Enabled || Config.People.Enabled) && ImGui.GetTime() - platesAt < 0.3;
+        if (replaced || Config.HideTalkingNames)
         {
             var infos = module->NamePlateObjectInfoPointers;
             var count = Math.Min(infos.Length, module->NamePlateObjectInfoCount);
@@ -347,7 +348,13 @@ public sealed partial class Overlay
             {
                 var info = infos[i].Value;
                 if (info == null || info->GameObject == null || info->NamePlateIndex >= slots) continue;
-                if (!plateOwners.Contains((nint)info->GameObject)) continue;
+                if (!replaced || !plateOwners.Contains((nint)info->GameObject))
+                {
+                    // Une barre d'ennemi reste, même s'il parle.
+                    ours[info->NamePlateIndex] |= info->NamePlateObjectKind != UIObjectKind.BattleNpcEnemy && Talks(info->GameObject);
+                    continue;
+                }
+
                 ours[info->NamePlateIndex] = true;
                 ref var slot = ref addon->NamePlateObjectArray[info->NamePlateIndex];
                 if (slot.NameplateCollision != null) plateNodes[(nint)slot.NameplateCollision] = (nint)info->GameObject;
