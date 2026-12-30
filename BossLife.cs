@@ -14,6 +14,7 @@ namespace JolieAuras;
 public sealed class BossLifeConfig
 {
     public bool Enabled { get; set; }
+    public bool HidePlate { get; set; } = true; // la nameplate du boss, tant que sa barre est là
     // Nulle : placée au premier affichage.
     public Vector2? Position { get; set; }
     public int Width { get; set; } = 840;
@@ -91,6 +92,11 @@ public sealed partial class Overlay
     private uint bossesZone;
     private readonly BossPhase arena = new(); // arène fermée ou défi ; à part du Journal, qui peut être coupé
     private Vector2? bossLifeDrag;
+    // Boss dont la barre est à l'écran, et instant du dernier dessin : leur nameplate se cache, la nôtre comme celle du jeu.
+    private readonly HashSet<nint> barred = new();
+    private double barredAt = -10;
+
+    private bool Barred(nint address) => barred.Count > 0 && ImGui.GetTime() - barredAt < 0.3 && barred.Contains(address);
 
     private static Vector2 BossLifeSize(BossLifeConfig c) => new(MathF.Round(c.Width * ImGuiHelpers.GlobalScale), MathF.Max(2, MathF.Round(c.Height * ImGuiHelpers.GlobalScale)));
 
@@ -98,6 +104,7 @@ public sealed partial class Overlay
     {
         var c = Config.BossLife;
         arena.Update();
+        barred.Clear();
         if (!c.Enabled) { bosses.Clear(); return; }
         var time = ImGui.GetTime();
         var viewport = ImGui.GetMainViewport();
@@ -133,6 +140,7 @@ public sealed partial class Overlay
                 var alpha = MathF.Min((float)Math.Clamp((time - boss.Since) / 0.5, 0, 1), 1 - (float)Math.Clamp((time - boss.ShownAt) / Leaving, 0, 1));
                 ImGui.PushStyleVar(ImGuiStyleVar.Alpha, MathF.Max(0.01f, alpha * Math.Clamp(c.Alpha, 10, 100) / 100f));
                 DrawBossBar(c, boss, min, size, time);
+                if (c.HidePlate && boss.Object is { } shown) { barred.Add(shown.Address); barredAt = time; }
                 ImGui.PopStyleVar();
             }
         }
@@ -347,6 +355,9 @@ public sealed partial class SettingsWindow
             Ui.EndCard();
             LinkCard("barreboss");
             Ui.SecondColumn();
+            Ui.Card("Nameplate");
+            Tog("Cacher celle du boss", c.HidePlate, v => c.HidePlate = v, "Tant que sa barre est affichée. Celles des renforts restent.");
+            Ui.EndCard();
             Ui.Card("Ornements");
             TogTint("Cadre", c.Frame, v => c.Frame = v, c.FrameColor, v => c.FrameColor = v);
             TogTint("Pointes", c.Tips, v => c.Tips = v, c.GemColor, v => c.GemColor = v, "La couleur est celle de la pierre. Le contour suit le cadre.");

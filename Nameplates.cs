@@ -340,7 +340,7 @@ public sealed partial class Overlay
         var slots = ours.Length;
         // Interface cachée, cinématique, option coupée : celles du jeu reviennent.
         var replaced = (Config.Nameplates.Enabled || Config.People.Enabled) && ImGui.GetTime() - platesAt < 0.3;
-        if (replaced || Config.HideTalkingNames)
+        if (replaced || Config.HideTalkingNames || barred.Count > 0)
         {
             var infos = module->NamePlateObjectInfoPointers;
             var count = Math.Min(infos.Length, module->NamePlateObjectInfoCount);
@@ -351,7 +351,7 @@ public sealed partial class Overlay
                 if (!replaced || !plateOwners.Contains((nint)info->GameObject))
                 {
                     // Une barre d'ennemi reste, même s'il parle.
-                    ours[info->NamePlateIndex] |= info->NamePlateObjectKind != UIObjectKind.BattleNpcEnemy && Talks(info->GameObject);
+                    ours[info->NamePlateIndex] |= Barred((nint)info->GameObject) || (info->NamePlateObjectKind != UIObjectKind.BattleNpcEnemy && Talks(info->GameObject));
                     continue;
                 }
 
@@ -535,6 +535,7 @@ public sealed partial class Overlay
 
             if (!memory.Attackable) continue;
             plateOwners.Add(npc.Address);
+            if (Barred(npc.Address)) continue; // sa grande barre la remplace
 
             var hated = threat.TryGetValue(npc.EntityId, out var enmity);
             var fighting = hated || npc.StatusFlags.HasFlag(StatusFlags.InCombat);
