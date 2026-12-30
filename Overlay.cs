@@ -134,6 +134,9 @@ public sealed partial class Overlay
         if (!Config.Locked && Config.ShowGrid) DrawGrid();
 
         PlaceNewGroups();
+        // Cadres du groupe et des alliances : la disposition du nouveau job, avant tout ce qui s'y attache.
+        var layout = CooldownList.Job(player.ClassJob.RowId);
+        if (Config.PartyFrames.FollowJob(layout) | Config.AllianceOne.FollowJob(layout) | Config.AllianceTwo.FollowJob(layout)) plugin.Save();
         PlaceLinks();
         var target = Plugin.Targets.Target as IBattleChara;
         var slots = new Dictionary<Guid, List<Slot>>();

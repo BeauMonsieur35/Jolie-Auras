@@ -115,6 +115,15 @@ public sealed partial class SettingsWindow
         if (party != null)
         {
             Ui.Card("Disposition");
+            var job = CooldownList.Job(Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0);
+            Tog("Selon le job", party.PlaceByJob, v => party.SetPlaceByJob(v, job), "Chaque job garde sa place à l'écran, son sens, son nombre de joueurs par ligne et ses écarts. Change de job, puis règle ou déplace le cadre.\nLes jobs pas encore réglés gardent la disposition commune : celle d'avant d'allumer cette option.");
+            if ((party.PlaceByJob && party.PlaceJob != 0 && party.CommonPlace is { } common && party.Place != common) || Ui.Collecting)
+            {
+                Ui.Row(party.PlaceJob != 0 ? plugin.Data.JobName(party.PlaceJob) : "Ce job", "Ce job a sa propre disposition.");
+                if (Ui.PlaceButton("Remettre la commune") && party.CommonPlace is { } back) { party.Place = back; touched = true; }
+                Ui.EndRow();
+            }
+
             if (alliance == null) Seg("Aperçu", new[] { "4 joueurs", "8 joueurs" }, party.PreviewFour ? 0 : 1, v => party.PreviewFour = v == 0, "Faux groupe, tant que les réglages sont déverrouillés.");
             Seg("Sens", new[] { "En colonne", "En ligne" }, party.Horizontal ? 1 : 0, v => party.Horizontal = v == 1);
             Num(party.Horizontal ? "Par ligne" : "Par colonne", party.PerLine, 1, 8, v => party.PerLine = v);

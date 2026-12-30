@@ -202,7 +202,7 @@ public class UnitFrameConfig
     protected virtual List<PlateRule> StartRules() => new();
 
     // Reprend tous les réglages d'un autre cadre, sauf sa place et le fait d'être affiché.
-    public void CopyFrom(UnitFrameConfig other)
+    public virtual void CopyFrom(UnitFrameConfig other)
     {
         var (enabled, position) = (Enabled, Position);
         JsonConvert.PopulateObject(JsonConvert.SerializeObject(other), this, new JsonSerializerSettings { ObjectCreationHandling = ObjectCreationHandling.Replace });
@@ -294,8 +294,60 @@ public class UnitFrameConfig
     };
 }
 
+// Place et disposition d'un cadre de groupe ou d'alliance, gardées pour un job.
+public sealed record PartyPlace(Vector2 Position, bool Horizontal, int PerLine, bool Leftward, int GapX, int GapY);
+
 public class PartyFrameConfig : UnitFrameConfig
 {
+    // Place et disposition selon le job. Les réglages du cadre sont toujours ceux du job en cours (PlaceJob) :
+    // au changement de job, ils sont rangés dans JobPlaces et ceux du nouveau job les remplacent.
+    public bool PlaceByJob { get; set; }
+    public uint PlaceJob { get; set; }
+    // Celle des jobs qui n'ont pas la leur.
+    public PartyPlace? CommonPlace { get; set; }
+    public Dictionary<uint, PartyPlace> JobPlaces { get; set; } = new();
+
+    [JsonIgnore]
+    public PartyPlace Place
+    {
+        get => new(Position, Horizontal, PerLine, Leftward, GapX, GapY);
+        set => (Position, Horizontal, PerLine, Leftward, GapX, GapY) = (value.Position, value.Horizontal, value.PerLine, value.Leftward, value.GapX, value.GapY);
+    }
+
+    // Allumé : la disposition actuelle devient la commune, et chaque job retrouve la sienne s'il en avait une. Éteint : la commune revient.
+    public void SetPlaceByJob(bool on, uint job)
+    {
+        if (on == PlaceByJob) return;
+        if (on) (CommonPlace, PlaceJob) = (Place, 0);
+        else { KeepPlace(); Place = CommonPlace ?? Place; }
+        PlaceByJob = on;
+        if (on) FollowJob(job);
+    }
+
+    // Vrai si le job a changé.
+    public bool FollowJob(uint job)
+    {
+        if (!PlaceByJob || job == 0 || job == PlaceJob) return false;
+        KeepPlace();
+        PlaceJob = job;
+        if ((JobPlaces.GetValueOrDefault(job) ?? CommonPlace) is { } place) Place = place;
+        return true;
+    }
+
+    private void KeepPlace()
+    {
+        if (PlaceJob == 0) return;
+        if (Place == CommonPlace) JobPlaces.Remove(PlaceJob);
+        else JobPlaces[PlaceJob] = Place;
+    }
+
+    public override void CopyFrom(UnitFrameConfig other)
+    {
+        var (on, job, common, places) = (PlaceByJob, PlaceJob, CommonPlace, JobPlaces);
+        base.CopyFrom(other);
+        (PlaceByJob, PlaceJob, CommonPlace, JobPlaces) = (on, job, common, places);
+    }
+
     public PartyFrameConfig()
     {
         Position = new Vector2(60, 420);
