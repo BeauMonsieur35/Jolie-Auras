@@ -97,6 +97,19 @@ public sealed class BossLifeConfig
     private sealed record Layout(int Height, int Step, int TextY, int CastWidth, int CastHeight, int CastY, int CastPoints, int CastTextY);
     private static Layout Advised(BossStyle style) => style == BossStyle.Thread ? new(25, 40, 16, 775, 35, -32, 22, 40) : new(16, 90, 26, 400, 18, 13, 17, 0);
 
+    // Même cadre, mais chaque texte à sa place de départ : la barre de puissance se règle dessus, sans suivre un texte qu'on déplace.
+    internal BossLifeConfig AtRest()
+    {
+        var rest = new BossLifeConfig
+        {
+            Style = Style, Tips = Tips, ShowName = ShowName, NameAlign = NameAlign, ShowLeft = ShowLeft, ShowRight = ShowRight,
+            ShowCast = ShowCast, CastHeight = CastHeight, CastY = CastY, ShowCastName = ShowCastName, ShowCastTime = ShowCastTime,
+        };
+        var (text, points, cast) = (Advised(Style).TextY, Advised(Style).CastPoints, Advised(Style).CastTextY);
+        (rest.Left.Y, rest.Right.Y, rest.CastName.Points, rest.CastTime.Points, rest.CastName.Y, rest.CastTime.Y) = (text, text, points, points, cast, cast);
+        return rest;
+    }
+
     // Change de style. Les mesures suivent seulement si personne n'y a touché.
     public void Wear(BossStyle style)
     {

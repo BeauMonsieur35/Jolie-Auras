@@ -45,7 +45,8 @@ public sealed partial class Overlay
         if (!sample) gaugeAt = ImGui.GetTime();
         var scale = ImGuiHelpers.GlobalScale;
         var box = new Vector2(MathF.Round(c.PowerWidth * scale), MathF.Max(2, MathF.Round(c.PowerHeight * scale)));
-        var y = c.PowerAbove ? Above(c, top, size.Y, box.Y, scale) : Below(c, low, size.Y, box.Y, scale);
+        var rest = c.AtRest();
+        var y = c.PowerAbove ? Above(rest, top, size.Y, box.Y, scale) : Below(rest, low, size.Y, box.Y, scale);
         var min = new Vector2(Snap(left + (size.X - box.X) / 2), Snap(y + c.PowerY * scale));
 
         var skin = gaugeSkin;
