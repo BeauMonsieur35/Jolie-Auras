@@ -12,7 +12,11 @@ namespace JolieAuras;
 public sealed record MeterCombatant(
     string Name, string Job, float Damage, float Dps, float DamagePct, float CritPct, float DirectPct, float CritDirectPct,
     float Healed, float Hps, float HealedPct, float OverHealPct, float DamageTaken, int Deaths, string MaxHit,
-    float DamageShield = -1); // boucliers selon IINACT ; -1 quand il ne les envoie pas
+    float DamageShield = -1) // boucliers selon IINACT ; -1 quand il ne les envoie pas
+{
+    // Oublié par IINACT depuis son dernier envoi : ses chiffres sont les derniers connus.
+    public bool Held { get; init; }
+}
 
 // Un combat tel qu'IINACT le donne (mêmes calculs qu'ACT).
 public sealed record MeterEncounter(
@@ -154,7 +158,8 @@ public sealed class MeterClient : IDisposable
                 Weighted(c => c.CritPct, c => c.Damage), Weighted(c => c.DirectPct, c => c.Damage), Weighted(c => c.CritDirectPct, c => c.Damage),
                 healed, seconds > 0 ? healed / seconds : 0, 0, Weighted(c => c.OverHealPct, c => c.Healed),
                 g.Sum(x => x.Row.DamageTaken), g.Sum(x => x.Row.Deaths), g.OrderByDescending(x => x.Row.Damage).Select(x => x.Row.MaxHit).FirstOrDefault(m => m.Length > 0) ?? "",
-                g.Any(x => x.Row.DamageShield >= 0) ? g.Sum(x => Math.Max(0, x.Row.DamageShield)) : -1);
+                g.Any(x => x.Row.DamageShield >= 0) ? g.Sum(x => Math.Max(0, x.Row.DamageShield)) : -1)
+            { Held = g.Any(x => x.Row.Held) || g.All(x => x.Part != parts[^1]) };
         }).ToList();
 
         var totalDamage = rows.Sum(r => r.Damage);
@@ -234,6 +239,7 @@ public sealed class MeterClient : IDisposable
 
             lock (sync)
             {
+                encounter = hold.Keep(encounter, encounter.Active && (!lastActive || encounter.Seconds < lastSeconds - 3));
                 // Effacé : plus rien ne s'affiche tant qu'un nouveau combat n'a pas commencé (combat actif et un coup porté depuis).
                 if (clearedAt is { } at)
                 {
@@ -277,6 +283,7 @@ public sealed class MeterClient : IDisposable
     // Affrontement de boss en cours, et ce qui en a déjà été compté avant une interphase.
     private readonly BossPhase phase = new();
     private MeterEncounter? before, archived;
+    private readonly MeterHold hold = new();
     private int fightPhase;
     private bool lastActive;
     private float lastSeconds;

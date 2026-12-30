@@ -1,5 +1,31 @@
 namespace JolieAuras;
 
+// En raid en alliance, IINACT perd des joueurs en plein combat, puis les retrouve une seconde plus tard, ou jamais.
+// Ceux déjà vus restent jusqu'au combat suivant, avec leurs derniers chiffres.
+// Il y prend aussi des ennemis pour des alliés (Cerbère) : à plus de huit joueurs, ils sortent du total.
+public sealed class MeterHold
+{
+    private readonly Dictionary<string, MeterCombatant> seen = new();
+
+    public MeterEncounter Keep(MeterEncounter encounter, bool fresh)
+    {
+        if (fresh) seen.Clear();
+        foreach (var c in encounter.Combatants)
+            if (c.Name != "YOU" && Ally(c) && (c.Damage > 0 || c.Healed > 0)) seen[c.Name] = c;
+        var names = encounter.Combatants.Select(c => c.Name).ToHashSet();
+        var lost = seen.Values.Where(c => !names.Contains(c.Name)).ToList();
+        var alliance = seen.Values.Count(c => c.Job.Length > 0) > 8;
+        if (lost.Count == 0 && (!alliance || encounter.Combatants.All(Ally))) return encounter;
+        var seconds = MeterFill.Exact(encounter);
+        return MeterFill.With(encounter, encounter.Combatants.Where(c => !alliance || Ally(c)).Concat(lost.Select(c => c with
+        {
+            Held = true, Dps = seconds > 0 ? c.Damage / seconds : c.Dps, Hps = seconds > 0 ? c.Healed / seconds : c.Hps,
+        })));
+    }
+
+    private static bool Ally(MeterCombatant c) => c.Job.Length > 0 || c.Name is "Limit Break" or "YOU";
+}
+
 // IINACT devine qui est allié d'après les coups et les soins, et oublie parfois un joueur du groupe dans son résumé.
 // Le journal détaillé, lui, lit toutes les lignes : les joueurs oubliés sont repris de là, et le total est refait.
 public static class MeterFill
@@ -10,7 +36,7 @@ public static class MeterFill
     {
         var rows = encounter.Combatants;
         if (rows.Count == 0 || encounter.Seconds <= 0 || rows.Any(c => c.Name == "YOU")) return encounter;
-        var known = rows.Select(c => c.Name).ToHashSet();
+        var known = rows.Where(c => !c.Held).Select(c => c.Name).ToHashSet();
         if (players.All(p => known.Contains(p.Name))) return encounter;
 
         // Même combat des deux côtés ? Les joueurs connus des deux doivent y avoir à peu près les mêmes dégâts et soins.
@@ -18,21 +44,30 @@ public static class MeterFill
         double here = 0, there = 0;
         foreach (var p in players)
         {
-            if (rows.FirstOrDefault(c => c.Name == p.Name) is not { } c) continue;
+            if (rows.FirstOrDefault(c => c.Name == p.Name && !c.Held) is not { } c) continue;
             here += c.Damage + c.Healed;
             there += ActBook.PlayerTotal(p, 0, totals) + ActBook.PlayerTotal(p, 1, totals);
         }
 
         if (here <= 0 || Math.Abs(here - there) > here * 0.25 + here / encounter.Seconds * 3) return encounter;
 
-        // Durée exacte d'IINACT : total / DPS.
-        var exact = rows.Where(c => c.Dps > 0).MaxBy(c => c.Damage);
-        var seconds = exact != null ? exact.Damage / exact.Dps : encounter.Seconds;
+        var seconds = Exact(encounter);
         if (seconds <= 0) return encounter;
         var added = new List<MeterCombatant>();
+        var held = rows.Where(c => c.Held).ToDictionary(c => c.Name);
         foreach (var p in players)
         {
-            if (known.Contains(p.Name) || !ours(p.Name)) continue;
+            if (known.Contains(p.Name)) continue;
+            // Perdu en route : le journal continue de le suivre.
+            if (held.TryGetValue(p.Name, out var last))
+            {
+                var (more, healing) = ((float)ActBook.PlayerTotal(p, 0, totals), (float)ActBook.PlayerTotal(p, 1, totals));
+                (more, healing) = (MathF.Max(last.Damage, more), MathF.Max(last.Healed, healing));
+                held[p.Name] = last with { Damage = more, Dps = more / seconds, Healed = healing, Hps = healing / seconds, DamageTaken = MathF.Max(last.DamageTaken, (float)p.Total(2)) };
+                continue;
+            }
+
+            if (!ours(p.Name)) continue;
             var abbreviation = job(p);
             var hits = ActBook.Calibrated(p, 0, totals);
             var heals = ActBook.Calibrated(p, 1, totals);
@@ -46,18 +81,33 @@ public static class MeterFill
                 healed, healed / seconds, 0, over, (float)p.Total(2), 0, ""));
         }
 
-        if (added.Count == 0) return encounter;
-        var allDamage = encounter.Damage + added.Sum(c => c.Damage);
-        var allHealed = encounter.Healed + added.Sum(c => c.Healed);
+        if (added.Count == 0 && held.Count == 0) return encounter;
+        return With(encounter, rows.Where(c => !c.Held).Concat(held.Values).Concat(added));
+    }
+
+    // Durée exacte d'IINACT : total / DPS.
+    internal static float Exact(MeterEncounter encounter)
+    {
+        var exact = encounter.Combatants.Where(c => c.Dps > 0 && !c.Held).MaxBy(c => c.Damage);
+        return exact != null ? exact.Damage / exact.Dps : encounter.Seconds;
+    }
+
+    // Le même combat avec ces joueurs : total et parts refaits.
+    internal static MeterEncounter With(MeterEncounter encounter, IEnumerable<MeterCombatant> combatants)
+    {
+        var all = combatants.ToList();
+        var old = encounter.Combatants;
+        float Total(float total, Func<MeterCombatant, float> pick) => total + all.Sum(pick) - old.Sum(pick);
+        var (damage, healed) = (Total(encounter.Damage, c => c.Damage), Total(encounter.Healed, c => c.Healed));
         return encounter with
         {
-            Damage = allDamage, Dps = encounter.Dps + added.Sum(c => c.Dps),
-            Healed = allHealed, Hps = encounter.Hps + added.Sum(c => c.Hps),
-            DamageTaken = encounter.DamageTaken + added.Sum(c => c.DamageTaken),
-            Combatants = rows.Concat(added).Select(c => c with
+            Damage = damage, Dps = Total(encounter.Dps, c => c.Dps),
+            Healed = healed, Hps = Total(encounter.Hps, c => c.Hps),
+            DamageTaken = Total(encounter.DamageTaken, c => c.DamageTaken),
+            Combatants = all.Select(c => c with
             {
-                DamagePct = allDamage > 0 ? c.Damage / allDamage * 100 : 0,
-                HealedPct = allHealed > 0 ? c.Healed / allHealed * 100 : 0,
+                DamagePct = damage > 0 ? c.Damage / damage * 100 : 0,
+                HealedPct = healed > 0 ? c.Healed / healed * 100 : 0,
             }).ToList(),
         };
     }

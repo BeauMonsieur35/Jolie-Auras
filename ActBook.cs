@@ -376,6 +376,8 @@ public sealed class ActBook : IDisposable
         var fresh = new Dictionary<string, LogTotals>();
         foreach (var c in encounter.Combatants)
         {
+            // Oublié par IINACT : la dernière part de ses effets sur la durée reste, et ses coups continuent d'être lus.
+            if (c.Held && totals.TryGetValue(c.Name, out var old)) { fresh[c.Name] = old; continue; }
             var t = new LogTotals { Damage = c.Damage, Healed = c.Healed, Taken = c.DamageTaken, Shield = Math.Max(0, c.DamageShield) };
             if (players.TryGetValue(c.Name, out var p))
                 for (var mode = 0; mode < 3; mode++)
