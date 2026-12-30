@@ -211,6 +211,9 @@ public sealed partial class Overlay
             rows = names.Select((n, i) => (n.Item1, (float)((n.Item3 - ImGui.GetTime() % turn + turn) % turn), n.Item2, i)).Where(r => r.Item2 <= horizon).OrderBy(r => r.Item2).ToList();
         }
         else rows = bossRun?.Upcoming(Clock, horizon).Where(u => !c.BossOnly || u.Entry.Boss).Select(u => (BossName(u.Entry), (float)u.Left, c.Icons ? Mechanics.Of(u.Entry) : Mechanic.Other, u.Entry.GetHashCode())).ToList() ?? new();
+        // Le même sort peut revenir deux fois à l'avance (boucle) : chacun glisse de son côté.
+        for (var i = rows.Count - 1; i > 0; i--)
+            if (rows.FindIndex(r => r.Key == rows[i].Key) < i) rows[i] = rows[i] with { Key = HashCode.Combine(rows[i].Key, rows.Take(i).Count(r => r.Key == rows[i].Key)) };
         if (!c.Fall && rows.Count > c.Rows) rows.RemoveRange(c.Rows, rows.Count - c.Rows);
 
         var viewport = ImGui.GetMainViewport();

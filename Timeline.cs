@@ -244,20 +244,30 @@ public sealed class TimelineRun
     private readonly Timeline timeline;
     private bool running, combat;
     private double baseTime, baseAt, last, startedAt, outSince;
-    private (string Type, uint Id, double At) seen;
+    private readonly Dictionary<(string Type, uint Id), double> seen = new();
+    private double slip, slipAt; // petit recalage encore à montrer : les icônes glissent au lieu de sauter
 
     public TimelineRun(Timeline timeline) => this.timeline = timeline;
 
     public bool Running => running;
     public double Clock(double now) => baseTime + (now - baseAt);
 
-    private void Set(double time, double now) => (baseTime, baseAt, last) = (time, now, time);
+    private void Set(double time, double now)
+    {
+        var jump = Clock(now) - time;
+        (slip, slipAt) = (Math.Abs(jump) < 2 ? Slip(now) + jump : 0, now);
+        (baseTime, baseAt, last) = (time, now, time);
+    }
+
+    private double Slip(double now) => slip * Math.Exp(-(now - slipAt) * 5);
 
     private void Start(double now)
     {
         running = true;
         startedAt = now;
+        seen.Clear();
         Set(0, now);
+        slip = 0;
     }
 
     public void SetCombat(bool fighting, double now)
@@ -280,7 +290,9 @@ public sealed class TimelineRun
         foreach (var e in timeline.Entries)
         {
             if (!e.ForceJump || e.Time <= last || e.Time > clock || timeline.JumpTarget(e) is not { } target) continue;
+            var rest = Slip(now); // le saut ne se voit pas : le recalage en cours continue
             Set(target + (clock - e.Time), now);
+            slip = rest;
             return;
         }
 
@@ -311,10 +323,14 @@ public sealed class TimelineRun
         }
 
         // Plusieurs cibles, ou plusieurs lanceurs en même temps : une seule fois.
-        var again = seen.Type == type && seen.Id == id && now - seen.At <= 1.5;
-        if (best == null && !again && type is "Ability" or "StartsUsing") best = near;
+        if (type is "Ability" or "StartsUsing")
+        {
+            if (seen.TryGetValue((type, id), out var at) && now - at <= 1.5) return false;
+            best ??= near;
+        }
+
         if (best == null) return false;
-        seen = (type, id, now);
+        seen[(type, id)] = now;
         Set((timeline.JumpTarget(best) ?? best.Time) + late, now);
         return true;
     }
@@ -326,7 +342,7 @@ public sealed class TimelineRun
         if (!running) return list;
         var clock = Clock(now);
         var from = clock - keep;
-        var shift = -clock; // temps restant = Time + shift
+        var shift = -clock - Slip(now); // temps restant = Time + shift
         var jumps = 0;
         for (var i = 0; i < timeline.Entries.Count; i++)
         {

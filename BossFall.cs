@@ -116,25 +116,15 @@ public sealed partial class Overlay
 
         // Sorts trop proches pour tenir l'un sous l'autre : côte à côte.
         var gap = (icon + 4 * scale) / Math.Max(1, room) * c.Ahead;
+        var lanes = FallLanes(rows.Select(r => r.Left).ToList(), gap);
         for (var start = 0; start < rows.Count;)
         {
-            var end = start + 1;
-            while (end < rows.Count && rows[end].Left - rows[end - 1].Left < gap) end++;
-            var places = new int[end - start];
-            var last = new List<float>();
-            for (var i = start; i < end; i++)
-            {
-                var free = last.FindIndex(l => rows[i].Left - l >= gap);
-                if (free < 0) { free = last.Count; last.Add(0); }
-                last[free] = rows[i].Left;
-                places[i - start] = free;
-            }
-
+            var (_, count, end) = lanes[start];
             for (var i = end - 1; i >= start; i--)
             {
                 var (name, left, kind, key) = rows[i];
-                var place = places[i - start];
-                var aside = Glide(c, (ulong)key, 5, (place - (last.Count - 1) / 2f) * (icon + 4 * scale));
+                var place = lanes[i].Place;
+                var aside = Glide(c, (ulong)key, 5, (place - (count - 1) / 2f) * (icon + 4 * scale));
                 if (left > c.Ahead) continue;
                 var min = at + new Vector2(MathF.Round((size.X - icon) / 2 + aside), (1 - Math.Clamp(left / Math.Max(1, c.Ahead), 0, 1)) * room);
                 var max = min + new Vector2(icon, icon);
@@ -143,13 +133,40 @@ public sealed partial class Overlay
                 BossIcon(c, kind, min, max, 4 * scale);
 
                 // Celui de gauche a son nom à gauche, celui de droite à droite ; au milieu, pas la place.
-                var leftward = last.Count == 1 ? c.NamesLeft : place == 0;
-                if (last.Count > 2 && place > 0 && place < last.Count - 1) continue;
+                var leftward = count == 1 ? c.NamesLeft : place == 0;
+                if (count > 2 && place > 0 && place < count - 1) continue;
                 FallText(c, name, left, min, icon, leftward);
             }
 
             start = end;
         }
+    }
+
+    // Place de chaque icône : sa colonne, combien il y en a dans son paquet, et où ce paquet finit. lefts : du plus proche au plus loin.
+    // Les temps des chronologies vont de dixième en dixième : comparés entre deux dixièmes, la réponse est la même à chaque image.
+    internal static (int Place, int Count, int End)[] FallLanes(IReadOnlyList<float> lefts, float gap)
+    {
+        var limit = MathF.Round(gap, 1) + 0.05f;
+        bool Tight(float before, float after) => after - before < limit;
+        var lanes = new (int Place, int Count, int End)[lefts.Count];
+        for (var start = 0; start < lefts.Count;)
+        {
+            var end = start + 1;
+            while (end < lefts.Count && Tight(lefts[end - 1], lefts[end])) end++;
+            var last = new List<float>();
+            for (var i = start; i < end; i++)
+            {
+                var free = last.FindIndex(l => !Tight(l, lefts[i]));
+                if (free < 0) { free = last.Count; last.Add(0); }
+                last[free] = lefts[i];
+                lanes[i].Place = free;
+            }
+
+            for (var i = start; i < end; i++) (lanes[i].Count, lanes[i].End) = (last.Count, end);
+            start = end;
+        }
+
+        return lanes;
     }
 
     private void FallText(BossBarConfig c, string name, float left, Vector2 min, float icon, bool leftward)
