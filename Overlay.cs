@@ -1242,6 +1242,14 @@ public sealed partial class Overlay
             if (unlocked || !hasKardia) missing.Add(100000u + 24285u);
         }
 
+        // Danseur : pas de partenaire (statut 1823 sur soi). Seulement si un équipier est là pour le devenir.
+        if (Config.PartnerReminder && player.ClassJob.RowId == 38 && player.Level >= 60 && !Plugin.ClientState.IsPvP)
+        {
+            if (unlocked || (plugin.Data.BuffLeft(1823, false, player, null) == null
+                             && cooldownBook.Members().Any(m => !m.Self && Plugin.Objects.SearchByEntityId(m.Id) is IBattleChara { IsDead: false })))
+                missing.Add(100000u + ClosedPosition);
+        }
+
         if (missing.Count == 0) return;
 
         var draw = ImGui.GetBackgroundDrawList();
@@ -1330,6 +1338,8 @@ public sealed partial class Overlay
         ImGui.PopStyleVar(2);
     }
 
+    private const uint ClosedPosition = 16006; // Position rapprochée
+
     // Lance l'action d'un rappel : l'effet 48 est la nourriture, les autres sont des postures de tank.
 
     private unsafe void UseReminder(uint status)
@@ -1338,8 +1348,13 @@ public sealed partial class Overlay
         if (manager == null) return;
         if (status >= 100000)
         {
-            // Kardia se lance sur soi-même (le Sage peut se la poser) ; les autres rappels sur la cible actuelle.
-            var target = status - 100000 == 24285 && Plugin.Objects.LocalPlayer is { } me ? me.GameObjectId : 0xE0000000;
+            // Kardia se lance sur soi-même (le Sage peut se la poser), la danse sur l'équipier ciblé.
+            var target = (status - 100000) switch
+            {
+                24285 => Plugin.Objects.LocalPlayer?.GameObjectId,
+                ClosedPosition => Plugin.Targets.Target?.GameObjectId,
+                _ => null,
+            } ?? 0xE0000000;
             manager->UseAction(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, status - 100000, target);
             return;
         }

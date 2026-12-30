@@ -14,6 +14,7 @@ public sealed partial class SettingsWindow
         Tog("Nourriture", Config.FoodReminder, v => Config.FoodReminder = v);
         Tog("Familier absent", Config.PetReminder, v => Config.PetReminder = v, "Invocateur et Érudit.");
         Tog("Kardia", Config.KardiaReminder, v => Config.KardiaReminder = v, "Sage.");
+        Tog("Partenaire de danse", Config.PartnerReminder, v => Config.PartnerReminder = v, "Danseur, à partir du niveau 60, avec au moins un équipier près de moi. Cible quelqu'un du groupe puis clique sur l'icône pour le choisir.");
         Tog("Aussi en combat", Config.RemindersInCombat, v => Config.RemindersInCombat = v);
         Num("Taille", (int)Config.RoleReminderSize, 30, 200, v => Config.RoleReminderSize = v);
         Ui.EndCard();
