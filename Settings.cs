@@ -559,7 +559,7 @@ public sealed partial class SettingsWindow
 
     private void ExpresswayFile()
     {
-        if (Fonts.FindExpressway(Config.ExpresswayPath) == null) Ui.Note("Expressway est introuvable : la police du jeu la remplace.", new Vector4(1f, 0.6f, 0.3f, 1));
+        if (Fonts.FindExpressway(Config.ExpresswayPath) == null) Ui.Note("Expressway n'est pas sur ton PC : Overpass, une police libre très proche, la remplace.");
         var path = Config.ExpresswayPath;
         if (Ui.Input("Fichier", ref path, "Trouvé tout seul", 260, "Chemin du fichier Expressway, seulement si le plugin ne le trouve pas.")) { Config.ExpresswayPath = path; touched = true; }
     }

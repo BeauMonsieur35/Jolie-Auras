@@ -5,10 +5,13 @@ using Dalamud.Interface.Utility;
 
 namespace JolieAuras;
 
-// Polices à la taille demandée par chaque groupe : celles du jeu, ou Expressway si elle est installée sur l'ordinateur.
+// Polices à la taille demandée par chaque groupe : celles du jeu, ou Expressway si elle est sur l'ordinateur.
+// Sa licence interdit de la fournir : à défaut, Overpass Bold, une police libre très proche, livrée avec le plugin.
 public sealed class Fonts : IDisposable
 {
     public const string Expressway = "Expressway";
+    private const string Spare = "Overpass";
+    private const float SpareDrop = 0.11f; // Overpass se dessine plus haut dans sa ligne : descendue d'autant, elle s'aligne comme Expressway
 
     // Choix proposés dans les réglages (nom enregistré, nom affiché).
     public static readonly (string Name, string Label)[] Choices =
@@ -19,7 +22,7 @@ public sealed class Fonts : IDisposable
         ("Meidinger", "Meidinger gras (jeu)"),
         ("Jupiter", "Jupiter (jeu)"),
         ("JupiterNumeric", "Jupiter chiffres (jeu)"),
-        (Expressway, "Expressway (police installée)"),
+        (Expressway, "Expressway"),
     };
 
     private readonly Dictionary<(string Font, int Size), IFontHandle> handles = new();
@@ -150,9 +153,8 @@ public sealed class Fonts : IDisposable
 
     private (string Font, string? File) Key(string name, GameFontFamily fallback, string customPath)
     {
-        var file = name == Expressway ? FindExpressway(customPath) : null;
-        // Police absente : on garde celle du jeu prévue par défaut pour ce texte.
-        return (file != null ? $"{Expressway}|{file}" : (Family(name) ?? fallback).ToString(), file);
+        if (name != Expressway) return ((Family(name) ?? fallback).ToString(), null);
+        return FindExpressway(customPath) is { } file ? ($"{Expressway}|{file}", file) : (Spare, null);
     }
 
     // Charge une police avant d'en avoir besoin.
@@ -173,6 +175,12 @@ public sealed class Fonts : IDisposable
             if (file != null)
                 handle = Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e =>
                     e.OnPreBuild(toolkit => toolkit.AddFontFromFile(file, new SafeFontConfig { SizePx = pixels })));
+            else if (font == Spare)
+                handle = Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(toolkit =>
+                {
+                    var stream = typeof(Fonts).Assembly.GetManifestResourceStream("JolieAuras.Polices.Overpass-Bold.ttf")!;
+                    toolkit.AddFontFromStream(stream, new SafeFontConfig { SizePx = pixels, GlyphOffset = new System.Numerics.Vector2(0, MathF.Round(pixels * SpareDrop)) }, false, "Overpass Bold");
+                }));
             else
                 handle = Plugin.PluginInterface.UiBuilder.FontAtlas.NewGameFontHandle(new GameFontStyle(Family(name) ?? fallback, pixels));
             handles[key] = handle;
