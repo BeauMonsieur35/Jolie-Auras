@@ -55,7 +55,7 @@ public sealed partial class SettingsWindow
         new("Combat", "Chronologie des boss", new[] { "Chronologie", "Sons de la honte" }, t => { if (t == 1) DrawDodgePage(); else DrawBossPage(); },
             () => ShameTab ? Config.DodgeSound.Enabled : Config.BossBars.Enabled, v => { if (ShameTab) Config.DodgeSound.Enabled = v; else Config.BossBars.Enabled = v; }),
         // Nouveaux modules : catégorie « Expérimental », à créer ici, tant qu'ils ne sont pas validés.
-        new("Expérimental", "Barre de boss", new[] { "Barre", "Textes", "Incantation" }, DrawBossLifePage, () => Config.BossLife.Enabled, v => Config.BossLife.Enabled = v),
+        new("Expérimental", "Barre de boss", new[] { "Barre", "Textes", "Incantation", "Puissance" }, DrawBossLifePage, () => Config.BossLife.Enabled, v => Config.BossLife.Enabled = v),
         new("Réglages", "Surbrillance joueur", NoTabs, _ => DrawSelfGlowPage(), () => Config.SelfGlow.Enabled, v => Config.SelfGlow.Enabled = v),
         new("Réglages", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v),
         new("Réglages", "Masquer l'interface", NoTabs, _ => DrawGameBarsPage()),

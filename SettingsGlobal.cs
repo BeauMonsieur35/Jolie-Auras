@@ -258,6 +258,8 @@ public sealed partial class SettingsWindow
         Text("Barre de boss", "Texte 2", c.BossLife.Right);
         Text("Barre de boss", "Nom du sort", c.BossLife.CastName);
         Text("Barre de boss", "Temps d'incantation", c.BossLife.CastTime);
+        Text("Barre de boss", "Nom de la puissance", c.BossLife.PowerName);
+        Text("Barre de boss", "Valeur de la puissance", c.BossLife.PowerValue);
         Text("Chronologie des boss", "Nom", c.BossBars.Name);
         Text("Chronologie des boss", "Temps", c.BossBars.Time);
         Add("Infobulle", "Texte", () => c.TipFont, v => c.TipFont = v, true);
@@ -293,6 +295,7 @@ public sealed partial class SettingsWindow
         Add("Journal", "Barres", () => c.MeterTexture, v => c.MeterTexture = v);
         Add("Barre de boss", "Vie", () => c.BossLife.Texture, v => c.BossLife.Texture = v);
         Add("Barre de boss", "Incantation", () => c.BossLife.CastTexture, v => c.BossLife.CastTexture = v);
+        Add("Barre de boss", "Puissance", () => c.BossLife.PowerTexture, v => c.BossLife.PowerTexture = v);
         Add("Chronologie des boss", "Barres", () => c.BossBars.Texture, v => c.BossBars.Texture = v);
         return parts;
     }

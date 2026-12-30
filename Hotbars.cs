@@ -27,7 +27,7 @@ public sealed unsafe class Hotbars : IDisposable
     // Cadres du jeu remplacés par ceux de JolieAuras : groupe, cible (en un ou plusieurs morceaux) focalisation, et barre de PV et de PM.
     private const int FrameKey = 101;
     private static readonly string[] FrameAddons = { "_PartyList", "_TargetInfo", "_TargetInfoMainTarget", "_TargetInfoBuffDebuff", "_TargetInfoCastBar", "_FocusTargetInfo", "_ParameterWidget", "_AllianceList1", "_AllianceList2",
-        "_Status", "_StatusCustom0", "_StatusCustom1", "_StatusCustom2", "_StatusCustom3", "_EnemyList", "_Exp", "_CastBar" };
+        "_Status", "_StatusCustom0", "_StatusCustom1", "_StatusCustom2", "_StatusCustom3", "_EnemyList", "_Exp", "_CastBar", "_ContentGauge" };
 
     public Hotbars() => Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, FrameAddons.Append(StoryAddon), KeepHidden);
 
@@ -79,11 +79,12 @@ public sealed unsafe class Hotbars : IDisposable
                 continue;
             }
 
-            if (FrameAddons[i] is "_EnemyList" or "_Exp" or "_CastBar")
+            if (FrameAddons[i] is "_EnemyList" or "_Exp" or "_CastBar" or "_ContentGauge")
             {
                 var ours = FrameAddons[i] switch
                 {
                     "_Exp" => config.ExpBar is { Enabled: true, HideGame: true },
+                    "_ContentGauge" => config.BossLife is { Enabled: true, Power: true, PowerHideGame: true } && Overlay.GaugeShown,
                     // La nôtre ne se montre qu'en combat : celle du jeu revient en dehors.
                     "_CastBar" => config.CastBar is { Enabled: true, HideGame: true } && (combat || !config.CastBar.CombatOnly),
                     _ => config.EnemyList is { Enabled: true, HideGame: true } && !Plugin.ClientState.IsPvP,

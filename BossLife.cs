@@ -75,6 +75,24 @@ public sealed class BossLifeConfig
     public Align CastTimeAlign { get; set; } = Align.End;
     public CdText CastTime { get; set; } = new() { Font = Fonts.Expressway, Points = 22, Y = 40 };
 
+    // Barre de puissance : la jauge de mission du jeu, toujours en Fil d'or.
+    public bool Power { get; set; } = true;
+    public bool PowerHideGame { get; set; } = true;
+    public bool PowerAbove { get; set; } // au-dessus du nom ; sinon sous l'incantation
+    public int PowerWidth { get; set; } = 600;
+    public int PowerHeight { get; set; } = 25;
+    public int PowerY { get; set; }
+    public string PowerTexture { get; set; } = string.Empty;
+    public Vector4 PowerColor { get; set; } = new(0.5f, 0.33f, 0.86f, 1f);
+    public bool ShowPowerName { get; set; } = true;
+    public string PowerNameTag { get; set; } = "[nom]";
+    public Align PowerNameAlign { get; set; } = Align.Start;
+    public CdText PowerName { get; set; } = new() { Font = Fonts.Expressway, Points = 20, Y = -17 };
+    public bool ShowPowerValue { get; set; } = true;
+    public string PowerValueTag { get; set; } = "[valeur]";
+    public Align PowerValueAlign { get; set; } = Align.End;
+    public CdText PowerValue { get; set; } = new() { Font = Fonts.Expressway, Points = 20, Y = -17 };
+
     // Mesures conseillées : très fin et serré pour le Fil d'or, plus haut pour les autres.
     private sealed record Layout(int Height, int Step, int TextY, int CastWidth, int CastHeight, int CastY, int CastPoints, int CastTextY);
     private static Layout Advised(BossStyle style) => style == BossStyle.Thread ? new(25, 40, 16, 775, 35, -32, 22, 40) : new(16, 90, 26, 400, 18, 13, 17, 0);
@@ -170,6 +188,16 @@ public sealed partial class Overlay
                 ImGui.PushStyleVar(ImGuiStyleVar.Alpha, MathF.Max(0.01f, alpha * Math.Clamp(c.Alpha, 10, 100) / 100f));
                 DrawBossBar(c, boss, min, size, time);
                 if (c.HidePlate && boss.Object is { } shown) { barred.Add(shown.Address); barredAt = time; }
+                ImGui.PopStyleVar();
+            }
+
+            // Une seule pour tous les boss : au-dessus de la barre la plus haute, ou sous la plus basse.
+            var far = at.Y - way * Snap((list.Count - 1) * (c.Step * ImGuiHelpers.GlobalScale + room));
+            var (top, low) = (MathF.Min(at.Y, far), MathF.Max(at.Y, far));
+            if (!covers.Any(o => at.X < o.Max.X && at.X + size.X > o.Min.X && top < o.Max.Y && low + size.Y > o.Min.Y))
+            {
+                ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(c.Alpha, 10, 100) / 100f);
+                DrawBossGauge(c, list[0].Id == 1, at.X, top, low, size);
                 ImGui.PopStyleVar();
             }
         }
@@ -395,6 +423,24 @@ public sealed partial class SettingsWindow
             Ui.SecondColumn();
             TextCard("Texte 1", c.ShowLeft, v => c.ShowLeft = v, Overlay.BossTags, c.LeftTag, v => c.LeftTag = v, c.Left, c.LeftAlign, v => c.LeftAlign = v, tagHelp: Overlay.BossTagHelp);
             TextCard("Texte 2", c.ShowRight, v => c.ShowRight = v, Overlay.BossTags, c.RightTag, v => c.RightTag = v, c.Right, c.RightAlign, v => c.RightAlign = v, tagHelp: Overlay.BossTagHelp);
+        }
+        else if (tab == 3)
+        {
+            if (TogCard("Barre de puissance", c.Power, v => c.Power = v, "La jauge que le jeu montre pendant certains combats, comme « Puissance magique de Titania ». Toujours en Fil d'or."))
+            {
+                Tog("Cacher celle du jeu", c.PowerHideGame, v => c.PowerHideGame = v, "Seulement tant que la nôtre est affichée.");
+                Seg("Place", new[] { "Au-dessus", "En dessous" }, c.PowerAbove ? 0 : 1, v => c.PowerAbove = v == 0, "Au-dessus du nom du boss, ou sous son incantation.");
+                Num("Largeur", c.PowerWidth, 50, 3000, v => c.PowerWidth = v);
+                Num("Hauteur", c.PowerHeight, 4, 80, v => c.PowerHeight = v);
+                Num("Décalage Y", -c.PowerY, -300, 300, v => c.PowerY = -v);
+                One("Couleur", c.PowerColor, v => c.PowerColor = v);
+                Texture(c.PowerTexture, v => c.PowerTexture = v);
+            }
+
+            Ui.EndCard();
+            Ui.SecondColumn();
+            TextCard("Nom de la puissance", c.ShowPowerName, v => c.ShowPowerName = v, Overlay.GaugeNames, c.PowerNameTag, v => c.PowerNameTag = v, c.PowerName, c.PowerNameAlign, v => c.PowerNameAlign = v, tagHelp: Overlay.GaugeHelp);
+            TextCard("Valeur", c.ShowPowerValue, v => c.ShowPowerValue = v, Overlay.GaugeValues, c.PowerValueTag, v => c.PowerValueTag = v, c.PowerValue, c.PowerValueAlign, v => c.PowerValueAlign = v, tagHelp: Overlay.GaugeHelp);
         }
         else
         {
