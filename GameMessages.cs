@@ -30,7 +30,8 @@ public sealed unsafe class GameMessages : IDisposable
     public const string NoticeAddon = "_WideText";
     public const string HintAddon = "_TextGimmickHint";
     public const string ChallengeAddon = "_TextContentsNote"; // carnet de défis : mis à la place des annonces
-    private static readonly string[] Addons = { NoticeAddon, HintAddon, ChallengeAddon };
+    public const string FeatAddon = "_TextAchievementUnlocked"; // « Haut fait accompli ! » : pareil
+    private static readonly string[] Addons = { NoticeAddon, HintAddon, ChallengeAddon, FeatAddon };
 
     // Place choisie par le jeu, et dernière place mise par le plugin, pour chaque fenêtre.
     private readonly Dictionary<nint, (Vector2 Own, Vector2 Scale, Vector2 Set)> places = new();
@@ -144,7 +145,7 @@ public sealed partial class SettingsWindow
     {
         var c = Config.Messages;
         Ui.Split();
-        MessageCard("Annonces", "« Fermeture de l'arène dans… », les autres annonces du jeu, et les défis du carnet.\nDéverrouille pour les déplacer à la souris.", c.Notice);
+        MessageCard("Annonces", "« Fermeture de l'arène dans… », les autres annonces du jeu, les défis du carnet et les hauts faits.\nDéverrouille pour les déplacer à la souris.", c.Notice);
         Ui.SecondColumn();
         MessageCard("Conseils", "Les conseils affichés pendant certains combats.\nDéverrouille pour les déplacer à la souris.", c.Hint);
         Ui.Join();
