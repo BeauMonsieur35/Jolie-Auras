@@ -62,6 +62,24 @@ internal static partial class Ui
         draw.PopClipRect();
     }
 
+    // Titre d'un panneau : l'icône du plugin à cheval sur l'angle, puis le nom, comme dans la grande fenêtre. À appeler juste après Begin.
+    public static void PanelTitle(string title, ImTextureID? icon)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var height = ImGui.GetFrameHeight();
+        var at = ImGui.GetWindowPos();
+        var draw = ImGui.GetWindowDrawList();
+        draw.PushClipRectFullScreen();
+        if (icon is { } picture)
+        {
+            var head = at - new Vector2(MathF.Round(15 * scale), MathF.Round(17 * scale));
+            draw.AddImage(picture, head, head + new Vector2(MathF.Round(52 * scale)));
+        }
+
+        draw.AddText(at + new Vector2(MathF.Round(42 * scale), MathF.Round((height - ImGui.GetFontSize()) / 2)), ImGui.GetColorU32(Cream), title);
+        draw.PopClipRect();
+    }
+
     // Police des titres (Urbanist), posée par la fenêtre de réglages.
     public static Dalamud.Interface.ManagedFontAtlas.IFontHandle? HeadFont { get; set; }
     public const float HeadSize = 18;

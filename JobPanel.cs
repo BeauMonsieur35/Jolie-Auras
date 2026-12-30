@@ -349,9 +349,10 @@ public sealed unsafe class JobPanel : IDisposable
         Ui.PushStyle();
         ImGuiHelpers.ForceNextWindowMainViewport();
         var open = true;
-        if (ImGui.Begin("Jobs###jolieaurasjobs", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar))
+        if (ImGui.Begin("###jolieaurasjobs", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar))
         {
             Ui.Strip();
+            Ui.PanelTitle("Jobs", SettingsWindow.Mog("mog_grand"));
             DrawRows(current);
         }
 
