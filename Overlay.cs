@@ -227,6 +227,7 @@ public sealed partial class Overlay
         DrawRoleReminder(player, covers);
         DrawButton(covers);
         DrawQuestTeleport(covers);
+        DrawQuestSay(covers);
         if (!Away("ALÉA de la zone")) DrawFates(covers);
         if (!Away("Curseur")) DrawCursorRing(player, target);
         // En dernier : la fenêtre créée après les autres se range derrière elles.

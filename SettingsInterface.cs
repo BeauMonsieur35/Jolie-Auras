@@ -42,6 +42,15 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
+        if (TogCard("Phrases des quêtes", Config.QuestSay, v => Config.QuestSay = v, "Quand une quête suivie demande d'écrire une phrase en mode Dire, un bouton à côté de l'objectif l'écrit pour toi. Place-toi d'abord à l'endroit indiqué."))
+        {
+            Num("Taille", Config.QuestSaySize, 12, 48, v => Config.QuestSaySize = v);
+            Num("Décalage X", Config.QuestSayX, -300, 300, v => Config.QuestSayX = v);
+            Num("Décalage Y", -Config.QuestSayY, -100, 100, v => Config.QuestSayY = -v);
+            Seg("Côté", LeftRight, Config.QuestSayRight ? 1 : 0, v => Config.QuestSayRight = v == 1, "Côté de l'objectif.");
+        }
+
+        Ui.EndCard();
         Ui.SecondColumn();
         if (TogCard("ALÉA de la zone", Config.FateList, v => Config.FateList = v, "Liste avec le temps, l'avancement et le bonus."))
         {

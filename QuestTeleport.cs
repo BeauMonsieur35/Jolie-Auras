@@ -143,7 +143,7 @@ public sealed partial class Overlay
             if (node->Type == NodeType.Text)
             {
                 var text = (AtkTextNode*)node;
-                var plain = PlainTitle(text->NodeText.ToString());
+                var plain = PlainTitle(new Lumina.Text.ReadOnly.ReadOnlySeStringSpan(text->NodeText.AsSpan()).ExtractText());
                 if (plain.Length == 0) continue;
                 ushort width = 0, height = 0;
                 text->GetTextDrawSize(&width, &height, null, 0, -1, false);

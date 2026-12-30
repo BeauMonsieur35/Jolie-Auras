@@ -267,6 +267,12 @@ public sealed class Config : IPluginConfiguration
     public int QuestTeleportSize { get; set; } = 22;
     public int QuestTeleportX { get; set; }
     public int QuestTeleportY { get; set; }
+    // Phrases à écrire pour une quête (« En mode de discussion Dire, saisir… »).
+    public bool QuestSay { get; set; } = true;
+    public bool QuestSayRight { get; set; }
+    public int QuestSaySize { get; set; } = 22;
+    public int QuestSayX { get; set; }
+    public int QuestSayY { get; set; }
     public LastCastConfig LastCast { get; set; } = new();
     public SpellReadyConfig SpellReady { get; set; } = new();
     public SelfGlowConfig SelfGlow { get; set; } = new();
