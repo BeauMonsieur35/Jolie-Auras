@@ -147,8 +147,8 @@ public sealed partial class SettingsWindow
     }
 
     // Polices agrandies à leur vraie taille (et non étirées), donc nettes.
-    private IFontHandle? settingsFont;
-    private IFontHandle? pickerFont;
+    private readonly IFontHandle settingsFont = MakeFont(20);
+    private readonly IFontHandle pickerFont = MakeFont(21);
 
     // Barlow pour les textes, Urbanist pour les titres : polices libres (licence OFL) fournies avec le plugin.
     // Un caractère absent vient de la police de Dalamud.
@@ -168,19 +168,20 @@ public sealed partial class SettingsWindow
 
     public void Dispose()
     {
-        settingsFont?.Dispose();
-        titleFont?.Dispose();
-        smallFont?.Dispose();
+        settingsFont.Dispose();
+        titleFont.Dispose();
+        smallFont.Dispose();
         previewFonts.Dispose();
-        pickerFont?.Dispose();
-        Ui.HeadFont?.Dispose();
+        pickerFont.Dispose();
+        headFont.Dispose();
         Ui.HeadFont = null;
     }
 
     public void Draw()
     {
-        settingsFont ??= MakeFont(20);
-        pickerFont ??= MakeFont(21);
+        // La fenêtre attend ses polices : elle s'affiche d'un coup, sans texte qui change de taille.
+        if (!Fonts.Ready(settingsFont) || !Fonts.Ready(titleFont) || !Fonts.Ready(headFont) || !Fonts.Ready(smallFont)) return;
+        Ui.HeadFont = headFont;
 
         // Ouvrir les réglages déverrouille (grille, déplacement) ; les fermer verrouille pour jouer.
         if (wasOpen != IsOpen)

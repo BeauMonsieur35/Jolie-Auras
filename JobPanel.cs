@@ -19,7 +19,7 @@ public sealed unsafe class JobPanel : IDisposable
     private sealed record Job(uint Id, uint Parent, string Name, int Exp, string Short, uint Crystal);
 
     private readonly Plugin plugin;
-    private IFontHandle? font;
+    private readonly IFontHandle font = SettingsWindow.MakeFont(20); // demandée dès le lancement
     private List<(string Label, List<Job> Jobs)>? rows;
 
     private Step step;
@@ -345,8 +345,8 @@ public sealed unsafe class JobPanel : IDisposable
         else if (step != Step.None && (DateTime.UtcNow - since).TotalSeconds > 10) Stop("Changement interrompu");
         if (!Config.JobPanel || player == null) return;
 
-        // Même police, même taille et même habillage que la fenêtre des réglages.
-        font ??= SettingsWindow.MakeFont(20);
+        // Même police, même taille et même habillage que la fenêtre des réglages. Le panneau l'attend : il s'affiche d'un coup, sans changer de taille.
+        if (!Fonts.Ready(font)) return;
         using var pushed = Fonts.Push(font, 20 * ImGuiHelpers.GlobalScale);
         Ui.PushStyle();
         ImGuiHelpers.ForceNextWindowMainViewport();
@@ -413,7 +413,7 @@ public sealed unsafe class JobPanel : IDisposable
 
         var last = ImGui.GetItemRectMin();
         if (hovered != null) ImGui.SetTooltip(hovered.Name);
-        if (Config.JobRoll) DrawRoll(last + new Vector2(width - icon.X, 0), icon, current);
+        if (Config.JobRoll) DrawRoll(last + new Vector2(width - icon.X, MathF.Round((cell.Y - icon.Y) / 2)), icon, current);
 
         void Write(Vector2 at, uint color, string text)
         {
@@ -454,5 +454,5 @@ public sealed unsafe class JobPanel : IDisposable
         if (settings) plugin.Settings.OpenJobRoll();
     }
 
-    public void Dispose() => font?.Dispose();
+    public void Dispose() => font.Dispose();
 }

@@ -18,8 +18,9 @@ public sealed partial class SettingsWindow
     private string settingSearch = string.Empty;
     private bool touched; // un réglage a changé pendant cette image
     private bool scrollTop;
-    private IFontHandle? titleFont;
-    private IFontHandle? smallFont;
+    private readonly IFontHandle titleFont = MakeFont(TitleSize, true);
+    private readonly IFontHandle headFont = MakeFont(Ui.HeadSize, true);
+    private readonly IFontHandle smallFont = MakeFont(16);
     private readonly Fonts previewFonts = new();
 
     // Activer un module cache toujours l'élément du jeu qu'il remplace ; on peut le remontrer ensuite.
@@ -71,9 +72,6 @@ public sealed partial class SettingsWindow
 
     private void DrawSettingsWindow()
     {
-        titleFont ??= MakeFont(TitleSize, true);
-        Ui.HeadFont ??= MakeFont(Ui.HeadSize, true);
-        smallFont ??= MakeFont(16);
         var scale = ImGuiHelpers.GlobalScale;
 
         // Un clic sur la poignée d'un groupe amène sur la page des icônes.
@@ -159,7 +157,7 @@ public sealed partial class SettingsWindow
             draw.PopClipRect();
         }
 
-        using (Fonts.Push(titleFont!, TitleSize * ImGuiHelpers.GlobalScale))
+        using (Fonts.Push(titleFont, TitleSize * ImGuiHelpers.GlobalScale))
             draw.AddText(at + new Vector2(56 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Cream), "Jolie-Auras");
 
         var x = width - frame - 10 * scale;
@@ -240,7 +238,7 @@ public sealed partial class SettingsWindow
         var tab = TabOf(info);
         var before = tab;
         var on = info.On?.Invoke() ?? false;
-        if (Ui.Head(info.Name, Fonts.Push(titleFont!, TitleSize * ImGuiHelpers.GlobalScale), ref on, info.On != null, info.Tabs, ref tab)) { info.SetOn!(on); touched = true; }
+        if (Ui.Head(info.Name, Fonts.Push(titleFont, TitleSize * ImGuiHelpers.GlobalScale), ref on, info.On != null, info.Tabs, ref tab)) { info.SetOn!(on); touched = true; }
         if (tab != before) { pageTabs[info.Name] = tab; scrollTop = true; }
         Ui.Page = info.Name;
         Ui.PageTab = tab;
