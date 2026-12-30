@@ -1058,8 +1058,12 @@ public sealed partial class Overlay
         {
             var (left, right) = MapSquare("##jolieaurasbutton", rectMin, size, scale, covers,
                 "Jolie-Auras : clic pour ouvrir ou fermer les réglages\nClic droit : afficher ou cacher le journal de combat",
-                // Un peu plus grand que les symboles de la carte : son halo compte dans l'image.
-                (draw, min, max, tint) => draw.AddImage(mog, min - (max - min) * 0.12f, max + (max - min) * 0.12f, Vector2.Zero, Vector2.One, tint));
+                // Le mog remplit presque toute son image : à peine agrandi, sinon il touche les bords ; un peu descendu pour être centré.
+                (draw, min, max, tint) =>
+                {
+                    var (grow, down) = ((max - min) * 0.03f, new Vector2(0, (max.Y - min.Y) * 0.03f));
+                    draw.AddImage(mog, min - grow + down, max + grow + down, Vector2.Zero, Vector2.One, tint);
+                });
             if (left) plugin.Settings.IsOpen = !plugin.Settings.IsOpen;
             if (right)
             {
@@ -1080,7 +1084,8 @@ public sealed partial class Overlay
             _ => new Vector2(-step, 0),
         };
         if (MapSquare("##jolieaurasjobbutton", beside, size, scale, covers, "Jolie-Auras : clic pour ouvrir ou fermer le panneau des jobs",
-                (draw, min, max, tint) => draw.AddImage(jobIcon.Handle, min, max, Vector2.Zero, Vector2.One, tint)).Left)
+                // Le symbole du job n'occupe qu'une partie de son image : agrandie pour l'accorder aux autres boutons.
+                (draw, min, max, tint) => draw.AddImage(jobIcon.Handle, min - (max - min) * 0.2f, max + (max - min) * 0.2f, Vector2.Zero, Vector2.One, tint)).Left)
             plugin.ToggleJobPanel();
     }
 
