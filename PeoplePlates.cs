@@ -378,7 +378,7 @@ public sealed partial class SettingsWindow
         Ui.Split();
         if (tab == 0)
         {
-            Ui.Card("Qui", "Toujours, ou seulement quand c'est ta cible.\nCelle du jeu : JolieAuras n'y touche pas.\nLes ennemis se règlent dans « Interface », page Nameplates.");
+            Ui.Card("Qui", "Toujours, ou seulement quand c'est ta cible.\nCelle du jeu : Jolie-Auras n'y touche pas.\nLes ennemis se règlent dans « Interface », page Nameplates.");
             void Who(string label, PersonLook look, string help = "")
             {
                 Ui.Row(label, help);

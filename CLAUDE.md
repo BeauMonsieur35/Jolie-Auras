@@ -18,7 +18,7 @@ Plugin Dalamud (FFXIV) nommé **JolieAuras** : un suivi de recharges, buffs (sur
 - Ne modifie ou n'envoie rien sans qu'elle ait dit « applique » ou demandé clairement l'action. En cas de doute, propose d'abord.
 - Elle teste en jeu et envoie des captures d'écran. Ne dis pas qu'une fonction marche tant qu'elle ne l'a pas confirmé.
 - Quand elle doit taper des commandes elle-même, donne-les **une à la fois** (plusieurs collées ensemble se mélangent).
-- Le nom affiché dans le plugin est « JolieAuras » avec un S, partout.
+- Le nom affiché est « Jolie-Auras » (avec tiret et S), partout. Le nom interne (`InternalName`, dll, espace de noms, zip) reste `JolieAuras` : le changer couperait les mises à jour et perdrait les réglages.
 
 ## Publier une version
 1. Compiler : `dotnet build -c Release` (s'arrêter à la moindre erreur).

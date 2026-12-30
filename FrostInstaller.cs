@@ -32,7 +32,7 @@ internal static class FrostInstaller
     {
         if (DateTime.UtcNow >= nextCheck) Check();
 
-        Ui.Card("Installation", "Frost UI est une interface pour FFXIV créée par Sevii. JolieAuras l'installe dans Penumbra avec un style déjà prêt.");
+        Ui.Card("Installation", "Frost UI est une interface pour FFXIV créée par Sevii. Jolie-Auras l'installe dans Penumbra avec un style déjà prêt.");
         var ready = penumbra == Step.Ready;
         Ui.Row("1. Penumbra");
         if (penumbra is Step.Missing or Step.Off) Plugins("Penumbra", penumbra == Step.Off, PenumbraRepo);

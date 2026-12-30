@@ -85,7 +85,7 @@ public sealed partial class SettingsWindow
         if (bringUp) { ImGui.SetNextWindowFocus(); bringUp = false; }
         ImGui.SetNextWindowSizeConstraints(new Vector2(820, 420) * scale, new Vector2(4000, 4000));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        var shown = ImGui.Begin("JolieAuras###jolieaurasettings3", ref IsOpen, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse);
+        var shown = ImGui.Begin("Jolie-Auras###jolieaurasettings3", ref IsOpen, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse);
         ImGui.PopStyleVar();
         var (windowAt, windowSize) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
         if (shown)
@@ -158,7 +158,7 @@ public sealed partial class SettingsWindow
         }
 
         using (Fonts.Push(titleFont!, TitleSize * ImGuiHelpers.GlobalScale))
-            draw.AddText(at + new Vector2(56 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Cream), "JolieAuras");
+            draw.AddText(at + new Vector2(56 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Cream), "Jolie-Auras");
 
         var x = width - frame - 10 * scale;
         ImGui.SetCursorPos(new Vector2(x, y));

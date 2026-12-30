@@ -191,7 +191,7 @@ public sealed partial class MeterWindow
             {
                 ImGui.TextDisabled(client.ActConnected
                     ? "En attente d'un combat. Le détail se remplit à partir du premier coup."
-                    : "Pas de lignes d'ACT : IINACT doit être lancé et son serveur actif (le compteur de JolieAuras doit être activé).");
+                    : "Pas de lignes d'ACT : IINACT doit être lancé et son serveur actif (le compteur de Jolie-Auras doit être activé).");
             }
             else
             {

@@ -1,4 +1,4 @@
-# JolieAuras
+# Jolie-Auras
 
 Plugin Dalamud pour Final Fantasy XIV : suivi des recharges, buffs (sur soi) et débuffs (sur la cible)
 sous forme d'icônes, dans des groupes aimantés, avec le style des barres d'action du jeu.
@@ -16,12 +16,12 @@ Commande : `/jolieauras` ou `/ja` pour ouvrir les réglages.
 1. Dans le jeu : `/xlsettings` → onglet **Expérimental** → **Dépôts personnalisés**.
 2. Ajouter l'adresse :
    `https://raw.githubusercontent.com/BeauMonsieur35/Jolie-Auras/main/repo.json`
-3. Enregistrer, puis ouvrir `/xlplugins` et installer **JolieAuras**.
+3. Enregistrer, puis ouvrir `/xlplugins` et installer **Jolie-Auras**.
 
 ### Journal de combat
 
 **[IINACT](https://github.com/marzent/IINACT) est nécessaire au journal de combat.**
-Il a son propre dépôt : ajoute `https://raw.githubusercontent.com/marzent/IINACT/main/repo.json` comme ci-dessus, puis installe-le depuis `/xlplugins`. Les réglages du journal ont un bouton pour ça. JolieAuras s'y connecte tout seul.
+Il a son propre dépôt : ajoute `https://raw.githubusercontent.com/marzent/IINACT/main/repo.json` comme ci-dessus, puis installe-le depuis `/xlplugins`. Les réglages du journal ont un bouton pour ça. Jolie-Auras s'y connecte tout seul.
 
 ## Avertissement
 

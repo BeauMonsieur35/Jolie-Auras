@@ -594,7 +594,7 @@ public sealed partial class SettingsWindow
                 Tog("Aperçu", Config.FlyPreview, v => Config.FlyPreview = v, "Au-dessus de ta cible, tant que les réglages sont ouverts.");
                 Ui.EndCard();
                 Ui.SecondColumn();
-                Ui.Card("Types de coups", "Désactivé : ce type de coup ne s'affiche plus du tout, ni par JolieAuras ni par le jeu.");
+                Ui.Card("Types de coups", "Désactivé : ce type de coup ne s'affiche plus du tout, ni par Jolie-Auras ni par le jeu.");
                 TogTint("Normal", Config.FlyShowNormal, v => Config.FlyShowNormal = v, Config.FlyColor, v => Config.FlyColor = v);
                 TogTint("Critique", Config.FlyShowCrit, v => Config.FlyShowCrit = v, Config.FlyCritColor, v => Config.FlyCritColor = v);
                 TogTint("Coup direct", Config.FlyShowDirect, v => Config.FlyShowDirect = v, Config.FlyDirectColor, v => Config.FlyDirectColor = v);
@@ -642,7 +642,7 @@ public sealed partial class SettingsWindow
                 break;
             default:
                 Ui.Card("Dégâts et soins", "Textes du jeu à cacher.");
-                Tog("Chiffres remplacés", Config.FlyHideGame, v => Config.FlyHideGame = v, "Ceux que JolieAuras affiche à sa place, dégâts et soins.");
+                Tog("Chiffres remplacés", Config.FlyHideGame, v => Config.FlyHideGame = v, "Ceux que Jolie-Auras affiche à sa place, dégâts et soins.");
                 Tog("DoT et autres dégâts", Config.FlyHideGameDots, v => Config.FlyHideGameDots = v, "Aussi ceux sur moi.");
                 Tog("Dégâts que je subis", Config.FlyHideGameTaken, v => Config.FlyHideGameTaken = v);
                 Tog("Soins reçus des autres", Config.FlyHideGameHealsTaken, v => Config.FlyHideGameHealsTaken = v);
