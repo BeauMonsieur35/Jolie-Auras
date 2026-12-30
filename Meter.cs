@@ -239,7 +239,7 @@ public sealed class MeterClient : IDisposable
 
             lock (sync)
             {
-                encounter = hold.Keep(encounter, encounter.Active && (!lastActive || encounter.Seconds < lastSeconds - 3));
+                encounter = hold.Keep(encounter, encounter.Active && (!lastActive || encounter.Seconds < lastSeconds - 3), Book.IsEnemy);
                 // Effacé : plus rien ne s'affiche tant qu'un nouveau combat n'a pas commencé (combat actif et un coup porté depuis).
                 if (clearedAt is { } at)
                 {

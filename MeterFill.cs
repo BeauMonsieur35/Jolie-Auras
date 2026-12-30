@@ -1,13 +1,14 @@
 namespace JolieAuras;
 
-// En raid en alliance, IINACT perd des joueurs en plein combat, puis les retrouve une seconde plus tard, ou jamais.
+// IINACT devine les alliés de proche en proche ; un ennemi qui en soigne un autre suffit à l'embrouiller. Il perd alors
+// des joueurs en plein combat, puis les retrouve une seconde plus tard, ou jamais.
 // Ceux déjà vus restent jusqu'au combat suivant, avec leurs derniers chiffres.
-// Il y prend aussi des ennemis pour des alliés (Cerbère) : à plus de huit joueurs, ils sortent du total.
+// Il prend aussi des ennemis pour des alliés : ce qu'un joueur a frappé sort du total. En alliance, tout ce qui n'est pas un joueur.
 public sealed class MeterHold
 {
     private readonly Dictionary<string, MeterCombatant> seen = new();
 
-    public MeterEncounter Keep(MeterEncounter encounter, bool fresh)
+    public MeterEncounter Keep(MeterEncounter encounter, bool fresh, Func<string, bool> enemy)
     {
         if (fresh) seen.Clear();
         foreach (var c in encounter.Combatants)
@@ -15,9 +16,10 @@ public sealed class MeterHold
         var names = encounter.Combatants.Select(c => c.Name).ToHashSet();
         var lost = seen.Values.Where(c => !names.Contains(c.Name)).ToList();
         var alliance = seen.Values.Count(c => c.Job.Length > 0) > 8;
-        if (lost.Count == 0 && (!alliance || encounter.Combatants.All(Ally))) return encounter;
+        bool Counts(MeterCombatant c) => Ally(c) || (!alliance && !enemy(c.Name));
+        if (lost.Count == 0 && encounter.Combatants.All(Counts)) return encounter;
         var seconds = MeterFill.Exact(encounter);
-        return MeterFill.With(encounter, encounter.Combatants.Where(c => !alliance || Ally(c)).Concat(lost.Select(c => c with
+        return MeterFill.With(encounter, encounter.Combatants.Where(Counts).Concat(lost.Select(c => c with
         {
             Held = true, Dps = seconds > 0 ? c.Damage / seconds : c.Dps, Hps = seconds > 0 ? c.Healed / seconds : c.Hps,
         })));

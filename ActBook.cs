@@ -179,6 +179,7 @@ public sealed class ActBook : IDisposable
         if (zone == 0 || zone == territory) return;
         territory = zone;
         overTime.ForgetValues();
+        enemies.Clear();
         var duty = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().TryGetRow(zone, out var row) && row.ContentFinderCondition.RowId != 0;
         visit = duty ? ++visits : 0;
         Place = (visit, ZoneName());
@@ -566,6 +567,10 @@ public sealed class ActBook : IDisposable
         }
     }
 
+    // Noms de ce que les joueurs ont frappé dans cette zone (lus aussi depuis le fil d'IINACT, qui change les majuscules).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> enemies = new(StringComparer.OrdinalIgnoreCase);
+    public bool IsEnemy(string name) => enemies.ContainsKey(name);
+
     private LogPlayer Get(string name)
     {
         if (!players.TryGetValue(name, out var p)) players[name] = p = new LogPlayer { Name = name, Job = jobs.TryGetValue(name, out var j) ? j : 0 };
@@ -685,6 +690,7 @@ public sealed class ActBook : IDisposable
         {
             if (player != null && targetId.StartsWith("4", StringComparison.Ordinal))
             {
+                if (targetName.Length > 0) enemies[targetName] = true;
                 Add(Get(player).Damage, abilityId, name, damage, (damageFlags & 0x2000) != 0, (damageFlags & 0x4000) != 0, false, sequence);
                 Touch(time);
             }
