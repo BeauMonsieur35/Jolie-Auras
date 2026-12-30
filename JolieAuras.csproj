@@ -9,6 +9,7 @@
     <EmbeddedResource Include="TexturesBarres\*.png" />
     <EmbeddedResource Include="images\icon.png" />
     <EmbeddedResource Include="images\mog.png" />
+    <EmbeddedResource Include="images\hasard.png" />
     <EmbeddedResource Include="images\mog_grand.png" />
     <EmbeddedResource Include="Polices\*.ttf" />
     <Reference Include="TerraFX.Interop.Windows"><HintPath>$(DalamudLibPath)TerraFX.Interop.Windows.dll</HintPath><Private>false</Private></Reference>

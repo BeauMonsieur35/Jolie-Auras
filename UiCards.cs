@@ -338,6 +338,19 @@ internal static partial class Ui
         ImGui.Image(texture, new Vector2(side));
     }
 
+    // Image à cliquer, pâle quand elle est éteinte.
+    public static bool PictureToggle(ImTextureID texture, string id, string tip, bool on)
+    {
+        var side = ImGui.GetFrameHeight();
+        Take(side, side);
+        var at = ImGui.GetCursorScreenPos();
+        var pressed = ImGui.InvisibleButton("##" + id, new Vector2(side));
+        var over = ImGui.IsItemHovered();
+        ImGui.GetWindowDrawList().AddImage(texture, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, on ? 1f : over ? 0.45f : 0.2f)));
+        if (over) ImGui.SetTooltip(tip);
+        return pressed;
+    }
+
     // Monter, descendre, retirer : même trio au bout de chaque ligne d'une liste. -1, 1, 0, ou rien.
     public static int? Order(bool remove = true)
     {

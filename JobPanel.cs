@@ -411,7 +411,9 @@ public sealed unsafe class JobPanel : IDisposable
             ImGui.Dummy(new Vector2(width, cell.Y));
         }
 
+        var last = ImGui.GetItemRectMin();
         if (hovered != null) ImGui.SetTooltip(hovered.Name);
+        if (Config.JobRoll) DrawRoll(last + new Vector2(width - icon.X, 0), icon, current);
 
         void Write(Vector2 at, uint color, string text)
         {
@@ -419,6 +421,38 @@ public sealed unsafe class JobPanel : IDisposable
                 foreach (var offset in Overlay.Around) draw.AddText(at + offset * ring, ImGui.GetColorU32(Config.JobOutlineColor), text);
             draw.AddText(at, color, text);
         }
+    }
+
+    private readonly Random random = new();
+
+    private bool Ready(Job job) => Gearset(job) >= 0 || Armed(job);
+
+    // Jobs que le hasard peut donner : ni l'actuel, ni les exclus, dans les niveaux choisis, et avec de quoi s'équiper.
+    private List<Job> Draws(uint current) => Rows().SelectMany(r => r.Jobs)
+        .Where(j => j.Id != current && !Config.JobRollSkip.Contains(j.Id) && LevelOf(j) is var level && level >= Config.JobRollMin && level <= Config.JobRollMax && Ready(j))
+        .ToList();
+
+    // Le point d'interrogation, en bas à droite (la ligne des mages est plus courte) : clic, un job au hasard ; clic droit, ses réglages.
+    private void DrawRoll(Vector2 at, Vector2 size, uint current)
+    {
+        if (SettingsWindow.Mog("hasard") is not { } image) return;
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.SetCursorScreenPos(at);
+        var pressed = ImGui.InvisibleButton("##jobhasard", size);
+        var over = ImGui.IsItemHovered();
+        var settings = ImGui.IsItemClicked(ImGuiMouseButton.Right);
+        var reason = step != Step.None ? "Changement en cours" : Blocked();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(Ui.Night(over ? 0.22f : 0.12f)), 6 * scale);
+        draw.AddImage(image, at, at + size, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, reason != null ? 0.4f : over ? 1f : 0.9f)));
+        if (over || pressed)
+        {
+            var draws = Draws(current);
+            if (over) ImGui.SetTooltip((reason ?? (draws.Count == 0 ? "Aucun job ne correspond à tes réglages" : $"Job au hasard, parmi {draws.Count}")) + "\nClic droit : choisir les jobs et les niveaux");
+            if (pressed && reason == null && draws.Count > 0) Click(draws[random.Next(draws.Count)], current);
+        }
+
+        if (settings) plugin.Settings.OpenJobRoll();
     }
 
     public void Dispose() => font?.Dispose();

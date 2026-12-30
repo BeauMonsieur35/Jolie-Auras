@@ -388,6 +388,11 @@ public sealed class Config : IPluginConfiguration
     public bool MeterHidden { get; set; }
     // Panneau des jobs affiché (bouton de la mini-carte, croix de la fenêtre ou /ja jobs).
     public bool JobPanel { get; set; }
+    // Job au hasard (point d'interrogation du panneau) : jobs jamais tirés, et niveaux acceptés.
+    public bool JobRoll { get; set; } = true;
+    public List<uint> JobRollSkip { get; set; } = new();
+    public int JobRollMin { get; set; } = 1;
+    public int JobRollMax { get; set; } = 100;
     // Éléments attachés à un autre : par nom d'élément (voir Links.cs).
     public Dictionary<string, Link>? Links { get; set; }
     // Couleurs de job changées (abréviation anglaise) ; les autres gardent celle de départ.

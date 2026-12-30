@@ -155,6 +155,7 @@ public sealed partial class SettingsWindow
         Ui.Card("Panneau des jobs");
         Edge("Contour du texte", Config.JobOutline, v => Config.JobOutline = v, Config.JobOutlineWidth, 4, v => Config.JobOutlineWidth = v, Config.JobOutlineColor, v => Config.JobOutlineColor = v);
         Ui.EndCard();
+        DrawJobRoll();
         Ui.SecondColumn();
         if (TogCard("Infobulle", Config.Tooltips, v => Config.Tooltips = v, "Au survol des icônes : nom, recharge, coût, portée et description. Celle du jeu ne s'affiche plus."))
         {
@@ -200,6 +201,45 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
+    }
+
+    // Ce que le point d'interrogation du panneau des jobs peut tirer.
+    private void DrawJobRoll()
+    {
+        if (TogCard(JobRollCard, Config.JobRoll, v => Config.JobRoll = v, "Le point d'interrogation du panneau des jobs : un clic te met un job au hasard. Le job actuel et ceux sans équipement ne sont jamais tirés."))
+        {
+            Num("Niveau minimum", Config.JobRollMin, 1, 100, v => (Config.JobRollMin, Config.JobRollMax) = (v, Math.Max(v, Config.JobRollMax)));
+            Num("Niveau maximum", Config.JobRollMax, 1, 100, v => (Config.JobRollMin, Config.JobRollMax) = (Math.Min(v, Config.JobRollMin), v));
+            Ui.Note("Clique sur un job pour l'exclure ou le remettre :");
+            var names = plugin.Data.Jobs().ToDictionary(j => j.Id, j => j.Name);
+            foreach (var (role, jobs) in JobTints.Rows)
+            {
+                Ui.Row(role + "##hasard");
+                foreach (var (job, id) in jobs.Reverse())
+                {
+                    if (job == "BLU") continue; // job limité : absent du panneau
+                    var on = !Config.JobRollSkip.Contains(id);
+                    var icon = Plugin.Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(62100 + id)).GetWrapOrEmpty().Handle;
+                    if (!Ui.PictureToggle(icon, job, $"{names.GetValueOrDefault(id, job)} : {(on ? "peut être tiré" : "exclu")}", on)) continue;
+                    if (on) Config.JobRollSkip.Add(id);
+                    else Config.JobRollSkip.Remove(id);
+                    touched = true;
+                }
+
+                Ui.EndRow();
+            }
+        }
+
+        Ui.EndCard();
+    }
+
+    private const string JobRollCard = "Job au hasard";
+
+    public void OpenJobRoll()
+    {
+        Show("Général", -1);
+        scrollTop = false;
+        Ui.ShowPlace(new Ui.Place(JobRollCard, "Général", 0, string.Empty));
     }
 
     private void DrawProfilePage()

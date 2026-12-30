@@ -18,7 +18,7 @@ public static class Share
     {
         nameof(Config.Version), nameof(Config.Profiles), nameof(Config.DefaultProfile), nameof(Config.Assignments), nameof(Config.Characters), nameof(Config.Groups),
         nameof(Config.ExpresswayPath), nameof(Config.Locked), nameof(Config.MeterDefaultChecked), nameof(Config.BarBackMigrated),
-        nameof(Config.MeterEnabled), nameof(Config.MeterHidden), nameof(Config.MeterPreview), nameof(Config.FlyPreview), nameof(Config.JobPanel), nameof(Config.FateHidden),
+        nameof(Config.MeterEnabled), nameof(Config.MeterHidden), nameof(Config.MeterPreview), nameof(Config.FlyPreview), nameof(Config.JobPanel), nameof(Config.JobRollSkip), nameof(Config.JobRollMin), nameof(Config.JobRollMax), nameof(Config.FateHidden),
         nameof(Config.Bars), nameof(Config.InventoryMode), nameof(Config.StoryMode), nameof(Config.RecordFights),
     };
 
