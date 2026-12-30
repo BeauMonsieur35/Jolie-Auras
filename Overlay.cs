@@ -994,7 +994,7 @@ public sealed partial class Overlay
         if (costShown) textLayer.Add(() => DrawCost(group, state, at, size));
 
         // Raccourci clavier de l'action : même emplacement que sur la barre d'action du jeu ; police, couleur et contour réglables.
-        if (Config.ShowKeybinds && slot.Entry.Kind == Kind.Cooldown && KeyOf(slot) is { Length: > 0 } key)
+        if ((slot.Entry.KeyMode == 0 ? Config.ShowKeybinds : slot.Entry.KeyMode == 1) && slot.Entry.Kind == Kind.Cooldown && KeyOf(slot) is { Length: > 0 } key)
         {
             var keyLook = Keybinds.Layout;
             textLayer.Add(() =>
@@ -1742,6 +1742,9 @@ public sealed partial class Overlay
 
         if (GameData.OtherFang(entry) != 0 && ImGui.MenuItem("Serpent par terre !", string.Empty, entry.SnakeDown))
             pending = () => entry.SnakeDown = !entry.SnakeDown;
+        var keyShown = entry.KeyMode == 0 ? Config.ShowKeybinds : entry.KeyMode == 1;
+        if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Raccourci clavier", string.Empty, keyShown))
+            pending = () => entry.KeyMode = keyShown == Config.ShowKeybinds ? keyShown ? 2 : 1 : 0; // l'inverse du général, ou retour à lui
         if (GameData.CanDance(entry) && ImGui.MenuItem("Smart Dancing", string.Empty, entry.SmartDance))
             pending = () => entry.SmartDance = !entry.SmartDance;
         if (GameData.CanPaint(entry) && ImGui.MenuItem("Peinture intelligente", string.Empty, entry.AutoPaint))

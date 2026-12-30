@@ -256,6 +256,7 @@ public sealed partial class SettingsWindow
                 other.FollowCombo = selected.FollowCombo;
                 other.NoAuto = selected.NoAuto;
                 other.ComboDim = selected.ComboDim;
+                other.KeyMode = selected.KeyMode;
             }
         }
 

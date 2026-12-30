@@ -246,6 +246,8 @@ public sealed partial class SettingsWindow
             Pick("Coût en mana", CostModes, e.CostMode, v => e.CostMode = v);
         }
 
+        if (e.Kind == Kind.Cooldown)
+            Pick("Raccourci clavier", CostModes, Math.Clamp(e.KeyMode, 0, 2), v => e.KeyMode = v, "Pour cette icône seulement. Le style du texte se règle avec les autres raccourcis.");
         Ui.Row("Transparente", "Quand elle est indisponible.");
         var fade = e.Fade;
         if (Ui.Switch(ref fade)) { e.Fade = fade; touched = true; }
