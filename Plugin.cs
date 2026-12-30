@@ -59,7 +59,6 @@ public sealed partial class Plugin : IDalamudPlugin
     public Plugin()
     {
         Config = LoadConfig();
-        Fonts.Source = Config;
         foreach (var bar in Config.Profiles.SelectMany(p => p.Bars)) Gauges.SortCanvases(bar);
         messages = new GameMessages(() => Config);
         selfGlow = new SelfGlow(() => Config.SelfGlow);

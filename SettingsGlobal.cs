@@ -1,0 +1,313 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+
+namespace JolieAuras;
+
+// Page Général : une police ou une texture mise d'un coup dans les parties cochées des modules.
+public sealed partial class SettingsWindow
+{
+    // Un réglage qu'on peut changer d'un coup. Off : décoché au départ.
+    private sealed record Part(string Module, string Name, Func<string> Get, Action<string> Set, bool Off = false, string Id = "")
+    {
+        public string Key => $"{Module}/{(Id.Length > 0 ? Id : Name)}";
+    }
+
+    private string? wantedFont, wantedTexture;
+    private readonly HashSet<string> openModules = new();
+    // Ce qui a été remplacé la dernière fois, pour revenir en arrière tant que le jeu tourne.
+    private readonly Dictionary<string, List<Action>> undo = new();
+
+    private void DrawGlobalFont()
+    {
+        Ui.Card("Police des textes", "Met la même police à tous les textes cochés, module par module.");
+        var parts = FontParts();
+        // Au départ : les textes en Expressway, les autres ont une police choisie exprès.
+        bool Start(Part part) => !part.Off && part.Get() == Fonts.Expressway;
+        wantedFont ??= Common(parts, Config.FontPicks, Start, Fonts.Expressway);
+        Ui.Row("Police");
+        Ui.List(FontLabel(wantedFont), () =>
+        {
+            foreach (var (name, label) in Fonts.Choices)
+                if (ImGui.Selectable(label, name == wantedFont)) wantedFont = name;
+        });
+        Ui.EndRow();
+        Sample(new TextLook { Font = wantedFont, Size = 24, Color = Vector4.One, Outline = true, OutlineColor = new Vector4(0, 0, 0, 1) }, ImGui.GetCursorScreenPos().X);
+        if (wantedFont == Fonts.Expressway) ExpresswayFile();
+        Global("police", parts, Config.FontPicks, Start, wantedFont, $"la police {FontLabel(wantedFont)}",
+            "Attention : chaque police a sa largeur et sa hauteur. La taille et la place de certains textes ne correspondront peut-être plus, il faudra alors les reprendre dans leur module.");
+        Ui.EndCard();
+    }
+
+    private void DrawGlobalTexture()
+    {
+        Ui.Card("Texture des barres", "Met la même texture à toutes les barres cochées, module par module.");
+        var parts = TextureParts();
+        bool Start(Part part) => !part.Off;
+        wantedTexture ??= Common(parts, Config.TexturePicks, Start, string.Empty);
+        // Un simple choix : rien n'est encore changé dans les réglages.
+        var before = touched;
+        Texture(wantedTexture, v => wantedTexture = v);
+        touched = before;
+        TextureSample(wantedTexture);
+        Global("texture", parts, Config.TexturePicks, Start, wantedTexture, wantedTexture.Length == 0 ? "la texture unie" : $"la texture {wantedTexture.Replace("perso:", string.Empty)}",
+            "Attention : une texture éclaircit ou assombrit les couleurs. Certaines barres et leurs textes seront peut-être moins lisibles, il faudra alors les reprendre dans leur module.");
+        Ui.EndCard();
+    }
+
+    private static bool Picked(Part part, Dictionary<string, bool> picks, Func<Part, bool> start) => picks.TryGetValue(part.Key, out var on) ? on : start(part);
+
+    // La valeur la plus répandue parmi les parties cochées.
+    private static string Common(List<Part> parts, Dictionary<string, bool> picks, Func<Part, bool> start, string none) =>
+        parts.Where(p => Picked(p, picks, start)).GroupBy(p => p.Get()).Where(g => none.Length == 0 || g.Key.Length > 0).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? none;
+
+    // Liste à cocher, bouton Appliquer, avertissement et retour en arrière.
+    private void Global(string id, List<Part> parts, Dictionary<string, bool> picks, Func<Part, bool> start, string value, string what, string warning)
+    {
+        ImGui.PushID(id);
+        var chosen = parts.Where(p => Picked(p, picks, start)).ToList();
+        Ui.Row("Modules à changer", "Ouvre un module pour choisir chaque partie. Une partie décochée garde son réglage actuel.");
+        if (Ui.Pill($"{chosen.Count} sur {parts.Count}")) ImGui.OpenPopup("parties");
+        ImGui.PushStyleColor(ImGuiCol.Border, Ui.Gold with { W = 0.7f });
+        var open = ImGui.BeginPopup("parties");
+        ImGui.PopStyleColor();
+        if (open)
+        {
+            var kept = Ui.Keep();
+            PartList(parts, picks, start);
+            Ui.Return(kept);
+            ImGui.EndPopup();
+        }
+
+        Ui.EndRow();
+
+        var changes = chosen.Where(p => p.Get() != value).ToList();
+        Ui.Row(changes.Count == 0 ? "Rien à changer##etat" : $"{changes.Count} à changer##etat");
+        ImGui.BeginDisabled(changes.Count == 0);
+        if (Ui.PlaceButton("Appliquer")) ImGui.OpenPopup("confirmer");
+        ImGui.EndDisabled();
+        if (undo.TryGetValue(id, out var steps) && Ui.PlaceButton("Revenir en arrière"))
+        {
+            foreach (var step in steps) step();
+            undo.Remove(id);
+            touched = true;
+        }
+
+        ImGui.PushStyleColor(ImGuiCol.Border, Ui.Gold with { W = 0.7f });
+        open = ImGui.BeginPopup("confirmer");
+        ImGui.PopStyleColor();
+        if (open)
+        {
+            var em = ImGui.GetFontSize();
+            ImGui.PushTextWrapPos(em * 24);
+            ImGui.TextUnformatted($"Mettre {what} dans {changes.Count} partie{(changes.Count > 1 ? "s" : string.Empty)} de {changes.Select(p => p.Module).Distinct().Count()} module(s) ?");
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.6f, 0.3f, 1));
+            ImGui.TextUnformatted(warning);
+            ImGui.PopStyleColor();
+            ImGui.PopTextWrapPos();
+            if (Ui.GoldButton("Oui, appliquer"))
+            {
+                undo[id] = changes.Select(p => { var old = p.Get(); return (Action)(() => p.Set(old)); }).ToList();
+                foreach (var part in changes) part.Set(value);
+                // Le choix est retenu tel quel pour la prochaine fois.
+                foreach (var part in parts) picks[part.Key] = chosen.Contains(part);
+                touched = true;
+                ImGui.CloseCurrentPopup();
+            }
+
+            ImGui.SameLine();
+            if (ImGui.Button("Annuler")) ImGui.CloseCurrentPopup();
+            ImGui.EndPopup();
+        }
+
+        Ui.EndRow();
+        ImGui.PopID();
+    }
+
+    private void PartList(List<Part> parts, Dictionary<string, bool> picks, Func<Part, bool> start)
+    {
+        var em = ImGui.GetFontSize();
+        void Mark(IEnumerable<Part> some, bool on)
+        {
+            foreach (var part in some) picks[part.Key] = on;
+            touched = true;
+        }
+
+        if (ImGui.Button("Tout")) Mark(parts, true);
+        ImGui.SameLine();
+        if (ImGui.Button("Rien")) Mark(parts, false);
+        ImGui.SameLine();
+        if (ImGui.Button("Choix de départ")) { foreach (var part in parts) picks.Remove(part.Key); touched = true; }
+
+        if (ImGui.BeginChild("modules", new Vector2(em * 22, em * 24)))
+        {
+            Ui.Right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X - em * 0.4f;
+            foreach (var module in parts.GroupBy(p => p.Module))
+            {
+                var list = module.ToList();
+                var count = list.Count(p => Picked(p, picks, start));
+                var unfolded = openModules.Contains(module.Key);
+                var at = ImGui.GetCursorScreenPos();
+                Ui.Row($"{(unfolded ? "-" : "+")}  {module.Key}  ({count}/{list.Count})##module");
+                var all = count == list.Count;
+                if (Ui.Switch(ref all)) Mark(list, all);
+                Ui.EndRow();
+                // Le reste de la ligne ouvre ou ferme le module.
+                if (ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(at, new Vector2(Ui.Right - em * 2.4f, ImGui.GetItemRectMax().Y)))
+                {
+                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !openModules.Remove(module.Key)) openModules.Add(module.Key);
+                }
+
+                if (!unfolded) continue;
+                ImGui.Indent(em * 1.4f);
+                foreach (var part in list)
+                {
+                    Ui.Row($"{part.Name}##{part.Key}");
+                    var on = Picked(part, picks, start);
+                    if (Ui.Switch(ref on)) Mark(new[] { part }, on);
+                    Ui.EndRow();
+                }
+
+                ImGui.Unindent(em * 1.4f);
+            }
+        }
+
+        ImGui.EndChild();
+    }
+
+    private List<Part> FontParts()
+    {
+        var c = Config;
+        var parts = new List<Part>();
+        void Add(string module, string name, Func<string> get, Action<string> set, bool off = false, string id = "") => parts.Add(new Part(module, name, get, set, off, id));
+        void Text(string module, string name, CdText? text, bool off = false) { if (text != null) Add(module, name, () => text.Font, v => text.Font = v, off); }
+        void Many(string module, string name, List<FrameText>? texts)
+        {
+            if (texts is { Count: > 0 }) Add(module, name, () => texts[0].Style.Font, v => { foreach (var text in texts) text.Style.Font = v; });
+        }
+
+        Add("Icônes", "Temps de recharge", () => c.CooldownFont, v => c.CooldownFont = v);
+        Add("Icônes", "Charges", () => c.StackFont, v => c.StackFont = v, true);
+        Add("Icônes", "Coût en mana", () => c.CostFont, v => c.CostFont = v, true);
+        Add("Icônes", "Raccourci clavier", () => c.KeybindFont, v => c.KeybindFont = v, true);
+        var entries = plugin.Profile.Groups.SelectMany(g => g.Entries).ToList();
+        if (entries.Count > 0) Add("Icônes", "Textes personnalisés", () => entries[0].CustomTextFont, v => { foreach (var entry in entries) entry.CustomTextFont = v; }, true);
+        foreach (var bar in plugin.Bars.OrderBy(b => b.JobId))
+        {
+            Add("Jauges de job", $"{plugin.Data.JobName(bar.JobId)} : {BarName(bar)}", () => bar.TextFont, v => bar.TextFont = v, id: bar.Key.ToString());
+        }
+
+        foreach (var (name, timer) in Timers())
+        {
+            Text(name, "Nom", timer.Name);
+            Text(name, "Temps", timer.Time);
+        }
+
+        Text("Sort prêt", "Texte", c.SpellReady.Style);
+        Text("Dernier sort", "Nom", c.LastCast.Name);
+        foreach (var (name, frame) in AllFrames())
+        {
+            Text(name, "Nom", frame.Name);
+            Text(name, "Vie", frame.Health);
+            Text(name, "Mana", frame.ManaText);
+            Text(name, "Temps des buffs", frame.Buffs.Time);
+            Text(name, "Temps des débuffs", frame.Debuffs.Time);
+            Text(name, "Nom du sort", frame.Cast);
+            Text(name, "Temps d'incantation", frame.CastTime);
+            Many(name, "Textes ajoutés", frame.Texts);
+            if (frame is AllianceFrameConfig alliance) Text(name, "Titre", alliance.Title);
+            if (frame is EnemyListConfig enemies) Text(name, "Lettre", enemies.Letter);
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            Text("Buffs et débuffs", $"{Overlay.AuraNames[i]} : nom", c.Auras.Block(i).Name);
+            Text("Buffs et débuffs", $"{Overlay.AuraNames[i]} : temps", c.Auras.Block(i).Time);
+        }
+
+        Text("Cooldown tracker", "Noms", c.Cooldowns.Names());
+        Add("Cooldown tracker", "Temps de recharge", () => c.Cooldowns.TimeFont ?? c.CooldownFont, v => c.Cooldowns.TimeFont = v);
+        Text("Cooldown tracker", "Durée de l'effet", c.Cooldowns.EffectText);
+        Text("Cooldown tracker", "Charges", c.Cooldowns.Charges, true);
+
+        var plates = c.Nameplates;
+        Text("Nameplates", "Nom", plates.Name);
+        Text("Nameplates", "Niveau", plates.Level);
+        Text("Nameplates", "Pourcentage", plates.Percent);
+        Text("Nameplates", "Valeur", plates.Value);
+        Text("Nameplates", "Distance", plates.Distance);
+        Text("Nameplates", "Qui il vise", plates.Victim);
+        Text("Nameplates", "Temps des débuffs", plates.Debuffs?.Time);
+        Text("Nameplates", "Temps des buffs", plates.Buffs.Time);
+        Text("Nameplates", "Nom du sort", plates.Cast);
+        Text("Nameplates", "Temps d'incantation", plates.CastTime);
+        Text("Nameplates", "Cible du sort", plates.CastTarget);
+        Many("Nameplates", "Textes ajoutés", plates.Texts);
+        Text("Noms", "Nom", c.People.Name);
+        Text("Noms", "Titre", c.People.Title);
+        Text("Barre d'expérience", "Texte de gauche", c.ExpBar.Left);
+        Text("Barre d'expérience", "Texte de droite", c.ExpBar.Right);
+        Text("Carte et quêtes", "Liste des ALÉA", c.FateText);
+        Add("Journal", "Barres", () => c.MeterFont, v => c.MeterFont = v);
+        Add("Journal", "Titre", () => c.MeterTitleFont, v => c.MeterTitleFont = v);
+        Add("Journal", "Temps de combat", () => c.MeterTimeFont, v => c.MeterTimeFont = v);
+        if (!c.MeterMenuLikeBars) Text("Journal", "Menus", c.MeterMenuText);
+        Add("Textes flottants", "Dégâts et soins", () => c.FlyFont.Length > 0 ? c.FlyFont : Fonts.Expressway, v => c.FlyFont = v);
+        Text("Chronologie des boss", "Nom", c.BossBars.Name);
+        Text("Chronologie des boss", "Temps", c.BossBars.Time);
+        Add("Infobulle", "Texte", () => c.TipFont, v => c.TipFont = v, true);
+        return parts;
+    }
+
+    private List<Part> TextureParts()
+    {
+        var c = Config;
+        var parts = new List<Part>();
+        void Add(string module, string name, Func<string> get, Action<string> set, bool off = false, string id = "") => parts.Add(new Part(module, name, get, set, off, id));
+
+        foreach (var bar in plugin.Bars.OrderBy(b => b.JobId))
+        {
+            Add("Jauges de job", $"{plugin.Data.JobName(bar.JobId)} : {BarName(bar)}", () => bar.Texture, v => bar.Texture = v, true, bar.Key.ToString());
+        }
+
+        foreach (var (name, timer) in Timers()) Add(name, "Barre", () => timer.Texture, v => timer.Texture = v);
+        foreach (var (name, frame) in AllFrames()) Add(name, "Vie, mana et incantation", () => frame.Texture, v => frame.Texture = v);
+        if (c.AllFrames is { } shared) Add("Tous les cadres", "Bouclier", () => shared.Shield.Texture, v => shared.Shield.Texture = v);
+        for (var i = 0; i < 4; i++)
+        {
+            var block = c.Auras.Block(i);
+            Add("Buffs et débuffs", Overlay.AuraNames[i], () => block.Texture, v => block.Texture = v);
+        }
+
+        var plates = c.Nameplates;
+        Add("Nameplates", "Vie", () => plates.Texture, v => { plates.CastTexture ??= plates.Texture; plates.Texture = v; });
+        Add("Nameplates", "Bouclier", () => plates.Shield.Texture, v => plates.Shield.Texture = v);
+        Add("Nameplates", "Incantation", () => plates.CastTexture ?? plates.Texture, v => plates.CastTexture = v);
+        Add("Noms", "Vie", () => c.People.Texture, v => c.People.Texture = v);
+        Add("Barre d'expérience", "Barre", () => c.ExpBar.Texture, v => c.ExpBar.Texture = v);
+        Add("Journal", "Barres", () => c.MeterTexture, v => c.MeterTexture = v);
+        Add("Chronologie des boss", "Barres", () => c.BossBars.Texture, v => c.BossBars.Texture = v);
+        return parts;
+    }
+
+    private (string Name, TimerBarConfig Bar)[] Timers() => new (string, TimerBarConfig)[] { ("Incantation du joueur", Config.CastBar), ("Incantation de la cible", Config.TargetCast), ("GCD", Config.GcdBar) };
+
+    private (string Name, UnitFrameConfig Frame)[] AllFrames() => new (string, UnitFrameConfig)[]
+    {
+        ("Joueur", Config.PlayerFrame), ("Groupe", Config.PartyFrames), ("Alliance 1", Config.AllianceOne), ("Alliance 2", Config.AllianceTwo),
+        ("Cible", Config.TargetFrame), ("Cible de la cible", Config.TargetTargetFrame), ("Focalisation", Config.FocusFrame), ("Liste d'inimitié", Config.EnemyList),
+    };
+
+    // Aperçu : une barre remplie aux trois quarts, de la couleur du liseré.
+    private void TextureSample(string name)
+    {
+        var at = ImGui.GetCursorScreenPos();
+        var size = new Vector2(Ui.Right - at.X, ImGui.GetFontSize() * 1.4f);
+        var draw = ImGui.GetWindowDrawList();
+        var end = at + size with { X = size.X * 0.75f };
+        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.6f)));
+        if (name.Length > 0 && BarsOverlay.BarTexture(name) is { } texture) draw.AddImage(texture.Handle, at, end, Vector2.Zero, new Vector2(0.75f, 1), ImGui.GetColorU32(Config.StripColor));
+        else draw.AddRectFilled(at, end, ImGui.GetColorU32(Config.StripColor));
+        ImGui.Dummy(size);
+    }
+}

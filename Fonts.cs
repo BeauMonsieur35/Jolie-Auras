@@ -18,10 +18,6 @@ public sealed class Fonts : IDisposable
         [Spare] = ("Overpass-Bold.ttf", 0.11f), ["Barlow"] = ("Barlow-Medium.ttf", -0.01f), ["Urbanist"] = ("Urbanist-ExtraBold.ttf", 0.03f),
     };
 
-    // Police générale : celle de tous les textes réglés sur « Expressway », la police de départ de la plupart des modules.
-    public static Config? Source { get; set; }
-    public static string Main => Source is { MainFont.Length: > 0 } config ? config.MainFont : Expressway;
-
     // Choix proposés dans les réglages (nom enregistré, nom affiché).
     public static readonly (string Name, string Label)[] Choices =
     {
@@ -165,7 +161,6 @@ public sealed class Fonts : IDisposable
 
     private (string Font, string? File) Key(string name, GameFontFamily fallback, string customPath)
     {
-        if (name == Expressway) name = Main;
         if (Bundled.ContainsKey(name)) return (name, null);
         if (name != Expressway) return ((Family(name) ?? fallback).ToString(), null);
         return FindExpressway(customPath) is { } file ? ($"{Expressway}|{file}", file) : (Spare, null);
