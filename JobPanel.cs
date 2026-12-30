@@ -443,8 +443,7 @@ public sealed unsafe class JobPanel : IDisposable
         var settings = ImGui.IsItemClicked(ImGuiMouseButton.Right);
         var reason = step != Step.None ? "Changement en cours" : Blocked();
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(Ui.Night(over ? 0.22f : 0.12f)), 6 * scale);
-        draw.AddImage(image, at, at + size, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, reason != null ? 0.4f : over ? 1f : 0.9f)));
+        draw.AddImage(image, at, at + size, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, reason != null ? 0.4f : over ? 1f : 0.8f)));
         if (over || pressed)
         {
             var draws = Draws(current);
