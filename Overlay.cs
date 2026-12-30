@@ -159,7 +159,8 @@ public sealed partial class Overlay
                 if (entry.TrackSweep) look.EffectSweep = true;
                 // Réglage de base de l'icône (toujours, si prêt, si en recharge, si utilisable), en jeu seulement ;
                 // une règle « afficher » ou « cacher » qui s'applique passe avant lui.
-                var baseVisible = entry.Visibility == Visibility.WhenUsable
+                var baseVisible = entry.Visibility == Visibility.WhenGlowing ? Glowing(entry, state, look.Glow, entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0)
+                    : entry.Visibility == Visibility.WhenUsable
                     ? state.Active && !state.Unavailable && !state.Unusable && !state.LackMp
                     : state.Unavailable || entry.Visibility switch
                     {
@@ -805,6 +806,9 @@ public sealed partial class Overlay
         finally { clipDraw.PopClipRect(); }
     }
 
+    // Surbrillance du jeu (combo, proc), ou d'une condition. Celle du jeu ne s'affiche pas pendant la recharge : l'action n'est pas utilisable.
+    private static bool Glowing(Entry entry, State state, Vector4? glow, bool cooling) => (entry.HighlightProcs && state.Highlighted && !cooling) || glow != null;
+
     private void DrawIconInner(Group group, Slot slot, Vector2 at, Vector2 size)
     {
         var draw = ImGui.GetWindowDrawList();
@@ -825,8 +829,7 @@ public sealed partial class Overlay
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
         var cooling = !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
         if ((look.Gray || (effectProgress >= 0 && Config.GrayOnCooldown) || (!tracking && (state.Unavailable || (Config.GrayOnCooldown && cooling)))) && gray.Get(iconId) is { } grey) texture = grey;
-        // La surbrillance du jeu (combo, proc) ne s'affiche pas pendant la recharge : l'action n'est pas utilisable.
-        var highlighted = (slot.Entry.HighlightProcs && state.Highlighted && !cooling) || slot.Glow != null;
+        var highlighted = Glowing(slot.Entry, state, slot.Glow, cooling);
         // Avec le balayage, c'est lui qui assombrit l'icône en recharge.
         // Recharge globale en cours sur une action prête (jamais par-dessus sa propre recharge).
         var gcdActive = Config.GcdSweep && !tracking && !state.Unavailable && !cooling && state.GcdRemaining > 0 && state.GcdDuration > 0;
@@ -1725,6 +1728,7 @@ public sealed partial class Overlay
         if (ImGui.MenuItem($"Seulement si {active}")) pending = () => entry.Visibility = Visibility.WhenActive;
         if (ImGui.MenuItem($"Seulement si {inactive}")) pending = () => entry.Visibility = Visibility.WhenInactive;
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Seulement si utilisable")) pending = () => entry.Visibility = Visibility.WhenUsable;
+        if (ImGui.MenuItem("Seulement si en surbrillance")) pending = () => entry.Visibility = Visibility.WhenGlowing;
         if (entry.Kind == Kind.Cooldown && !entry.IsItem && ImGui.MenuItem("Toujours masquer si non débloqué", string.Empty, entry.HideLocked))
             pending = () => entry.HideLocked = !entry.HideLocked;
         if (plugin.IsPotion(group)) return;

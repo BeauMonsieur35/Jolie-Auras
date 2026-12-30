@@ -9,8 +9,8 @@ namespace JolieAuras;
 public sealed partial class SettingsWindow
 {
     private static readonly string[] CostModes = { "Réglage général", "Toujours", "Jamais" };
-    private static readonly string[] ShortCooldown = { "Toujours", "Si prêt", "Si en recharge", "Si utilisable" };
-    private static readonly string[] ShortStatus = { "Toujours", "Si actif", "Si absent" };
+    private static readonly string[] ShortCooldown = { "Toujours", "Si prêt", "Si en recharge", "Si utilisable", "Si en surbrillance" };
+    private static readonly string[] ShortStatus = { "Toujours", "Si actif", "Si absent", "Si en surbrillance" };
     private static readonly string[] TextPlaces = { "En haut à gauche", "En haut au centre", "En haut à droite", "Au milieu à gauche", "Au centre", "Au milieu à droite", "En bas à gauche", "En bas au centre", "En bas à droite" };
 
     private void DrawIconPage(int tab)
@@ -239,7 +239,9 @@ public sealed partial class SettingsWindow
     {
         var action = e.Kind == Kind.Cooldown && !e.IsItem;
         Ui.Card($"Icône : {plugin.Data.EntryName(e)}", "Réglages par défaut : l'onglet « Conditions » passe avant eux.");
-        Pick("Affichage", e.Kind == Kind.Cooldown ? ShortCooldown : ShortStatus, (int)e.Visibility, v => e.Visibility = (Visibility)v, "Toujours : grisée quand elle n'est pas disponible.\nSi utilisable : prête et lançable.");
+        Pick("Affichage", e.Kind == Kind.Cooldown ? ShortCooldown : ShortStatus, e.Kind != Kind.Cooldown && e.Visibility == Visibility.WhenGlowing ? 3 : (int)e.Visibility,
+            v => e.Visibility = e.Kind != Kind.Cooldown && v == 3 ? Visibility.WhenGlowing : (Visibility)v, // un effet n'a pas « Si utilisable »
+            "Toujours : grisée quand elle n'est pas disponible.\nSi utilisable : prête et lançable.\nSi en surbrillance : seulement quand elle brille, à cause du jeu (combo, proc) ou d'une condition à toi.");
         if (action)
         {
             Tog("Masquer si verrouillé", e.HideLocked, v => e.HideLocked = v, "Masque l'icône quand ton niveau, la synchronisation ou une quête non faite ne te permet pas d'utiliser l'action. Passe avant les conditions.");

@@ -4,7 +4,7 @@ using Dalamud.Configuration;
 namespace JolieAuras;
 
 public enum Kind { Cooldown, Buff, Debuff }
-public enum Visibility { Always, WhenActive, WhenInactive, WhenUsable }
+public enum Visibility { Always, WhenActive, WhenInactive, WhenUsable, WhenGlowing }
 public enum Side { Above, Below, Left, Right }
 public enum Align { Center, Start, End }
 public enum BarMode { Normal, Combat, Hover, Never }
