@@ -9,6 +9,7 @@ using Dalamud.Utility;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
+using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using Lumina.Excel.Sheets;
 using GameFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
 
@@ -76,7 +77,7 @@ public sealed partial class Overlay
 
     internal static readonly (string Id, string Name)[] Infos =
     {
-        ("durabilite", "Durabilité"), ("sac", "Sac"), ("gils", "Gils"), ("heure", "Heure"), ("eorzea", "Heure d'Éorzéa"),
+        ("durabilite", "Durabilité"), ("sac", "Sac"), ("arsenal", "Arsenal"), ("amis", "Amis"), ("chocobo", "Chocobo"), ("gils", "Gils"), ("heure", "Heure"), ("eorzea", "Heure d'Éorzéa"),
         ("poetique", "Tomes poétiques"), ("tomes", "Tomes sans limite"), ("tomeslimites", "Tomes limités par semaine"), ("sceaux", "Sceaux de compagnie"), ("mgp", "MGP"),
         ("ilvl", "Niveau d'objet"), ("experience", "Expérience"), ("ips", "IPS"), ("coordonnees", "Coordonnées"), ("zone", "Zone"), ("meteo", "Météo"),
     };
@@ -144,6 +145,9 @@ public sealed partial class Overlay
     {
         "durabilite" => (0, 6, "Réparation"),
         "sac" => (10, 0, "Inventaire"),
+        "arsenal" => (25, 0, "Arsenal"),
+        "amis" => (13, 0, "Liste d'amis"),
+        "chocobo" => (42, 0, "Compagnon"),
         "gils" or "poetique" or "tomes" or "tomeslimites" or "sceaux" => (66, 0, "Devises"),
         "mgp" => (65, 0, "Gold Saucer"),
         "heure" or "eorzea" => (5, 0, "Calendrier"),
@@ -340,6 +344,21 @@ public sealed partial class Overlay
                 if (items == null) return new("Sac", Nothing);
                 var free = (int)items->GetEmptySlotsInBag();
                 return new("Sac", $"{BagSlots - free} / {BagSlots}", Alert: free <= Config.InfoBars.LowBag);
+            case "arsenal":
+            {
+                var chest = Arsenal();
+                return chest.Count == 0 ? new("Arsenal", Nothing) : new("Arsenal", $"{chest.Sum(c => c.Used)} / {chest.Sum(c => c.Size)}", Alert: chest.Any(c => c.Used >= c.Size));
+            }
+            case "amis":
+            {
+                var friends = Friends();
+                return new("Amis", friends.Count == 0 ? Nothing : $"{friends.Count(f => f.Online)} / {friends.Count}");
+            }
+            case "chocobo":
+            {
+                var left = ChocoboLeft();
+                return new("Chocobo", left <= 0 ? Nothing : Minutes(left), Alert: left > 0 && left < ChocoboSoon);
+            }
             case "gils": return new(string.Empty, items == null ? Nothing : ShortGil(items->GetGil(), Config.InfoBars.GilShort), "gils");
             case "heure": return new(string.Empty, HourOf(DateTime.Now));
             case "eorzea": return new("HE", HourOf(EorzeaNow()));
@@ -385,6 +404,27 @@ public sealed partial class Overlay
                 var free = (int)items->GetEmptySlotsInBag();
                 lines.Add(new("Occupé", (BagSlots - free).ToString()));
                 lines.Add(new("Libre", free.ToString(), free <= Config.InfoBars.LowBag));
+                break;
+            case "arsenal":
+                foreach (var (name, used, size) in Arsenal()) lines.Add(new(name, $"{used} / {size}", used >= size));
+                break;
+            case "amis":
+                var friends = Friends();
+                if (friends.Count == 0) { lines.Add(new("Liste pas encore reçue", "ouvre-la une fois")); break; }
+                var here = friends.Where(f => f.Online).OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+                if (here.Count == 0) lines.Add(new("Personne en ligne", string.Empty));
+                foreach (var (name, _, place) in here.Take(20)) lines.Add(new(name, place));
+                if (here.Count > 20) lines.Add(new("Et encore", (here.Count - 20).ToString()));
+                break;
+            case "chocobo":
+                var ui = UIState.Instance();
+                if (ui == null) break;
+                ref var bird = ref ui->Buddy.CompanionInfo;
+                var left = ChocoboLeft();
+                lines.Add(new("Temps restant", left > 0 ? Minutes(left) : "pas invoqué", left > 0 && left < ChocoboSoon));
+                if (bird.Rank > 0 && bird.NameString.Length > 0) lines.Add(new(bird.NameString, $"rang {bird.Rank}"));
+                if (left > 0 && Plugin.DataManager.GetExcelSheet<BuddyAction>().GetRowOrDefault(bird.ActiveCommand)?.Name.ExtractText() is { Length: > 0 } order) lines.Add(new("Ordre", order));
+                lines.Add(new("Légumes de Gysahl", items->GetInventoryItemCount(GysahlGreens).ToString()));
                 break;
             case "gils":
                 if (Config.InfoBars.GilShort != 0) lines.Add(new("En tout", Whole(items->GetGil())));
@@ -441,6 +481,56 @@ public sealed partial class Overlay
     }
 
     private const int BagSlots = 140;
+    private const uint GysahlGreens = 4868;
+    private const float ChocoboSoon = 300; // moins de cinq minutes : couleur d'alerte
+
+    // Au-dessus d'une seconde entamée, comme le jeu : « 0:01 » juste avant la fin.
+    private static string Minutes(float seconds) => $"{(int)MathF.Ceiling(seconds) / 60}:{(int)MathF.Ceiling(seconds) % 60:00}";
+
+    private static unsafe float ChocoboLeft() => UIState.Instance() == null ? 0 : UIState.Instance()->Buddy.CompanionInfo.TimeLeft;
+
+    private static readonly (InventoryType Type, string Name)[] ArsenalParts =
+    {
+        (InventoryType.ArmoryMainHand, "Arme"), (InventoryType.ArmoryOffHand, "Main gauche"), (InventoryType.ArmoryHead, "Tête"), (InventoryType.ArmoryBody, "Torse"),
+        (InventoryType.ArmoryHands, "Mains"), (InventoryType.ArmoryLegs, "Jambes"), (InventoryType.ArmoryFeets, "Pieds"), (InventoryType.ArmoryEar, "Oreilles"),
+        (InventoryType.ArmoryNeck, "Cou"), (InventoryType.ArmoryWrist, "Poignets"), (InventoryType.ArmoryRings, "Bagues"),
+    };
+
+    // Sans les cristaux de job : ils ne gênent jamais le rangement.
+    private static unsafe List<(string Name, int Used, int Size)> Arsenal()
+    {
+        var list = new List<(string, int, int)>();
+        var items = InventoryManager.Instance();
+        if (items == null) return list;
+        foreach (var (type, name) in ArsenalParts)
+        {
+            var part = items->GetInventoryContainer(type);
+            if (part == null || !part->IsLoaded) continue;
+            var used = 0;
+            for (var i = 0; i < part->Size; i++)
+                if (part->GetInventorySlot(i) is var item && item != null && item->ItemId != 0) used++;
+            list.Add((name, used, (int)part->Size));
+        }
+
+        return list;
+    }
+
+    // Ce que le jeu sait déjà : rien n'est demandé au serveur. Il met la liste à jour quand on l'ouvre.
+    private static unsafe List<(string Name, bool Online, string Place)> Friends()
+    {
+        var list = new List<(string, bool, string)>();
+        var known = InfoProxyFriendList.Instance();
+        if (known == null || known->CharData == null) return list;
+        foreach (ref readonly var friend in known->CharDataSpan)
+        {
+            if (friend.ContentId == 0 || friend.WaitingForFriendListApproval) continue;
+            var online = friend.State.HasFlag(InfoProxyCommonList.CharacterData.OnlineStatus.Online);
+            var place = online ? Plugin.DataManager.GetExcelSheet<TerritoryType>().GetRowOrDefault(friend.Location)?.PlaceName.ValueNullable?.Name.ExtractText() : null;
+            list.Add((friend.NameString, online, place is { Length: > 0 } ? place : online ? "En ligne" : string.Empty));
+        }
+
+        return list;
+    }
 
     private static unsafe List<(string Name, int Value)> GearState()
     {

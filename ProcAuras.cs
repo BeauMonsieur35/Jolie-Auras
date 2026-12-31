@@ -24,7 +24,9 @@ public sealed class ProcAura
     public string Art { get; set; } = "or";
     public bool Tint { get; set; }
     public Vector4 Color { get; set; } = new(0.45f, 0.75f, 1f, 1f);
-    public int Size { get; set; } = 100;
+    public int Size { get; set; } = 100; // la hauteur du croissant
+    public int? Thick { get; set; } // son épaisseur. Vide : comme la hauteur
+    [Newtonsoft.Json.JsonIgnore] public int Thickness => Thick ?? Size;
     public int Alpha { get; set; } = 85;
     public bool Pulse { get; set; } = true;
     // Clignote quand il reste moins de tant de secondes. 0 : jamais.
@@ -180,22 +182,23 @@ public sealed partial class Overlay
                     alpha *= 0.62f + 0.38f * MathF.Cos((float)ImGui.GetTime() * 9);
 
                 var size = Math.Clamp(aura.Size, 20, 400) / 100f * scale;
+                var thick = Math.Clamp(aura.Thickness, 20, 400) / 100f * scale;
                 var art = ProcArt.Of(aura.Art);
                 var (one, two) = aura.Swap ? (art.Right ?? art.Left, art.Left) : (art.Left, art.Right ?? art.Left);
                 var lift = new Vector2(0, -aura.Lift * scale);
-                var further = 38 * size;
+                var further = 38 * thick;
                 Vector2? middle = null;
                 if (aura.Spot is AuraSpot.Both or AuraSpot.Left)
                 {
                     middle = center + lift - new Vector2(aura.Gap * scale + left, 0);
-                    Crescent(draw, aura, one, middle.Value, AuraSpot.Left, size, alpha);
+                    Crescent(draw, aura, one, middle.Value, AuraSpot.Left, size, thick, alpha);
                     left += further;
                 }
 
                 if (aura.Spot is AuraSpot.Both or AuraSpot.Right)
                 {
                     var at = center + lift + new Vector2(aura.Gap * scale + right, 0);
-                    Crescent(draw, aura, two, at, AuraSpot.Right, size, alpha);
+                    Crescent(draw, aura, two, at, AuraSpot.Right, size, thick, alpha);
                     middle ??= at;
                     right += further;
                 }
@@ -204,7 +207,7 @@ public sealed partial class Overlay
                 {
                     // Un peu plus petite et plus haute : elle passe au-dessus de la tête.
                     middle = center + lift - new Vector2(0, aura.Gap * 1.4f * scale + above);
-                    Crescent(draw, aura, one, middle.Value, AuraSpot.Above, size * 0.72f, alpha);
+                    Crescent(draw, aura, one, middle.Value, AuraSpot.Above, size * 0.72f, thick * 0.72f, alpha);
                     above += further * 0.8f;
                 }
 
@@ -254,17 +257,18 @@ public sealed partial class Overlay
     }
 
     // Un croissant, son milieu à cet endroit. Dessiné sur un quadrillage : avec la pulsation, il ondule et respire à peine.
-    private void Crescent(ImDrawListPtr draw, ProcAura aura, string file, Vector2 middle, AuraSpot side, float size, float alpha)
+    private void Crescent(ImDrawListPtr draw, ProcAura aura, string file, Vector2 middle, AuraSpot side, float size, float thick, float alpha)
     {
         if (ProcArt.Get(file, aura.Tint ? aura.Color : null) is not { } texture) return;
-        const int wide = 8, tall = 16;
+        const int wide = 12, tall = 24;
         var time = (float)ImGui.GetTime();
         var phase = (aura.Key.GetHashCode() & 0xFF) / 40f + (int)side * 1.3f;
         var wave = aura.Pulse ? 1.7f : 0;
         if (aura.Pulse)
         {
             alpha *= 0.93f + 0.07f * MathF.Sin(time * 2.1f + phase);
-            size *= 1 + 0.012f * MathF.Sin(time * 1.6f + phase);
+            var breath = 1 + 0.012f * MathF.Sin(time * 1.6f + phase);
+            (size, thick) = (size * breath, thick * breath);
         }
 
         var color = ImGui.ColorConvertFloat4ToU32(new Vector4(1, 1, 1, Math.Clamp(alpha, 0, 1)));
@@ -275,10 +279,13 @@ public sealed partial class Overlay
         for (var x = 0; x <= wide; x++)
         {
             var part = new Vector2((float)x / wide, (float)y / tall);
+            // La hauteur agrandit le cercle, l'épaisseur seulement ce qui en dépasse, dedans et dehors : la courbe garde sa forme.
+            var ray = part * ArtBox - ArtPivot;
+            var length = MathF.Max(0.01f, ray.Length());
             // Depuis le milieu du croissant ; le bord extérieur bouge plus que le bord intérieur.
-            var point = part * ArtBox - ArtPivot + new Vector2(ArtRadius, 0);
+            var point = ray / length * MathF.Max(0, ArtRadius * size + (length - ArtRadius) * thick) + new Vector2(ArtRadius * size, 0);
             var loose = wave * (1.4f - part.X);
-            point += new Vector2(MathF.Sin(time * 1.9f + part.Y * 7 + phase), 0.7f * MathF.Sin(time * 1.4f + part.Y * 5 + part.X * 3 + phase)) * loose;
+            point += new Vector2(MathF.Sin(time * 1.9f + part.Y * 7 + phase), 0.7f * MathF.Sin(time * 1.4f + part.Y * 5 + part.X * 3 + phase)) * loose * thick;
             if (aura.Flip) point.X = -point.X;
             point = side switch
             {
@@ -286,7 +293,7 @@ public sealed partial class Overlay
                 AuraSpot.Above => new Vector2(-point.Y, point.X),
                 _ => point,
             };
-            draw.PrimWriteVtx(middle + point * size, part, color);
+            draw.PrimWriteVtx(middle + point, part, color);
         }
 
         for (var y = 0; y < tall; y++)
@@ -369,7 +376,8 @@ public sealed partial class SettingsWindow
         Ui.List(ProcArt.Of(c.Art).Name, () => ProcArtList(c, job), id: "dessin");
         Ui.EndRow();
         TogTint("Autre couleur", c.Tint, v => c.Tint = v, c.Color, v => c.Color = v, "Éteint : les couleurs d'origine du dessin.");
-        Num("Taille", c.Size, 20, 400, v => c.Size = v, format: "%d %%");
+        Num("Hauteur", c.Size, 20, 400, v => { c.Thick ??= c.Size; c.Size = v; }, "La longueur du croissant, d'une pointe à l'autre. Son épaisseur ne change pas.", "%d %%");
+        Num("Épaisseur", c.Thickness, 20, 400, v => c.Thick = v, "La largeur du trait. La hauteur ne change pas.", "%d %%");
         AlphaRow(c.Alpha, v => c.Alpha = v);
         Tog("Pulsation légère", c.Pulse, v => c.Pulse = v, "L'aura respire et ondule à peine, comme si elle était vivante.");
         Ui.EndCard();
