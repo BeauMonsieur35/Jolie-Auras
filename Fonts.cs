@@ -7,7 +7,7 @@ namespace JolieAuras;
 
 // Polices à la taille demandée par chaque groupe : celles du jeu, ou Expressway si elle est sur l'ordinateur.
 // Sa licence interdit de la fournir : à défaut, Overpass Bold, une police libre très proche, livrée avec le plugin.
-public sealed class Fonts : IDisposable
+public sealed class Fonts
 {
     public const string Expressway = "Expressway";
     private const string Spare = "Overpass";
@@ -33,11 +33,110 @@ public sealed class Fonts : IDisposable
         ("Urbanist", "Urbanist"),
     };
 
-    private readonly Dictionary<(string Font, int Size), IFontHandle> handles = new();
-    // Chaque module a ses polices : la même, déjà prête ailleurs, dépanne le temps qu'une taille se charge.
-    private static readonly List<Fonts> all = new();
+    // Communes à tous les modules : une même taille n'est chargée qu'une fois.
+    private static readonly Dictionary<(string Font, int Size), IFontHandle> handles = new();
 
-    public Fonts() => all.Add(this);
+    // Polices qui ne se choisissent pas : celle de Dalamud (journal de combat) et ses icônes.
+    private const string Default = "Dalamud", Symbols = "Symboles";
+
+    // Polices déjà servies, et leur dernier jour : elles sont redemandées dès le lancement suivant,
+    // et l'affichage les attend. Sans cela, les premiers textes s'écrivent dans une autre police.
+    private const int Kept = 60, KeptDays = 30;
+    private const long Longest = 8000; // au-delà, on affiche quand même
+    private static readonly Dictionary<(string Font, int Size), int> used = new();
+    private static readonly List<IFontHandle> early = new();
+    private static long startedAt, writeAt;
+    private static int today;
+
+    private static string UsedFile => Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), "Polices.json");
+
+    private sealed class Served
+    {
+        public string Font { get; set; } = string.Empty;
+        public int Size { get; set; }
+        public int Day { get; set; }
+    }
+
+    // Au chargement du plugin : toutes d'un coup, en un seul passage.
+    public static void Start(string customPath)
+    {
+        startedAt = Environment.TickCount64;
+        today = (int)(DateTime.UtcNow - DateTime.UnixEpoch).TotalDays;
+        try
+        {
+            if (!File.Exists(UsedFile)) return;
+            var list = Newtonsoft.Json.JsonConvert.DeserializeObject<List<Served>>(File.ReadAllText(UsedFile)) ?? new();
+            foreach (var one in list.Where(o => today - o.Day <= KeptDays && o.Size is >= 8 and <= 400).OrderByDescending(o => o.Day).Take(Kept))
+            {
+                var (font, file) = one.Font is Default or Symbols ? (one.Font, null) : Key(one.Font, GameFontFamily.Axis, customPath);
+                used[(one.Font, one.Size)] = one.Day;
+                if (!handles.ContainsKey((font, one.Size))) early.Add(Load(font, file, GameFontFamily.Axis, one.Size));
+            }
+        }
+        catch (Exception exception)
+        {
+            Plugin.Log.Warning(exception, "Polices déjà servies illisibles : elles se chargeront au fur et à mesure.");
+        }
+    }
+
+    // Vrai quand les polices demandées au lancement sont là.
+    public static bool Settled
+    {
+        get
+        {
+            if (early.Count == 0) return true;
+            if (!early.All(Ready) && Environment.TickCount64 - startedAt < Longest) return false;
+            Plugin.Log.Information($"{early.Count(h => h.Available)} polices sur {early.Count} prêtes en {Environment.TickCount64 - startedAt} ms");
+            early.Clear();
+            return true;
+        }
+    }
+
+    // Retenue pour le prochain lancement ; le fichier est écrit un peu plus tard, une fois pour toutes les nouvelles.
+    private static void Serve(string font, int size)
+    {
+        if (used.TryGetValue((font, size), out var day) && day == today) return;
+        used[(font, size)] = today;
+        writeAt = Environment.TickCount64 + 5000;
+    }
+
+    public static void Tick()
+    {
+        if (writeAt != 0 && Environment.TickCount64 >= writeAt) Write();
+    }
+
+    private static void Write()
+    {
+        writeAt = 0;
+        try
+        {
+            var list = used.OrderByDescending(u => u.Value).Take(Kept).Select(u => new Served { Font = u.Key.Font, Size = u.Key.Size, Day = u.Value });
+            File.WriteAllText(UsedFile, Newtonsoft.Json.JsonConvert.SerializeObject(list));
+        }
+        catch (Exception exception)
+        {
+            Plugin.Log.Warning(exception, "Polices servies non enregistrées.");
+        }
+    }
+
+    public static void Close()
+    {
+        if (writeAt != 0) Write();
+        foreach (var handle in handles.Values) handle.Dispose();
+        handles.Clear();
+        loading.Clear();
+        early.Clear();
+    }
+
+    // Police de Dalamud, à une taille du journal de combat.
+    public static IFontHandle Plain(int size) => Fixed(Default, size);
+    public static IFontHandle Icons(int pixels) => Fixed(Symbols, pixels);
+
+    private static IFontHandle Fixed(string font, int size)
+    {
+        Serve(font, size);
+        return handles.TryGetValue((font, size), out var handle) ? handle : Load(font, null, GameFontFamily.Axis, size);
+    }
 
     private static GameFontFamily? Family(string name) => Enum.TryParse<GameFontFamily>(name, out var family) ? family : null;
 
@@ -108,7 +207,7 @@ public sealed class Fonts : IDisposable
         // Pas encore chargée : la taille la plus proche déjà prête, sinon la police de Dalamud, mise à la bonne taille.
         var font = Key(name, fallback, customPath).Font;
         var pixels = Pixels(size);
-        var close = all.SelectMany(f => f.handles).Where(h => h.Key.Font == font && h.Value.Available).OrderBy(h => Math.Abs(h.Key.Size - pixels)).Select(h => h.Value).FirstOrDefault();
+        var close = handles.Where(h => h.Key.Font == font && h.Value.Available).OrderBy(h => Math.Abs(h.Key.Size - pixels)).Select(h => h.Value).FirstOrDefault();
         return new Stand(close, pixels);
     }
 
@@ -152,17 +251,17 @@ public sealed class Fonts : IDisposable
 
     // Polices en cours de chargement. En demander une autre annule le chargement et le recommence pour toutes :
     // celles d'une même image partent donc ensemble, les suivantes attendent leur tour.
-    private static readonly List<(IFontHandle Handle, double At)> loading = new();
+    private static readonly List<(IFontHandle Handle, long At)> loading = new();
     private static int loadingFrame = -1;
 
     private static bool Busy()
     {
-        var now = ImGui.GetTime();
-        loading.RemoveAll(l => l.Handle.Available || l.Handle.LoadException != null || now - l.At > 5);
+        var now = Environment.TickCount64;
+        loading.RemoveAll(l => l.Handle.Available || l.Handle.LoadException != null || now - l.At > 5000);
         return loading.Count > 0 && loadingFrame != ImGui.GetFrameCount();
     }
 
-    private (string Font, string? File) Key(string name, GameFontFamily fallback, string customPath)
+    private static (string Font, string? File) Key(string name, GameFontFamily fallback, string customPath)
     {
         if (Bundled.ContainsKey(name)) return (name, null);
         if (name != Expressway) return ((Family(name) ?? fallback).ToString(), null);
@@ -176,42 +275,44 @@ public sealed class Fonts : IDisposable
     {
         var pixels = Pixels(size);
         var (font, file) = Key(name, fallback, customPath);
-        var key = (font, pixels);
-
-        if (!handles.TryGetValue(key, out var handle))
+        var known = file != null ? Expressway : font;
+        if (handles.TryGetValue((font, pixels), out var handle))
         {
-            // Pendant qu'on fait glisser un curseur, rien n'est chargé si une police proche est déjà prête.
-            if (ImGui.IsMouseDown(ImGuiMouseButton.Left) && handles.Any(h => h.Key.Font == font && h.Value.Available)) return null;
-            if (Busy()) return null;
-
-            if (file != null)
-                handle = Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e =>
-                    e.OnPreBuild(toolkit => toolkit.AddFontFromFile(file, new SafeFontConfig { SizePx = pixels })));
-            else if (Bundled.TryGetValue(font, out var own))
-                handle = Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(toolkit =>
-                {
-                    var stream = typeof(Fonts).Assembly.GetManifestResourceStream("JolieAuras.Polices." + own.File)!;
-                    toolkit.AddFontFromStream(stream, new SafeFontConfig { SizePx = pixels, GlyphOffset = new System.Numerics.Vector2(0, MathF.Round(pixels * own.Drop)) }, false, own.File);
-                }));
-            else
-                handle = Plugin.PluginInterface.UiBuilder.FontAtlas.NewGameFontHandle(new GameFontStyle(Family(font) ?? fallback, pixels));
-            handles[key] = handle;
-            loading.Add((handle, ImGui.GetTime()));
-            loadingFrame = ImGui.GetFrameCount();
+            Serve(known, pixels);
+            return handle;
         }
 
+        // Pendant qu'on fait glisser un curseur, rien n'est chargé si une police proche est déjà prête.
+        if (ImGui.IsMouseDown(ImGuiMouseButton.Left) && handles.Any(h => h.Key.Font == font && h.Value.Available)) return null;
+        if (Busy()) return null;
+
+        Serve(known, pixels);
+        handle = Load(font, file, fallback, pixels);
+        loadingFrame = ImGui.GetFrameCount();
         return handle;
     }
 
-    public void Dispose()
+    private static IFontHandle Load(string font, string? file, GameFontFamily fallback, int pixels)
     {
-        all.Remove(this);
-        foreach (var handle in handles.Values)
-        {
-            loading.RemoveAll(l => l.Handle == handle);
-            handle.Dispose();
-        }
-
-        handles.Clear();
+        var atlas = Plugin.PluginInterface.UiBuilder.FontAtlas;
+        IFontHandle handle;
+        if (font == Default)
+            handle = atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(pixels * ImGuiHelpers.GlobalScale)));
+        else if (font == Symbols)
+            handle = atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddFontAwesomeIconFont(new SafeFontConfig { SizePx = pixels })));
+        else if (file != null)
+            handle = atlas.NewDelegateFontHandle(e =>
+                e.OnPreBuild(toolkit => toolkit.AddFontFromFile(file, new SafeFontConfig { SizePx = pixels })));
+        else if (Bundled.TryGetValue(font, out var own))
+            handle = atlas.NewDelegateFontHandle(e => e.OnPreBuild(toolkit =>
+            {
+                var stream = typeof(Fonts).Assembly.GetManifestResourceStream("JolieAuras.Polices." + own.File)!;
+                toolkit.AddFontFromStream(stream, new SafeFontConfig { SizePx = pixels, GlyphOffset = new System.Numerics.Vector2(0, MathF.Round(pixels * own.Drop)) }, false, own.File);
+            }));
+        else
+            handle = atlas.NewGameFontHandle(new GameFontStyle(Family(font) ?? fallback, pixels));
+        handles[(font, pixels)] = handle;
+        loading.Add((handle, Environment.TickCount64));
+        return handle;
     }
 }

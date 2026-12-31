@@ -212,7 +212,6 @@ public sealed class DamageNumbers : IDisposable
         MeterClient.Miss -= OnMiss;
         screenHook?.Dispose();
         Plugin.FlyText.FlyTextCreated -= OnGameFlyText;
-        fonts.Dispose();
     }
 
     // Coup lu dans le jeu (fil principal) : seulement les tiens, et ceux de ton familier si demandé.

@@ -81,9 +81,15 @@ public sealed partial class Plugin : IDalamudPlugin
             Save();
         }
         Data = new GameData(DataManager);
-        Settings = new SettingsWindow(this);
-        overlay = new Overlay(this);
-        jobPanel = new JobPanel(this);
+        // Toutes les polices ensemble, dès maintenant : une seule préparation, terminée avant le premier affichage.
+        using (PluginInterface.UiBuilder.FontAtlas.SuppressAutoRebuild())
+        {
+            Settings = new SettingsWindow(this);
+            overlay = new Overlay(this);
+            jobPanel = new JobPanel(this);
+            Fonts.Start(Config.ExpresswayPath);
+        }
+
         // Le personnage ne se lit que pendant le dessin (thread principal) ; en attendant, profil par défaut.
         Profile = Config.Profiles.FirstOrDefault(p => p.Key == Config.DefaultProfile) ?? Config.Profiles[0];
 
@@ -270,7 +276,8 @@ public sealed partial class Plugin : IDalamudPlugin
 
     private void Draw()
     {
-        if (!warmup.Ready) return;
+        if (!warmup.Ready || !Fonts.Settled) return;
+        Fonts.Tick();
         var clock = shown ? null : System.Diagnostics.Stopwatch.StartNew();
         ResolveProfile();
         Ui.StripColor = Config.StripColor;
@@ -311,6 +318,7 @@ public sealed partial class Plugin : IDalamudPlugin
         messages.Dispose();
         selfGlow.Dispose();
         dodgeSound.Dispose();
+        Fonts.Close();
         Save();
     }
 }

@@ -172,7 +172,6 @@ public sealed partial class SettingsWindow
         settingsFont.Dispose();
         titleFont.Dispose();
         smallFont.Dispose();
-        previewFonts.Dispose();
         pickerFont.Dispose();
         headFont.Dispose();
         Ui.HeadFont = null;

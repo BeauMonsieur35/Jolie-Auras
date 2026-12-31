@@ -154,17 +154,13 @@ public sealed partial class MeterWindow : IDisposable
     public bool Moved; // déplacée avec l'élément auquel elle est attachée
     private DateTime eraseUntil; // corbeille : le premier clic demande confirmation jusqu'à cette heure
 
-    // Une police d'icônes par taille : jamais jetée puis rechargée quand la taille change.
-    private readonly Dictionary<int, IFontHandle> iconFonts = new();
-
     // Bouton carré avec une icône (Font Awesome, fournie par Dalamud), centrée et à la taille du texte de la fenêtre.
     private bool IconButton(Dalamud.Interface.FontAwesomeIcon icon, string id, float square, bool gold = false, Vector4? color = null)
     {
         var pressed = gold ? Ui.GoldButton(id, new Vector2(square)) : ImGui.Button(id, new Vector2(square));
         var min = ImGui.GetItemRectMin();
         var px = Math.Max(8, (int)MathF.Round(ImGui.GetFontSize() * 0.78f));
-        if (!iconFonts.TryGetValue(px, out var iconFont))
-            iconFonts[px] = iconFont = Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddFontAwesomeIconFont(new SafeFontConfig { SizePx = px })));
+        var iconFont = Fonts.Icons(px);
 
         if (!iconFont.Available) return pressed;
         using (iconFont.Push())
@@ -255,14 +251,7 @@ public sealed partial class MeterWindow : IDisposable
     }
 
     // Police de Dalamud à sa vraie taille (nette, comme les réglages), une par taille demandée.
-    private readonly Dictionary<int, IFontHandle> fontHandles = new();
-
-    private IFontHandle Font(int size)
-    {
-        if (!fontHandles.TryGetValue(size, out var handle))
-            fontHandles[size] = handle = Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(size * ImGuiHelpers.GlobalScale)));
-        return handle;
-    }
+    private static IFontHandle Font(int size) => Fonts.Plain(size);
 
     // Texte des menus (boutons du haut, ici et dans le journal détaillé) : celui des barres, sauf style à part.
     private (string Font, int Size, Vector4 Color, bool Outline, int Width, Vector4 Edge) MenuLook =>
@@ -650,8 +639,5 @@ public sealed partial class MeterWindow : IDisposable
     public void Dispose()
     {
         client.Dispose();
-        gameFonts.Dispose();
-        foreach (var handle in iconFonts.Values) handle.Dispose();
-        foreach (var handle in fontHandles.Values) handle.Dispose();
     }
 }

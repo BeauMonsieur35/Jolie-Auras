@@ -235,7 +235,7 @@ public sealed class TrackerBar
 }
 
 // Dessin des barres de suivi.
-public sealed class BarsOverlay : IDisposable
+public sealed class BarsOverlay
 {
     // Incantation suivie pour la prévisualisation du mana (une seule fois par image, partagée par les barres de mana).
     private int castFrame = -1;
@@ -256,8 +256,6 @@ public sealed class BarsOverlay : IDisposable
     private readonly Dictionary<Guid, float> smoothed = new();
 
     public BarsOverlay(Plugin plugin) => this.plugin = plugin;
-
-    public void Dispose() => fonts.Dispose();
 
     private Config Config => plugin.Config;
 

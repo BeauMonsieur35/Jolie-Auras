@@ -49,14 +49,14 @@ public sealed partial class Overlay
         StartNameplates();
         arena.Listen();
         StartHoverCast();
+        // Infobulles : polices demandées dès le lancement, la première s'écrit déjà dans la bonne.
+        for (var i = 0; i < tipFonts.Length; i++) tipFonts[i] = new TipFonts(TipSize(i == 1));
     }
 
     public void Dispose()
     {
-        fonts.Dispose();
         foreach (var set in tipFonts) set?.Dispose();
         gray.Dispose();
-        bars.Dispose();
         meter.Dispose();
         damageNumbers.Dispose();
         selfShape.Dispose();
@@ -1542,11 +1542,13 @@ public sealed partial class Overlay
 
     private readonly TipFonts?[] tipFonts = new TipFonts?[2]; // actions, puis buffs et débuffs
 
+    private int TipSize(bool tall) => (int)MathF.Round(18 * Math.Clamp(tall ? Config.TipAuraSize : Config.TipActionSize, 60, 200) / 100f);
+
     // Fenêtre de l'infobulle, la même pour les icônes et pour les buffs et débuffs.
     // tall : un buff ou un débuff, dont l'icône est plus haute que large.
     private void TipCard(uint icon, bool tall, string name, string kind, IReadOnlyList<(string, string)> facts, string description, bool? gcd = null)
     {
-        var size = (int)MathF.Round(18 * Math.Clamp(tall ? Config.TipAuraSize : Config.TipActionSize, 60, 200) / 100f);
+        var size = TipSize(tall);
         Ui.PushStyle();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(MathF.Round(size * 2 / 3f)) * ImGuiHelpers.GlobalScale);
         ImGui.BeginTooltip();
