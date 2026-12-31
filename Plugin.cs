@@ -104,7 +104,7 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         var config = PluginInterface.GetPluginConfig() as Config ?? ImportOldConfig();
         var fresh = config == null;
-        config ??= new Config { Version = 9 };
+        config ??= new Config { Version = 10 };
 
         if (!fresh && config.Version < 2)
         {
@@ -165,7 +165,13 @@ public sealed partial class Plugin : IDalamudPlugin
         if (config.Version < 9 && Near(config.StripColor, new(0.686f, 0.718f, 0.581f, 1f))) config.StripColor = Ui.StripDefault;
         if (config.Version < 9) Log.Information($"Blanc cassé : {InkMove.Run(config)} textes changés");
 
-        config.Version = 9;
+        // Groupes créés avant la 0.28.185 et jamais déplacés : ils étaient restés dans un coin.
+        if (config.Version < 10)
+            foreach (var group in config.Profiles.SelectMany(p => p.Groups))
+                if (group is { AutoPlace: false, Parent: null, DelvAnchor: 0 } && group.Position == new System.Numerics.Vector2(500, 400) && config.Links?.Keys.Any(k => k.Contains(group.Key.ToString())) != true)
+                    (group.AutoPlace, group.Centered, group.IconSize) = (true, true, group.IconSize == 46 ? 50 : group.IconSize);
+
+        config.Version = 10;
         PluginInterface.SavePluginConfig(config);
         return config;
     }

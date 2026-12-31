@@ -148,7 +148,14 @@ public sealed partial class SettingsWindow
         Gauges.Choose(bar, def);
         // Des cases se comptent d'un coup d'œil : pas de texte, et celle qui se remplit est plus pâle.
         if (bar.Segmented) (bar.ShowTime, bar.Smooth, bar.PartialDim) = (false, true, true);
-        if (plugin.Display.FirstGroup(job) is not { } group) return bar;
+        // Sans icônes où l'accrocher : au milieu de l'écran.
+        if (plugin.Display.FirstGroup(job) is not { } group)
+        {
+            var size = BarsOverlay.SizeOf(bar).Size;
+            bar.Position = (ImGui.GetMainViewport().Size - size) / 2;
+            return bar;
+        }
+
         (bar.FollowGroup, bar.FollowAbove) = (group.Key, true);
         bar.FollowGap = FreeGap(bar);
         // À partir de la troisième : deux fois plus fine.

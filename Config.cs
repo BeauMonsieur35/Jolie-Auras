@@ -107,6 +107,8 @@ public sealed class Group
     public Vector2 Position { get; set; } = new(500, 400);
     // Premier groupe d'un job, pas encore déplacé : il reste au milieu, sous le personnage, quel que soit l'écran et le nombre d'icônes.
     public bool AutoPlace { get; set; }
+    // Groupe suivant, pas encore déplacé : au milieu de l'écran, en hauteur aussi.
+    public bool Centered { get; set; }
     public bool Vertical { get; set; }
     public float IconSize { get; set; } = 56;
     public float Spacing { get; set; } = 4;
@@ -131,13 +133,13 @@ public sealed class Group
 
     // Nouveau groupe vide ; le premier du job a sa place de départ.
     // Valeurs de départ des nouveaux groupes seulement : celles des groupes déjà créés viennent du fichier.
-    // Le premier d'un job : grandes icônes, 7 puis 6 par rangée. Les suivants : icônes plus petites, sur une seule rangée.
+    // Le premier d'un job : grandes icônes, 7 puis 6 par rangée. Les suivants : même taille, sur une seule rangée.
     public static Group Create(string name, uint job, List<Group>? others = null) => others?.Any(g => g.JobId == job) == true
-        ? new() { Name = name, JobId = job, IconSize = 46, MaxPerLine = 20 }
+        ? new() { Name = name, JobId = job, IconSize = 50, MaxPerLine = 20, AutoPlace = true, Centered = true }
         : new()
     {
         Name = name, JobId = job, IconSize = 50, MaxPerLine = 7, RowLimits = new List<int> { 0, 6 },
-        AutoPlace = others == null || !others.Any(g => g.JobId == job || (g.JobId == 0 && g.Entries.Count > 0)),
+        AutoPlace = true, Centered = others != null && others.Any(g => g.JobId == job || (g.JobId == 0 && g.Entries.Count > 0)),
     };
 
     // Copie des groupes (nouvelles clés), éventuellement pour un autre job.
@@ -152,6 +154,7 @@ public sealed class Group
                 Name = g.Name,
                 Position = g.Position,
                 AutoPlace = g.AutoPlace,
+                Centered = g.Centered,
                 Vertical = g.Vertical,
                 IconSize = g.IconSize,
                 Spacing = g.Spacing,

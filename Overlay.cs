@@ -418,12 +418,24 @@ public sealed partial class Overlay
         return rows;
     }
 
-    // Au milieu de l'écran en largeur, un peu sous le personnage.
+    // Au milieu de l'écran en largeur, un peu sous le personnage. Les groupes suivants : au milieu en hauteur aussi, l'un sous l'autre s'il y en a plusieurs.
     private void PlaceNewGroups()
     {
         var screen = ImGui.GetMainViewport().Size;
+        var taken = new Dictionary<uint, float>();
         foreach (var group in plugin.Groups)
-            if (group.AutoPlace) group.Position = new Vector2(Snap((screen.X - BoxSize(group, Math.Max(group.Entries.Count, 1)).X) / 2), Snap(screen.Y * 0.7056f));
+        {
+            if (!group.AutoPlace) continue;
+            var size = BoxSize(group, Math.Max(group.Entries.Count, 1));
+            var y = screen.Y * 0.7056f;
+            if (group.Centered)
+            {
+                y = taken.TryGetValue(group.JobId, out var low) ? low : (screen.Y - size.Y) / 2;
+                taken[group.JobId] = y + size.Y + 8 * ImGuiHelpers.GlobalScale;
+            }
+
+            group.Position = new Vector2(Snap((screen.X - size.X) / 2), Snap(y));
+        }
     }
 
     internal static Vector2 BoxSize(Group group, int total)
