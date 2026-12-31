@@ -99,6 +99,14 @@ public sealed partial class Overlay
             if (aimed.ShowFoe) Warm(aimed.Foe);
         }
 
+        foreach (var group in plugin.Groups.Where(g => ForJob(g, MyJob)))
+            foreach (var texts in group.Entries.Where(e => e.Kind != Kind.Cooldown).Select(e => e.TextsFor(Config, group)))
+            {
+                var zoom = group.IconSize * ImGuiHelpers.GlobalScale / Math.Max(1, texts.Icon);
+                if (texts.ShowTime) Warm(texts.Time, (int)MathF.Round(Math.Clamp(texts.Time.Points * zoom, 8, 120)));
+                if (texts.ShowStacks) Warm(texts.Stacks, (int)MathF.Round(Math.Clamp(StackPoints(texts.Stacks, texts.Icon) * zoom, 8, 120)));
+            }
+
         if (Config.ProcAuras.Enabled)
             foreach (var aura in Config.ProcAuras.Items)
                 if (aura is { Enabled: true, ShowTime: true }) Warm(aura.Time);
@@ -1009,7 +1017,10 @@ public sealed partial class Overlay
         }
 
         var shownTime = slot.BuffLeft > 0 ? slot.BuffLeft : state.Remaining;
-        if (shownTime > 0) textLayer.Add(() =>
+        // Buff ou débuff : ses propres textes, dessinés comme ceux de « Mes buffs ».
+        var effect = slot.Entry.Kind != Kind.Cooldown && slot.BuffLeft <= 0 ? slot.Entry.TextsFor(Config, group) : null;
+        if (effect != null) textLayer.Add(() => EffectText(effect, state, look.TextColor, at, size));
+        if (shownTime > 0 && effect == null) textLayer.Add(() =>
         {
             var buff = slot.BuffLeft > 0 && !tracking;
             var pixels = group.IconSize * 0.68f * Math.Clamp(Config.CooldownTextSize, 40, 300) / 100f * (buff ? Math.Clamp(slot.Entry.TrackSize, 30, 300) / 100f : 1);
@@ -1025,7 +1036,7 @@ public sealed partial class Overlay
             textDraw.PopClipRect();
         });
 
-        if (state.HasCharges && !tracking) textLayer.Add(() => DrawCharges(group, state.Charges, at, size));
+        if (state.HasCharges && !tracking && effect == null) textLayer.Add(() => DrawCharges(group, state.Charges, at, size));
 
         if (costShown) textLayer.Add(() => DrawCost(group, state, at, size));
 
@@ -1611,6 +1622,23 @@ public sealed partial class Overlay
         ImGui.EndTooltip();
         ImGui.PopStyleVar();
         Ui.PopStyle();
+    }
+
+    private void EffectText(EffectTexts texts, State state, Vector4? color, Vector2 at, Vector2 size)
+    {
+        var zoom = size.X / Math.Max(1, texts.Icon);
+        var draw = ImGui.GetWindowDrawList();
+        draw.PushClipRect(at - size * 3, at + size * 4, false);
+        if (texts.ShowTime && state.Remaining > 0)
+        {
+            var style = texts.Time.Copy();
+            var shift = new Vector2(Snap(texts.Time.X * zoom), Snap(texts.Time.Y * zoom));
+            PlateText(style, AuraTime(state.Remaining), at + shift, size, texts.TimeAlign == Align.Center ? 0 : 3 * ImGuiHelpers.GlobalScale, texts.TimeAlign, zoom,
+                color ?? (state.Remaining <= texts.Low ? texts.LowColor : style.Color));
+        }
+
+        if (texts.ShowStacks && state.HasCharges) StackText(texts.Stacks, texts.StacksAlign, texts.Icon, state.Charges, at, size, zoom);
+        draw.PopClipRect();
     }
 
     // Comme sur la barre d'action : dans le coin, en débordant un peu, proportionnel à l'icône.

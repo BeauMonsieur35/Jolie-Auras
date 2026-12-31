@@ -280,6 +280,7 @@ public sealed partial class SettingsWindow
                 other.KeyMode = selected.KeyMode;
                 (other.GlowActive, other.GlowActiveColor) = (selected.GlowActive, selected.GlowActiveColor);
                 other.HideInBuffs = selected.HideInBuffs;
+                if (selected.Kind != Kind.Cooldown) other.Texts = selected.TextsFor(Config, group).Clone();
             }
         }
 

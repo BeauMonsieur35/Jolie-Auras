@@ -253,7 +253,9 @@ public sealed partial class SettingsWindow
             Ui.EndCard();
         }
 
-        if (Ui.Fold("Texte sur l'icône", e.CustomText.Length == 0 ? "Aucun" : e.CustomText))
+        if (e.Kind != Kind.Cooldown) DrawEffectTexts(group, e);
+        // L'icône d'un effet a déjà son temps et ses charges. Un texte écrit avant reste réglable, pour pouvoir le retirer.
+        if ((e.Kind == Kind.Cooldown || e.CustomText.Length > 0) && Ui.Fold("Texte sur l'icône", e.CustomText.Length == 0 ? "Aucun" : e.CustomText))
         {
             var text = e.CustomText;
             if (Ui.Input("Texte", ref text, "Aucun", 40)) { e.CustomText = text; touched = true; }
@@ -454,6 +456,37 @@ public sealed partial class SettingsWindow
         Ui.Row("Règles", "Quand toutes les conditions d'une règle sont vraies, ses effets s'appliquent. Sans condition, elle s'applique toujours. Une règle plus bas l'emporte sur celles du dessus.");
         if (Ui.PlaceButton("+ Règle")) { e.Rules.Add(new IconRule()); touched = true; }
         Ui.EndRow();
+    }
+
+    // Temps et charges d'une icône de buff ou de débuff. « Par défaut » : le style de « Mes buffs ».
+    private void DrawEffectTexts(Group group, Entry e)
+    {
+        var texts = e.TextsFor(Config, group);
+        Ui.Card("Textes");
+        Line("Temps", texts.ShowTime, v => texts.ShowTime = v, texts.Time, texts.TimeAlign, v => texts.TimeAlign = v, false, string.Empty);
+        Line("Charges", texts.ShowStacks, v => texts.ShowStacks = v, texts.Stacks, texts.StacksAlign, v => texts.StacksAlign = v, true, "Nombre de charges d'un effet qui s'empile.");
+        EndingRow(texts.Low, v => texts.Low = v, texts.LowColor, v => texts.LowColor = v);
+        Ui.EndCard();
+
+        void Line(string label, bool on, Action<bool> set, CdText text, Align align, Action<Align> setAlign, bool stacks, string help)
+        {
+            var auto = Overlay.StackPoints(new CdText(), texts.Icon);
+            var look = LookOf(text);
+            if (stacks && text.Points <= 0) look.Size = auto;
+            look.Normal = () =>
+            {
+                var like = EffectTexts.Like(Config.Auras.MyBuffs, texts.Icon);
+                var style = stacks ? like.Stacks : like.Time;
+                return new TextLook
+                {
+                    Font = style.Font, Size = style.Points > 0 ? style.Points : auto, Color = style.Color, Outline = style.Outline, OutlineColor = style.OutlineColor, OutlineWidth = style.OutlineWidth,
+                    X = style.X, Y = style.Y, Align = stacks ? like.StacksAlign : like.TimeAlign,
+                };
+            };
+            if (!TextRow(label, on, set, look, help, align, setAlign)) return;
+            Keep(text, look);
+            if (stacks && look.Size == auto) text.Points = 0;
+        }
     }
 
     // Les quatre textes communs à toutes les icônes.

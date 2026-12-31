@@ -281,6 +281,15 @@ public sealed partial class SettingsWindow
         Ink("Icônes", "Raccourci clavier", () => c.KeybindColor, v => c.KeybindColor = v);
         var entries = plugin.Profile.Groups.SelectMany(g => g.Entries).ToList();
         if (entries.Count > 0) Add("Icônes", "Textes personnalisés", () => entries[0].CustomTextFont, v => { foreach (var entry in entries) entry.CustomTextFont = v; }, true);
+        foreach (var entry in entries.Where(e => e.Kind != Kind.Cooldown && e.Texts != null))
+        {
+            var (texts, name) = (entry.Texts!, plugin.Data.EntryName(entry));
+            Add("Icônes", $"{name} : temps", () => texts.Time.Font, v => texts.Time.Font = v, id: "temps" + entry.Key);
+            Ink("Icônes", $"{name} : temps", () => texts.Time.Color, v => texts.Time.Color = v, "temps" + entry.Key);
+            Add("Icônes", $"{name} : charges", () => texts.Stacks.Font, v => texts.Stacks.Font = v, id: "charges" + entry.Key);
+            Ink("Icônes", $"{name} : charges", () => texts.Stacks.Color, v => texts.Stacks.Color = v, "charges" + entry.Key);
+        }
+
         foreach (var entry in tint ? entries : new())
         {
             if (entry.CustomText.Length > 0) Ink("Icônes", $"{plugin.Data.EntryName(entry)} : texte", () => entry.CustomTextColor, v => entry.CustomTextColor = v, "texte" + entry.Key);
