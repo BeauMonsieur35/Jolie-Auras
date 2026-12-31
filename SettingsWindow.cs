@@ -160,6 +160,11 @@ public sealed partial class SettingsWindow
     // Barlow pour les textes, Urbanist pour les titres : polices libres (licence OFL) fournies avec le plugin.
     // Un caractère absent vient de la police de Dalamud.
     private static readonly ushort[] Letters = { 0x20, 0x17F, 0x2010, 0x2044, 0x20AC, 0x20AC, 0 };
+    // Caractères pris dans la police de Dalamud. Sans limite, elle prépare aussi des dizaines de milliers de caractères
+    // chinois, japonais et coréens : 0,7 s par police, pendant lesquelles tout s'écrit dans une autre.
+    // Nul (tous) seulement si le jeu est dans une de ces langues.
+    internal static ushort[]? Others => Plugin.DataManager.Language is Dalamud.Game.ClientLanguage.English or Dalamud.Game.ClientLanguage.French or Dalamud.Game.ClientLanguage.German ? Signs : null;
+    private static readonly ushort[] Signs = { 0x20, 0x24F, 0x370, 0x52F, 0x2000, 0x22FF, 0x2460, 0x27BF, 0x3000, 0x303F, 0 };
     private const float TitleSize = 26;
 
     internal static IFontHandle MakeFont(float size, bool title = false) =>
@@ -169,7 +174,7 @@ public sealed partial class SettingsWindow
             var file = title ? "Urbanist-ExtraBold.ttf" : "Barlow-Medium.ttf";
             var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("JolieAuras.Polices." + file)!;
             var font = tk.AddFontFromStream(stream, new SafeFontConfig { SizePx = pixels, GlyphRanges = Letters }, false, file);
-            tk.AddDalamudAssetFont(Dalamud.DalamudAsset.NotoSansCjkMedium, new SafeFontConfig { SizePx = pixels, MergeFont = font });
+            tk.AddDalamudAssetFont(Dalamud.DalamudAsset.NotoSansCjkMedium, new SafeFontConfig { SizePx = pixels, MergeFont = font, GlyphRanges = Others });
             tk.Font = font;
         }));
 

@@ -318,7 +318,7 @@ public sealed class Fonts
         var atlas = Plugin.PluginInterface.UiBuilder.FontAtlas;
         IFontHandle handle;
         if (font == Default)
-            handle = atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(pixels * ImGuiHelpers.GlobalScale)));
+            handle = atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(pixels * ImGuiHelpers.GlobalScale, SettingsWindow.Others)));
         else if (font == Symbols)
             handle = atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddFontAwesomeIconFont(new SafeFontConfig { SizePx = pixels })));
         else if (file != null)
