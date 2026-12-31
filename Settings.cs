@@ -84,49 +84,70 @@ public sealed partial class SettingsWindow
         // Un clic sur la poignée d'un groupe amène sur la page des icônes.
         if (focused != null) { page = 0; pageTabs[Pages[0].Name] = 0; settingSearch = string.Empty; }
 
+        // Un clic droit sur un module, à l'écran, rouvre la fenêtre en grand sur sa page.
+        if (bringUp || focused != null) reduced = false;
+        if (reduced) { DrawReduced(); return; }
+
         Ui.PushStyle();
         Ui.PushFields();
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 4) * scale);
-        ImGui.SetNextWindowSize(new Vector2(1160, 800) * scale, ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(1180, 820) * scale, ImGuiCond.FirstUseEver);
         if (bringUp) { ImGui.SetNextWindowFocus(); bringUp = false; }
-        ImGui.SetNextWindowSizeConstraints(new Vector2(820, 420) * scale, new Vector2(4000, 4000));
+        ImGui.SetNextWindowSizeConstraints(new Vector2(860, 480) * scale, new Vector2(4000, 4000));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         var shown = ImGui.Begin("Jolie-Auras###jolieaurasettings3", ref IsOpen, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse);
         ImGui.PopStyleVar();
         Escape.Watch("###jolieaurasettings3", () => IsOpen = false);
-        var (windowAt, windowSize) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
         if (shown)
         {
-            Ui.Strip();
-            var top = MathF.Round(48 * scale);
-            var side = MathF.Round(186 * scale);
-            DrawTopBar(top);
-
+            shellAt = ImGui.GetWindowPos();
             var size = ImGui.GetWindowSize();
-
+            var side = MathF.Round(236 * scale);
+            var banner = MathF.Round(96 * scale);
+            var foot = MathF.Round(54 * scale);
+            var bottom = size.Y - foot;
+            page = Math.Clamp(page, 0, Pages.Length - 1);
+            MoveWindow(new Vector2(size.X, banner));
             ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
-            ImGui.SetCursorPos(new Vector2(1, top + 1));
-            if (ImGui.BeginChild("menu", new Vector2(side - 2, size.Y - top - 2))) DrawMenu(scale);
-            ImGui.EndChild();
+            DrawSide(side, size.Y, banner);
+            DrawBanner(side, banner);
 
-            ImGui.SetCursorPos(new Vector2(side + 1, top + 1));
-            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(16, 12) * scale);
-            var visible = ImGui.BeginChild("page", new Vector2(size.X - side - 2, size.Y - top - 2), false, ImGuiWindowFlags.AlwaysUseWindowPadding);
+            var finding = settingSearch.Trim().Length > 0;
+            var top = banner + MathF.Round(4 * scale);
+            if (!finding && !OnScenePage && Pages[page].Tabs.Length > 1)
+            {
+                DrawPageTabs(side, top);
+                top += ImGui.GetFrameHeight() + MathF.Round(12 * scale);
+            }
+
+            // Aperçu fixe, au-dessus des réglages : il reste visible quand on descend dans la page.
+            if (!finding && Pages[page].Name == "Nameplates" && bottom - top > 330 * scale)
+            {
+                var high = MathF.Round(176 * scale);
+                ImGui.SetCursorPos(new Vector2(side + 1, top));
+                if (ImGui.BeginChild("apercu", new Vector2(size.X - side - 2, high), false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)) DrawPlateBand();
+                ImGui.EndChild();
+                top += high;
+            }
+
+            ImGui.SetCursorPos(new Vector2(side + 1, top));
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(20, 8) * scale);
+            var visible = ImGui.BeginChild("page", new Vector2(size.X - side - 2, bottom - top), false, ImGuiWindowFlags.AlwaysUseWindowPadding);
             ImGui.PopStyleVar();
             if (visible)
             {
                 if (scrollTop) { ImGui.SetScrollY(0); scrollTop = false; }
                 Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X;
-                if (settingSearch.Trim().Length > 0) DrawFound();
+                if (finding) DrawFound();
                 else DrawPage();
             }
 
             ImGui.EndChild();
+            DrawFoot(side, bottom, foot);
             ImGui.PopStyleColor();
         }
 
         ImGui.End();
-        if (shown && Pages[page].Name == "Nameplates" && settingSearch.Trim().Length == 0) DrawPlatePanel(windowAt, windowSize);
         ImGui.PopStyleVar();
         Ui.PopFields();
         Ui.PopStyle();
@@ -134,92 +155,57 @@ public sealed partial class SettingsWindow
 
         // Ajouts et retraits de groupes, de barres ou d'icônes : après le dessin, les listes étaient en cours de lecture.
         if (later != null) { later(); later = null; touched = true; }
+        WatchUndo();
         if (!touched) return;
         touched = false;
         plugin.SaveSoon();
     }
 
-    private void DrawTopBar(float height)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var at = ImGui.GetWindowPos();
-        var width = ImGui.GetWindowSize().X;
-        var frame = ImGui.GetFrameHeight();
-        var y = MathF.Round((height - frame) / 2);
-
-        // Sans barre de titre, c'est ce bandeau qui déplace la fenêtre.
-        ImGui.SetCursorPos(Vector2.Zero);
-        ImGui.InvisibleButton("##deplacer", new Vector2(width, height));
-        ImGui.SetItemAllowOverlap();
-        if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) ImGui.SetWindowPos(at + ImGui.GetIO().MouseDelta);
-        // Le mog du plugin, à cheval sur l'angle de la fenêtre, puis son nom.
-        var draw = ImGui.GetWindowDrawList();
-        var side = MathF.Round(76 * scale);
-        var head = at - new Vector2(MathF.Round(22 * scale), MathF.Round(24 * scale));
-        // Il dépasse de la fenêtre : sans cela, il serait coupé à son bord.
-        draw.PushClipRectFullScreen();
-        Ui.Neon(draw, "mog_grand", head, head + new Vector2(side), Vector4.One);
-        draw.PopClipRect();
-
-        using (Fonts.Push(titleFont, TitleSize * ImGuiHelpers.GlobalScale))
-            draw.AddText(at + new Vector2(56 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Cream), "Jolie-Auras");
-
-        var x = width - frame - 10 * scale;
-        ImGui.SetCursorPos(new Vector2(x, y));
-        if (CloseCross(frame)) IsOpen = false;
-
-        ImGui.SetCursorScreenPos(new Vector2(at.X, at.Y + (height - frame) / 2));
-        Ui.Right = at.X + x - 12 * scale;
-        Ui.Row("##haut");
-        var locked = Config.Locked;
-        if (Ui.Switch(ref locked)) { Config.Locked = locked; touched = true; }
-        Ui.Word("Verrouiller", ImGui.GetStyle().Colors[(int)ImGuiCol.Text]);
-        Ui.Search(ref settingSearch, "Chercher un réglage", 250 * scale);
-        ImGui.PopID();
-    }
-
     // Mog ou dé, une fois chargé : le halo à gauche, le trait à droite (voir Ui.Neon).
     internal static ImTextureID? Mog(string name) => Plugin.Textures.GetFromManifestResource(typeof(SettingsWindow).Assembly, $"JolieAuras.images.{name}.png").GetWrapOrDefault()?.Handle;
 
-    private static bool CloseCross(float side)
+    // Croix, « - » ou « + » de la fenêtre.
+    private static bool WindowSign(char sign, float side, string tip)
     {
         var at = ImGui.GetCursorScreenPos();
-        var pressed = ImGui.InvisibleButton("##fermer", new Vector2(side));
+        var pressed = ImGui.InvisibleButton("##signe" + sign, new Vector2(side));
+        if (ImGui.IsItemHovered() && tip.Length > 0) ImGui.SetTooltip(tip);
         var ink = ImGui.GetColorU32(ImGui.IsItemHovered() ? Vector4.One : Ui.Muted);
         var middle = at + new Vector2(side / 2);
         var arm = side * 0.2f;
         var draw = ImGui.GetWindowDrawList();
-        draw.AddLine(middle - new Vector2(arm), middle + new Vector2(arm), ink, 1.6f);
-        draw.AddLine(middle + new Vector2(-arm, arm), middle + new Vector2(arm, -arm), ink, 1.6f);
+        if (sign == 'x')
+        {
+            draw.AddLine(middle - new Vector2(arm), middle + new Vector2(arm), ink, 1.6f);
+            draw.AddLine(middle + new Vector2(-arm, arm), middle + new Vector2(arm, -arm), ink, 1.6f);
+            return pressed;
+        }
+
+        arm *= 1.3f;
+        draw.AddLine(middle - new Vector2(arm, 0), middle + new Vector2(arm, 0), ink, 1.8f);
+        if (sign == '+') draw.AddLine(middle - new Vector2(0, arm), middle + new Vector2(0, arm), ink, 1.8f);
         return pressed;
     }
 
     private void DrawMenu(float scale)
     {
         var width = ImGui.GetContentRegionAvail().X;
-        var high = MathF.Round(ImGui.GetFontSize() * 1.6f);
+        var high = MathF.Round(ImGui.GetFontSize() * 1.42f);
         var draw = ImGui.GetWindowDrawList();
         var group = string.Empty;
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
         for (var i = 0; i < Pages.Length; i++)
         {
             var info = Pages[i];
-            if (info.Within.Length > 0) continue;
+            // « Général » a son raccourci au-dessus.
+            if (info.Within.Length > 0 || info.Name == GeneralPage) continue;
             if (info.Group != group)
             {
                 group = info.Group;
-                // Titre de catégorie : en couleur et souligné, pour ne pas le confondre avec un module désactivé (grisé).
-                ImGui.Dummy(new Vector2(1, (i == 0 ? 8 : 14) * scale));
+                ImGui.Dummy(new Vector2(1, (i == 0 ? 4 : 10) * scale));
                 var title = ImGui.GetCursorScreenPos() + new Vector2(14 * scale, 0);
-                using (Ui.Heading())
-                {
-                    var size = ImGui.CalcTextSize(group);
-                    var line = MathF.Round(title.Y + size.Y + 1 * scale);
-                    draw.AddText(title, ImGui.GetColorU32(Ui.Gold), group);
-                    draw.AddLine(new Vector2(title.X, line), new Vector2(title.X + size.X, line), ImGui.GetColorU32(Ui.Gold with { W = 0.75f }), MathF.Max(1, MathF.Round(1.5f * scale)));
-                }
-
-                ImGui.Dummy(new Vector2(1, ImGui.GetFontSize() + 9 * scale));
+                using (Ui.Heading()) draw.AddText(title, ImGui.GetColorU32(Ui.Gold), group);
+                ImGui.Dummy(new Vector2(1, ImGui.GetFontSize() + 4 * scale));
             }
 
             var at = ImGui.GetCursorScreenPos();
@@ -228,44 +214,31 @@ public sealed partial class SettingsWindow
             var on = (i == page || Pages[Math.Clamp(page, 0, Pages.Length - 1)].Within == info.Name) && settingSearch.Trim().Length == 0;
             // Module désactivé : son nom est grisé.
             var off = info.On != null && !info.On();
-            if (on || hot) draw.AddRectFilled(at, at + new Vector2(width - 4 * scale, high), ImGui.GetColorU32(Ui.Night(on ? 0.15f : 0.1f)), 8 * scale, ImDrawFlags.RoundCornersRight);
-            if (on) draw.AddRectFilled(at, at + new Vector2(MathF.Round(3 * scale), high), ImGui.GetColorU32(Ui.Gold));
-            draw.AddText(at + new Vector2(14 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(on ? Ui.Gold : off ? Ui.Dim : Ui.Cream), info.Name);
+            if (hot && !on) draw.AddRectFilled(at, at + new Vector2(width, high), ImGui.GetColorU32(Ui.Night(0.1f)));
+            if (on)
+            {
+                var (strong, pale) = (ImGui.GetColorU32(Ui.Gold with { W = 0.32f }), ImGui.GetColorU32(Ui.Gold with { W = 0.03f }));
+                draw.AddRectFilledMultiColor(at, at + new Vector2(width, high), strong, pale, pale, strong);
+                draw.AddRectFilled(at, at + new Vector2(MathF.Round(3 * scale), high), ImGui.GetColorU32(Ui.Gold));
+            }
+
+            draw.AddText(at + new Vector2(24 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(off ? Ui.Dim : Ui.Cream), info.Name);
+            if (info.On == null) continue;
+            // Point allumé ou éteint, comme le module.
+            var dot = at + new Vector2(width - MathF.Round(18 * scale), high / 2);
+            if (!off) draw.AddCircleFilled(dot, 6.5f * scale, ImGui.GetColorU32(Ui.Gold with { W = 0.22f }), 20);
+            draw.AddCircleFilled(dot, 3.5f * scale, ImGui.GetColorU32(off ? Ui.Night(0.24f) : Ui.Gold), 16);
         }
 
         ImGui.PopStyleVar();
-    }
-
-    // Boutons du haut : la page elle-même (réglages communs), puis celles qu'elle range. Un module désactivé est grisé.
-    private void InnerPages()
-    {
-        var parent = Pages[page].Within.Length > 0 ? Pages[page].Within : Pages[page].Name;
-        if (!Pages.Any(p => p.Within == parent)) return;
-        innerPages[parent] = page;
-        var row = new ChipRow();
-        for (var i = 0; i < Pages.Length; i++)
-        {
-            var info = Pages[i];
-            if (info.Name != parent && info.Within != parent) continue;
-            if (!row.Add("##interne" + i, info.Name == parent ? "Réglages communs" : info.Name, i == page, info.On != null && !info.On()) || i == page) continue;
-            page = innerPages[parent] = i;
-            scrollTop = true;
-        }
-
-        row.End();
     }
 
     private void DrawPage()
     {
         page = Math.Clamp(page, 0, Pages.Length - 1);
         if (OnScenePage) { DrawScenePage(); return; }
-        InnerPages();
         var info = Pages[page];
         var tab = TabOf(info);
-        var before = tab;
-        var on = info.On?.Invoke() ?? false;
-        if (Ui.Head(info.Name, Fonts.Push(titleFont, TitleSize * ImGuiHelpers.GlobalScale), ref on, info.On != null, info.Tabs, ref tab)) { info.SetOn!(on); touched = true; }
-        if (tab != before) { pageTabs[info.Name] = tab; scrollTop = true; }
         Ui.Page = info.Name;
         Ui.PageTab = tab;
         ImGui.PushID(info.Name + tab);

@@ -204,7 +204,7 @@ public sealed partial class SettingsWindow
         var fit = MathF.Min(1, MathF.Min((wide - pad * 2) / whole.X, em * 9 / whole.Y));
         var box = new Vector2(wide, MathF.Round(MathF.Max(em * 3, whole.Y * fit) + pad * 2));
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(start, start + box, ImGui.GetColorU32(new Vector4(0.27f, 0.32f, 0.28f, 1f)), 8 * scale);
+        Ui.Stage(draw, start, start + box);
         var pressed = ImGui.InvisibleButton("##scene", box);
         var over = ImGui.IsItemHovered();
         var origin = start + (box - whole * fit) / 2;

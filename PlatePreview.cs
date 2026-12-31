@@ -26,74 +26,52 @@ public sealed partial class SettingsWindow
 {
     private int platePreview; // 0 : ma cible, 1 : un autre ennemi, 2 : pas en combat
 
-    // Aperçu collé à la fenêtre des réglages : à droite, ou à gauche s'il n'y a pas la place.
-    private void DrawPlatePanel(Vector2 windowAt, Vector2 windowSize)
+    // Aperçu en bandeau, au-dessus des réglages : tout rétrécit pour rester visible en entier.
+    private void DrawPlateBand()
     {
         var c = Config.Nameplates;
         c.Ready();
         var scale = ImGuiHelpers.GlobalScale;
-        var zoom = MathF.Max(1, c.TargetScale / 100f);
+        var at = ImGui.GetWindowPos();
+        var area = ImGui.GetWindowSize();
+        var draw = ImGui.GetWindowDrawList();
+        Ui.Stage(draw, at, at + area);
+
+        var own = platePreview == 0 ? c.TargetScale / 100f : 1;
         // Badges à gauche de la barre : la nameplate est décalée pour leur laisser la place.
-        var badges = c.ShowMarker && c.MarkerPlace is FramePlace.Left or FramePlace.LeftTop or FramePlace.LeftBottom ? new[] { c.MarkerRank, c.MarkerFate, c.MarkerHunt }.Count(b => b) * (c.MarkerSize + 2) * zoom * scale : 0;
-        var screen = ImGui.GetMainViewport();
-        var size = new Vector2(Math.Clamp(c.Width * zoom * scale + badges + 80 * scale, 340 * scale, 720 * scale), MathF.Min(windowSize.Y, 400 * scale));
-        var x = windowAt.X + windowSize.X + 4 * scale;
-        var middle = windowAt + windowSize / 2;
-        var inGame = middle.X > screen.Pos.X && middle.X < screen.Pos.X + screen.Size.X && middle.Y > screen.Pos.Y && middle.Y < screen.Pos.Y + screen.Size.Y;
-        if (inGame && x + size.X > screen.Pos.X + screen.Size.X)
+        var badges = c.ShowMarker && c.MarkerPlace is FramePlace.Left or FramePlace.LeftTop or FramePlace.LeftBottom ? new[] { c.MarkerRank, c.MarkerFate, c.MarkerHunt }.Count(b => b) * (c.MarkerSize + 2) * scale : 0;
+        var above = (c.Name.Points + 8 + (c.Debuffs is { Show: true } d ? d.Size + 14 : 0)) * own * scale;
+        var below = (c.ShowCast ? 34 : 8) * own * scale;
+        var body = c.Height * own * scale;
+        var fit = MathF.Min(1, MathF.Min((area.X - 24 * scale) / MathF.Max(1, (c.Width * scale + badges) * own), (area.Y - 12 * scale) / (above + body + below)));
+        var foot = new Vector2(MathF.Round(at.X + (area.X + badges * own * fit) / 2), MathF.Round(at.Y + (area.Y - (above + body + below) * fit) / 2 + (above + body) * fit));
+        draw.PushClipRect(at, at + area, true);
+        var bar = plugin.PreviewPlate(foot, platePreview == 0, platePreview != 2, fit);
+        draw.PopClipRect();
+
+        // Un clic sur une partie de la nameplate ouvre l'onglet qui la règle.
+        ImGui.SetCursorScreenPos(at);
+        if (ImGui.InvisibleButton("##partie", area) && Part() is { } chosen) { pageTabs["Nameplates"] = chosen.Tab; scrollTop = true; }
+        ImGui.SetItemAllowOverlap();
+        if (ImGui.IsItemHovered() && Part() is { } over)
         {
-            // À droite tant qu'il reste une place raisonnable, quitte à être plus étroit ; sinon du côté le plus large.
-            var right = screen.Pos.X + screen.Size.X - x;
-            var left = windowAt.X - 4 * scale - screen.Pos.X;
-            var onRight = right >= 340 * scale || right >= left;
-            size.X = MathF.Min(size.X, MathF.Max(280 * scale, onRight ? right : left));
-            x = onRight ? screen.Pos.X + screen.Size.X - size.X : MathF.Max(screen.Pos.X, windowAt.X - 4 * scale - size.X);
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            var reach = new Vector2(6 * scale, 0);
+            draw.AddRect(new Vector2(bar.Min.X, over.Top) - reach, new Vector2(bar.Max.X, over.Low) + reach, ImGui.GetColorU32(Ui.Gold with { W = 0.6f }), 3 * scale);
         }
 
-        ImGui.SetNextWindowPos(new Vector2(MathF.Round(x), windowAt.Y), ImGuiCond.Always);
-        ImGui.SetNextWindowSize(size, ImGuiCond.Always);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 10) * scale);
-        var shown = ImGui.Begin("Aperçu###jolieplateapercu", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav);
-        ImGui.PopStyleVar();
-        if (shown)
+        ImGui.SetCursorScreenPos(at + new Vector2(20, 8) * scale);
+        Ui.Right = at.X + area.X - 20 * scale;
+        Ui.Row("##montrer");
+        Ui.Segments(ref platePreview, new[] { "Ma cible", "Autre", "Au repos" }, ImGui.GetFontSize() * 13);
+        ImGui.PopID();
+
+        (int Tab, float Top, float Low)? Part()
         {
-            Ui.Strip();
-            var kept = Ui.Right;
-            Ui.Right = ImGui.GetWindowPos().X + size.X - 14 * scale;
-            Seg("Aperçu", new[] { "Ma cible", "Autre", "Au repos" }, platePreview, v => platePreview = v);
-            var at = ImGui.GetCursorScreenPos();
-            var area = new Vector2(Ui.Right - at.X, ImGui.GetWindowPos().Y + size.Y - 10 * scale - at.Y);
-            var draw = ImGui.GetWindowDrawList();
-            draw.AddRectFilled(at, at + area, ImGui.GetColorU32(new Vector4(0.36f, 0.39f, 0.33f, 1f)));
-            draw.PushClipRect(at, at + area, true);
-            // Panneau étroit : tout rétrécit pour rester visible en entier.
-            var own = platePreview == 0 ? c.TargetScale / 100f : 1;
-            var fit = MathF.Min(1, (area.X - 16 * scale) / MathF.Max(1, (c.Width * scale + badges / zoom) * own));
-            var bar = plugin.PreviewPlate(new Vector2(MathF.Round(at.X + (area.X + badges / zoom * own * fit) / 2), MathF.Round(at.Y + area.Y * 0.62f)), platePreview == 0, platePreview != 2, fit);
-            draw.PopClipRect();
-
-            // Un clic sur une partie de la nameplate ouvre l'onglet qui la règle.
-            if (ImGui.InvisibleButton("##partie", new Vector2(MathF.Max(1, area.X), MathF.Max(1, area.Y))) && Part() is { } chosen)
-            {
-                pageTabs["Nameplates"] = chosen.Tab;
-                scrollTop = true;
-            }
-
-            if (ImGui.IsItemHovered() && Part() is { } over)
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                draw.AddRect(new Vector2(at.X + 2, over.Top), new Vector2(at.X + area.X - 2, over.Low), ImGui.GetColorU32(Ui.Gold with { W = 0.55f }), 3 * scale);
-            }
-
-            Ui.Right = kept;
-
-            (int Tab, float Top, float Low)? Part()
-            {
-                var y = ImGui.GetMousePos().Y;
-                return y < bar.Name ? (4, at.Y + 2, bar.Name) : y < bar.Min.Y ? (3, bar.Name, bar.Min.Y) : y <= bar.Max.Y ? (0, bar.Min.Y, bar.Max.Y) : (5, bar.Max.Y, at.Y + area.Y - 2);
-            }
+            var mouse = ImGui.GetMousePos();
+            if (mouse.X < bar.Min.X - 40 * scale || mouse.X > bar.Max.X + 40 * scale) return null;
+            var y = mouse.Y;
+            return y < bar.Name ? (4, at.Y + 2, bar.Name) : y < bar.Min.Y ? (3, bar.Name, bar.Min.Y) : y <= bar.Max.Y ? (0, bar.Min.Y, bar.Max.Y) : (5, bar.Max.Y, at.Y + area.Y - 2);
         }
-
-        ImGui.End();
     }
 }

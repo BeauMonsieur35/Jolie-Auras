@@ -203,6 +203,9 @@ public sealed partial class Plugin : IDalamudPlugin
         return null;
     }
 
+    // Après « Annuler » : les profils ont été relus, il faut reprendre celui du personnage.
+    internal void RefreshProfile() => ResolveProfile();
+
     // Le profil suit le personnage connecté ; sans choix, c'est le profil par défaut.
     private void ResolveProfile()
     {
@@ -258,7 +261,7 @@ public sealed partial class Plugin : IDalamudPlugin
     public string MeterStatus => overlay.MeterStatus;
     internal (System.Numerics.Vector2 Min, System.Numerics.Vector2 Max, float Name) PreviewPlate(System.Numerics.Vector2 foot, bool target, bool fighting, float fit) => overlay.PreviewPlate(foot, target, fighting, fit);
 
-    private void Open() => Settings.IsOpen = true;
+    private void Open() => Settings.Reopen();
 
     // « degats » (ou « dps ») : affiche ou cache le journal de combat ; sinon les réglages.
     private void OnCommand(string args)

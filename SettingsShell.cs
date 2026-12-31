@@ -1,0 +1,296 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.ManagedFontAtlas;
+using Dalamud.Interface.Utility;
+
+namespace JolieAuras;
+
+// Habillage de la fenêtre de réglages : colonne de gauche, bandeau de la page, onglets et bas de fenêtre.
+public sealed partial class SettingsWindow
+{
+    private const string GeneralPage = "Général";
+    private readonly IFontHandle sectionFont = MakeFont(Ui.SectionSize, true);
+
+    // Une phrase sous le titre de chaque page.
+    private static string About(string page) => page switch
+    {
+        ScenePage or BarPage => "Tes recharges, tes effets et les jauges de ton job",
+        "Incantation" => "La barre de tes sorts et celle de ta cible",
+        "GCD" => "Le temps entre deux actions, et ton dernier sort",
+        "Sort prêt" => "Prévient quand un sort est de nouveau disponible",
+        "Potion de combat" => "La meilleure potion de tes sacs, à portée de clic",
+        AllFramesPage => "Ce qui est commun à tous les cadres",
+        "Joueur" => "Ta vie et ta mana",
+        "Cible" => "La vie de ce que tu vises",
+        "Cible de la cible" => "Qui est visé par ta cible",
+        "Groupe" => "La vie de ton groupe",
+        "Alliance 1" or "Alliance 2" => "Un groupe de ton alliance",
+        "Focalisation" => "La cible que tu gardes à l'œil",
+        "Liste d'inimitié" => "Les ennemis en combat avec toi",
+        "Buffs et débuffs" => "Tes effets, rangés comme tu veux",
+        "Cooldown tracker" => "Les recharges de ton groupe",
+        "Quêtes" => "Téléportation, phrases à écrire et ALÉA",
+        JobPage => "Le job au hasard",
+        "Curseur" => "Un rond autour de la souris",
+        "Nameplates" => "La barre de vie au-dessus des ennemis",
+        "Noms" => "Le nom des joueurs et des PNJ",
+        "Barre d'expérience" => "Ton niveau et ton bonus de repos",
+        "Journal" => "Les dégâts et les soins du combat",
+        "Textes flottants" => "Les chiffres au-dessus de tes cibles",
+        "Rappels" => "Ce que tu as oublié avant le combat",
+        "Chronologie des boss" => "Les prochaines capacités du boss",
+        "Barre de boss" => "Une grande barre de vie pour les boss",
+        "Barres d'info" => "Heure, gils, sacs, durabilité...",
+        "Surbrillance joueur" => "Un contour autour de ton personnage",
+        "Messages du jeu" => "La place des annonces, et les textes rouges",
+        "Masquer l'interface" => "Cacher les barres et les noms du jeu",
+        "Frost UI" => "L'interface grise de Sevii",
+        GeneralPage => "Couleurs, textes et textures de tout le plugin",
+        "Profils" => "Un affichage par personnage, à partager",
+        _ => string.Empty,
+    };
+
+    private void MoveWindow(Vector2 size)
+    {
+        // Sans barre de titre, c'est le haut de la fenêtre qui la déplace.
+        ImGui.SetCursorPos(Vector2.Zero);
+        ImGui.InvisibleButton("##deplacer", size);
+        ImGui.SetItemAllowOverlap();
+        if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) ImGui.SetWindowPos(ImGui.GetWindowPos() + ImGui.GetIO().MouseDelta);
+    }
+
+    private bool reduced; // la fenêtre est réduite à une petite barre : la grille et le déplacement restent actifs
+    private Vector2 shellAt;
+
+    internal void Reopen() => (IsOpen, bringUp) = (true, true);
+
+    private void DrawReduced()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var high = MathF.Round(46 * scale);
+        var frame = ImGui.GetFrameHeight();
+        Ui.PushStyle();
+        const string name = "Jolie-Auras";
+        var text = ImGui.CalcTextSize(name);
+        var width = MathF.Round(56 * scale) + text.X + MathF.Round(18 * scale) + frame * 2 + MathF.Round(8 * scale);
+        ImGui.SetNextWindowPos(shellAt, ImGuiCond.Appearing);
+        ImGui.SetNextWindowSize(new Vector2(width, high));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
+        var shown = ImGui.Begin("Jolie-Auras###jolieaurasreduit", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings);
+        ImGui.PopStyleVar();
+        Escape.Watch("###jolieaurasreduit", () => IsOpen = false);
+        if (shown)
+        {
+            var at = ImGui.GetWindowPos();
+            MoveWindow(new Vector2(width, high));
+            var draw = ImGui.GetWindowDrawList();
+            var mog = at + new Vector2(MathF.Round(7 * scale), 0);
+            Ui.Neon(draw, "mog_grand", mog, mog + new Vector2(high), Vector4.One);
+            draw.AddText(new Vector2(at.X + MathF.Round(58 * scale), MathF.Round(at.Y + (high - text.Y) / 2)), ImGui.GetColorU32(Ui.Cream), name);
+            var spot = at + new Vector2(width - frame - MathF.Round(8 * scale), MathF.Round((high - frame) / 2));
+            ImGui.SetCursorScreenPos(spot);
+            if (WindowSign('x', frame, "Fermer")) IsOpen = false;
+            ImGui.SetCursorScreenPos(spot - new Vector2(frame, 0));
+            if (WindowSign('+', frame, "Rouvrir les réglages")) (reduced, bringUp) = (false, true);
+        }
+
+        ImGui.End();
+        Ui.PopStyle();
+    }
+
+    // --- Colonne de gauche : le mog et le nom, les deux raccourcis, la recherche, puis les pages.
+    private void DrawSide(float width, float height, float banner)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var at = ImGui.GetWindowPos();
+        var draw = ImGui.GetWindowDrawList();
+        var round = ImGui.GetStyle().WindowRounding;
+        draw.AddRectFilled(at + Vector2.One, at + new Vector2(width, height - 1), ImGui.GetColorU32(Ui.Night(0.045f)), round, ImDrawFlags.RoundCornersLeft);
+        // Un reflet de la couleur du plugin, qui s'éteint vers le bas.
+        var none = ImGui.GetColorU32(Ui.Gold with { W = 0 });
+        var tint = ImGui.GetColorU32(Ui.Gold with { W = 0.07f });
+        draw.AddRectFilledMultiColor(at + new Vector2(1, round), at + new Vector2(width, banner * 0.6f), none, none, tint, tint);
+        draw.AddRectFilledMultiColor(at + new Vector2(1, banner * 0.6f), at + new Vector2(width, height * 0.45f), tint, tint, none, none);
+        draw.AddLine(at + new Vector2(width, 1), at + new Vector2(width, height - 1), ImGui.GetColorU32(Ui.Night(0.16f)));
+
+        var side = MathF.Round(66 * scale);
+        var head = at + new Vector2(MathF.Round(7 * scale), MathF.Round(5 * scale));
+        Ui.Neon(draw, "mog_grand", head, head + new Vector2(side), Vector4.One);
+        using (Fonts.Push(titleFont, TitleSize * scale))
+        {
+            const string name = "Jolie-Auras";
+            var size = ImGui.CalcTextSize(name);
+            draw.AddText(new Vector2(head.X + side + MathF.Round(4 * scale), MathF.Round(head.Y + side * 0.56f - size.Y / 2)), ImGui.GetColorU32(Ui.Cream), name);
+        }
+
+        var y = side + MathF.Round(12 * scale);
+        var editing = !Config.Locked;
+        if (Shortcut(FontAwesomeIcon.ArrowsAlt, "Mode édition", editing, y, width, "Déplacer les modules à la souris, avec la grille.")) { Config.Locked = editing; touched = true; }
+        y += MathF.Round(28 * scale);
+        var general = Array.FindIndex(Pages, p => p.Name == GeneralPage);
+        if (Shortcut(FontAwesomeIcon.Cog, GeneralPage, page == general && settingSearch.Trim().Length == 0, y, width, string.Empty)) { page = general; settingSearch = string.Empty; scrollTop = true; }
+        y += MathF.Round(34 * scale);
+
+        var margin = MathF.Round(14 * scale);
+        ImGui.SetCursorPos(new Vector2(margin, y));
+        ImGui.SetNextItemWidth(width - margin * 2);
+        ImGui.InputTextWithHint("##recherche", "Chercher un réglage", ref settingSearch, 40);
+        y += ImGui.GetFrameHeight() + MathF.Round(6 * scale);
+
+        ImGui.SetCursorPos(new Vector2(1, y));
+        if (ImGui.BeginChild("menu", new Vector2(width - 2, height - y - MathF.Round(8 * scale)))) DrawMenu(scale);
+        ImGui.EndChild();
+    }
+
+    private static bool Shortcut(FontAwesomeIcon icon, string label, bool on, float y, float width, string help)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var high = MathF.Round(28 * scale);
+        ImGui.SetCursorPos(new Vector2(1, y));
+        var at = ImGui.GetCursorScreenPos();
+        var pressed = ImGui.InvisibleButton("##" + label, new Vector2(width - 2, high));
+        var hot = ImGui.IsItemHovered();
+        var draw = ImGui.GetWindowDrawList();
+        var ink = ImGui.GetColorU32(on ? Ui.Gold : hot ? Ui.Cream : Vector4.Lerp(Ui.Muted, Ui.Cream, 0.6f));
+        var icons = Fonts.Icons(Math.Max(8, (int)MathF.Round(ImGui.GetFontSize() * 0.8f)));
+        if (icons.Available)
+        {
+            using var _ = icons.Push();
+            var sign = icon.ToIconString();
+            var size = ImGui.CalcTextSize(sign);
+            draw.AddText(new Vector2(MathF.Round(at.X + 24 * scale - size.X / 2), MathF.Round(at.Y + (high - size.Y) / 2)), ink, sign);
+        }
+
+        draw.AddText(new Vector2(at.X + MathF.Round(41 * scale), MathF.Round(at.Y + (high - ImGui.GetFontSize()) / 2)), ink, label);
+        if (hot && help.Length > 0) ImGui.SetTooltip(help);
+        return pressed;
+    }
+
+    // --- Bandeau : titre et phrase de la page, interrupteur du module, croix, et le trait lumineux.
+    private void DrawBanner(float left, float height)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var window = ImGui.GetWindowPos();
+        var width = ImGui.GetWindowSize().X;
+        var at = window + new Vector2(left + 1, 0);
+        var end = window.X + width - 1;
+        var draw = ImGui.GetWindowDrawList();
+        var line = MathF.Round(height - 6 * scale);
+
+        // Rien tout en haut : le coin arrondi de la fenêtre reste net.
+        var none = ImGui.GetColorU32(Ui.Gold with { W = 0 });
+        draw.AddRectFilledMultiColor(at with { Y = window.Y + ImGui.GetStyle().WindowRounding }, new Vector2(end, window.Y + line), none, none, ImGui.GetColorU32(Ui.Gold with { W = 0.20f }), ImGui.GetColorU32(Ui.Gold with { W = 0.06f }));
+        Glow(draw, at.X, end, window.Y + line);
+
+        var finding = settingSearch.Trim().Length > 0;
+        var info = Pages[page];
+        var title = finding ? "Recherche" : info.Within.Length > 0 ? info.Within : info.Name;
+        var x = at.X + MathF.Round(24 * scale);
+        float low;
+        using (Fonts.Push(titleFont, TitleSize * scale))
+        {
+            draw.AddText(new Vector2(x, window.Y + MathF.Round(16 * scale)), ImGui.GetColorU32(Ui.Cream), title);
+            low = window.Y + MathF.Round(16 * scale) + ImGui.GetFontSize();
+        }
+
+        draw.AddText(new Vector2(x, low + MathF.Round(3 * scale)), ImGui.GetColorU32(Ui.Muted), finding ? $"« {settingSearch.Trim()} »" : About(info.Name));
+
+        var frame = ImGui.GetFrameHeight();
+        var spot = new Vector2(end - frame - MathF.Round(13 * scale), window.Y + MathF.Round(13 * scale));
+        ImGui.SetCursorScreenPos(spot);
+        if (WindowSign('x', frame, "Fermer")) IsOpen = false;
+        spot.X -= frame;
+        ImGui.SetCursorScreenPos(spot);
+        if (WindowSign('-', frame, "Réduire, pour voir la grille et les modules")) reduced = true;
+
+        if (finding || info.On == null) return;
+        ImGui.SetCursorScreenPos(new Vector2(x, spot.Y - 1));
+        Ui.Right = spot.X - MathF.Round(16 * scale);
+        Ui.Row("##module");
+        var on = info.On();
+        if (Ui.Switch(ref on)) { info.SetOn!(on); touched = true; }
+        Ui.Word(on ? "Activé" : "Désactivé", on ? Ui.Cream : Ui.Muted);
+        ImGui.PopID();
+    }
+
+    // Trait de lumière : de plus en plus vif vers la droite, avec une marche.
+    private static void Glow(ImDrawListPtr draw, float from, float to, float y)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var step = MathF.Round(10 * scale);
+        var bend = to - MathF.Min(MathF.Round(190 * scale), (to - from) * 0.35f);
+        var thick = MathF.Max(1, MathF.Round(1.5f * scale));
+        // Une lueur large et pâle, puis le trait lui-même.
+        foreach (var (size, alpha) in new[] { (9f, 0.06f), (6f, 0.09f), (3.5f, 0.16f), (0f, 0.95f) })
+        {
+            var high = thick + size * scale;
+            uint Ink(float part) => ImGui.GetColorU32(Ui.Gold with { W = alpha * part });
+            draw.AddRectFilledMultiColor(new Vector2(from, y - high / 2), new Vector2(bend, y + high / 2), Ink(0), Ink(0.55f), Ink(0.55f), Ink(0));
+            draw.AddLine(new Vector2(bend, y), new Vector2(bend + step * 1.4f, y - step), Ink(0.6f), high);
+            draw.AddRectFilledMultiColor(new Vector2(bend + step * 1.4f, y - step - high / 2), new Vector2(to, y - step + high / 2), Ink(0.65f), Ink(1), Ink(1), Ink(0.65f));
+        }
+    }
+
+    // --- Onglets de la page, sous le bandeau.
+    private void DrawPageTabs(float left, float top)
+    {
+        var info = Pages[page];
+        var tab = TabOf(info);
+        ImGui.SetCursorPos(new Vector2(left + MathF.Round(24 * ImGuiHelpers.GlobalScale), top));
+        Ui.Row("##onglets");
+        Ui.FromLeft = true;
+        if (Ui.PageTabs(info.Tabs, ref tab)) { pageTabs[info.Name] = tab; scrollTop = true; }
+        Ui.FromLeft = false;
+        ImGui.PopID();
+    }
+
+    // --- Bas de la fenêtre.
+    private void DrawFoot(float left, float top, float height)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var window = ImGui.GetWindowPos();
+        var size = ImGui.GetWindowSize();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(window + new Vector2(left + 1, top), window + size - Vector2.One, ImGui.GetColorU32(Ui.Night(0.05f)), ImGui.GetStyle().WindowRounding, ImDrawFlags.RoundCornersBottomRight);
+        draw.AddLine(window + new Vector2(left + 1, top), window + new Vector2(size.X - 1, top), ImGui.GetColorU32(Ui.Night(0.16f)));
+
+        var high = ImGui.GetFrameHeight() + MathF.Round(4 * scale);
+        float Wide(string text) => ImGui.CalcTextSize(text).X + MathF.Round(34 * scale);
+        ImGui.SetCursorPos(new Vector2(left + MathF.Round(20 * scale), top + MathF.Round((height - high) / 2)));
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+        ImGui.PushStyleColor(ImGuiCol.Border, Ui.Night(0.27f));
+        ImGui.PushStyleColor(ImGuiCol.Button, Ui.Night(0.10f));
+
+        var info = Pages[page];
+        var ready = settingSearch.Trim().Length == 0 && HasDefault(info);
+        ImGui.BeginDisabled(!ready);
+        if (ImGui.Button("Page par défaut", new Vector2(Wide("Page par défaut"), high))) ImGui.OpenPopup("defaut");
+        ImGui.EndDisabled();
+        if (!ready && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("Pas de réglages de départ pour cette page.");
+        ImGui.SameLine();
+        ImGui.BeginDisabled(!CanUndo);
+        if (ImGui.Button("Annuler", new Vector2(Wide("Annuler"), high))) later = UndoLast;
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("Revient sur le dernier changement, depuis l'ouverture de cette fenêtre.");
+        ImGui.PopStyleColor(2);
+        ImGui.PopStyleVar();
+
+        ImGui.SetCursorPos(new Vector2(size.X - Wide("Terminé") - MathF.Round(20 * scale), top + MathF.Round((height - high) / 2)));
+        if (Ui.GoldButton("Terminé", new Vector2(Wide("Terminé"), high))) IsOpen = false;
+
+        ImGui.PushStyleColor(ImGuiCol.Border, Ui.Gold with { W = 0.7f });
+        var open = ImGui.BeginPopup("defaut");
+        ImGui.PopStyleColor();
+        if (!open) return;
+        var tab = info.Name is "Incantation" or "Chronologie des boss" ? $", onglet {info.Tabs[TabOf(info)]}" : string.Empty;
+        ImGui.TextUnformatted($"Remettre la page « {info.Name}{tab} » comme au départ ?");
+        ImGui.PushStyleColor(ImGuiCol.Text, Ui.Muted);
+        ImGui.TextUnformatted(info.Tabs.Length > 1 && tab.Length == 0 ? "Tous ses onglets sont remis. Sa place à l'écran est gardée." : "Sa place à l'écran est gardée.");
+        ImGui.PopStyleColor();
+        if (Ui.GoldButton("Oui, remettre")) { ResetPage(info); ImGui.CloseCurrentPopup(); }
+        ImGui.SameLine();
+        if (ImGui.Button("Non")) ImGui.CloseCurrentPopup();
+        ImGui.EndPopup();
+    }
+}

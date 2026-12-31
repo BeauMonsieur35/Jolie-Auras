@@ -106,6 +106,20 @@ internal static partial class Ui
 
     public static IDisposable? Heading() => HeadFont == null ? null : Fonts.Push(HeadFont, HeadSize * ImGuiHelpers.GlobalScale);
 
+    // Titres des parties d'une page : plus petits, en capitales.
+    public static Dalamud.Interface.ManagedFontAtlas.IFontHandle? SectionFont { get; set; }
+    public const float SectionSize = 16;
+
+    private static IDisposable? SectionHeading() => SectionFont == null ? null : Fonts.Push(SectionFont, SectionSize * ImGuiHelpers.GlobalScale);
+
+    // Fond d'un aperçu : sombre, avec une lueur de la couleur du plugin qui monte du bas.
+    public static void Stage(ImDrawListPtr draw, Vector2 min, Vector2 max)
+    {
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(Night(0.035f)));
+        var (none, glow) = (ImGui.GetColorU32(Gold with { W = 0 }), ImGui.GetColorU32(Gold with { W = 0.13f }));
+        draw.AddRectFilledMultiColor(min, max, none, none, glow, glow);
+    }
+
     private const int ColorCount = 40;
     private const int VarCount = 11;
 

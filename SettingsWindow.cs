@@ -176,20 +176,23 @@ public sealed partial class SettingsWindow
         smallFont.Dispose();
         pickerFont.Dispose();
         headFont.Dispose();
-        Ui.HeadFont = null;
+        sectionFont.Dispose();
+        (Ui.HeadFont, Ui.SectionFont) = (null, null);
     }
 
     public void Draw()
     {
         // La fenêtre attend ses polices : elle s'affiche d'un coup, sans texte qui change de taille.
-        if (!Fonts.Ready(settingsFont) || !Fonts.Ready(titleFont) || !Fonts.Ready(headFont) || !Fonts.Ready(smallFont)) return;
-        Ui.HeadFont = headFont;
+        if (!Fonts.Ready(settingsFont) || !Fonts.Ready(titleFont) || !Fonts.Ready(headFont) || !Fonts.Ready(sectionFont) || !Fonts.Ready(smallFont)) return;
+        (Ui.HeadFont, Ui.SectionFont) = (headFont, sectionFont);
 
         // Ouvrir les réglages déverrouille (grille, déplacement) ; les fermer verrouille pour jouer.
         if (wasOpen != IsOpen)
         {
             Config.Locked = !IsOpen;
             wasOpen = IsOpen;
+            reduced = false;
+            if (IsOpen) StartUndo();
             plugin.Save();
         }
 
@@ -199,6 +202,7 @@ public sealed partial class SettingsWindow
                 DrawSettingsWindow();
         }
 
+        if (reduced) return;
         Ui.PushStyle();
         using (Fonts.Push(pickerFont, 21 * ImGuiHelpers.GlobalScale)) DrawPicker();
         Ui.PopStyle();
