@@ -98,7 +98,10 @@ public sealed partial class MeterWindow
         if (bringJournal) { ImGui.SetNextWindowFocus(); bringJournal = false; } // ouvert d'un clic : Échap le referme aussitôt
         var open = true;
         bool visible;
+        // La flèche d'étirage du coin ne se voit qu'en mode édition ; les bords s'étirent toujours.
+        ImGui.PushStyleColor(ImGuiCol.ResizeGrip, ImGui.GetStyle().Colors[(int)ImGuiCol.ResizeGrip] with { W = Config.Locked ? 0 : 1 });
         using (PushMenu()) visible = ImGui.Begin("Journal détaillé###jolieaurasjournal", ref open, ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing);
+        ImGui.PopStyleColor();
         Escape.Watch("###jolieaurasjournal", () => journalOpen = false);
         if (visible)
         {
