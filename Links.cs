@@ -411,13 +411,14 @@ public sealed partial class Overlay
     }
 
     // Surbrillance de ce que la souris va déplacer : l'élément et tout ce qui le suit.
-    private void MarkBlock(string id, Vector2 at, Vector2 size)
+    private void MarkBlock(string id, Vector2 at, Vector2 size, ImDrawListPtr? list = null)
     {
         if (id == JobIcons) return; // le point de fixation encadre lui-même ce qu'il emporte (Cord.cs)
-        PlateBorder(at, at + size, 2, Ui.Gold, ImGui.GetForegroundDrawList());
+        var draw = list ?? ImGui.GetForegroundDrawList();
+        PlateBorder(at, at + size, 2, Ui.Gold, draw);
         if (Config.Links == null) return;
         var origin = ImGui.GetMainViewport().Pos;
         foreach (var other in Config.Links.Keys.Where(k => k != id && Follows(k, id, true)))
-            if (PieceOf(other) is { Move: not null } piece) PlateBorder(origin + piece.Box.Pos, origin + piece.Box.Pos + piece.Box.Size, 2, Ui.Gold, ImGui.GetForegroundDrawList());
+            if (PieceOf(other) is { Move: not null } piece) PlateBorder(origin + piece.Box.Pos, origin + piece.Box.Pos + piece.Box.Size, 2, Ui.Gold, draw);
     }
 }

@@ -143,11 +143,13 @@ public sealed partial class Overlay
         ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
         if (ImGui.Begin($"##jolie{id}drag", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav))
         {
+            BehindWindows();
             ImGui.InvisibleButton("##move", size);
             if (ImGui.IsItemHovered() || ImGui.IsItemActive())
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeAll);
-                MarkBlock(id, at, size);
+                MarkBlock(id, at, size, WholeScreen());
+                ImGui.PopClipRect();
             }
 
             RightClick(right ?? (() => plugin.Settings.Show(id)), tip);

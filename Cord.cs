@@ -12,10 +12,32 @@ public sealed partial class Overlay
 
     private const ImGuiWindowFlags CordFlags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoNav;
 
+    // La fenêtre en cours passe derrière nos vraies fenêtres (réglages, journal, panneaux, Jolie-Miroir), jamais devant.
+    private static unsafe void BehindWindows()
+    {
+        var window = ImGuiP.GetCurrentWindow();
+        ref var windows = ref ImGui.GetCurrentContext().Windows;
+        for (var i = 0; i < windows.Size; i++)
+        {
+            var other = windows[i];
+            if (other.Handle == window.Handle) return; // déjà derrière la première
+            if (!other.WasActive || other.RootWindow.Handle != other.Handle || !Named(other, "###jolie"u8) || Named(other, "###jolieaurasfates"u8)) continue; // la liste des ALÉA est un élément comme un autre : elle se lie
+            ImGuiP.BringWindowToDisplayBehind(window, other);
+            return;
+        }
+    }
+
+    // Pour dessiner dans tout l'écran depuis la fenêtre en cours, donc derrière les réglages. À refermer par PopClipRect.
+    private static ImDrawListPtr WholeScreen()
+    {
+        var screen = ImGui.GetMainViewport();
+        ImGui.PushClipRect(screen.Pos, screen.Pos + screen.Size, false);
+        return ImGui.GetWindowDrawList();
+    }
+
     // Le prochain clic choisit l'élément. Une fenêtre invisible couvre l'écran : ce clic ne déplace rien et n'atteint pas le jeu.
     private void PullCord(Vector2 middle, float scale)
     {
-        var over = ImGui.GetForegroundDrawList();
         var mouse = ImGui.GetMousePos();
         var screen = ImGui.GetMainViewport();
         ImGuiHelpers.ForceNextWindowMainViewport();
@@ -26,8 +48,10 @@ public sealed partial class Overlay
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         if (ImGui.Begin("##jolielier", CordFlags))
         {
+            BehindWindows();
+            var over = ImGui.GetWindowDrawList();
             ImGui.InvisibleButton("##lier", screen.Size);
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            if (ImGui.IsItemHovered()) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             var found = UnderCord(mouse);
             if (found is { } aim)
             {
@@ -70,40 +94,42 @@ public sealed partial class Overlay
         ImGui.SetNextWindowSize(half * 2, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
-        var (hot, cutting) = (false, false);
+        var cutting = false;
+        var id = best.Rope.Id;
         if (ImGui.Begin("##joliecorde", CordFlags | ImGuiWindowFlags.NoFocusOnAppearing))
         {
             AboveFrames("drag"u8);
+            BehindWindows();
             ImGui.InvisibleButton("##corde", half * 2);
-            hot = ImGui.IsItemHovered();
             cutting = ImGui.IsItemClicked(ImGuiMouseButton.Right);
+            if (ImGui.IsItemHovered())
+            {
+                var red = new Vector4(0.95f, 0.35f, 0.3f, 1);
+                var over = WholeScreen();
+                Rope(over, best.Rope.From, best.Rope.To, red, 1, scale);
+                if (PieceOf(id) is { } piece)
+                {
+                    var (min, max) = Screen(piece);
+                    PlateBorder(min, max, 3, red, over);
+                }
+
+                Tag(over, mouse - new Vector2(0, 14 * scale), $"Clic droit : retirer le lien ({Pieces().FirstOrDefault(p => p.Id == id).Name})", scale);
+                ImGui.PopClipRect();
+            }
         }
 
         ImGui.End();
         ImGui.PopStyleVar(2);
-        if (!hot) return;
-        var (id, from, to) = best.Rope;
-        var red = new Vector4(0.95f, 0.35f, 0.3f, 1);
-        var over = ImGui.GetForegroundDrawList();
-        Rope(over, from, to, red, 1, scale);
-        if (PieceOf(id) is { } piece)
-        {
-            var (min, max) = Screen(piece);
-            PlateBorder(min, max, 3, red, over);
-        }
-
-        Tag(over, mouse - new Vector2(0, 14 * scale), $"Clic droit : retirer le lien ({Pieces().FirstOrDefault(p => p.Id == id).Name})", scale);
         if (!cutting) return;
         Attach(id, null);
         plugin.Save();
     }
 
     // Lié : l'élément s'allume, puis s'éteint doucement.
-    private void TiedFlash(Vector2 middle, float scale)
+    private void TiedFlash(ImDrawListPtr over, Vector2 middle, float scale)
     {
         var since = (float)(ImGui.GetTime() - cordTied.At);
         if (since is < 0 or > 1.2f || PieceOf(cordTied.Id) is not { } tied) return;
-        var over = ImGui.GetForegroundDrawList();
         var (min, max) = Screen(tied);
         var fade = 1 - since / 1.2f;
         PlateBorder(min, max, 3, Ui.Green with { W = fade }, over);

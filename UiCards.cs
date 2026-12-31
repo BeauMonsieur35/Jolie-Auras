@@ -332,7 +332,18 @@ internal static partial class Ui
         using (titleRow ? SectionHeading() : null)
         {
             size = ImGui.CalcTextSize(shown);
-            draw.AddText(new Vector2(rowAt.X, rowAt.Y + (high - size.Y) / 2), titleRow ? ImGui.GetColorU32(TitleInk) : ImGui.GetColorU32(ImGuiCol.Text), shown);
+            var spot = new Vector2(rowAt.X, rowAt.Y + (high - size.Y) / 2);
+            if (titleRow)
+            {
+                // Titre d'un cadre : contour noir, au pixel pour rester net.
+                spot = new Vector2(MathF.Round(spot.X), MathF.Round(spot.Y));
+                var (edge, black) = (MathF.Max(1, Round(1)), ImGui.GetColorU32(new Vector4(0, 0, 0, 1)));
+                for (var x = -1; x <= 1; x++)
+                    for (var y = -1; y <= 1; y++)
+                        if (x != 0 || y != 0) draw.AddText(spot + new Vector2(x, y) * edge, black, shown);
+            }
+
+            draw.AddText(spot, titleRow ? ImGui.GetColorU32(TitleInk) : ImGui.GetColorU32(ImGuiCol.Text), shown);
         }
 
         helpEnd = rowAt.X + size.X;

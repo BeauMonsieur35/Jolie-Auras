@@ -476,10 +476,10 @@ public sealed partial class Overlay
 
         if (moved == null) return;
         foreach (var other in moved) ImGuiP.BringWindowToDisplayBehind(other, plates);
-
-        static bool Named(ImGuiWindowPtr window, ReadOnlySpan<byte> part) =>
-            System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpanFromNullTerminated(window.Name).IndexOf(part) >= 0;
     }
+
+    private static unsafe bool Named(ImGuiWindowPtr window, ReadOnlySpan<byte> part) =>
+        System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpanFromNullTerminated(window.Name).IndexOf(part) >= 0;
 
     // Ennemi à terre. Une fois mort, le jeu dit qu'on ne peut plus l'attaquer : on garde ce qu'on savait de lui vivant.
     private bool DeadEnemy(IBattleNpc npc, double time)

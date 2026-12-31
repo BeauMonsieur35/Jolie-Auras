@@ -138,10 +138,12 @@ public sealed partial class Overlay
         if (ImGui.Begin($"##jolie{JobIcons}drag"))
         {
             AboveFrames("drag"u8); // jamais sous un autre élément à déplacer
+            BehindWindows();
             var draw = ImGui.GetWindowDrawList();
             var screen = ImGui.GetMainViewport();
             draw.PushClipRect(screen.Pos, screen.Pos + screen.Size, false);
             ShowTied(draw, ropes, anchorDrag != null || cordOut || ImGui.IsWindowHovered(), scale);
+            TiedFlash(draw, middle, scale);
             var back = ImGui.GetColorU32(new Vector4(0.04f, 0.04f, 0.08f, 0.88f));
             var ink = ImGui.GetColorU32(Ui.Gold);
             // Halo qui respire : on le trouve d'un coup d'œil.
@@ -167,6 +169,5 @@ public sealed partial class Overlay
         ImGui.End();
         if (cordOut) PullCord(middle, scale);
         else if (anchorDrag == null) CutCord(ropes, at, size, scale);
-        TiedFlash(middle, scale);
     }
 }
