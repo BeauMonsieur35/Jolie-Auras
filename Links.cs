@@ -188,7 +188,7 @@ public sealed partial class Overlay
                 PlaceTargetCast(Config.TargetCast);
                 return Timer(Config.TargetCast);
             case "gcdbar" when Config.GcdBar.Enabled: return Timer(Config.GcdBar);
-            case "lastcast" when Config.LastCast is { Enabled: true } last:
+            case "lastcast" when Config.LastCast is { Enabled: true } last && last.ShownOn(MyJob):
                 return new Piece(Whole((last.Position, new Vector2(Math.Clamp(last.IconSize, 16, 200) * scale))), last.Position, p => last.Position = p);
             case "sortpret" when Config.SpellReady is { Enabled: true } ready:
                 return new Piece(Whole((ReadyPlace(ready), ReadySize(ready))), ReadyPlace(ready), p => ready.Position = p);
@@ -279,7 +279,7 @@ public sealed partial class Overlay
         if (Config.CastBar.Enabled) list.Add(("castbar", "Incantation"));
         if (Config.TargetCast.Enabled) list.Add(("castcible", "Incantation de la cible"));
         if (Config.GcdBar.Enabled) list.Add(("gcdbar", "GCD"));
-        if (Config.LastCast.Enabled) list.Add(("lastcast", "Dernier sort utilisé"));
+        if (Config.LastCast.Enabled && Config.LastCast.ShownOn(MyJob)) list.Add(("lastcast", "Dernier sort utilisé"));
         if (Config.SpellReady.Enabled) list.Add(("sortpret", "Sort prêt"));
         if (Config.ProcAuras.Enabled) list.Add((ProcAurasId, ProcAurasName));
         if (Config.ExpBar.Enabled) list.Add(("experience", "Barre d'expérience"));

@@ -141,6 +141,23 @@ public sealed partial class SettingsWindow
         VisibleRow(c.CombatOnly, c.CalmOnly, (a, b) => (c.CombatOnly, c.CalmOnly) = (a, b));
         Num("Disparaît après", c.HideAfter, 0, 30, v => c.HideAfter = v, "0 : ne disparaît jamais.", "%d s");
         Ui.EndCard();
+        if (Ui.CardButton("Selon le job", "Tous", "Clique sur un job pour masquer l'icône quand tu le joues, reclique pour l'afficher. Pâle : masquée.")) { c.HiddenJobs.Clear(); touched = true; }
+        foreach (var (role, jobs) in JobTints.Rows)
+        {
+            Ui.Row(role);
+            foreach (var (job, id) in jobs.Reverse())
+            {
+                var on = !c.HiddenJobs.Contains(id);
+                if (!Ui.PictureToggle(Plugin.Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(62100 + id)).GetWrapOrEmpty().Handle, job, $"{plugin.Data.JobName(id)} : {(on ? "affiché" : "masqué")}", on)) continue;
+                if (on) c.HiddenJobs.Add(id);
+                else c.HiddenJobs.Remove(id);
+                touched = true;
+            }
+
+            Ui.EndRow();
+        }
+
+        Ui.EndCard();
         Ui.Card("Textes");
         TextRow("Nom du sort", c.ShowName, v => c.ShowName = v, c.Name);
         Pick("Côté du nom", CdSides, Math.Max(0, Array.IndexOf(CdSideValues, c.NameSide)), v => c.NameSide = CdSideValues[v]);

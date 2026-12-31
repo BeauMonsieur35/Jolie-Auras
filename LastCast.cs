@@ -17,6 +17,9 @@ public sealed class LastCastConfig
     public int Alpha { get; set; } = 100;
     public bool CombatOnly { get; set; }
     public bool CalmOnly { get; set; } // seulement hors combat
+    // Jobs où l'icône reste masquée.
+    public List<uint> HiddenJobs { get; set; } = new();
+    public bool ShownOn(uint job) => !HiddenJobs.Contains(CooldownList.Job(job));
     // Secondes avant de disparaître (0 : reste affichée).
     public int HideAfter { get; set; }
 
@@ -51,8 +54,8 @@ public sealed partial class Overlay
     private void DrawLastCast(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers, bool immersed)
     {
         var config = Config.LastCast;
-        if (!config.Enabled || immersed) return;
         var job = player.ClassJob.RowId;
+        if (!config.Enabled || immersed || !config.ShownOn(job)) return;
         var action = lastCast.Job == job ? lastCast.Action : 0;
         if (Config.Locked)
         {
