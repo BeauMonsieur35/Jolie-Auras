@@ -44,7 +44,8 @@ public sealed partial class SettingsWindow
         {
             Ui.Split();
             DrawGroupCards(group);
-            Ui.SecondColumn();
+            Ui.Join();
+            Ui.Split();
             if (entry == null)
             {
                 Ui.Card("Icône");
@@ -207,16 +208,16 @@ public sealed partial class SettingsWindow
         var alpha = (int)MathF.Round(e.FadeAlpha * 100);
         if (Ui.Box(ref alpha, 10, 90, "%d %%")) { e.FadeAlpha = alpha / 100f; touched = true; }
         Ui.EndRow();
-        Tog("Simuler une recharge", e.TrackSweep, v => e.TrackSweep = v, "Tant que l'effet suivi est actif (« Durée d'un effet »), l'icône se comporte comme une recharge, sans balayage du GCD.");
+        Ui.Row("Image");
+        if (e.CustomIcon != 0 && Ui.PlaceButton("D'origine")) { e.CustomIcon = 0; touched = true; }
+        if (Ui.PlaceButton("Changer")) { OpenGroupIconPicker(group); customIconEntry = e.Key; }
+        Ui.Picture(Plugin.Textures.GetFromGameIcon(new GameIconLookup(e.CustomIcon != 0 ? e.CustomIcon : plugin.Data.IconOf(e, group.JobId))).GetWrapOrEmpty().Handle);
+        Ui.EndRow();
+        Ui.EndCard();
 
         if (action)
         {
-            if (GameData.CanPaint(e))
-                Tog("Peinture intelligente", e.AutoPaint, v => e.AutoPaint = v, "Tableau vide : l'icône montre l'action qui peint, et brille hors combat, quand c'est instantané.\nLe temps de recharge de l'Imagi reste affiché dessus, sauf pendant le combo du marteau, qui brille entre ses coups.\nTableau peint : elle passe à l'action qui s'en sert, puis à la suite (combo du marteau, Prisme d'étoiles).");
-            if (GameData.CanDance(e))
-                Tog("Smart Dancing", e.SmartDance, v => e.SmartDance = v, "Pendant la danse, l'icône montre le pas à faire, puis le final.\nLes autres icônes ne se transforment plus en pas.");
-            if (GameData.OtherFang(e) != 0)
-                Tog("Serpent par terre !", e.SnakeDown, v => e.SnakeDown = v, "Crochets vicieux et Crochets frénétiques sur la même icône : elle montre celui qui brille.\nQuand aucun ne brille, elle montre l'action choisie.");
+            Ui.Card("Combo");
             var area = plugin.Data.HasArea(e);
             Tog(area ? "Variante de zone" : "Suivre le combo", e.FollowCombo, v => e.FollowCombo = v, area ? "Après un coup de zone. Danseur : quand le dernier combo joué était celui de zone." : string.Empty);
             if (e.FollowCombo && !area)
@@ -228,16 +229,24 @@ public sealed partial class SettingsWindow
             }
 
             Tog("Assombrir hors combo", e.ComboDim, v => e.ComboDim = v, "Pour la 2e ou 3e action d'un combo : sombre tant que l'action d'avant n'a pas été lancée. Désactive aussi « Suivre le combo » pour garder cette action sur l'icône.");
+            Ui.EndCard();
+        }
+
+        Ui.Card("Comportement");
+        Tog("Simuler une recharge", e.TrackSweep, v => e.TrackSweep = v, "Tant que l'effet suivi est actif (« Durée d'un effet »), l'icône se comporte comme une recharge, sans balayage du GCD.");
+        if (action)
+        {
+            if (GameData.CanPaint(e))
+                Tog("Peinture intelligente", e.AutoPaint, v => e.AutoPaint = v, "Tableau vide : l'icône montre l'action qui peint, et brille hors combat, quand c'est instantané.\nLe temps de recharge de l'Imagi reste affiché dessus, sauf pendant le combo du marteau, qui brille entre ses coups.\nTableau peint : elle passe à l'action qui s'en sert, puis à la suite (combo du marteau, Prisme d'étoiles).");
+            if (GameData.CanDance(e))
+                Tog("Smart Dancing", e.SmartDance, v => e.SmartDance = v, "Pendant la danse, l'icône montre le pas à faire, puis le final.\nLes autres icônes ne se transforment plus en pas.");
+            if (GameData.OtherFang(e) != 0)
+                Tog("Serpent par terre !", e.SnakeDown, v => e.SnakeDown = v, "Crochets vicieux et Crochets frénétiques sur la même icône : elle montre celui qui brille.\nQuand aucun ne brille, elle montre l'action choisie.");
             Tog("Changement du jeu", !e.NoAuto, v => e.NoAuto = !v, "Remplacement automatique du jeu. Désactive-le pour qu'une action comme Suppuration ne devienne pas Aspiration d'énergie.");
             if (plugin.Data.IsCard(e.Id))
                 Tog("Stylish Draw", e.StylishDraw, v => e.StylishDraw = v, "Carte de l'Astromancien dans un cadre, qui se retourne en apparaissant et en partant. Pour ne la voir qu'une fois tirée, mets l'affichage sur « Si utilisable ».");
         }
 
-        Ui.Row("Image");
-        if (e.CustomIcon != 0 && Ui.PlaceButton("D'origine")) { e.CustomIcon = 0; touched = true; }
-        if (Ui.PlaceButton("Changer")) { OpenGroupIconPicker(group); customIconEntry = e.Key; }
-        Ui.Picture(Plugin.Textures.GetFromGameIcon(new GameIconLookup(e.CustomIcon != 0 ? e.CustomIcon : plugin.Data.IconOf(e, group.JobId))).GetWrapOrEmpty().Handle);
-        Ui.EndRow();
         Ui.EndCard();
 
         if (Ui.Fold("Texte sur l'icône", e.CustomText.Length == 0 ? "Aucun" : e.CustomText))
@@ -281,6 +290,7 @@ public sealed partial class SettingsWindow
         }
 
         if (plugin.IsPotion(group)) return;
+        Ui.Join();
         Ui.Row("##fin");
         if (Ui.PlaceButton("Retirer l'icône", true))
         {
