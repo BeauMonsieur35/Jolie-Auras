@@ -683,11 +683,13 @@ public sealed partial class SettingsWindow
             // Case de plus : la première info pas encore montrée.
             while (c.Slots.Count < v) c.Slots.Add(Overlay.Infos.Select(i => i.Id).FirstOrDefault(i => !c.Slots.Contains(i)) ?? Overlay.Infos[0].Id);
         });
+        (int, int)? edit = null;
         for (var i = 0; i < c.Slots.Count; i++)
         {
             var at = i;
             ImGui.PushID(at);
             Ui.Row($"Case {at + 1}");
+            if (Ui.Order(false) is { } move) edit = (at, move);
             var chosen = Overlay.InfoButtons.FirstOrDefault(b => b.Id == c.Slots[at]);
             Ui.List(chosen.Id == null ? Overlay.InfoName(c.Slots[at]) : $"Bouton {chosen.Name}{(plugin.Display.ButtonHere(chosen) ? string.Empty : " (absent)")}", () =>
             {
@@ -708,6 +710,7 @@ public sealed partial class SettingsWindow
             ImGui.PopID();
         }
 
+        Reorder(c.Slots, edit);
         if (c.Slots.Any(Overlay.IsButton) || Ui.Collecting)
             Pick("Affichage des boutons", new[] { "Icône", "Icône et nom", "Nom" }, (int)c.Buttons, v => c.Buttons = (ButtonLook)v, "Le nom s'écrit avec la police des textes de la barre. Au survol, une bulle dit toujours à quoi sert le bouton.");
         if (c.Slots.Contains("gils") || Ui.Collecting)
