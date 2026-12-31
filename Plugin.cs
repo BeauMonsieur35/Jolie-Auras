@@ -104,7 +104,7 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         var config = PluginInterface.GetPluginConfig() as Config ?? ImportOldConfig();
         var fresh = config == null;
-        config ??= new Config { Version = 8 };
+        config ??= new Config { Version = 9 };
 
         if (!fresh && config.Version < 2)
         {
@@ -154,14 +154,18 @@ public sealed partial class Plugin : IDalamudPlugin
         // Le rose vif de la version 0.28.152 devient le rose poudré.
         if (config.Version < 7 && config.StripColor is { X: > 0.99f, Y: > 0.43f and < 0.44f, Z: > 0.677f and < 0.687f }) config.StripColor = Ui.StripDefault;
 
-        // Du rose poudré au vert sauge, et du presque noir au gris : seulement les couleurs jamais changées à la main.
+        // Du rose poudré à la lavande, et du presque noir au gris : seulement les couleurs jamais changées à la main.
         if (config.Version < 8)
         {
             if (Near(config.StripColor, new(0.89f, 0.604f, 0.706f, 1f))) config.StripColor = Ui.StripDefault;
             if (Near(config.WindowColor, new(0.022f, 0.025f, 0.047f, 0.98f))) config.WindowColor = Ui.BackDefault;
         }
 
-        config.Version = 8;
+        // Le vert sauge de la version 0.28.183 aussi.
+        if (config.Version < 9 && Near(config.StripColor, new(0.686f, 0.718f, 0.581f, 1f))) config.StripColor = Ui.StripDefault;
+        if (config.Version < 9) Log.Information($"Blanc cassé : {InkMove.Run(config)} textes changés");
+
+        config.Version = 9;
         PluginInterface.SavePluginConfig(config);
         return config;
     }

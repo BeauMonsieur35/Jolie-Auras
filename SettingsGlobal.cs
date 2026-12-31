@@ -37,8 +37,7 @@ public sealed partial class SettingsWindow
 
         // Au départ : seulement les textes blancs.
         var inks = TextParts(true);
-        static bool White(Vector4 v) => MathF.Min(v.X, MathF.Min(v.Y, v.Z)) >= 0.8f;
-        static bool Pale(Part part) => !part.Off && White(Tone(part.Get()));
+        static bool Pale(Part part) => !part.Off && InkMove.White(Tone(part.Get()));
         // Textes encore tout blancs : le blanc cassé est proposé.
         if (wantedInk == null && (wantedInk = Common(inks, Config.InkPicks, Pale, Tone(Ui.Ink))) == Tone(Vector4.One)) wantedInk = Tone(Ui.Ink);
         // Un simple choix : rien n'est encore changé dans les réglages.

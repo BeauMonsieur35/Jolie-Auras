@@ -338,6 +338,22 @@ internal static partial class Ui
         ImGui.Image(texture, new Vector2(side));
     }
 
+    // Pastille d'une couleur toute prête, cerclée quand c'est celle en cours.
+    public static bool Dot(Vector4 color, string name, bool on)
+    {
+        var side = ImGui.GetFrameHeight();
+        rowRight += Between * 0.4f;
+        Take(side, side);
+        var at = ImGui.GetCursorScreenPos();
+        var pressed = ImGui.InvisibleButton("##" + name, new Vector2(side));
+        var over = ImGui.IsItemHovered();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddCircleFilled(at + new Vector2(side / 2), side * 0.34f, ImGui.GetColorU32(color));
+        if (on || over) draw.AddCircle(at + new Vector2(side / 2), side * 0.46f, ImGui.GetColorU32(on ? Cream : Muted), 0, Round(2));
+        if (over) ImGui.SetTooltip(name);
+        return pressed;
+    }
+
     // Image à cliquer, pâle quand elle est éteinte.
     public static bool PictureToggle(ImTextureID texture, string id, string tip, bool on)
     {

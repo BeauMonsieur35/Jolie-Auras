@@ -243,7 +243,7 @@ public static class TooltipText
             draw.AddRectFilled(from, from + new Vector2(cell, tallCell), ImGui.GetColorU32(Ui.Night(0.13f)), MathF.Round(em * 0.4f));
             var top = y + (tallCell - em) / 2;
             Put(x + em * 0.5f, top, label, muted);
-            Put(x + cell - em * 0.5f - ImGui.CalcTextSize(value).X, top, value, ImGui.GetColorU32(Vector4.One));
+            Put(x + cell - em * 0.5f - ImGui.CalcTextSize(value).X, top, value, ImGui.GetColorU32(Ui.Ink));
             if (i % 2 == 1 || i == facts.Count - 1) y += tallCell + gap;
         }
 

@@ -31,7 +31,7 @@ internal static partial class Ui
         return Vector4.Min(color + new Vector4(more, more, more, 0), Vector4.One);
     }
 
-    public static readonly Vector4 StripDefault = new(0.686f, 0.718f, 0.581f, 1f); // vert sauge, celui de Frost UI
+    public static readonly Vector4 StripDefault = new(0xB7 / 255f, 0x9C / 255f, 0xED / 255f, 1f); // lavande
 
     // Fond des fenêtres, pris dans les réglages avant chaque image. Le gris de Frost UI.
     public static readonly Vector4 BackDefault = new(0.129f, 0.129f, 0.129f, 0.98f);
@@ -73,19 +73,28 @@ internal static partial class Ui
         draw.PopClipRect();
     }
 
+    // Mog et dé : la moitié gauche de l'image est le halo, à la couleur du plugin ; la droite, le trait blanc par-dessus.
+    public static void Neon(ImDrawListPtr draw, string name, Vector2 min, Vector2 max, Vector4 tint)
+    {
+        if (SettingsWindow.Mog(name) is not { } image) return;
+        // Un peu plus vif que la couleur elle-même : un halo pâle se verrait à peine.
+        var color = Gold;
+        var top = MathF.Max(color.X, MathF.Max(color.Y, color.Z));
+        var glow = Vector4.Max(new Vector4(top, top, top, 1) - (new Vector4(top, top, top, 1) - color) * 1.4f, Vector4.Zero);
+        draw.AddImage(image, min, max, Vector2.Zero, new Vector2(0.5f, 1), ImGui.GetColorU32(glow with { W = 1 } * tint));
+        draw.AddImage(image, min, max, new Vector2(0.5f, 0), Vector2.One, ImGui.GetColorU32(tint));
+    }
+
     // Titre d'un panneau : l'icône du plugin à cheval sur l'angle, puis le nom, comme dans la grande fenêtre. À appeler juste après Begin.
-    public static void PanelTitle(string title, ImTextureID? icon)
+    public static void PanelTitle(string title, string icon)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var height = ImGui.GetFrameHeight();
         var at = ImGui.GetWindowPos();
         var draw = ImGui.GetWindowDrawList();
         draw.PushClipRectFullScreen();
-        if (icon is { } picture)
-        {
-            var head = at - new Vector2(MathF.Round(15 * scale), MathF.Round(17 * scale));
-            draw.AddImage(picture, head, head + new Vector2(MathF.Round(52 * scale)));
-        }
+        var head = at - new Vector2(MathF.Round(15 * scale), MathF.Round(17 * scale));
+        Neon(draw, icon, head, head + new Vector2(MathF.Round(52 * scale)), Vector4.One);
 
         draw.AddText(at + new Vector2(MathF.Round(42 * scale), MathF.Round((height - ImGui.GetFontSize()) / 2)), ImGui.GetColorU32(Cream), title);
         draw.PopClipRect();

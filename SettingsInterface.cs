@@ -123,9 +123,36 @@ public sealed partial class SettingsWindow
         Ui.Join();
     }
 
+    // Couleurs toutes prêtes du plugin ; la première est celle de départ.
+    private static readonly (string Name, Vector4 Color)[] StripTones =
+    {
+        ("Lavande", Ui.StripDefault), ("Lilas", Rgb(0xD6A3D8)), ("Rose poudré", Rgb(0xE39AB4)), ("Corail", Rgb(0xE57F73)), ("Pêche", Rgb(0xF0A07A)),
+        ("Or doux", Rgb(0xE0B15E)), ("Champagne", Rgb(0xD9C7A3)), ("Vert sauge", Rgb(0xAFB794)), ("Turquoise", Rgb(0x5EC4B6)), ("Bleu ardoise", Rgb(0x8FA8D8)),
+    };
+
+    private static Vector4 Rgb(uint hex) => new((hex >> 16 & 255) / 255f, (hex >> 8 & 255) / 255f, (hex & 255) / 255f, 1);
+
     private void DrawGeneralPage()
     {
         Ui.Split();
+        if (Ui.CardButton("Couleurs des fenêtres", "Par défaut", "Réglages, infobulle, panneau des jobs, journal et ALÉA. Le mog et le dé suivent la couleur du plugin.")) { (Config.WindowColor, Config.StripColor, Config.WindowTextColor) = (Ui.BackDefault, Ui.StripDefault, Ui.Ink); touched = true; }
+        Ui.Row("Couleur");
+        foreach (var (name, tone) in StripTones.Reverse())
+            if (Ui.Dot(tone, name, (Config.StripColor - tone).Length() < 0.01f)) { Config.StripColor = tone; touched = true; }
+        Ui.EndRow();
+        Ui.Row("Autre couleur", "Celle du liseré, des titres, des interrupteurs allumés, du mog et du dé.");
+        var strip = Config.StripColor;
+        if (Ui.Swatch(ref strip, "lisere")) { Config.StripColor = strip; touched = true; }
+        Ui.EndRow();
+        Ui.Row("Fond");
+        var back = Config.WindowColor;
+        if (Ui.Swatch(ref back, "fond")) { Config.WindowColor = back; touched = true; }
+        Ui.EndRow();
+        Ui.Row("Textes", "Les textes clairs des fenêtres du plugin.");
+        var ink = Config.WindowTextColor;
+        if (Ui.Swatch(ref ink, "encre")) { Config.WindowTextColor = ink; touched = true; }
+        Ui.EndRow();
+        Ui.EndCard();
         DrawGlobalText();
         DrawGlobalTexture();
         DrawGlobalBack();
@@ -146,20 +173,6 @@ public sealed partial class SettingsWindow
         Tog("Aimanter à la grille", Config.SnapToGrid, v => Config.SnapToGrid = v);
         Num("Pas de la grille", Config.GridSize, 20, 200, v => Config.GridSize = v);
         Num("Aimant des groupes", Config.GroupSnap, 0, 60, v => Config.GroupSnap = v, "Distance à laquelle deux groupes se collent. 0 : aucun aimant.");
-        Ui.EndCard();
-        if (Ui.CardButton("Couleurs des fenêtres", "Par défaut", "Réglages, infobulle, panneau des jobs, journal et ALÉA.")) { (Config.WindowColor, Config.StripColor, Config.WindowTextColor) = (Ui.BackDefault, Ui.StripDefault, Ui.Ink); touched = true; }
-        Ui.Row("Fond");
-        var back = Config.WindowColor;
-        if (Ui.Swatch(ref back, "fond")) { Config.WindowColor = back; touched = true; }
-        Ui.EndRow();
-        Ui.Row("Liseré", "Le trait de couleur tout en haut, les titres et les interrupteurs allumés.");
-        var strip = Config.StripColor;
-        if (Ui.Swatch(ref strip, "lisere")) { Config.StripColor = strip; touched = true; }
-        Ui.EndRow();
-        Ui.Row("Textes", "Les textes clairs des fenêtres du plugin.");
-        var ink = Config.WindowTextColor;
-        if (Ui.Swatch(ref ink, "encre")) { Config.WindowTextColor = ink; touched = true; }
-        Ui.EndRow();
         Ui.EndCard();
         Ui.SecondColumn();
         if (TogCard("Infobulle", Config.Tooltips, v => Config.Tooltips = v, "Au survol des icônes : nom, recharge, coût, portée et description. Celle du jeu ne s'affiche plus."))

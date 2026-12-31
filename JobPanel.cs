@@ -356,7 +356,7 @@ public sealed unsafe class JobPanel : IDisposable
         if (ImGui.Begin("###jolieaurasjobs", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar))
         {
             Ui.Strip();
-            Ui.PanelTitle("Jobs", SettingsWindow.Mog("mog_grand"));
+            Ui.PanelTitle("Jobs", "mog_grand");
             DrawRows(current);
         }
 
@@ -435,7 +435,6 @@ public sealed unsafe class JobPanel : IDisposable
     // Le dé magique, en bas à droite (la ligne des mages est plus courte) : clic, un job au hasard ; clic droit, ses réglages.
     private void DrawRoll(Vector2 at, Vector2 size, uint current)
     {
-        if (SettingsWindow.Mog("de") is not { } image) return;
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.SetCursorScreenPos(at);
         var pressed = ImGui.InvisibleButton("##jobhasard", size);
@@ -443,7 +442,7 @@ public sealed unsafe class JobPanel : IDisposable
         var settings = ImGui.IsItemClicked(ImGuiMouseButton.Right);
         var reason = step != Step.None ? "Changement en cours" : Blocked();
         var draw = ImGui.GetWindowDrawList();
-        draw.AddImage(image, at, at + size, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, reason != null ? 0.4f : over ? 1f : 0.8f)));
+        Ui.Neon(draw, "de", at, at + size, new Vector4(1, 1, 1, reason != null ? 0.4f : over ? 1f : 0.8f));
         if (over || pressed)
         {
             var draws = Draws(current);

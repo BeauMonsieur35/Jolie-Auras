@@ -156,13 +156,10 @@ public sealed partial class SettingsWindow
         var draw = ImGui.GetWindowDrawList();
         var side = MathF.Round(76 * scale);
         var head = at - new Vector2(MathF.Round(22 * scale), MathF.Round(24 * scale));
-        if (Mog("mog_grand") is { } mog)
-        {
-            // Il dépasse de la fenêtre : sans cela, il serait coupé à son bord.
-            draw.PushClipRectFullScreen();
-            draw.AddImage(mog, head, head + new Vector2(side));
-            draw.PopClipRect();
-        }
+        // Il dépasse de la fenêtre : sans cela, il serait coupé à son bord.
+        draw.PushClipRectFullScreen();
+        Ui.Neon(draw, "mog_grand", head, head + new Vector2(side), Vector4.One);
+        draw.PopClipRect();
 
         using (Fonts.Push(titleFont, TitleSize * ImGuiHelpers.GlobalScale))
             draw.AddText(at + new Vector2(56 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Cream), "Jolie-Auras");
@@ -181,8 +178,8 @@ public sealed partial class SettingsWindow
         ImGui.PopID();
     }
 
-    // Tête de mog sur fond transparent, une fois chargée.
-    internal static ImTextureID? Mog(string name = "mog") => Plugin.Textures.GetFromManifestResource(typeof(SettingsWindow).Assembly, $"JolieAuras.images.{name}.png").GetWrapOrDefault()?.Handle;
+    // Mog ou dé, une fois chargé : le halo à gauche, le trait à droite (voir Ui.Neon).
+    internal static ImTextureID? Mog(string name) => Plugin.Textures.GetFromManifestResource(typeof(SettingsWindow).Assembly, $"JolieAuras.images.{name}.png").GetWrapOrDefault()?.Handle;
 
     private static bool CloseCross(float side)
     {
