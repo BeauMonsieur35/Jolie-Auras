@@ -53,13 +53,13 @@ public sealed class GrayIcons : IDisposable
     private DateTime whiteAt;
 
     // Fichier du mod d'interface (FrostUI par exemple) quand il en remplace un, sinon celui du jeu.
-    private static string Modded(string path)
+    internal static string Modded(string path)
     {
         try { return Plugin.Substitutions.GetSubstitutedPath(path) is { Length: > 0 } other ? other : path; }
         catch { return path; }
     }
 
-    private static Lumina.Data.Files.TexFile? Read(string path) =>
+    internal static Lumina.Data.Files.TexFile? Read(string path) =>
         Path.IsPathRooted(path) ? Plugin.DataManager.GameData.GetFileFromDisk<Lumina.Data.Files.TexFile>(path) : Plugin.DataManager.GetFile<Lumina.Data.Files.TexFile>(path);
 
     public IDalamudTextureWrap? WhiteFrame()

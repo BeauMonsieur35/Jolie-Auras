@@ -41,7 +41,11 @@ public sealed class AuraBlock
     public bool Bars { get; set; }
     public int Size { get; set; } = 40;
     public bool MineBigger { get; set; } = true;
+    // Ancienne taille fixe : ne sert plus qu'à calculer le pourcentage de départ.
     public int OtherSize { get; set; } = 28;
+    // Taille des effets des autres, en pourcentage de la mienne (0 : pas encore calculé).
+    public int OtherPercent { get; set; }
+    public int OtherShare() => OtherPercent > 0 ? OtherPercent : OtherPercent = Math.Clamp((int)MathF.Round(OtherSize * 100f / Math.Max(1, Size)), 20, 100);
     public int Gap { get; set; } = 3;
     public int Max { get; set; } = 14;
     public int PerRow { get; set; } = 7;
@@ -81,6 +85,11 @@ public sealed class AuraBlock
     public int Low { get; set; } = 5;
     public Vector4 LowColor { get; set; } = new(1f, 0.45f, 0.38f, 1f);
 
+    // Nombre de charges. Taille 0 : elle suit celle des icônes.
+    public bool ShowStacks { get; set; } = true;
+    public CdText Stacks { get; set; } = new() { Font = Fonts.Expressway };
+    public Align StacksAlign { get; set; } = Align.End;
+
     // Reprend tout, sauf la place, l'affichage et les couleurs propres au type d'effet.
     public void CopyFrom(AuraBlock other)
     {
@@ -93,7 +102,7 @@ public sealed class AuraBlock
 
 public sealed partial class Overlay
 {
-    private sealed record Aura(uint Id, uint Icon, string Name, float Left, float Total, bool Mine, Vector4 Color, uint Source, bool Off, int Order = 0);
+    private sealed record Aura(uint Id, uint Icon, string Name, float Left, float Total, bool Mine, Vector4 Color, uint Source, bool Off, int Order = 0, int Count = 0, int Most = 0);
     private sealed record AuraSheet(string Name, string Description, uint Icon, bool Harmful, bool Dispel, bool Lasting, bool Off, int Stacks);
 
     internal static readonly string[] AuraNames = { "Mes buffs", "Mes débuffs", "Buffs de la cible", "Débuffs de la cible" };
@@ -200,7 +209,7 @@ public sealed partial class Overlay
             var stacks = info.Stacks > 1 ? Math.Clamp((int)status.Param, 1, info.Stacks) - 1 : 0;
             if (!auraOrder.TryGetValue(key, out var order)) order = ++auraArrivals;
             auraOrderNow[key] = order;
-            lists[at].Add(new Aura(status.StatusId, info.Icon + (uint)stacks, info.Name, info.Lasting ? 0 : left, total, mine, AuraColor(c, info, friend, mine, job), status.SourceId, info.Off && !info.Harmful && first == 0, order));
+            lists[at].Add(new Aura(status.StatusId, info.Icon + (uint)stacks, info.Name, info.Lasting ? 0 : left, total, mine, AuraColor(c, info, friend, mine, job), status.SourceId, info.Off && !info.Harmful && first == 0, order, info.Stacks > 1 ? stacks + 1 : 0, info.Stacks));
         }
     }
 
@@ -234,7 +243,7 @@ public sealed partial class Overlay
             // Les derniers viennent d'un barde et d'un danseur, pour voir la couleur de leur job.
             var mine = i < 2;
             if (!mine && c.OnlyMine) continue;
-            list.Add(new Aura(id, info.Icon, info.Name, left, total, mine, AuraColor(c, info, index < 2, mine, i == 2 ? 23u : 38u), 0, false));
+            list.Add(new Aura(id, info.Icon, info.Name, left, total, mine, AuraColor(c, info, index < 2, mine, i == 2 ? 23u : 38u), 0, false, Count: i is 0 or 2 ? 3 : 0));
         }
     }
 
@@ -347,7 +356,7 @@ public sealed partial class Overlay
         var high = Snap(c.Size * scale);
         for (var (from, row) = (0, 0); from < list.Count; row++)
         {
-            var line = list.Skip(from).Take(Math.Max(1, c.PerRow)).Select(e => c.MineBigger && !e.Mine ? Snap(c.OtherSize * scale) : high).ToList();
+            var line = list.Skip(from).Take(Math.Max(1, c.PerRow)).Select(e => c.MineBigger && !e.Mine ? Snap(c.Size * scale * c.OtherShare() / 100f) : high).ToList();
             var wide = line.Sum() + gap * (line.Count - 1);
             var tall = high;
             var x = at.X + Snap(c.Align switch { Align.Start => 0, Align.Center => (size.X - wide) / 2, _ => size.X - wide });
@@ -369,23 +378,27 @@ public sealed partial class Overlay
     }
 
     // Icône carrée et simple, sans le cadre arrondi du jeu.
-    private static void AuraPicture(uint icon, Vector2 at, Vector2 size) =>
-        ImGui.GetWindowDrawList().AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, at, at + size, new Vector2(0.12f, 0.21f), new Vector2(0.88f, 0.79f), ImGui.GetColorU32(Vector4.One));
+    private bool AuraPicture(Aura aura, Vector2 at, Vector2 size)
+    {
+        ImGui.GetWindowDrawList().AddImage(EffectPicture(aura.Icon, aura.Count, aura.Most, out var write), at, at + size, new Vector2(0.12f, 0.21f), new Vector2(0.88f, 0.79f), ImGui.GetColorU32(Vector4.One));
+        return write;
+    }
 
     private static string AuraTime(float left) => left >= 60 ? $"{MathF.Floor(left / 60):0}m" : $"{MathF.Ceiling(left):0}";
 
     private void DrawAuraIcon(AuraBlock c, Aura aura, Vector2 at, Vector2 size, float scale)
     {
-        AuraPicture(aura.Icon, at, size);
+        var write = AuraPicture(aura, at, size);
         if (c.Border) PlateBorder(at, at + size, c.BorderWidth * scale, aura.Color);
         // Le texte suit la taille de l'icône : plus petit sur les effets des autres.
         if (c.ShowTime && aura.Left > 0) PlateText(c.Time, AuraTime(aura.Left), at, size, c.IconTimeAlign == Align.Center ? 0 : 3 * scale, c.IconTimeAlign, size.X / MathF.Max(1, c.Size), aura.Left <= c.Low ? c.LowColor : c.Time.Color);
+        if (c.ShowStacks && write) StackText(c.Stacks, c.StacksAlign, c.Size, aura.Count, at, size, size.X / MathF.Max(1, c.Size));
     }
 
     private void DrawAuraBar(AuraBlock c, Aura aura, Vector2 at, Vector2 size, float scale)
     {
         var icon = new Vector2(size.Y);
-        AuraPicture(aura.Icon, at, icon);
+        var write = AuraPicture(aura, at, icon);
         var from = at with { X = at.X + icon.X };
         ImGui.GetWindowDrawList().AddRectFilled(from, at + size, ImGui.GetColorU32(c.BackColor));
         PlateFill(c.Texture, from, at + size, aura.Left > 0 && aura.Total > 0 ? Math.Clamp(aura.Left / aura.Total, 0, 1) : 1, aura.Color);
@@ -395,6 +408,7 @@ public sealed partial class Overlay
         if (c.ShowTime && aura.Left > 0) wide = PlateText(c.Time, AuraTime(aura.Left), from, box, pad, c.TimeAlign, scale, aura.Left <= c.Low ? c.LowColor : c.Time.Color).Width + pad;
         if (c.TimeAlign == c.NameAlign) wide = 0;
         if (c.ShowName) PlateText(c.Name, aura.Name, from, box, pad, c.NameAlign, scale, c.Name.Color, box.X - wide - pad * 2);
+        if (c.ShowStacks && write) StackText(c.Stacks, c.StacksAlign, c.Height, aura.Count, at, icon, scale);
     }
 
     private void AuraTooltip(Aura aura)
@@ -458,7 +472,7 @@ public sealed partial class SettingsWindow
             {
                 Num("Taille", c.Size, 10, 120, v => c.Size = v);
                 Tog("Agrandir les miens", c.MineBigger, v => c.MineBigger = v);
-                if (c.MineBigger || Ui.Collecting) Num("Taille des autres", c.OtherSize, 10, 120, v => c.OtherSize = v);
+                if (c.MineBigger || Ui.Collecting) Num("Taille des autres", c.OtherShare(), 20, 100, v => c.OtherPercent = v, format: "%d %%");
                 Num("Par ligne", c.PerRow, 1, 30, v => c.PerRow = v);
                 Seg("Alignement", LongAligns, Math.Max(0, Array.IndexOf(CdAlignValues, c.Align)), v => c.Align = CdAlignValues[v]);
             }
@@ -491,6 +505,7 @@ public sealed partial class SettingsWindow
                 if (TextRow("Temps", c.ShowTime, v => c.ShowTime = v, look, string.Empty, c.IconTimeAlign, v => c.IconTimeAlign = v)) Keep(c.Time, look);
             }
 
+            StacksRow(c.ShowStacks, v => c.ShowStacks = v, c.Stacks, c.StacksAlign, v => c.StacksAlign = v, c.Bars ? c.Height : c.Size);
             EndingRow(c.Low, v => c.Low = v, c.LowColor, v => c.LowColor = v);
             Ui.EndCard();
         }

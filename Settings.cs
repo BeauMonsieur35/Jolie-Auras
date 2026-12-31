@@ -650,4 +650,16 @@ public sealed partial class SettingsWindow
         var look = LookOf(text, reach);
         if (TextRow(label, on, set, look, help, align, setAlign, more)) Keep(text, look);
     }
+
+    // Nombre de charges d'un effet, écrit à la place de celui du jeu. Sa taille suit les icônes tant qu'on ne la change pas.
+    private void StacksRow(bool on, Action<bool> set, CdText text, Align align, Action<Align> setAlign, int icon)
+    {
+        var look = LookOf(text);
+        look.Size = Overlay.StackPoints(text, icon);
+        look.Normal = () => new TextLook { Font = Fonts.Expressway, Size = Overlay.StackPoints(new CdText(), icon), Color = Ui.Ink, Outline = true, OutlineColor = new Vector4(0, 0, 0, 1), OutlineWidth = 1, Align = Align.End };
+        if (!TextRow("Charges", on, set, look, "Nombre de charges d'un effet qui s'empile, écrit à la place de celui du jeu.", align, setAlign)) return;
+        var points = look.Size == Overlay.StackPoints(new CdText(), icon) ? 0 : look.Size;
+        Keep(text, look);
+        text.Points = points;
+    }
 }

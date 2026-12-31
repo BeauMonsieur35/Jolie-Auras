@@ -273,7 +273,7 @@ public sealed partial class Overlay
         public double PlacedAt = -10;
     }
 
-    private readonly record struct PlateEffect(uint Icon, float Left, bool Mine);
+    private readonly record struct PlateEffect(uint Icon, float Left, bool Mine, int Count = 0, int Most = 0);
 
     // Tout ce qu'une nameplate affiche à cet instant.
     private sealed class Plate
@@ -708,7 +708,7 @@ public sealed partial class Overlay
             if ((wanted.OnlyMine && !mine) || (wanted.HidePermanent && (left is <= 0 or > 600 || row.IsPermanent))) continue;
             // Effet à charges : l'icône du jeu qui porte leur nombre.
             var stacks = row.MaxStacks > 1 ? Math.Clamp((int)status.Param, 1, row.MaxStacks) - 1 : 0;
-            (harmful ? plate.Effects : plate.Buffs).Add(new PlateEffect(row.Icon + (uint)stacks, left, mine));
+            (harmful ? plate.Effects : plate.Buffs).Add(new PlateEffect(row.Icon + (uint)stacks, left, mine, row.MaxStacks > 1 ? stacks + 1 : 0, row.MaxStacks));
         }
 
         plate.Effects = Sort(plate.Effects, debuffs.Max);
@@ -746,7 +746,7 @@ public sealed partial class Overlay
         if (config.MarkerHunt) plate.Badges.Add(HuntIcon);
         foreach (var (id, left, buff) in new[] { (1200u, 18f, false), (1201u, 4f, false), (49u, 25f, true) })
             if ((buff ? config.Buffs.Show : config.Debuffs?.Show == true) && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(id, out var row) && row.Icon != 0)
-                (buff ? plate.Buffs : plate.Effects).Add(new PlateEffect(row.Icon, left, true));
+                (buff ? plate.Buffs : plate.Effects).Add(new PlateEffect(row.Icon, left, true, id == 1200 ? 3 : 0));
         ColorPlate(config, plate, _ => false, 0, 0);
         return plate;
     }
@@ -958,11 +958,12 @@ public sealed partial class Overlay
         var at = min + new Vector2(Snap(inside.X), Snap(inside.Y));
         foreach (var effect in list)
         {
-            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(effect.Icon)).GetWrapOrEmpty().Handle, at, at + icon, Config.Mask ? new Vector2(0.12f, 0.21f) : Vector2.Zero, Config.Mask ? new Vector2(0.88f, 0.79f) : Vector2.One, ImGui.GetColorU32(Vector4.One));
+            draw.AddImage(EffectPicture(effect.Icon, effect.Count, effect.Most, out var write), at, at + icon, Config.Mask ? new Vector2(0.12f, 0.21f) : Vector2.Zero, Config.Mask ? new Vector2(0.88f, 0.79f) : Vector2.One, ImGui.GetColorU32(Vector4.One));
             if (framed) DrawPart(at, icon, 0, 0);
             if (wanted.Border) PlateBorder(at, at + icon, wanted.BorderWidth * global, wanted.BorderColor);
             if (wanted.ShowTime && effect.Left > 0)
                 PlateText(wanted.Time, effect.Left >= 60 ? $"{MathF.Floor(effect.Left / 60):0}m" : $"{MathF.Ceiling(effect.Left):0}", at, icon, 0, Align.Center, zoom, effect.Left <= wanted.Low ? wanted.LowColor : wanted.Time.Color);
+            if (wanted.ShowStacks && write) StackText(wanted.Stacks, wanted.StacksAlign, wanted.Size, effect.Count, at, icon, scale);
             at.X += icon.X + gap;
         }
     }

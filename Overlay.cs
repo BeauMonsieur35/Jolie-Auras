@@ -53,6 +53,7 @@ public sealed partial class Overlay
     {
         foreach (var set in tipFonts) set?.Dispose();
         gray.Dispose();
+        stackIcons.Dispose();
         meter.Dispose();
         damageNumbers.Dispose();
         selfShape.Dispose();
@@ -846,9 +847,11 @@ public sealed partial class Overlay
             effectProgress = Math.Clamp(1 - slot.BuffLeft / total, 0, 1);
         }
         var iconId = slot.Entry.CustomIcon != 0 ? slot.Entry.CustomIcon : state.IconId;
-        var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
+        // Effet à charges : sans le chiffre du jeu, notre nombre s'écrit déjà par-dessus.
+        var piled = iconId == state.IconId ? state.Most : 0;
+        var texture = stackIcons.Get(iconId, 1, piled) ?? Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
         var cooling = !tracking && slot.Entry.Kind == Kind.Cooldown && !state.Active && state.Remaining > 0;
-        if ((look.Gray || (effectProgress >= 0 && Config.GrayOnCooldown) || (!tracking && (state.Unavailable || (Config.GrayOnCooldown && cooling)))) && gray.Get(iconId) is { } grey) texture = grey;
+        if ((look.Gray || (effectProgress >= 0 && Config.GrayOnCooldown) || (!tracking && (state.Unavailable || (Config.GrayOnCooldown && cooling)))) && (stackIcons.Get(iconId, 1, piled, true) ?? gray.Get(iconId)) is { } grey) texture = grey;
         var highlighted = Glowing(slot.Entry, state, slot.Glow, cooling);
         // Avec le balayage, c'est lui qui assombrit l'icône en recharge.
         // Recharge globale en cours sur une action prête (jamais par-dessus sa propre recharge).

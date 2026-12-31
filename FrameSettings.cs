@@ -341,6 +341,7 @@ public sealed partial class SettingsWindow
             if (!plate) Tog("À dissiper seulement", e.OnlyDispel, v => e.OnlyDispel = v);
             Tog("Cacher les permanents", e.HidePermanent, v => e.HidePermanent = v, "Postures, nourriture : effets sans durée ou de plus de dix minutes.");
             TextRow("Temps", e.ShowTime, v => e.ShowTime = v, e.Time);
+            StacksRow(e.ShowStacks, v => e.ShowStacks = v, e.Stacks, e.StacksAlign, v => e.StacksAlign = v, e.Size);
             EndingRow(e.Low, v => e.Low = v, e.LowColor, v => e.LowColor = v);
         }
 

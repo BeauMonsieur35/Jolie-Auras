@@ -88,6 +88,10 @@ public sealed class FrameEffects
     public CdText Time { get; set; } = new() { Font = Fonts.Expressway, Points = 15 };
     public int Low { get; set; } = 5;
     public Vector4 LowColor { get; set; } = new(1f, 0.45f, 0.38f, 1f);
+    // Nombre de charges. Taille 0 : elle suit celle des icônes.
+    public bool ShowStacks { get; set; } = true;
+    public CdText Stacks { get; set; } = new() { Font = Fonts.Expressway };
+    public Align StacksAlign { get; set; } = Align.End;
 }
 
 // Cadre d'un joueur ou d'un ennemi : moi, groupe, cible, cible de la cible, focalisation.
@@ -669,7 +673,7 @@ public sealed partial class Overlay
     {
         if (!wanted.Show) return;
         foreach (var (id, left) in effects)
-            if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(id, out var row) && row.Icon != 0) list.Add(new PlateEffect(row.Icon, left, true));
+            if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(id, out var row) && row.Icon != 0) list.Add(new PlateEffect(row.Icon, left, true, list.Count == 0 ? 3 : 0));
     }
 
     // Buffs et débuffs placés à part : chaque rangée se déplace à la souris. Leur place reste comptée depuis le cadre.
@@ -975,7 +979,7 @@ public sealed partial class Overlay
             if ((wanted.OnlyMine && !mine) || (wanted.OnlyDispel && !row.CanDispel)) continue;
             if (wanted.HidePermanent && (left is <= 0 or > 600 || row.IsPermanent || row.IsFcBuff)) continue;
             var stacks = row.MaxStacks > 1 ? Math.Clamp((int)status.Param, 1, row.MaxStacks) - 1 : 0;
-            (harmful ? unit.Debuffs : unit.Buffs).Add(new PlateEffect(row.Icon + (uint)stacks, left, mine));
+            (harmful ? unit.Debuffs : unit.Buffs).Add(new PlateEffect(row.Icon + (uint)stacks, left, mine, row.MaxStacks > 1 ? stacks + 1 : 0, row.MaxStacks));
         }
 
         unit.Buffs = Sort(unit.Buffs, config.Buffs.Max);

@@ -8,7 +8,7 @@ using StatusRow = Lumina.Excel.Sheets.Status;
 
 namespace JolieAuras;
 
-public readonly record struct State(bool Active, float Remaining, int Charges, uint IconId, string Name, bool Highlighted = false, bool OutOfRange = false, float Duration = 0, bool Unavailable = false, bool HasCharges = false, uint Id = 0, bool Unusable = false, float GcdRemaining = 0, float GcdDuration = 0, int MpCost = 0, bool LackMp = false, bool CastBlocked = false);
+public readonly record struct State(bool Active, float Remaining, int Charges, uint IconId, string Name, bool Highlighted = false, bool OutOfRange = false, float Duration = 0, bool Unavailable = false, bool HasCharges = false, int Most = 0, uint Id = 0, bool Unusable = false, float GcdRemaining = 0, float GcdDuration = 0, int MpCost = 0, bool LackMp = false, bool CastBlocked = false);
 public readonly record struct SearchResult(uint Id, uint IconId, string Name);
 
 public sealed partial class GameData
@@ -1224,10 +1224,10 @@ public sealed partial class GameData
                 if (entry.Kind == Kind.Debuff && status.SourceId != player.EntityId) continue;
                 // Effet qui s'empile : le nombre de piles s'affiche en bas à droite de l'icône, comme les charges.
                 var stacks = row.MaxStacks > 1 ? (int)status.Param : 0;
-                return new State(true, Math.Abs(status.RemainingTime), stacks, row.Icon, name, HasCharges: stacks > 0, Id: entry.Id);
+                return new State(true, Math.Abs(status.RemainingTime), stacks, row.Icon, name, HasCharges: stacks > 0, Most: row.MaxStacks, Id: entry.Id);
             }
         }
 
-        return new State(false, 0, 0, row.Icon, name, Id: entry.Id);
+        return new State(false, 0, 0, row.Icon, name, Most: row.MaxStacks, Id: entry.Id);
     }
 }

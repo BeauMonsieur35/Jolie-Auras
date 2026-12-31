@@ -21,6 +21,7 @@
     <EmbeddedResource Include="Timelines\vus.json" />
     <EmbeddedResource Include="TexturesCartes\mecaniques.png" />
     <EmbeddedResource Include="TexturesCartes\morts.png" />
+    <EmbeddedResource Include="TexturesCartes\chiffres.txt" />
     <EmbeddedResource Include="TexturesCartes\art_dos.png" />
     <EmbeddedResource Include="TexturesAuras\*.png" />
   </ItemGroup>

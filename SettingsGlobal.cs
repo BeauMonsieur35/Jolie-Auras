@@ -310,6 +310,8 @@ public sealed partial class SettingsWindow
             Text(name, "Mana", frame.ManaText);
             Text(name, "Temps des buffs", frame.Buffs.Time);
             Text(name, "Temps des débuffs", frame.Debuffs.Time);
+            Text(name, "Charges des buffs", frame.Buffs.Stacks);
+            Text(name, "Charges des débuffs", frame.Debuffs.Stacks);
             Text(name, "Nom du sort", frame.Cast);
             Text(name, "Temps d'incantation", frame.CastTime);
             Many(name, "Textes ajoutés", frame.Texts);
@@ -321,6 +323,7 @@ public sealed partial class SettingsWindow
         {
             Text("Buffs et débuffs", $"{Overlay.AuraNames[i]} : nom", c.Auras.Block(i).Name);
             Text("Buffs et débuffs", $"{Overlay.AuraNames[i]} : temps", c.Auras.Block(i).Time);
+            Text("Buffs et débuffs", $"{Overlay.AuraNames[i]} : charges", c.Auras.Block(i).Stacks);
         }
 
         Text("Cooldown tracker", "Noms", c.Cooldowns.Names());
@@ -338,6 +341,8 @@ public sealed partial class SettingsWindow
         Text("Nameplates", "Qui il vise", plates.Victim);
         Text("Nameplates", "Temps des débuffs", plates.Debuffs?.Time);
         Text("Nameplates", "Temps des buffs", plates.Buffs.Time);
+        Text("Nameplates", "Charges des débuffs", plates.Debuffs?.Stacks);
+        Text("Nameplates", "Charges des buffs", plates.Buffs.Stacks);
         Text("Nameplates", "Nom du sort", plates.Cast);
         Text("Nameplates", "Temps d'incantation", plates.CastTime);
         Text("Nameplates", "Cible du sort", plates.CastTarget);
