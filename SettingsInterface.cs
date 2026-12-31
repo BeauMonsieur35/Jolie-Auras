@@ -126,8 +126,7 @@ public sealed partial class SettingsWindow
     private void DrawGeneralPage()
     {
         Ui.Split();
-        DrawGlobalFont();
-        DrawGlobalInk();
+        DrawGlobalText();
         DrawGlobalTexture();
         DrawGlobalBack();
         Ui.Card("Boutons de la mini-carte");

@@ -17,9 +17,12 @@ public sealed partial class SettingsWindow
     // Ce qui a été remplacé la dernière fois, pour revenir en arrière tant que le jeu tourne.
     private readonly Dictionary<string, List<Action>> undo = new();
 
-    private void DrawGlobalFont()
+    // Un réglage commun : ses parties, celles qui sont cochées, et la valeur à leur mettre.
+    private sealed record Wide(string Label, List<Part> Parts, Dictionary<string, bool> Picks, Func<Part, bool> Start, string Value, string What, string Warning);
+
+    private void DrawGlobalText()
     {
-        Ui.Card("Police des textes", "Met la même police à tous les textes cochés, module par module.");
+        Ui.Card("Textes", "Met la même police et la même couleur à tous les textes cochés, module par module.");
         var parts = FontParts();
         // Au départ : les textes en Expressway, les autres ont une police choisie exprès.
         bool Start(Part part) => !part.Off && part.Get() == Fonts.Expressway;
@@ -31,28 +34,24 @@ public sealed partial class SettingsWindow
                 if (ImGui.Selectable(label, name == wantedFont)) wantedFont = name;
         });
         Ui.EndRow();
-        Sample(new TextLook { Font = wantedFont, Size = 24, Color = Vector4.One, Outline = true, OutlineColor = new Vector4(0, 0, 0, 1) }, ImGui.GetCursorScreenPos().X);
-        if (wantedFont == Fonts.Expressway) ExpresswayFile();
-        Global("police", parts, Config.FontPicks, Start, wantedFont, $"la police {FontLabel(wantedFont)}",
-            "Attention : chaque police a sa largeur et sa hauteur. La taille et la place de certains textes ne correspondront peut-être plus, il faudra alors les reprendre dans leur module.");
-        Ui.EndCard();
-    }
 
-    private void DrawGlobalInk()
-    {
-        Ui.Card("Couleur des textes", "Met la même couleur à tous les textes cochés, module par module. Au départ, seuls les textes blancs sont cochés.");
-        var parts = TextParts(true);
+        // Au départ : seulement les textes blancs.
+        var inks = TextParts(true);
         static bool White(Vector4 v) => MathF.Min(v.X, MathF.Min(v.Y, v.Z)) >= 0.8f;
-        static bool Start(Part part) => !part.Off && White(Tone(part.Get()));
+        static bool Pale(Part part) => !part.Off && White(Tone(part.Get()));
         // Textes encore tout blancs : le blanc cassé est proposé.
-        if (wantedInk == null && (wantedInk = Common(parts, Config.InkPicks, Start, Tone(Ui.Ink))) == Tone(Vector4.One)) wantedInk = Tone(Ui.Ink);
+        if (wantedInk == null && (wantedInk = Common(inks, Config.InkPicks, Pale, Tone(Ui.Ink))) == Tone(Vector4.One)) wantedInk = Tone(Ui.Ink);
         // Un simple choix : rien n'est encore changé dans les réglages.
         var before = touched;
         One("Couleur", Tone(wantedInk), v => wantedInk = Tone(v));
         touched = before;
-        Sample(new TextLook { Font = Fonts.Expressway, Size = 24, Color = Tone(wantedInk), Outline = true, OutlineColor = new Vector4(0, 0, 0, 1) }, ImGui.GetCursorScreenPos().X);
-        Global("encre", parts, Config.InkPicks, Start, wantedInk, "cette couleur",
-            "Attention : tous les textes cochés prennent exactement cette couleur. Un texte coloré exprès, coché à la main, perd la sienne.");
+        Sample(new TextLook { Font = wantedFont, Size = 24, Color = Tone(wantedInk), Outline = true, OutlineColor = new Vector4(0, 0, 0, 1) }, ImGui.GetCursorScreenPos().X);
+        if (wantedFont == Fonts.Expressway) ExpresswayFile();
+        Global("textes",
+            new Wide("Modules : police", parts, Config.FontPicks, Start, wantedFont, $"la police {FontLabel(wantedFont)}",
+                "Police : chacune a sa largeur et sa hauteur. La taille et la place de certains textes ne correspondront peut-être plus, il faudra alors les reprendre dans leur module."),
+            new Wide("Modules : couleur", inks, Config.InkPicks, Pale, wantedInk, "cette couleur",
+                "Couleur : tous les textes cochés prennent exactement celle-ci. Un texte coloré exprès, coché à la main, perd la sienne."));
         Ui.EndCard();
     }
 
@@ -107,29 +106,39 @@ public sealed partial class SettingsWindow
     private static string Common(List<Part> parts, Dictionary<string, bool> picks, Func<Part, bool> start, string none) =>
         parts.Where(p => Picked(p, picks, start)).GroupBy(p => p.Get()).Where(g => none.Length == 0 || g.Key.Length > 0).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? none;
 
-    // Liste à cocher, bouton Appliquer, avertissement et retour en arrière.
-    private void Global(string id, List<Part> parts, Dictionary<string, bool> picks, Func<Part, bool> start, string value, string what, string warning)
+    private void Global(string id, List<Part> parts, Dictionary<string, bool> picks, Func<Part, bool> start, string value, string what, string warning) =>
+        Global(id, new Wide("Modules à changer", parts, picks, start, value, what, warning));
+
+    // Listes à cocher, un seul bouton Appliquer, avertissement et retour en arrière.
+    private void Global(string id, params Wide[] wides)
     {
         ImGui.PushID(id);
-        var chosen = parts.Where(p => Picked(p, picks, start)).ToList();
-        Ui.Row("Modules à changer", "Ouvre un module pour choisir chaque partie. Une partie décochée garde son réglage actuel.");
-        if (Ui.Pill($"{chosen.Count} sur {parts.Count}")) ImGui.OpenPopup("parties");
-        ImGui.PushStyleColor(ImGuiCol.Border, Ui.Gold with { W = 0.7f });
-        var open = ImGui.BeginPopup("parties");
-        ImGui.PopStyleColor();
-        if (open)
+        var changes = new List<(Wide Wide, List<Part> Parts)>();
+        foreach (var wide in wides)
         {
-            var kept = Ui.Keep();
-            PartList(parts, picks, start);
-            Ui.Return(kept);
-            ImGui.EndPopup();
+            ImGui.PushID(wide.Label);
+            var chosen = wide.Parts.Where(p => Picked(p, wide.Picks, wide.Start)).ToList();
+            Ui.Row(wide.Label, "Ouvre un module pour choisir chaque partie. Une partie décochée garde son réglage actuel.");
+            if (Ui.Pill($"{chosen.Count} sur {wide.Parts.Count}")) ImGui.OpenPopup("parties");
+            ImGui.PushStyleColor(ImGuiCol.Border, Ui.Gold with { W = 0.7f });
+            var list = ImGui.BeginPopup("parties");
+            ImGui.PopStyleColor();
+            if (list)
+            {
+                var kept = Ui.Keep();
+                PartList(wide.Parts, wide.Picks, wide.Start);
+                Ui.Return(kept);
+                ImGui.EndPopup();
+            }
+
+            Ui.EndRow();
+            ImGui.PopID();
+            if (chosen.Where(p => p.Get() != wide.Value).ToList() is { Count: > 0 } some) changes.Add((wide, some));
         }
 
-        Ui.EndRow();
-
-        var changes = chosen.Where(p => p.Get() != value).ToList();
-        Ui.Row(changes.Count == 0 ? "Rien à changer##etat" : $"{changes.Count} à changer##etat");
-        ImGui.BeginDisabled(changes.Count == 0);
+        var count = changes.Sum(c => c.Parts.Count);
+        Ui.Row(count == 0 ? "Rien à changer##etat" : $"{count} à changer##etat");
+        ImGui.BeginDisabled(count == 0);
         if (Ui.PlaceButton("Appliquer")) ImGui.OpenPopup("confirmer");
         ImGui.EndDisabled();
         if (undo.TryGetValue(id, out var steps) && Ui.PlaceButton("Revenir en arrière"))
@@ -140,23 +149,28 @@ public sealed partial class SettingsWindow
         }
 
         ImGui.PushStyleColor(ImGuiCol.Border, Ui.Gold with { W = 0.7f });
-        open = ImGui.BeginPopup("confirmer");
+        var open = ImGui.BeginPopup("confirmer");
         ImGui.PopStyleColor();
         if (open)
         {
-            var em = ImGui.GetFontSize();
-            ImGui.PushTextWrapPos(em * 24);
-            ImGui.TextUnformatted($"Mettre {what} dans {changes.Count} partie{(changes.Count > 1 ? "s" : string.Empty)} de {changes.Select(p => p.Module).Distinct().Count()} module(s) ?");
+            ImGui.PushTextWrapPos(ImGui.GetFontSize() * 24);
+            foreach (var (wide, some) in changes)
+                ImGui.TextUnformatted($"Mettre {wide.What} dans {some.Count} partie{(some.Count > 1 ? "s" : string.Empty)} de {some.Select(p => p.Module).Distinct().Count()} module(s) ?");
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.6f, 0.3f, 1));
-            ImGui.TextUnformatted(warning);
+            foreach (var (wide, _) in changes) ImGui.TextUnformatted(wide.Warning);
             ImGui.PopStyleColor();
             ImGui.PopTextWrapPos();
             if (Ui.GoldButton("Oui, appliquer"))
             {
-                undo[id] = changes.Select(p => { var old = p.Get(); return (Action)(() => p.Set(old)); }).ToList();
-                foreach (var part in changes) part.Set(value);
-                // Le choix est retenu tel quel pour la prochaine fois.
-                foreach (var part in parts) picks[part.Key] = chosen.Contains(part);
+                undo[id] = changes.SelectMany(c => c.Parts).Select(p => { var old = p.Get(); return (Action)(() => p.Set(old)); }).ToList();
+                foreach (var (wide, some) in changes)
+                {
+                    // Le choix est retenu tel quel pour la prochaine fois : lu avant que les valeurs changent.
+                    var kept = wide.Parts.Select(p => (p.Key, On: Picked(p, wide.Picks, wide.Start))).ToList();
+                    foreach (var part in some) part.Set(wide.Value);
+                    foreach (var (key, on) in kept) wide.Picks[key] = on;
+                }
+
                 touched = true;
                 ImGui.CloseCurrentPopup();
             }
