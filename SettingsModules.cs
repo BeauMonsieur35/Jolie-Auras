@@ -655,7 +655,8 @@ public sealed partial class SettingsWindow
                 Num("Zone aléatoire", Config.FlyRandom, 0, 120, v => Config.FlyRandom = v, "0 : toujours au même endroit.");
                 Ui.EndCard();
                 Ui.Card("Animation");
-                Num("Délai", Config.FlyDelay, 0, 20, v => Config.FlyDelay = v, "Avant d'afficher le chiffre, en dixièmes de seconde.");
+                Tog("Au moment de l'impact", Config.FlyOnImpact, v => Config.FlyOnImpact = v, "Le chiffre apparaît quand l'animation touche la cible, en même temps que celui du jeu. Éteint : après le délai choisi dessous.");
+                Num("Délai", Config.FlyDelay, 0, 20, v => Config.FlyDelay = v, "En dixièmes de seconde, après l'envoi de l'action. Sert quand « Au moment de l'impact » est éteint, et aux dégâts et soins sur la durée.");
                 Num("Durée", Config.FlyDuration, 3, 40, v => Config.FlyDuration = v, "En dixièmes de seconde.");
                 Num("Montée", Config.FlyRise, 0, 200, v => Config.FlyRise = v);
                 Ui.EndCard();

@@ -384,6 +384,7 @@ public sealed class Config : IPluginConfiguration
     public bool FlyShort { get; set; }
     public bool FlyMarks { get; set; } = true;
     public bool FlyNames { get; set; }
+    public bool FlyOnImpact { get; set; } = true; // au moment où l'animation touche ; sinon après le délai
     public int FlyDelay { get; set; } = 3;
     public int FlyRandom { get; set; } = 35;
     public int FlyOffsetX { get; set; }

@@ -27,6 +27,8 @@ public sealed class DamageNumbers : IDisposable
         public string Name = "";
         public int Value;
         public bool Pending;
+        public bool Awaits; // coup direct : attend que l'animation touche la cible
+        public bool Landed; // elle a touché
         public bool Heal;
         public bool Tick; // tick de HoT sur un allié
         public bool Shield;
@@ -104,6 +106,57 @@ public sealed class DamageNumbers : IDisposable
         catch (Exception e) { Plugin.Log.Warning(e, "Lecture des textes à l'écran impossible"); }
     }
 
+    // Le jeu envoie le résultat d'une action dès son lancement, mais n'écrit son propre texte qu'au moment où l'animation touche la cible.
+    // C'est ce moment qui fait apparaître nos chiffres.
+    private const double LongestFlight = 2.5; // au-delà, le jeu n'écrira rien : le chiffre apparaît quand même
+    private const int MostSilent = 3; // autant d'attentes pour rien à la suite : on revient au délai, jusqu'au prochain texte du jeu
+    private int silent;
+    private readonly List<(uint Target, int Value, DateTime Time)> impacts = new(); // textes arrivés avant notre chiffre
+
+    private bool Waits => Config.FlyOnImpact && screenHook is { IsEnabled: true } && silent < MostSilent;
+
+    // Le jeu écrit un texte sur cette cible. value -2 : raté ou invulnérable.
+    private void OnImpact(uint targetId, int value)
+    {
+        if (!Config.FlyEnabled || value is <= 0 and not -2) return;
+        lock (sync)
+        {
+            var now = DateTime.UtcNow;
+            // Le plus ancien d'abord : deux coups égaux touchent dans l'ordre.
+            if (numbers.Find(n => n.Awaits && !n.Landed && n.TargetId == targetId && n.Value == value) is { } number)
+            {
+                (number.Landed, silent) = (true, 0);
+                return;
+            }
+
+            impacts.RemoveAll(i => (now - i.Time).TotalSeconds > 0.25);
+            impacts.Add((targetId, value, now));
+        }
+    }
+
+    // Certains coups touchent dès leur envoi : leur texte est passé juste avant. À appeler sous le verrou.
+    private Number Awaiting(Number number)
+    {
+        number.Awaits = true;
+        var index = impacts.FindIndex(i => i.Target == number.TargetId && i.Value == number.Value && (number.Created - i.Time).TotalSeconds <= 0.25);
+        if (index < 0) return number;
+        impacts.RemoveAt(index);
+        (number.Landed, silent) = (true, 0);
+        return number;
+    }
+
+    // Le moment d'apparaître est venu.
+    private bool Due(Number n, double delay)
+    {
+        var age = (DateTime.UtcNow - n.Created).TotalSeconds;
+        if (n.HoldUntil > DateTime.UtcNow) return false;
+        if (!n.Awaits || !Waits) return age >= delay;
+        if (n.Landed) return true;
+        if (age < LongestFlight) return false;
+        silent++;
+        return true;
+    }
+
     // Le texte d'une action vient de s'afficher sur toi : l'action.
     public static event Action<uint>? Landed;
 
@@ -130,7 +183,7 @@ public sealed class DamageNumbers : IDisposable
         var target = Plugin.Objects.SearchByEntityId(targetId);
         lock (sync)
         {
-            numbers.Add(new Number
+            numbers.Add(Awaiting(new Number
             {
                 TargetId = targetId,
                 Position = target?.Position ?? Vector3.Zero,
@@ -139,7 +192,7 @@ public sealed class DamageNumbers : IDisposable
                 Pending = true,
                 Created = DateTime.UtcNow,
                 Start = DateTime.UtcNow,
-            });
+            }));
             if (numbers.Count > 60) numbers.RemoveAt(0);
             replacedTexts.Add((text, DateTime.UtcNow));
         }
@@ -152,6 +205,7 @@ public sealed class DamageNumbers : IDisposable
         try
         {
             if (target != null && actionId != 0 && Landed != null && Plugin.Objects.LocalPlayer?.EntityId == target->EntityId) Landed.Invoke(actionId);
+            if (target != null) OnImpact(target->EntityId, (FlyTextKind)logKind is FlyTextKind.Miss or FlyTextKind.NamedMiss or FlyTextKind.Invulnerable ? -2 : value1);
             if (target != null)
                 hide = AllyHot(target->EntityId, (FlyTextKind)logKind, value1, actionKind, actionId);
         }
@@ -265,9 +319,7 @@ public sealed class DamageNumbers : IDisposable
                 return;
             }
 
-            // En attente : il apparaîtra quand le jeu voudra afficher le sien (au moment où l'animation touche).
-
-            numbers.Add(new Number
+            numbers.Add(Awaiting(new Number
             {
                 TargetId = hit.TargetId,
                 Position = target?.Position ?? Vector3.Zero,
@@ -280,9 +332,9 @@ public sealed class DamageNumbers : IDisposable
                 Pending = true,
                 Created = DateTime.UtcNow,
                 Start = DateTime.UtcNow,
-            });
+            }));
             if (numbers.Count > 60) numbers.RemoveAt(0);
-            // Le chiffre du jeu de même valeur sera caché ; le nôtre apparaît après le délai choisi.
+            // Le chiffre du jeu de même valeur sera caché ; le nôtre apparaît au même moment, ou après le délai choisi.
             if (Config.FlyHideGame) replaced.Add(((int)hit.Damage, DateTime.UtcNow));
         }
     }
@@ -406,7 +458,7 @@ public sealed class DamageNumbers : IDisposable
                 return;
             }
 
-            numbers.Add(new Number
+            numbers.Add(Awaiting(new Number
             {
                 TargetId = hit.TargetId,
                 Position = target?.Position ?? Vector3.Zero,
@@ -419,7 +471,7 @@ public sealed class DamageNumbers : IDisposable
                 Pending = true,
                 Created = DateTime.UtcNow,
                 Start = DateTime.UtcNow,
-            });
+            }));
             if (numbers.Count > 60) numbers.RemoveAt(0);
             if (Config.FlyHideGame) replaced.Add(((int)hit.Damage, DateTime.UtcNow));
         }
@@ -752,9 +804,8 @@ public sealed class DamageNumbers : IDisposable
                 numbers.Remove(shield);
             }
 
-            // Le jeu n'a rien affiché (texte caché, hors écran…) : le chiffre apparaît quand même après un court délai.
             var delay = Math.Clamp(Config.FlyDelay, 0, 20) / 10.0;
-            foreach (var n in numbers.Where(n => n.Pending && n.HoldUntil <= DateTime.UtcNow && (DateTime.UtcNow - n.Created).TotalSeconds >= delay).ToList()) Show(n);
+            foreach (var n in numbers.Where(n => n.Pending && Due(n, delay)).ToList()) Show(n);
             numbers.RemoveAll(n => !n.Pending && (DateTime.UtcNow - n.Start).TotalSeconds > life);
             shown = numbers.Where(n => !n.Pending).ToList();
         }
