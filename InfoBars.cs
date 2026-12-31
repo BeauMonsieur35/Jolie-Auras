@@ -46,6 +46,8 @@ public sealed class InfoBar
     public Vector4? ValueColor { get; set; }
     public Vector4 AlertColor { get; set; } = new(0.95f, 0.69f, 0.3f, 1f);
     public bool Details { get; set; } = true;
+    // Un clic sur une case ouvre la fenêtre du jeu correspondante.
+    public bool Clicks { get; set; } = true;
     public bool HideInCombat { get; set; }
 
     public static InfoBar Create() => new() { Slots = new List<string> { "durabilite", "sac", "gils", "heure" } };
@@ -121,6 +123,7 @@ public sealed partial class Overlay
                 continue;
             }
 
+            if (bar.Clicks) ClickInfo(bar, at, size);
             if (!bar.Details || !Config.Tooltips) continue;
             var mouse = ImGui.GetMousePos();
             for (var i = 0; i < bar.Slots.Count; i++)
@@ -131,6 +134,60 @@ public sealed partial class Overlay
                 break;
             }
         }
+    }
+
+    // Fenêtre du jeu ouverte par chaque info : numéro dans le menu principal du jeu, ou action générale (Réparation).
+    private static (uint Menu, uint Action, string Name) InfoMenu(string id) => id switch
+    {
+        "durabilite" => (0, 6, "Réparation"),
+        "sac" => (10, 0, "Inventaire"),
+        "gils" or "poetique" or "tomes" or "tomeslimites" or "sceaux" => (66, 0, "Devises"),
+        "mgp" => (65, 0, "Gold Saucer"),
+        "heure" or "eorzea" => (5, 0, "Calendrier"),
+        "ilvl" or "experience" => (2, 0, "Personnage"),
+        "ips" => (47, 0, "Paramètres graphiques"),
+        "coordonnees" or "zone" or "meteo" => (16, 0, "Carte"),
+        _ => (0, 0, string.Empty),
+    };
+
+    private static unsafe void OpenInfo(string id)
+    {
+        var (menu, action, _) = InfoMenu(id);
+        // Comme un clic dans le menu du jeu : un second clic referme la fenêtre.
+        if (menu != 0)
+        {
+            var ui = FFXIVClientStructs.FFXIV.Client.UI.UIModule.Instance();
+            if (ui != null && ui->IsMainCommandUnlocked(menu)) ui->ExecuteMainCommand(menu);
+        }
+        else if (action != 0)
+        {
+            var actions = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.Instance();
+            if (actions != null) actions->UseAction(FFXIVClientStructs.FFXIV.Client.Game.ActionType.GeneralAction, action);
+        }
+    }
+
+    // Fenêtre invisible posée sur la barre : elle seule prend la souris.
+    private void ClickInfo(InfoBar c, Vector2 at, Vector2 size)
+    {
+        ImGuiHelpers.ForceNextWindowMainViewport();
+        ImGui.SetNextWindowPos(at, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(size, ImGuiCond.Always);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
+        if (ImGui.Begin($"##jolieinfoclic{c.Key}", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoNav))
+            for (var i = 0; i < c.Slots.Count; i++)
+            {
+                if (InfoMenu(c.Slots[i]).Name.Length == 0) continue;
+                var (from, box) = InfoCell(c, i, at, size);
+                ImGui.SetCursorScreenPos(from);
+                if (ImGui.InvisibleButton("##case" + i, Vector2.Max(box, Vector2.One))) OpenInfo(c.Slots[i]);
+                if (!ImGui.IsItemHovered()) continue;
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                ImGui.GetWindowDrawList().AddRectFilled(from, from + box, ImGui.GetColorU32(new Vector4(1, 1, 1, ImGui.IsItemActive() ? 0.05f : 0.12f)));
+            }
+
+        ImGui.End();
+        ImGui.PopStyleVar(2);
     }
 
     // Bords arrondis au pixel : les cases se touchent sans trou.
@@ -205,6 +262,7 @@ public sealed partial class Overlay
     private void InfoCard(InfoBar c, string id, IPlayerCharacter player)
     {
         var lines = InfoLines(id, player);
+        if (c.Clicks && InfoMenu(id) is { Name.Length: > 0 } menu) lines.Add(new("Clic", menu.Name));
         if (lines.Count == 0) return;
         var made = TipSet(false);
         Ui.PushStyle();
@@ -520,6 +578,7 @@ public sealed partial class SettingsWindow
 
         if (c.Slots.Contains("gils") || Ui.Collecting)
             Pick("Écriture des gils", new[] { "12 345 678", "12,3 M", "12 M" }, all.GilShort, v => all.GilShort = v, "k : milliers, M : millions, Md : milliards.\nVaut pour toutes les barres d'info. Le montant exact reste visible au survol.");
+        Tog("Cliquer pour ouvrir", c.Clicks, v => c.Clicks = v, "Un clic sur une case ouvre sa fenêtre du jeu : inventaire, devises, carte, réparation... Quand le plugin est verrouillé.");
         Tog("Détail au survol", c.Details, v => c.Details = v, "Par exemple la durabilité de chaque pièce. Quand le plugin est verrouillé.");
         Ui.EndCard();
         Ui.Card("Alertes", "La valeur change de couleur. Ces deux seuils servent à toutes les barres d'info.");
