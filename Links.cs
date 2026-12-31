@@ -192,6 +192,8 @@ public sealed partial class Overlay
                 return new Piece(Whole((last.Position, new Vector2(Math.Clamp(last.IconSize, 16, 200) * scale))), last.Position, p => last.Position = p);
             case "sortpret" when Config.SpellReady is { Enabled: true } ready:
                 return new Piece(Whole((ReadyPlace(ready), ReadySize(ready))), ReadyPlace(ready), p => ready.Position = p);
+            case AimedId when Config.AimedCasts is { Enabled: true } aimed:
+                return new Piece(Whole((AimedPlace(aimed), AimedSize(aimed))), AimedPlace(aimed), p => aimed.Position = p);
             case ProcAurasId when Config.ProcAuras is { Enabled: true } procs:
                 return new Piece(Whole((ProcPlace(procs) - ProcSize() / 2, ProcSize())), ProcPlace(procs), p => procs.Position = p);
             case "experience" when Config.ExpBar is { Enabled: true, Position: { } spot } exp:
@@ -281,6 +283,7 @@ public sealed partial class Overlay
         if (Config.GcdBar.Enabled) list.Add(("gcdbar", "GCD"));
         if (Config.LastCast.Enabled && Config.LastCast.ShownOn(MyJob)) list.Add(("lastcast", "Dernier sort utilisé"));
         if (Config.SpellReady.Enabled) list.Add(("sortpret", "Sort prêt"));
+        if (Config.AimedCasts.Enabled) list.Add((AimedId, AimedName));
         if (Config.ProcAuras.Enabled) list.Add((ProcAurasId, ProcAurasName));
         if (Config.ExpBar.Enabled) list.Add(("experience", "Barre d'expérience"));
         if (Config.InfoBars.Enabled)

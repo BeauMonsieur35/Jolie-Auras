@@ -64,6 +64,7 @@ public sealed partial class SettingsWindow
         new("Interface", JobPage, NoTabs, _ => DrawJobRoll()),
         // Nouveaux modules : catégorie « Expérimental », à créer ici, tant qu'ils ne sont pas validés.
         new("Expérimental", ProcPage, NoTabs, _ => DrawProcPage(), () => Config.ProcAuras.Enabled, v => Config.ProcAuras.Enabled = v),
+        new("Expérimental", AimedPage, NoTabs, _ => DrawAimedPage(), () => Config.AimedCasts.Enabled, v => Config.AimedCasts.Enabled = v),
         new("Réglages", ComfortPage, NoTabs, _ => DrawComfortPage(), Within: GeneralPage),
         new("Réglages", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v, GeneralPage),
         new("Réglages", "Masquer l'interface", NoTabs, _ => DrawGameBarsPage(), Within: GeneralPage),
@@ -652,14 +653,17 @@ public sealed partial class SettingsWindow
     }
 
     // Nombre de charges d'un effet, écrit à la place de celui du jeu. Sa taille suit les icônes tant qu'on ne la change pas.
-    private void StacksRow(bool on, Action<bool> set, CdText text, Align align, Action<Align> setAlign, int icon)
+    private void StacksRow(bool on, Action<bool> set, CdText text, Align align, Action<Align> setAlign, int icon) =>
+        AutoRow("Charges", on, set, text, align, setAlign, Overlay.StackPoints(new CdText(), icon), Ui.Ink, Align.End, "Nombre de charges d'un effet qui s'empile, écrit à la place de celui du jeu.");
+
+    // Texte dont la taille est calculée (« auto ») tant qu'on ne la change pas.
+    private void AutoRow(string label, bool on, Action<bool> set, CdText text, Align align, Action<Align> setAlign, int auto, Vector4 color, Align side, string help, Action? more = null)
     {
         var look = LookOf(text);
-        look.Size = Overlay.StackPoints(text, icon);
-        look.Normal = () => new TextLook { Font = Fonts.Expressway, Size = Overlay.StackPoints(new CdText(), icon), Color = Ui.Ink, Outline = true, OutlineColor = new Vector4(0, 0, 0, 1), OutlineWidth = 1, Align = Align.End };
-        if (!TextRow("Charges", on, set, look, "Nombre de charges d'un effet qui s'empile, écrit à la place de celui du jeu.", align, setAlign)) return;
-        var points = look.Size == Overlay.StackPoints(new CdText(), icon) ? 0 : look.Size;
+        if (text.Points <= 0) look.Size = auto;
+        look.Normal = () => new TextLook { Font = Fonts.Expressway, Size = auto, Color = color, Outline = true, OutlineColor = new Vector4(0, 0, 0, 1), OutlineWidth = 1, Align = side };
+        if (!TextRow(label, on, set, look, help, align, setAlign, more)) return;
         Keep(text, look);
-        text.Points = points;
+        if (look.Size == auto) text.Points = 0;
     }
 }

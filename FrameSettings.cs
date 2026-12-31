@@ -255,6 +255,10 @@ public sealed partial class SettingsWindow
         TagText("Nom", c.ShowName, v => c.ShowName = v, TextTags.Names, c.NameShown, v => c.NameTag = v, c.Name, c.NameAlign, v => c.NameAlign = v);
         TagText("Points de vie", c.ShowHealth, v => c.ShowHealth = v, TextTags.Life, c.HealthShown, v => c.HealthTag = v, c.Health, c.HealthAlign, v => c.HealthAlign = v);
         TagText("Mana", c.ShowManaText, v => c.ShowManaText = v, TextTags.Mana, c.ManaTag ?? "[mana]", v => c.ManaTag = v, c.ManaText, c.ManaAlign, v => c.ManaAlign = v, "Sur la barre de mana.");
+        if (c is not EnemyListConfig)
+            AutoRow("Invulnérable", c.ShowSafe, v => c.ShowSafe = v, c.Safe, c.SafeAlign, v => c.SafeAlign = v, Overlay.SafePoints(new CdText(), c.Height), Overlay.SafeGold, Align.Center,
+                "INVULNÉRABLE et le temps qui reste, sur la vie d'un tank protégé par Invincible, Holmgang, Mort-vivant ou Bolide.",
+                () => Tog("Bordure de la même couleur", c.SafeBorder, v => c.SafeBorder = v));
         if (c is AllianceFrameConfig team)
             TagText("Nom de l'équipe", team.ShowTitle, v => team.ShowTitle = v, new[] { ("Alliance A", "Alliance [lettre]"), ("A", "[lettre]") }, team.TitleTag, v => team.TitleTag = v, team.Title, team.TitleAlign, v => team.TitleAlign = v, "Au-dessus de l'équipe. [lettre] : A, B ou C.");
         Ui.EndCard();

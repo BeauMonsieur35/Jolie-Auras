@@ -7,7 +7,7 @@ public static class Mounts
 {
     public static readonly string[] Modules =
     {
-        "Icônes", "Jauges de job", "Incantation", "GCD", "Sort prêt", "Dernier sort utilisé", "Potion de combat", "Auras de proc",
+        "Icônes", "Jauges de job", "Incantation", "GCD", "Sort prêt", "Dernier sort utilisé", "Potion de combat", "Auras de proc", Overlay.AimedName,
         "Joueur", "Groupe", "Alliances", "Cible", "Cible de la cible", "Focalisation", "Liste d'inimitié", "Buffs et débuffs", "Cooldown tracker",
         "Curseur", "Nameplates", "Noms", "Barre d'expérience", "Barres d'info", "ALÉA de la zone", "Journal", "Surbrillance joueur",
     };

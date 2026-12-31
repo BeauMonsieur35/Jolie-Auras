@@ -92,9 +92,18 @@ public sealed partial class Overlay
 
         if (Config.SpellReady is { Enabled: true, ShowText: true }) Warm(Config.SpellReady.Style, ReadyPoints(Config.SpellReady));
         if (Config.LastCast is { Enabled: true, ShowName: true }) Warm(Config.LastCast.Name);
+        if (Config.AimedCasts is { Enabled: true } aimed)
+        {
+            if (aimed.ShowTime) Warm(aimed.Time, (int)MathF.Round(StackPoints(aimed.Time, aimed.IconSize) * (aimed.Time.Points > 0 ? 1 : ImGuiHelpers.GlobalScale)));
+            if (aimed.ShowName) Warm(aimed.Name);
+            if (aimed.ShowFoe) Warm(aimed.Foe);
+        }
+
         if (Config.ProcAuras.Enabled)
             foreach (var aura in Config.ProcAuras.Items)
                 if (aura is { Enabled: true, ShowTime: true }) Warm(aura.Time);
+        foreach (var frame in new UnitFrameConfig[] { Config.PlayerFrame, Config.TargetFrame, Config.PartyFrames })
+            if (frame is { Enabled: true, ShowSafe: true }) Warm(frame.Safe, SafePoints(frame.Safe, frame.Height));
         foreach (var cast in new TimerBarConfig[] { Config.CastBar, Config.TargetCast })
         {
             if (!cast.Enabled) continue;
@@ -225,6 +234,7 @@ public sealed partial class Overlay
         DrawTextLayer();
         DrawLastCast(player, covers, Away("Dernier sort utilisé"));
         DrawSpellReady(player, covers, Away("Sort prêt"));
+        if (!Away(AimedName)) DrawAimed(player, covers);
         if (!Away("Incantation"))
         {
             DrawCastBar(player, covers);
@@ -1649,12 +1659,14 @@ public sealed partial class Overlay
         PlateBorder(at, at + size, Config.IconBorderWidth * ImGuiHelpers.GlobalScale, Config.IconBorderColor with { W = Config.IconBorderColor.W * alpha });
 
     // Balayage en horloge : la partie sombre est ce qu'il reste à attendre.
-    private static void DrawSweep(Vector2 at, Vector2 size, float progress)
+    // « passed » : assombrit ce qui est déjà passé, au lieu de ce qui reste.
+    private static void DrawSweep(Vector2 at, Vector2 size, float progress, bool passed = false)
     {
         var draw = ImGui.GetWindowDrawList();
         var center = at + size / 2;
         var color = ImGui.GetColorU32(new Vector4(0, 0, 0, 0.65f));
-        var start = progress * MathF.Tau;
+        var edge = progress * MathF.Tau;
+        var (start, stop) = passed ? (0, edge) : (edge, MathF.Tau);
 
         // Angle 0 en haut, sens horaire ; point correspondant sur le bord du carré.
         Vector2 Edge(float angle)
@@ -1670,7 +1682,7 @@ public sealed partial class Overlay
         for (var half = 0; half < 2; half++)
         {
             var from = MathF.Max(start, half * MathF.PI);
-            var to = (half + 1) * MathF.PI;
+            var to = MathF.Min(stop, (half + 1) * MathF.PI);
             if (from >= to) continue;
 
             draw.PathLineTo(center);
@@ -1685,7 +1697,7 @@ public sealed partial class Overlay
             draw.PathFillConvex(color);
         }
 
-        draw.AddLine(center, Edge(start), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.7f)), 1.5f);
+        draw.AddLine(center, Edge(edge), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.7f)), 1.5f);
     }
 
     public static readonly Vector2[] Around = { new(-1, 0), new(1, 0), new(0, -1), new(0, 1), new(-1, -1), new(1, -1), new(-1, 1), new(1, 1) };

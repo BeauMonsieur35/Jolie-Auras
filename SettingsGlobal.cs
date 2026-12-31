@@ -302,12 +302,16 @@ public sealed partial class SettingsWindow
 
         Text("Sort prêt", "Texte", c.SpellReady.Style);
         Text("Dernier sort", "Nom", c.LastCast.Name);
+        Text(AimedPage, "Temps", c.AimedCasts.Time);
+        Text(AimedPage, "Nom du sort", c.AimedCasts.Name);
+        Text(AimedPage, "Nom de l'ennemi", c.AimedCasts.Foe);
         for (var i = 0; i < c.ProcAuras.Items.Count; i++) Text(ProcPage, $"{i + 1}. {ProcName(c.ProcAuras.Items[i])} : temps", c.ProcAuras.Items[i].Time);
         foreach (var (name, frame) in AllFrames())
         {
             Text(name, "Nom", frame.Name);
             Text(name, "Vie", frame.Health);
             Text(name, "Mana", frame.ManaText);
+            if (frame is not EnemyListConfig) Text(name, "Invulnérable", frame.Safe);
             Text(name, "Temps des buffs", frame.Buffs.Time);
             Text(name, "Temps des débuffs", frame.Debuffs.Time);
             Text(name, "Charges des buffs", frame.Buffs.Stacks);

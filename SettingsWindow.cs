@@ -99,6 +99,7 @@ public sealed partial class SettingsWindow
             "lastcast" => (ReadyPage, 1),
             "sortpret" => (ReadyPage, 0),
             Overlay.ProcAurasId => (ProcPage, -1),
+            Overlay.AimedId => (AimedPage, -1),
             "potion" => ("Potion de combat", -1),
             "cooldowns" => ("Cooldown tracker", -1),
             "inimitie" => ("Liste d'inimitié", -1),

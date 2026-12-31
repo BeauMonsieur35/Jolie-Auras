@@ -31,22 +31,24 @@ public static class Mechanics
         return sure.TryGetValue(action, out var kind) ? kind : null;
     }
 
-    public static Mechanic Of(TimelineEntry entry)
+    public static Mechanic Of(TimelineEntry entry) => Of(entry.Ids);
+
+    public static Mechanic Of(params uint[] ids)
     {
         if (!read) { read = true; Read(); }
-        foreach (var id in entry.Ids) if (sure.TryGetValue(id, out var kind)) return kind;
+        foreach (var id in ids) if (sure.TryGetValue(id, out var kind)) return kind;
         if (Learner is { } learner)
         {
             // Quelque chose de nouveau a été appris : on regarde de nouveau.
             if (learner.Version != version) { learned.Clear(); version = learner.Version; }
-            foreach (var id in entry.Ids)
+            foreach (var id in ids)
             {
                 if (!learned.TryGetValue(id, out var kind)) learned[id] = kind = Learned(learner, id);
                 if (kind != null) return kind.Value;
             }
         }
 
-        foreach (var id in entry.Ids) if (guessed.TryGetValue(id, out var kind)) return Learner?.Denies(id, kind) == true ? Mechanic.Other : kind;
+        foreach (var id in ids) if (guessed.TryGetValue(id, out var kind)) return Learner?.Denies(id, kind) == true ? Mechanic.Other : kind;
         return Mechanic.Other;
     }
 
@@ -85,16 +87,16 @@ public sealed partial class Overlay
     private static Vector2 FallSize(BossBarConfig c) => new Vector2(c.IconSize + 14, c.FallHeight) * ImGuiHelpers.GlobalScale;
 
     // Icône du type de mécanique, dans le style choisi : la même en chute et en barres.
-    private static void BossIcon(BossBarConfig c, Mechanic kind, Vector2 min, Vector2 max, float corner)
+    private static void BossIcon(MechanicStyle style, Vector4 plain, Mechanic kind, Vector2 min, Vector2 max, float corner)
     {
         IDalamudTextureWrap? icons = null;
         try { icons = Plugin.Textures.GetFromManifestResource(typeof(Overlay).Assembly, "JolieAuras.TexturesCartes.mecaniques.png").GetWrapOrDefault(); }
         catch { /* sans images : des carrés unis */ }
 
         var draw = ImGui.GetWindowDrawList();
-        float tile = (int)kind, tiles = Enum.GetValues<Mechanic>().Length, row = (int)c.IconStyle, looks = Enum.GetValues<MechanicStyle>().Length;
+        float tile = (int)kind, tiles = Enum.GetValues<Mechanic>().Length, row = (int)style, looks = Enum.GetValues<MechanicStyle>().Length;
         if (icons != null) draw.AddImageRounded(icons.Handle, min, max, new Vector2((tile + 0.005f) / tiles, (row + 0.005f) / looks), new Vector2((tile + 0.995f) / tiles, (row + 0.995f) / looks), ImGui.GetColorU32(Vector4.One), corner);
-        else draw.AddRectFilled(min, max, ImGui.GetColorU32(c.Color), corner);
+        else draw.AddRectFilled(min, max, ImGui.GetColorU32(plain), corner);
     }
 
     // Colonne où les icônes descendent : arrivées sur la ligne du bas, le sort part.
@@ -130,7 +132,7 @@ public sealed partial class Overlay
                 var max = min + new Vector2(icon, icon);
                 if (left <= c.Soon) draw.AddRectFilled(min - new Vector2(4 * scale), max + new Vector2(4 * scale), ImGui.GetColorU32(c.SoonColor), 7 * scale);
                 draw.AddRectFilled(min - Vector2.One, max + Vector2.One, ImGui.GetColorU32(new Vector4(0, 0, 0, 1)), 5 * scale);
-                BossIcon(c, kind, min, max, 4 * scale);
+                BossIcon(c.IconStyle, c.Color, kind, min, max, 4 * scale);
 
                 // Celui de gauche a son nom à gauche, celui de droite à droite ; au milieu, pas la place.
                 var leftward = count == 1 ? c.NamesLeft : place == 0;

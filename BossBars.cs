@@ -260,7 +260,7 @@ public sealed partial class Overlay
                 {
                     // Prise dans la largeur : la barre garde sa taille et sa place.
                     var side = min + new Vector2(size.Y);
-                    BossIcon(c, kind, min, side, 0);
+                    BossIcon(c.IconStyle, c.Color, kind, min, side, 0);
                     if (c.Border) PlateBorder(min, side, c.BorderWidth * scale, c.BorderColor);
                     min.X = side.X + MathF.Round(2 * scale);
                 }
