@@ -12,7 +12,7 @@ public enum ButtonLook { Icon, Both, Name }
 // Les boutons de la mini-carte, en cases d'une barre d'info. Ceux de Jolie-Miroir passent par ses commandes.
 public sealed partial class Overlay
 {
-    internal readonly record struct InfoButton(string Id, string Name, bool Mirror, string Click, string RightClick = "");
+    internal readonly record struct InfoButton(string Id, string Name, bool Mirror, string Click, string RightClick = "", uint Menu = 0, uint Icon = 0);
 
     private const string MirrorCommand = "/miroir";
 
@@ -21,10 +21,29 @@ public sealed partial class Overlay
         new("b:reglages", "Réglages", false, "Ouvrir ou fermer les réglages"),
         new("b:journal", "Journal", false, "Afficher ou cacher le journal"),
         new("b:jobs", "Jobs", false, "Ouvrir ou fermer le panneau des jobs"),
-        new("b:perso", "Personnage", false, "Ouvrir ou fermer la fiche de personnage du jeu"),
         new("b:miroir", "Miroir", true, "Ouvrir ou fermer Jolie-Miroir"),
         new("b:skins", "Skins", true, "Ouvrir ou fermer le panneau des skins", "Retirer le skin porté"),
         new("b:surprise", "Surprise", true, "Un look au hasard, tout de suite", "Choisir ce qui est mélangé"),
+        // Menus du jeu : leur numéro dans son menu principal, et leur icône.
+        new("b:menu1", "Dégainer/Rengainer", false, "Dégainer ou rengainer ton arme", Menu: 1, Icon: 16),
+        new("b:menu3", "Actions et traits", false, "Ouvrir ou fermer ce menu du jeu", Menu: 3, Icon: 4),
+        new("b:menu93", "Carte de personnage", false, "Ouvrir ou fermer ce menu du jeu", Menu: 93, Icon: 90),
+        new("b:menu92", "Portraits", false, "Ouvrir ou fermer ce menu du jeu", Menu: 92, Icon: 88),
+        new("b:menu66", "Devises", false, "Ouvrir ou fermer ce menu du jeu", Menu: 66, Icon: 63),
+        new("b:perso", "Personnage", false, "Ouvrir ou fermer ce menu du jeu", Menu: 2, Icon: 1),
+        new("b:menu25", "Arsenal", false, "Ouvrir ou fermer ce menu du jeu", Menu: 25, Icon: 32),
+        new("b:menu10", "Inventaire", false, "Ouvrir ou fermer ce menu du jeu", Menu: 10, Icon: 2),
+        new("b:menu77", "Sacoche chocobo", false, "Ouvrir ou fermer ce menu du jeu", Menu: 77, Icon: 74),
+        new("b:menu42", "Compagnon", false, "Ouvrir ou fermer ce menu du jeu", Menu: 42, Icon: 49),
+        new("b:menu61", "Montures", false, "Ouvrir ou fermer ce menu du jeu", Menu: 61, Icon: 58),
+        new("b:menu62", "Mascottes", false, "Ouvrir ou fermer ce menu du jeu", Menu: 62, Icon: 59),
+        new("b:menu95", "Accessoires de visage", false, "Ouvrir ou fermer ce menu du jeu", Menu: 95, Icon: 92),
+        new("b:menu89", "Accessoires de mode", false, "Ouvrir ou fermer ce menu du jeu", Menu: 89, Icon: 86),
+        new("b:menu81", "Grimoire de magie bleue", false, "Ouvrir ou fermer ce menu du jeu", Menu: 81, Icon: 78),
+        new("b:menu100", "Bestiaire de dresseur", false, "Ouvrir ou fermer ce menu du jeu", Menu: 100, Icon: 96),
+        new("b:menu56", "Profil JcJ", false, "Ouvrir ou fermer ce menu du jeu", Menu: 56, Icon: 53),
+        new("b:menu65", "Gold Saucer", false, "Ouvrir ou fermer ce menu du jeu", Menu: 65, Icon: 62),
+        new("b:menu6", "Hauts faits", false, "Ouvrir ou fermer ce menu du jeu", Menu: 6, Icon: 6),
     };
 
     internal static bool IsButton(string id) => id.StartsWith("b:");
@@ -118,6 +137,14 @@ public sealed partial class Overlay
         var pad = new Vector2(MathF.Round(side * 0.14f));
         var (min, max) = (at + pad, at + new Vector2(side) - pad);
         var (grow, white) = (max - min, ImGui.GetColorU32(Vector4.One));
+        if (InfoButtons.FirstOrDefault(b => b.Id == id) is { Icon: not 0 } menu)
+        {
+            // Pas encore débloqué : pâle, comme dans le menu du jeu.
+            var tint = ImGui.GetColorU32(new Vector4(1, 1, 1, MenuOpen(menu.Menu) ? 1 : 0.4f));
+            draw.AddImageRounded(Plugin.Textures.GetFromGameIcon(new GameIconLookup(menu.Icon)).GetWrapOrEmpty().Handle, min - grow * 0.1f, max + grow * 0.1f, Vector2.Zero, Vector2.One, tint, 3 * ImGuiHelpers.GlobalScale);
+            return;
+        }
+
         switch (id)
         {
             case "b:reglages":
@@ -126,13 +153,6 @@ public sealed partial class Overlay
             case "b:jobs":
                 var job = Plugin.Textures.GetFromGameIcon(new GameIconLookup(62100 + player.ClassJob.RowId)).GetWrapOrEmpty();
                 draw.AddImage(job.Handle, min - grow * 0.2f, max + grow * 0.2f, Vector2.Zero, Vector2.One, white);
-                break;
-            case "b:perso":
-                // Une tête et des épaules, sur la même teinte que le journal.
-                var skin = ImGui.GetColorU32(Ui.Ink);
-                var middle = min.X + grow.X / 2;
-                draw.AddCircleFilled(new Vector2(middle, min.Y + grow.Y * 0.29f), grow.X * 0.21f, skin, 32);
-                draw.AddRectFilled(new Vector2(middle - grow.X * 0.38f, min.Y + grow.Y * 0.57f), new Vector2(middle + grow.X * 0.38f, max.Y - grow.Y * 0.04f), skin, grow.X * 0.3f, ImDrawFlags.RoundCornersTop);
                 break;
             case "b:journal":
                 var ink = ImGui.GetColorU32(Ui.Ink with { W = Config.MeterHidden ? 0.4f : 1 });
@@ -152,6 +172,12 @@ public sealed partial class Overlay
 
     private void PressButton(string id, bool right)
     {
+        if (InfoButtons.FirstOrDefault(b => b.Id == id) is { Menu: not 0 } menu)
+        {
+            if (!right) OpenMenu(menu.Menu);
+            return;
+        }
+
         switch (id)
         {
             case "b:reglages" when !right: plugin.Settings.IsOpen = !plugin.Settings.IsOpen; break;
@@ -160,7 +186,6 @@ public sealed partial class Overlay
                 plugin.Save();
                 break;
             case "b:jobs" when !right: plugin.ToggleJobPanel(); break;
-            case "b:perso" when !right: OpenInfo("ilvl"); break;
             case "b:miroir" when !right: Plugin.Commands.ProcessCommand(MirrorCommand); break;
             case "b:skins": Plugin.Commands.ProcessCommand(MirrorCommand + (right ? " retirer" : " skins")); break;
             case "b:surprise": Plugin.Commands.ProcessCommand(MirrorCommand + (right ? " melange" : " surprise")); break;
@@ -171,6 +196,7 @@ public sealed partial class Overlay
     {
         var button = InfoButtons.First(b => b.Id == id);
         var lines = new List<InfoLine> { new("Clic", button.Click) };
+        if (button.Menu != 0 && !MenuOpen(button.Menu)) lines.Add(new("Pas encore débloqué", string.Empty));
         if (button.RightClick.Length > 0) lines.Add(new("Clic droit", button.RightClick));
         return lines;
     }

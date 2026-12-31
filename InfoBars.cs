@@ -51,6 +51,9 @@ public sealed class InfoBar
     public bool Clicks { get; set; } = true;
     public bool HideInCombat { get; set; } // seulement hors combat
     public bool CombatOnly { get; set; }
+    // Cachée tant que la souris n'est pas à sa place.
+    public bool HoverOnly { get; set; }
+    [Newtonsoft.Json.JsonIgnore] public float Shown; // 0 à 1 : apparition au survol
     public Align TextAlign { get; set; } = Align.Center;
     public ButtonLook Buttons { get; set; } // cases « bouton » : icône, nom, ou les deux
 
@@ -118,6 +121,16 @@ public sealed partial class Overlay
             if (Config.Locked && Hushed(bar.CombatOnly, bar.HideInCombat)) continue;
             var at = viewport.Pos + new Vector2(Snap(place.X), Snap(place.Y));
             if (covers.Any(o => at.X < o.Max.X && at.X + size.X > o.Min.X && at.Y < o.Max.Y && at.Y + size.Y > o.Min.Y)) continue;
+            if (Config.Locked && bar.HoverOnly)
+            {
+                var pointer = ImGui.GetMousePos();
+                var over = pointer.X >= at.X && pointer.Y >= at.Y && pointer.X < at.X + size.X && pointer.Y < at.Y + size.Y && !UnderWindow();
+                // Vite là, un peu plus lente à partir.
+                bar.Shown = Math.Clamp(bar.Shown + ImGui.GetIO().DeltaTime * (over ? 8 : -3), 0, 1);
+                if (bar.Shown <= 0) continue;
+            }
+            else bar.Shown = 1;
+
             DrawInfoBar(bar, player, at, size);
             if (!Config.Locked)
             {
@@ -156,15 +169,22 @@ public sealed partial class Overlay
         _ => (0, 0, string.Empty),
     };
 
+    private static unsafe bool MenuOpen(uint menu)
+    {
+        var ui = FFXIVClientStructs.FFXIV.Client.UI.UIModule.Instance();
+        return ui != null && ui->IsMainCommandUnlocked(menu);
+    }
+
+    private static unsafe void OpenMenu(uint menu)
+    {
+        if (MenuOpen(menu)) FFXIVClientStructs.FFXIV.Client.UI.UIModule.Instance()->ExecuteMainCommand(menu);
+    }
+
     private static unsafe void OpenInfo(string id)
     {
         var (menu, action, _) = InfoMenu(id);
         // Comme un clic dans le menu du jeu : un second clic referme la fenêtre.
-        if (menu != 0)
-        {
-            var ui = FFXIVClientStructs.FFXIV.Client.UI.UIModule.Instance();
-            if (ui != null && ui->IsMainCommandUnlocked(menu)) ui->ExecuteMainCommand(menu);
-        }
+        if (menu != 0) OpenMenu(menu);
         else if (action != 0)
         {
             var actions = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.Instance();
@@ -215,7 +235,7 @@ public sealed partial class Overlay
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         if (ImGui.Begin($"##jolieinfo{c.Key}", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
-            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(c.Alpha, 10, 100) / 100f);
+            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(c.Alpha, 10, 100) / 100f * c.Shown);
             var draw = ImGui.GetWindowDrawList();
             var pills = c.Style == InfoStyle.Pills;
             if (!pills) PlateFill(c.Texture, at, at + size, 1, c.BackColor);
@@ -670,14 +690,15 @@ public sealed partial class SettingsWindow
         Ui.SecondColumn();
         Ui.Card("Quand l'afficher");
         VisibleRow(c.CombatOnly, c.HideInCombat, (a, b) => (c.CombatOnly, c.HideInCombat) = (a, b));
+        Tog("Au survol seulement", c.HoverOnly, v => c.HoverOnly = v, "La barre reste cachée et apparaît quand la souris passe à sa place. Toujours visible quand le plugin est déverrouillé.");
         Ui.EndCard();
         Ui.Card("Textes");
         TextRow("Texte", null, null, c.Text, c.TextAlign, v => c.TextAlign = v);
         One("Couleur des valeurs", c.ValueColor ?? Ui.Gold, v => c.ValueColor = v);
         Tog("Écrire le nom", c.ShowName, v => c.ShowName = v, "« Durabilité », « Sac »... Sinon la valeur seule.");
         Ui.EndCard();
-        Ui.Card("Infos et boutons", "Choisis ce que montre chaque case, de gauche à droite : une info, ou un bouton de la mini-carte.");
-        Num("Nombre de cases", c.Slots.Count, 1, 16, v =>
+        Ui.Card("Infos et boutons", "Choisis ce que montre chaque case, de gauche à droite : une info, un bouton de la mini-carte ou un menu du jeu.");
+        Num("Nombre de cases", c.Slots.Count, 1, 40, v =>
         {
             while (c.Slots.Count > v) c.Slots.RemoveAt(c.Slots.Count - 1);
             // Case de plus : la première info pas encore montrée.
@@ -696,7 +717,9 @@ public sealed partial class SettingsWindow
                 ImGui.TextColored(Ui.Gold, "Infos");
                 foreach (var (id, name) in Overlay.Infos) Choice(id, name);
                 ImGui.TextColored(Ui.Gold, "Boutons");
-                foreach (var b in Overlay.InfoButtons.Where(b => !b.Mirror && plugin.Display.ButtonHere(b))) Choice(b.Id, b.Name);
+                foreach (var b in Overlay.InfoButtons.Where(b => !b.Mirror && b.Menu == 0 && plugin.Display.ButtonHere(b))) Choice(b.Id, b.Name);
+                ImGui.TextColored(Ui.Gold, "Menus du jeu");
+                foreach (var b in Overlay.InfoButtons.Where(b => b.Menu != 0)) Choice(b.Id, b.Name);
                 if (!Overlay.MirrorHere) return;
                 ImGui.TextColored(Ui.Gold, "Jolie-Miroir");
                 foreach (var b in Overlay.InfoButtons.Where(b => b.Mirror)) Choice(b.Id, b.Name);
