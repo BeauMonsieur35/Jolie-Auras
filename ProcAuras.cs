@@ -485,7 +485,9 @@ public sealed partial class SettingsWindow
             : plugin.Data.SearchOwnStatuses(Kind.Buff, wanted, job).Concat(wanted.Length > 1 ? plugin.Data.SearchStatuses(Kind.Buff, wanted, job, true) : Array.Empty<SearchResult>());
         foreach (var result in found.DistinctBy(r => r.Id).ToList())
         {
-            ImGui.Image(Plugin.Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(result.IconId)).GetWrapOrEmpty().Handle, new Vector2(ImGui.GetTextLineHeight()));
+            var picture = Plugin.Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(result.IconId)).GetWrapOrEmpty();
+            var (low, high) = Ui.Cut(picture);
+            ImGui.Image(picture.Handle, new Vector2(ImGui.GetTextLineHeight()), low, high);
             ImGui.SameLine();
             if (!ImGui.Selectable($"{result.Name}##{result.Id}", result.Id == c.Id)) continue;
             c.Id = result.Id;

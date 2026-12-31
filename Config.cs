@@ -59,6 +59,11 @@ public sealed class Entry
     public bool HighlightProcs { get; set; } = true;
     public int HighlightSpeed { get; set; } = 40;
     public bool GlowTracked { get; set; }
+    // Icône d'un effet : surbrillance tant qu'il est présent.
+    public bool GlowActive { get; set; }
+    public Vector4 GlowActiveColor { get; set; } = Vector4.One;
+    // Icône d'un buff : il n'est pas montré une deuxième fois dans « Mes buffs ». Rien n'est ajouté à la liste des effets cachés : sans l'icône, il revient.
+    public bool HideInBuffs { get; set; } = true;
     // Suivi d'un effet : l'icône de l'effet remplace celle de l'action tant qu'il est actif, et la surbrillance s'allume quand il est absent (action prête ; sur la cible : seulement avec une cible).
     public bool TrackShowIcon { get; set; }
     // Pendant l effet suivi, l icône affiche un balayage de recharge qui suit sa durée (au lieu du GCD).
@@ -175,7 +180,7 @@ public sealed class Group
                 DelvAnchor = g.DelvAnchor,
                 DelvSide = g.DelvSide,
                 DelvOffset = g.DelvOffset,
-                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, HideLocked = e.HideLocked, FollowCombo = e.FollowCombo, SecondCombo = e.SecondCombo, NoAuto = e.NoAuto, ComboDim = e.ComboDim, AutoPaint = e.AutoPaint, SnakeDown = e.SnakeDown, SmartDance = e.SmartDance, KeyMode = e.KeyMode, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor, CustomText = e.CustomText, CustomTextPlace = e.CustomTextPlace, CustomTextFont = e.CustomTextFont, CustomTextColor = e.CustomTextColor, CustomTextOutline = e.CustomTextOutline, CustomTextOutlineColor = e.CustomTextOutlineColor, CustomTextOutlineWidth = e.CustomTextOutlineWidth, CustomTextSize = e.CustomTextSize, CustomTextX = e.CustomTextX, CustomTextY = e.CustomTextY, StylishDraw = e.StylishDraw, TrackSweep = e.TrackSweep, ExtraTracks = e.ExtraTracks.Select(t => new TrackedEffect { Id = t.Id, OnTarget = t.OnTarget }).ToList(), TrackShowIcon = e.TrackShowIcon, GlowWhenMissing = e.GlowWhenMissing, GlowMissingColor = e.GlowMissingColor, CostMode = e.CostMode, Rules = e.Rules.Select(r => r.Clone()).ToList(), RulesVersion = e.RulesVersion }).ToList(),
+                Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, HideLocked = e.HideLocked, FollowCombo = e.FollowCombo, SecondCombo = e.SecondCombo, NoAuto = e.NoAuto, ComboDim = e.ComboDim, AutoPaint = e.AutoPaint, SnakeDown = e.SnakeDown, SmartDance = e.SmartDance, KeyMode = e.KeyMode, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, GlowActive = e.GlowActive, GlowActiveColor = e.GlowActiveColor, HideInBuffs = e.HideInBuffs, TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor, CustomText = e.CustomText, CustomTextPlace = e.CustomTextPlace, CustomTextFont = e.CustomTextFont, CustomTextColor = e.CustomTextColor, CustomTextOutline = e.CustomTextOutline, CustomTextOutlineColor = e.CustomTextOutlineColor, CustomTextOutlineWidth = e.CustomTextOutlineWidth, CustomTextSize = e.CustomTextSize, CustomTextX = e.CustomTextX, CustomTextY = e.CustomTextY, StylishDraw = e.StylishDraw, TrackSweep = e.TrackSweep, ExtraTracks = e.ExtraTracks.Select(t => new TrackedEffect { Id = t.Id, OnTarget = t.OnTarget }).ToList(), TrackShowIcon = e.TrackShowIcon, GlowWhenMissing = e.GlowWhenMissing, GlowMissingColor = e.GlowMissingColor, CostMode = e.CostMode, Rules = e.Rules.Select(r => r.Clone()).ToList(), RulesVersion = e.RulesVersion }).ToList(),
             };
             map[g.Key] = copy.Key;
             result.Add(copy);
@@ -309,6 +314,8 @@ public sealed class Config : IPluginConfiguration
     public CastBarConfig CastBar { get; set; } = new();
     public TargetCastConfig TargetCast { get; set; } = new();
     public GcdBarConfig GcdBar { get; set; } = new();
+    // Barres d'incantation et de GCD déjà passées du bord des icônes au point de fixation.
+    public bool TimersOnPoint { get; set; }
     public NameplateConfig Nameplates { get; set; } = new();
     // Cadres du joueur, de groupe, de cible, de cible de la cible et de focalisation.
     public UnitFrameConfig PlayerFrame { get; set; } = UnitFrameConfig.ForPlayer();

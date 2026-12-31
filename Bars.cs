@@ -744,7 +744,8 @@ public sealed class BarsOverlay
                 if (iconId != 0)
                 {
                     var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
-                    draw.AddImage(texture.Handle, origin, origin + new Vector2(height), new Vector2(0.04f), new Vector2(0.96f), ImGui.GetColorU32(Vector4.One));
+                    var (low, high) = texture.Height > texture.Width * 1.1f ? Ui.Cut(texture) : (new Vector2(0.04f), new Vector2(0.96f));
+                    draw.AddImage(texture.Handle, origin, origin + new Vector2(height), low, high, ImGui.GetColorU32(Vector4.One));
                 }
                 else
                 {

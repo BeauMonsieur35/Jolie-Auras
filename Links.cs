@@ -14,6 +14,8 @@ public sealed class Link
     public int Shift { get; set; }
     // À côté des icônes du job : décalage compté depuis le haut des icônes (faux : ancien calcul, à convertir).
     public bool FromTop { get; set; }
+    // Attaché au point de fixation : l'écart se compte depuis le point lui-même, pas depuis le bord des icônes. Même place sur tous les jobs.
+    public bool Same { get; set; }
 }
 
 public sealed partial class Overlay
@@ -135,6 +137,44 @@ public sealed partial class Overlay
     // sinon un job avec une rangée de plus ferait descendre les cadres.
     private static (Vector2 Pos, Vector2 Size) Edge(Link link, (Vector2 Pos, Vector2 Size) to) =>
         link.To == JobIcons && (link.Side is Side.Left or Side.Right) ? (to.Pos, to.Size with { Y = 0 }) : to;
+
+    // La boîte d'où se compte l'écart : celle de l'élément suivi, ou le point de fixation seul.
+    private (Vector2 Pos, Vector2 Size) BaseOf(Link link, Piece to) =>
+        link is { Same: true, To: JobIcons } && plugin.Profile.Anchor is { } anchor ? (anchor.Point, Vector2.Zero) : to.Box;
+
+    // Même place sur tous les jobs, ou de nouveau contre les icônes de chacun. Rien ne bouge sur le job en cours.
+    internal void KeepSame(string id, bool same)
+    {
+        if (Config.Links?.GetValueOrDefault(id) is not { To: JobIcons } link || PieceOf(id) is not { } mine || PieceOf(JobIcons) is not { } to) return;
+        (link.Same, link.FromTop) = (same, true);
+        Measure(link, BaseOf(link, to), mine.Box);
+    }
+
+    // Une seule fois : les barres d'incantation et de GCD tenaient au bord des icônes, donc plus bas sur un job qui a une rangée de plus.
+    // Elles tiennent maintenant au point, à la place du job qui a le plus d'icônes : elles n'en touchent sur aucun.
+    private void TimersToPoint()
+    {
+        if (Config.TimersOnPoint || plugin.Profile.Anchor is not { } anchor) return;
+        (Config.TimersOnPoint, linkChanged) = (true, true);
+        if (Real(JobIcons) != JobIcons) return;
+        foreach (var (id, bar) in new (string, TimerBarConfig)[] { ("castbar", Config.CastBar), ("gcdbar", Config.GcdBar) })
+        {
+            if (Config.Links?.GetValueOrDefault(id) is not { To: JobIcons, Same: false, FromTop: true } link) continue;
+            var areas = anchor.Jobs.Values.Append(anchor.Area);
+            var area = link.Side switch
+            {
+                Side.Below => areas.MaxBy(a => a.Pos.Y + a.Size.Y)!,
+                Side.Above => areas.MinBy(a => a.Pos.Y)!,
+                _ => anchor.Area,
+            };
+            var size = Whole(TimerSpot(bar)).Size;
+            var edge = Edge(link, (area.Pos, area.Size));
+            var spot = Beside(edge.Pos, edge.Size, size, link.Side, link.Gap, link.Shift);
+            link.Same = true;
+            Measure(link, (anchor.Point, Vector2.Zero), (spot, size));
+            linkPlaces.Remove(id);
+        }
+    }
 
     // Écart et décalage qui gardent l'élément où il est.
     private static void Measure(Link link, (Vector2 Pos, Vector2 Size) to, (Vector2 Pos, Vector2 Size) mine)
@@ -305,23 +345,29 @@ public sealed partial class Overlay
     // Le même élément sous un autre nom : le point de fixation quand les icônes du job sont elles-mêmes attachées ailleurs, ou un groupe collé à un autre.
     private string Real(string id)
     {
-        if (id == JobIcons) return MainGroup(MyJob) is { } main && Config.Links?.ContainsKey(IdOf(main)) == true ? IdOf(main) : id;
+        if (id == JobIcons) return MainGroup(MyJob) is { } main && IsElsewhere(main) ? IdOf(main) : id;
         return id.StartsWith("g:") && plugin.Placed.FirstOrDefault(g => IdOf(g) == id) is { } group ? IdOf(RootOf(group)) : id;
     }
 
     // Vrai si « id » suit déjà « other », directement ou non : l'attacher dans l'autre sens ferait une boucle.
-    // now : sur ce job seulement. Sinon, un groupe d'icônes compte comme le point de fixation, qui le suit s'il est attaché ailleurs ; jamais la potion.
+    // now : sur ce job seulement. Sinon, le groupe principal d'un job compte comme le point de fixation, qui le suit s'il est attaché ailleurs.
+    // Pas les autres groupes, ni la potion : ils s'attachent au point.
     internal bool Follows(string id, string other, bool now = false)
     {
         for (var turns = 0; turns < 50; turns++)
         {
-            if (Real(id) == Real(other) || (!now && id == JobIcons && other.StartsWith("g:") && !(Config.Potion is { } potion && IdOf(potion) == other))) return true;
+            if (Real(id) == Real(other) || (!now && id == JobIcons && IsMain(other))) return true;
             if (Config.Links == null || !Config.Links.TryGetValue(Real(id), out var link)) return false;
             id = link.To;
         }
 
         return true;
     }
+
+    // Vrai pour le groupe principal d'au moins un job, avec ce qui est collé à lui.
+    private bool IsMain(string id) =>
+        id.StartsWith("g:") && plugin.Groups.FirstOrDefault(g => IdOf(g) == id) is { } group && RootOf(group) is var root
+        && plugin.Groups.Select(g => g.JobId).Append(0u).Distinct().Any(job => MainGroup(job) == root);
 
     // Attache sans rien bouger : le côté et l'écart viennent de la place actuelle.
     internal void Attach(string id, string? to)
@@ -335,7 +381,9 @@ public sealed partial class Overlay
             var (a, b) = (mine.Box, other.Box);
             link.Side = new[] { (Side.Above, b.Pos.Y - a.Pos.Y - a.Size.Y), (Side.Below, a.Pos.Y - b.Pos.Y - b.Size.Y), (Side.Left, b.Pos.X - a.Pos.X - a.Size.X), (Side.Right, a.Pos.X - b.Pos.X - b.Size.X) }
                 .OrderByDescending(s => s.Item2).First().Item1;
-            Measure(link, b, a);
+            // Au point lui-même, sauf une barre d'info qui prend la largeur des icônes.
+            link.Same = to == JobIcons && Real(JobIcons) == JobIcons && Config.InfoBars.Bars.FirstOrDefault(i => IdOf(i) == id) is not { MatchWidth: true };
+            Measure(link, BaseOf(link, other), a);
         }
 
         (Config.Links ??= new Dictionary<string, Link>())[id] = link;
@@ -348,6 +396,7 @@ public sealed partial class Overlay
         foreach (var bar in Config.InfoBars.Bars) bar.Followed = 0;
         EnsureAnchor();
         KeepCentered(links);
+        TimersToPoint();
         if (links == null || links.Count == 0) return;
         var done = new HashSet<string>();
         foreach (var id in links.Keys.ToList()) Place(id);
@@ -362,7 +411,8 @@ public sealed partial class Overlay
             if (Real(link.To) == id || PieceOf(id) is not { Move: { } move } mine) return;
             // Absent sur ce job : reste où il est.
             if (PieceOf(link.To) is not { } to) { linkPlaces.Remove(id); return; }
-            var matching = Matching(id);
+            to = to with { Box = BaseOf(link, to) };
+            var matching = link is { Same: true, To: JobIcons } ? null : Matching(id);
             if (matching != null)
             {
                 to = to with { Box = Seen(link.To, to.Box) };

@@ -94,7 +94,29 @@ public sealed class Look
 public static class IconRules
 {
     // Reprend les anciennes options de l'icône sous forme de règles (une seule fois par icône).
+    public const int Version = 4;
+
     public static void Migrate(Entry e)
+    {
+        if (e.RulesVersion >= Version) return;
+        ToRules(e);
+        OwnGlow(e);
+        e.RulesVersion = Version;
+    }
+
+    // Icône d'un effet : la règle « si cet effet est présent, surbrillance » devient le réglage « Surbrillance si actif ».
+    // Pas avec une autre surbrillance dans les règles : leur ordre compte.
+    private static void OwnGlow(Entry e)
+    {
+        if (e.Kind == Kind.Cooldown || e.Rules.Count(r => r.Then.Any(a => a.Type == ActType.Glow)) != 1) return;
+        var rule = e.Rules.FirstOrDefault(r => r is { Enabled: true, If: [{ Not: false }], Then: [{ Type: ActType.Glow }] }
+            && (r.If[0].Type == CondType.Active || (r.If[0].Type == CondType.EffectActive && r.If[0].EffectId == e.Id && r.If[0].OnTarget == (e.Kind == Kind.Debuff))));
+        if (rule == null) return;
+        (e.GlowActive, e.GlowActiveColor) = (true, rule.Then[0].Color);
+        e.Rules.Remove(rule);
+    }
+
+    private static void ToRules(Entry e)
     {
         if (e.RulesVersion >= 3) return;
         if (e.RulesVersion >= 1)
@@ -200,6 +222,19 @@ public static class IconRules
             if (fade != null) e.Rules.Remove(fade);
         }
     }
+
+    // Ce qui n'a de sens que pour une action : pas proposé sur l'icône d'un effet.
+    public static bool Suits(CondType type, Entry e) => e.Kind == Kind.Cooldown
+        || type is not (CondType.Ready or CondType.Cooldown or CondType.Unavailable or CondType.NoCharge or CondType.LackMp or CondType.OutOfRange);
+    public static bool Suits(ActType type, Entry e) => e.Kind == Kind.Cooldown
+        || type is not (ActType.ShowCost or ActType.HideCost or ActType.EffectIcon or ActType.EffectSweep);
+
+    public static string Label(CondType type, bool not, Entry e) => type switch
+    {
+        CondType.Active when e.Kind != Kind.Cooldown => not ? "Cet effet est ABSENT" : "Cet effet est actif",
+        CondType.EffectActive when e.Kind != Kind.Cooldown => not ? "Un autre effet est ABSENT" : "Un autre effet est présent",
+        _ => Label(type, not),
+    };
 
     // Texte de la condition, dans son sens normal ou inversé (« pas utilisable », « effet absent »...).
     public static string Label(CondType type, bool not) => !not ? Label(type) : type switch

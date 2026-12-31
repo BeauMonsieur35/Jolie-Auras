@@ -23,6 +23,8 @@ public sealed class AuraConfig
     public AuraBlock TargetDebuffs { get; set; } = new() { Color = AuraBlock.Red, Upward = true };
     // Effets jamais affichés, d'après leur numéro dans le jeu.
     public List<uint> Hidden { get; set; } = new();
+    // Chevalier noir : la durée de l'estime (Ombre vivante), rangée avec mes buffs.
+    public bool Esteem { get; set; } = true;
 
     public AuraBlock Block(int index) => index switch { 0 => MyBuffs, 1 => MyDebuffs, 2 => TargetBuffs, _ => TargetDebuffs };
 }
@@ -126,6 +128,25 @@ public sealed partial class Overlay
     // Effets vus depuis le lancement, le plus récent en dernier : proposés dans la liste à cacher.
     internal readonly List<uint> SeenAuras = new();
 
+    // Buffs déjà suivis par une icône de mon job, relus à chaque image : supprimer ou couper l'icône suffit pour qu'ils reviennent.
+    private readonly HashSet<uint> iconBuffs = new();
+    private int iconBuffsAt = -1;
+
+    internal IEnumerable<Entry> BuffIcons() =>
+        plugin.Groups.Where(g => ForJob(g, MyJob)).SelectMany(g => g.Entries).Where(e => e.Kind == Kind.Buff && e.HideInBuffs);
+
+    private bool OnIcon(uint id)
+    {
+        if (iconBuffsAt != ImGui.GetFrameCount())
+        {
+            iconBuffsAt = ImGui.GetFrameCount();
+            iconBuffs.Clear();
+            foreach (var entry in BuffIcons()) iconBuffs.UnionWith(plugin.Data.SameEffect(entry.Id));
+        }
+
+        return iconBuffs.Contains(id);
+    }
+
     private static bool AuraApart(Config config, UnitFrameConfig frame, bool harmful)
     {
         if (!config.Auras.Enabled) return false;
@@ -135,7 +156,8 @@ public sealed partial class Overlay
 
     // Un cadre Joueur ou Cible ne montre pas ce que le module affiche à part, ni les effets cachés.
     private bool AuraTaken(UnitFrameConfig frame, uint id, bool harmful) =>
-        AuraApart(Config, frame, harmful) || (Config.Auras.Enabled && (frame == Config.PlayerFrame || frame == Config.TargetFrame) && Config.Auras.Hidden.Contains(id));
+        AuraApart(Config, frame, harmful) || (Config.Auras.Enabled && (frame == Config.PlayerFrame || frame == Config.TargetFrame) && Config.Auras.Hidden.Contains(id))
+        || (Config.Auras.Enabled && !harmful && frame == Config.PlayerFrame && OnIcon(id));
 
     private AuraSheet? AuraInfo(uint id)
     {
@@ -203,7 +225,7 @@ public sealed partial class Overlay
             var key = (who.GameObjectId, status.StatusId, status.SourceId);
             var total = auraTotals.GetValueOrDefault(key);
             if (left > total) auraTotals[key] = total = left;
-            if (Config.Auras.Hidden.Contains(status.StatusId) || !AuraWanted(c, left, info.Lasting)) continue;
+            if (Config.Auras.Hidden.Contains(status.StatusId) || (at == 0 && OnIcon(status.StatusId)) || !AuraWanted(c, left, info.Lasting)) continue;
             var (mine, job) = AuraOwner(status.SourceId, player);
             if (c.OnlyMine && !mine) continue;
             var stacks = info.Stacks > 1 ? Math.Clamp((int)status.Param, 1, info.Stacks) - 1 : 0;
@@ -213,6 +235,40 @@ public sealed partial class Overlay
         }
     }
 
+    // L'estime n'est pas un effet du jeu : sa durée est dans la jauge du job. Numéro à part, qu'aucun effet n'utilise.
+    private const uint EsteemId = 1_016_472, LivingShadow = 16472, EsteemName = 8229;
+
+    private AuraSheet? EsteemInfo()
+    {
+        if (auraSheets.TryGetValue(EsteemId, out var known)) return known;
+        AuraSheet? info = null;
+        if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(LivingShadow, out var row))
+        {
+            var name = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.BNpcName>().TryGetRow(EsteemName, out var npc) ? npc.Singular.ExtractText() : string.Empty;
+            info = new AuraSheet(name.Length > 0 ? char.ToUpper(name[0]) + name[1..] : row.Name.ExtractText(), plugin.Data.Describe(Kind.Cooldown, LivingShadow).Description, row.Icon, false, false, false, false, 0);
+        }
+
+        return auraSheets[EsteemId] = info;
+    }
+
+    private void ReadEsteem(IBattleChara player, List<Aura> list)
+    {
+        var c = Config.Auras.MyBuffs;
+        if (!Config.Auras.Esteem || !c.Show || c.InFrame || player.ClassJob.RowId != 32) return;
+        var left = 0f;
+        try { left = Plugin.JobGauges.Get<Dalamud.Game.ClientState.JobGauge.Types.DRKGauge>().ShadowTimeRemaining / 1000f; } catch { /* jauge pas encore prête */ }
+        var key = (player.GameObjectId, EsteemId, player.EntityId);
+        // Finie : la prochaine repart de sa propre durée.
+        if (left <= 0) { auraTotals.Remove(key); return; }
+        if (EsteemInfo() is not { } info) return;
+        var total = auraTotals.GetValueOrDefault(key);
+        if (left > total) auraTotals[key] = total = left;
+        if (!AuraWanted(c, left, false)) return;
+        if (!auraOrder.TryGetValue(key, out var order)) order = ++auraArrivals;
+        auraOrderNow[key] = order;
+        list.Add(new Aura(EsteemId, info.Icon, info.Name, left, total, true, AuraColor(c, info, true, true, 32), player.EntityId, false, order));
+    }
+
     private void DrawAuras(IBattleChara player, IBattleChara? target, List<(Vector2 Min, Vector2 Max)> covers)
     {
         var all = Config.Auras;
@@ -220,6 +276,7 @@ public sealed partial class Overlay
         if (auraTotals.Count > 400) auraTotals.Clear();
         var lists = new List<Aura>[] { new(), new(), new(), new() };
         ReadAuras(player, player, 0, lists);
+        ReadEsteem(player, lists[0]);
         if (target != null && target.Address != nint.Zero) ReadAuras(target, player, 2, lists);
         // Un effet terminé est oublié : s'il revient, il arrive après les autres.
         (auraOrder, auraOrderNow) = (auraOrderNow, auraOrder);
@@ -380,7 +437,9 @@ public sealed partial class Overlay
     // Icône carrée et simple, sans le cadre arrondi du jeu.
     private bool AuraPicture(Aura aura, Vector2 at, Vector2 size)
     {
-        ImGui.GetWindowDrawList().AddImage(EffectPicture(aura.Icon, aura.Count, aura.Most, out var write), at, at + size, new Vector2(0.12f, 0.21f), new Vector2(0.88f, 0.79f), ImGui.GetColorU32(Vector4.One));
+        // Celle d'une action remplit toute son image ; celle d'un effet est entourée de vide.
+        var (from, to) = aura.Id == EsteemId ? (new Vector2(0.05f), new Vector2(0.95f)) : (new Vector2(0.12f, 0.21f), new Vector2(0.88f, 0.79f));
+        ImGui.GetWindowDrawList().AddImage(EffectPicture(aura.Icon, aura.Count, aura.Most, out var write), at, at + size, from, to, ImGui.GetColorU32(Vector4.One));
         return write;
     }
 
@@ -414,8 +473,9 @@ public sealed partial class Overlay
     private void AuraTooltip(Aura aura)
     {
         if (UnderWindow()) return;
-        if (AuraInfo(aura.Id) is not { } info) return;
-        TipCard(info.Icon, true, info.Name, $"{(info.Harmful ? "Débuff" : "Buff")}, ID : {aura.Id}", Array.Empty<(string, string)>(), info.Description);
+        var esteem = aura.Id == EsteemId;
+        if ((esteem ? EsteemInfo() : AuraInfo(aura.Id)) is not { } info) return;
+        TipCard(info.Icon, !esteem, info.Name, esteem ? "Ombre vivante" : $"{(info.Harmful ? "Débuff" : "Buff")}, ID : {aura.Id}", Array.Empty<(string, string)>(), info.Description);
     }
 
     // Clic droit sur un de mes buffs : le retire, comme sur ceux du jeu. La fenêtre n'existe que sous la souris.
@@ -514,6 +574,7 @@ public sealed partial class SettingsWindow
         {
             Ui.Card("Lesquels");
             Tog("Seulement les miens", c.OnlyMine, v => c.OnlyMine = v);
+            if (c == Config.Auras.MyBuffs) Tog("Estime du chevalier noir", Config.Auras.Esteem, v => Config.Auras.Esteem = v, "Le temps restant de l'estime appelée par Ombre vivante. Le jeu ne le donne pas comme un buff.");
             Tog("Cacher les permanents", c.HidePermanent, v => c.HidePermanent = v, "Postures, nourriture : effets sans durée ou de plus de dix minutes.");
             Tog("Seulement à la fin", c.OnlyEnding, v => c.OnlyEnding = v, "Un effet de 40 s reste caché, puis apparaît quand il ne lui reste que ce temps.");
             if (c.OnlyEnding || Ui.Collecting) Num("Quand il reste", c.Ending, 1, 120, v => c.Ending = v, format: "%d s");
@@ -565,13 +626,25 @@ public sealed partial class SettingsWindow
             var known = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(hidden[i], out var row);
             Ui.Row("##cache" + i);
             if (Ui.PlaceButton("Retirer##" + hidden[i])) edit = (i, 0);
-            if (known && row.Icon != 0) Ui.Picture(Plugin.Textures.GetFromGameIcon(new GameIconLookup(row.Icon)).GetWrapOrEmpty().Handle);
+            if (known && row.Icon != 0) Ui.Picture(Plugin.Textures.GetFromGameIcon(new GameIconLookup(row.Icon)).GetWrapOrEmpty());
             Ui.Word(known ? row.Name.ExtractText() : "Effet inconnu", Vector4.One);
             Ui.Word($"ID {hidden[i]}");
             Ui.EndRow();
         }
 
         Reorder(hidden, edit);
+        // Ceux qu'une icône de mon job suit déjà : « Retirer » éteint le réglage de l'icône.
+        foreach (var entry in plugin.Display.BuffIcons().ToList())
+        {
+            var known = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(entry.Id, out var row);
+            Ui.Row("##icone" + entry.Key);
+            if (Ui.PlaceButton("Retirer##" + entry.Key)) { entry.HideInBuffs = false; touched = true; }
+            if (known && row.Icon != 0) Ui.Picture(Plugin.Textures.GetFromGameIcon(new GameIconLookup(row.Icon)).GetWrapOrEmpty());
+            Ui.Word(known ? row.Name.ExtractText() : "Effet inconnu", Vector4.One);
+            Ui.Word("Suivi par une icône");
+            Ui.EndRow();
+        }
+
         Ui.EndCard();
     }
 

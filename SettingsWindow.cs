@@ -278,6 +278,8 @@ public sealed partial class SettingsWindow
                 other.NoAuto = selected.NoAuto;
                 other.ComboDim = selected.ComboDim;
                 other.KeyMode = selected.KeyMode;
+                (other.GlowActive, other.GlowActiveColor) = (selected.GlowActive, selected.GlowActiveColor);
+                other.HideInBuffs = selected.HideInBuffs;
             }
         }
 
@@ -340,7 +342,8 @@ public sealed partial class SettingsWindow
             if (entry.CustomIcon != 0) iconId = entry.CustomIcon;
             var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
             var pos = ImGui.GetCursorScreenPos();
-            ImGui.Image(texture.Handle, size);
+            var (low, high) = Ui.Cut(texture);
+            ImGui.Image(texture.Handle, size, low, high);
 
             ImGui.SetCursorScreenPos(pos);
             // Au relâchement, et seulement sans glisser : choisir une icône remplace cette rangée par ses réglages.
@@ -381,7 +384,8 @@ public sealed partial class SettingsWindow
             var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(dragIcon)).GetWrapOrEmpty();
             var top = mouse - size / 2;
             var front = ImGui.GetForegroundDrawList();
-            front.AddImage(texture.Handle, top, top + size, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, 0.85f)));
+            var (low, high) = Ui.Cut(texture);
+            front.AddImage(texture.Handle, top, top + size, low, high, ImGui.GetColorU32(new Vector4(1, 1, 1, 0.85f)));
             front.AddRect(top, top + size, ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1f)), 0, ImDrawFlags.None, 2f);
         }
 
@@ -488,7 +492,8 @@ public sealed partial class SettingsWindow
             }
 
             var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(result.IconId)).GetWrapOrEmpty();
-            ImGui.Image(texture.Handle, new Vector2(34));
+            var (low, high) = Ui.Cut(texture);
+            ImGui.Image(texture.Handle, new Vector2(34), low, high);
             ImGui.SameLine();
             var line = kind == Kind.Cooldown && level > 0 ? $"Nv {level}  {result.Name}" : result.Name;
             if (shelf == GameData.Shelf.Other && plugin.Data.ActionJobs(result.Id) is { Length: > 0 } jobs) line += $"  ({jobs})";

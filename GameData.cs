@@ -535,8 +535,10 @@ public sealed partial class GameData
     // Une règle plus bas dans la liste l'emporte sur celles du dessus (pour le même effet).
     public Look Evaluate(Entry entry, State state, float buffLeft, IBattleChara player, IBattleChara? target)
     {
-        if (entry.Rules.Count == 0 && !entry.TrackSweep) return Look.None;
+        var lit = entry.GlowActive && entry.Kind != Kind.Cooldown && state.Active;
+        if (entry.Rules.Count == 0 && !entry.TrackSweep && !lit) return Look.None;
         var look = new Look();
+        if (lit) look.Glow = entry.GlowActiveColor; // une règle peut changer la couleur
         foreach (var rule in entry.Rules)
         {
             if (!rule.Enabled || !rule.If.All(c => Holds(c, entry, state, buffLeft, player, target))) continue;
@@ -1207,6 +1209,9 @@ public sealed partial class GameData
         var distance = MathF.Sqrt(dx * dx + dz * dz) - player.HitboxRadius - target.HitboxRadius;
         return distance > range;
     }
+
+    // Tous les numéros d'un même effet : l'icône les suit ensemble.
+    internal IEnumerable<uint> SameEffect(uint id) => sameName.TryGetValue(id, out var ids) ? ids : new[] { id };
 
     private State ReadStatus(Entry entry, IBattleChara player, IBattleChara? target)
     {

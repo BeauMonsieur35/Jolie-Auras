@@ -139,10 +139,13 @@ public sealed partial class SettingsWindow
     {
         if (link == null) return;
         var upright = link.Side is Side.Above or Side.Below;
+        // Une barre d'info qui prend la largeur des icônes ne peut pas les ignorer.
+        if (link.To == Overlay.JobIcons && !plugin.Display.WidthFollows(id))
+            Tog("Même place sur tous les jobs", link.Same, v => plugin.Display.KeepSame(id, v), "Tient au point de fixation lui-même. La place de ton job actuel sert pour tous les autres.\nÉteint : l'élément suit le bord des icônes, qui change avec leur nombre de rangées.");
         Pick("Côté", LinkSides, (int)link.Side, v => { link.Side = (Side)v; link.Shift = 0; link.FromTop = false; link.Gap = Math.Clamp(link.Gap, 0, 100); });
         Num("Écart", link.Gap, -200, 1000, v => link.Gap = v);
         if (upright && Config.InfoBars.Bars.FirstOrDefault(b => Overlay.IdOf(b) == id) is { } info)
-            Tog("Même largeur", info.MatchWidth, v => info.MatchWidth = v, "La barre prend la largeur de cet élément et la suit.");
+            Tog("Même largeur", info.MatchWidth, v => { if (v) plugin.Display.KeepSame(id, false); info.MatchWidth = v; }, "La barre prend la largeur de cet élément et la suit.");
         if (!plugin.Display.WidthFollows(id)) Num("Décalage", upright ? link.Shift : -link.Shift, -1000, 1000, v => link.Shift = upright ? v : -v, upright ? "Vers la droite." : "Vers le haut.");
     }
 

@@ -442,6 +442,18 @@ internal static partial class Ui
         ImGui.GetWindowDrawList().AddText(ImGui.GetCursorScreenPos(), ImGui.GetColorU32(color ?? Muted), text);
     }
 
+    // L'icône d'un effet est plus haute que large, avec du vide autour : le même carré qu'en jeu, au milieu. Les autres : entières.
+    internal static (Vector2 From, Vector2 To) Cut(Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap texture) =>
+        texture.Height > texture.Width * 1.1f ? (new Vector2(0.12f, 0.21f), new Vector2(0.88f, 0.79f)) : (Vector2.Zero, Vector2.One);
+
+    public static void Picture(Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap texture)
+    {
+        var side = ImGui.GetFrameHeight();
+        Take(side, side);
+        var (from, to) = Cut(texture);
+        ImGui.Image(texture.Handle, new Vector2(side), from, to);
+    }
+
     public static void Picture(ImTextureID texture)
     {
         var side = ImGui.GetFrameHeight();

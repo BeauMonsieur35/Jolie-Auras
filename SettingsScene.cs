@@ -25,6 +25,10 @@ public sealed partial class SettingsWindow
 
     private sealed record ScenePiece(Vector2 Pos, Vector2 Size, Group? Group, TrackerBar? Bar, List<Vector2> Icons);
 
+    // Icône tenue à la souris dans l'aperçu, et son groupe. Elle ne bouge qu'une fois vraiment glissée.
+    private (Group Group, Entry Entry)? held;
+    private bool gliding;
+
     private bool OnScenePage => Pages[page].Name is ScenePage or BarPage;
     private bool OnBarPage => Pages[page].Name == BarPage;
     private void OpenPart(string name) { page = Array.FindIndex(Pages, p => p.Name == name); innerPages[ScenePage] = page; scrollTop = true; }
@@ -280,6 +284,11 @@ public sealed partial class SettingsWindow
         }
 
         var index = hit == null ? -1 : Under(hit);
+        // Glisser une icône : elle se range là où on la lâche, dans son groupe ou dans un autre.
+        if (ImGui.IsItemActivated()) (held, gliding) = (index >= 0 && !plugin.IsPotion(hit!.Group!) ? (hit.Group!, hit.Group!.Entries[index]) : null, false);
+        if (held != null && ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) gliding = true;
+        var glided = gliding;
+        if (glided) (hit, index) = (null, -1);
         foreach (var piece in pieces)
         {
             var chosen = Chosen(piece);
@@ -293,10 +302,12 @@ public sealed partial class SettingsWindow
         }
 
         draw.PopClipRect();
+        if (glided) Glide(draw, pieces, At, fit);
+        if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) (held, gliding) = (null, false);
         if (hit != null)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.SetTooltip(hit.Bar != null ? "Jauge : " + BarName(hit.Bar) : index >= 0 ? plugin.Data.EntryName(hit.Group!.Entries[index]) : "Icônes : " + hit.Group!.Name);
+            ImGui.SetTooltip(hit.Bar != null ? "Jauge : " + BarName(hit.Bar) : index >= 0 ? plugin.Data.EntryName(hit.Group!.Entries[index]) + (plugin.IsPotion(hit.Group) ? string.Empty : "\nClic : régler. Glisser : déplacer.") : "Icônes : " + hit.Group!.Name);
             if (pressed)
             {
                 Choose(hit.Group, hit.Bar);
@@ -309,6 +320,69 @@ public sealed partial class SettingsWindow
         DrawTags(draw, tags);
         ImGui.SetCursorScreenPos(below);
         Ui.Gap();
+    }
+
+    // Un trait montre où l'icône tenue va se ranger ; lâchée hors de tout groupe, elle reste où elle était.
+    private void Glide(ImDrawListPtr draw, List<ScenePiece> pieces, Func<Vector2, Vector2> at, float fit)
+    {
+        var (from, entry) = held!.Value;
+        var scale = ImGuiHelpers.GlobalScale;
+        var mouse = ImGui.GetMousePos();
+        var best = float.MaxValue;
+        Group? target = null;
+        var (index, a, b) = (0, Vector2.Zero, Vector2.Zero);
+        foreach (var piece in pieces)
+        {
+            if (piece.Group is not { } group || plugin.IsPotion(group)) continue;
+            var side = group.IconSize * scale * fit;
+            var gap = MathF.Max(2 * scale, group.Spacing * scale * fit);
+            var near = new Vector2(side / 2 + gap);
+            var (min, max) = (at(piece.Pos), at(piece.Pos + piece.Size));
+            if (mouse.X < min.X - near.X || mouse.Y < min.Y - near.Y || mouse.X > max.X + near.X || mouse.Y > max.Y + near.Y) continue;
+            // Groupe vide : toute sa case. Sinon, l'icône la plus proche, tous groupes confondus.
+            for (var i = 0; i < Math.Max(1, piece.Icons.Count); i++)
+            {
+                var spot = piece.Icons.Count == 0 ? min : at(piece.Icons[i]);
+                var away = Vector2.Distance(mouse, spot + new Vector2(side / 2));
+                if (away >= best) continue;
+                (best, target) = (away, group);
+                var after = piece.Icons.Count > 0 && (group.Vertical ? mouse.Y - spot.Y : mouse.X - spot.X) > side / 2;
+                index = after ? i + 1 : i;
+                var edge = after ? side + gap / 2 : -gap / 2;
+                (a, b) = group.Vertical ? (spot + new Vector2(0, edge), spot + new Vector2(side, edge)) : (spot + new Vector2(edge, 0), spot + new Vector2(edge, side));
+            }
+        }
+
+        if (pieces.Find(p => p.Group == from) is { } home && from.Entries.IndexOf(entry) is var here and >= 0 && here < home.Icons.Count)
+        {
+            var spot = at(home.Icons[here]);
+            draw.AddRectFilled(spot, spot + new Vector2(from.IconSize * scale * fit), ImGui.GetColorU32(new Vector4(0, 0, 0, 0.6f)));
+        }
+
+        var front = ImGui.GetForegroundDrawList();
+        if (target != null)
+        {
+            front.AddLine(a, b, ImGui.GetColorU32(new Vector4(0, 0, 0, 1)), 5 * scale);
+            front.AddLine(a, b, ImGui.GetColorU32(Ui.Gold), 3 * scale);
+        }
+
+        var icon = entry.CustomIcon != 0 ? entry.CustomIcon : plugin.Data.IconOf(entry, from.JobId);
+        var half = new Vector2(from.IconSize * scale * fit / 2);
+        var picture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty();
+        var (low, high) = Ui.Cut(picture);
+        front.AddImage(picture.Handle, mouse - half, mouse + half, low, high, ImGui.GetColorU32(new Vector4(1, 1, 1, 0.8f)));
+        if (ImGui.IsMouseDown(ImGuiMouseButton.Left) || target == null) return;
+
+        var (goal, place) = (target, index);
+        later = () =>
+        {
+            var old = from.Entries.IndexOf(entry);
+            if (old < 0) return;
+            from.Entries.RemoveAt(old);
+            if (goal == from && old < place) place--;
+            goal.Entries.Insert(Math.Clamp(place, 0, goal.Entries.Count), entry);
+            if (selectedEntry == entry.Key) selectedGroup = goal.Key; // ses réglages restent ouverts
+        };
     }
 
     private static bool Off(ScenePiece piece) => !(piece.Bar?.Enabled ?? piece.Group!.Enabled);
@@ -383,7 +457,9 @@ public sealed partial class SettingsWindow
             var entry = group.Entries[i];
             var icon = entry.CustomIcon != 0 ? entry.CustomIcon : plugin.Data.IconOf(entry, group.JobId);
             var spot = at(piece.Icons[i]);
-            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, spot, spot + side);
+            var picture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty();
+            var (low, high) = Ui.Cut(picture);
+            draw.AddImage(picture.Handle, spot, spot + side, low, high);
         }
     }
 

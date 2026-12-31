@@ -31,6 +31,8 @@ public sealed partial class Overlay
     private Vector2? anchorDrag;
 
     private bool IsLinked(Group group) => Config.Links?.ContainsKey(IdOf(group)) == true;
+    // Attaché à autre chose que le point : c'est alors le point qui suit ce groupe.
+    private bool IsElsewhere(Group group) => Config.Links?.GetValueOrDefault(IdOf(group)) is { } link && link.To != JobIcons;
 
     // Pose le point une seule fois par profil, au milieu des icônes, sans que rien ne bouge à l'écran, quel que soit le job.
     private void EnsureAnchor()
@@ -78,7 +80,7 @@ public sealed partial class Overlay
         var key = plugin.Groups.Any(g => g.JobId != 0 && ForJob(g, job)) ? job : 0;
         var own = anchor.Jobs.GetValueOrDefault(key);
         // Icônes attachées ailleurs, ou jamais placées à la main : leur vraie place, comme avant.
-        if (MainGroup(job) is { } main && (main.DelvAnchor != 0 || IsLinked(main) || (main.AutoPlace && own != null)))
+        if (MainGroup(job) is { } main && (main.DelvAnchor != 0 || IsElsewhere(main) || (main.AutoPlace && own != null)))
         {
             own = AreaOf(Whole(BlockBox(main, job)));
             anchor.Jobs[key] = own;

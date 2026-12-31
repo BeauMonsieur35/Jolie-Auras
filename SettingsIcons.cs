@@ -189,6 +189,12 @@ public sealed partial class SettingsWindow
         Pick("Quand", e.Kind == Kind.Cooldown ? ShortCooldown : ShortStatus, e.Kind != Kind.Cooldown && e.Visibility == Visibility.WhenGlowing ? 3 : (int)e.Visibility,
             v => e.Visibility = e.Kind != Kind.Cooldown && v == 3 ? Visibility.WhenGlowing : (Visibility)v, // un effet n'a pas « Si utilisable »
             "Toujours : grisée quand elle n'est pas disponible.\nSi utilisable : prête et lançable.\nSi en surbrillance : seulement quand elle brille, à cause du jeu (combo, proc) ou d'une condition à toi.");
+        if (e.Kind != Kind.Cooldown)
+            TogTint("Surbrillance si actif", e.GlowActive, v => e.GlowActive = v, e.GlowActiveColor, v => e.GlowActiveColor = v, "L'icône s'allume tant que l'effet est présent. Blanc : la couleur du jeu.");
+        if (e.Kind != Kind.Cooldown && (e.GlowActive || e.Rules.Any(r => r.Then.Any(a => a.Type == ActType.Glow))))
+            Num("Vitesse", e.HighlightSpeed, 2, 40, v => e.HighlightSpeed = v, "Vitesse des pointillés de la surbrillance.");
+        if (e.Kind == Kind.Buff)
+            Tog("Cacher dans « Mes buffs »", e.HideInBuffs, v => e.HideInBuffs = v, "Le buff n'est pas montré une deuxième fois dans le bloc « Mes buffs » ni dans le cadre Joueur. Il y revient si tu supprimes l'icône.");
         if (action)
         {
             Tog("Masquer si verrouillé", e.HideLocked, v => e.HideLocked = v, "Masque l'icône quand ton niveau, la synchronisation ou une quête non faite ne te permet pas d'utiliser l'action. Passe avant les conditions.");
@@ -206,7 +212,7 @@ public sealed partial class SettingsWindow
         Ui.Row("Image");
         if (e.CustomIcon != 0 && Ui.PlaceButton("D'origine")) { e.CustomIcon = 0; touched = true; }
         if (Ui.PlaceButton("Changer")) { OpenGroupIconPicker(group); customIconEntry = e.Key; }
-        Ui.Picture(Plugin.Textures.GetFromGameIcon(new GameIconLookup(e.CustomIcon != 0 ? e.CustomIcon : plugin.Data.IconOf(e, group.JobId))).GetWrapOrEmpty().Handle);
+        Ui.Picture(Plugin.Textures.GetFromGameIcon(new GameIconLookup(e.CustomIcon != 0 ? e.CustomIcon : plugin.Data.IconOf(e, group.JobId))).GetWrapOrEmpty());
         Ui.EndRow();
         Ui.EndCard();
 
@@ -227,22 +233,25 @@ public sealed partial class SettingsWindow
             Ui.EndCard();
         }
 
-        Ui.Card("Comportement");
-        Tog("Simuler une recharge", e.TrackSweep, v => e.TrackSweep = v, "Tant que l'effet suivi est actif (« Durée d'un effet »), l'icône se comporte comme une recharge, sans balayage du GCD.");
-        if (action)
+        if (e.Kind == Kind.Cooldown)
         {
-            if (GameData.CanPaint(e))
-                Tog("Peinture intelligente", e.AutoPaint, v => e.AutoPaint = v, "Tableau vide : l'icône montre l'action qui peint, et brille hors combat, quand c'est instantané.\nLe temps de recharge de l'Imagi reste affiché dessus, sauf pendant le combo du marteau, qui brille entre ses coups.\nTableau peint : elle passe à l'action qui s'en sert, puis à la suite (combo du marteau, Prisme d'étoiles).");
-            if (GameData.CanDance(e))
-                Tog("Smart Dancing", e.SmartDance, v => e.SmartDance = v, "Pendant la danse, l'icône montre le pas à faire, puis le final.\nLes autres icônes ne se transforment plus en pas.");
-            if (GameData.OtherFang(e) != 0)
-                Tog("Serpent par terre !", e.SnakeDown, v => e.SnakeDown = v, "Crochets vicieux et Crochets frénétiques sur la même icône : elle montre celui qui brille.\nQuand aucun ne brille, elle montre l'action choisie.");
-            Tog("Changement du jeu", !e.NoAuto, v => e.NoAuto = !v, "Remplacement automatique du jeu. Désactive-le pour qu'une action comme Suppuration ne devienne pas Aspiration d'énergie.");
-            if (plugin.Data.IsCard(e.Id))
-                Tog("Stylish Draw", e.StylishDraw, v => e.StylishDraw = v, "Carte de l'Astromancien dans un cadre, qui se retourne en apparaissant et en partant. Pour ne la voir qu'une fois tirée, mets l'affichage sur « Si utilisable ».");
-        }
+            Ui.Card("Comportement");
+            Tog("Simuler une recharge", e.TrackSweep, v => e.TrackSweep = v, "Tant que l'effet suivi est actif (« Durée d'un effet »), l'icône se comporte comme une recharge, sans balayage du GCD.");
+            if (action)
+            {
+                if (GameData.CanPaint(e))
+                    Tog("Peinture intelligente", e.AutoPaint, v => e.AutoPaint = v, "Tableau vide : l'icône montre l'action qui peint, et brille hors combat, quand c'est instantané.\nLe temps de recharge de l'Imagi reste affiché dessus, sauf pendant le combo du marteau, qui brille entre ses coups.\nTableau peint : elle passe à l'action qui s'en sert, puis à la suite (combo du marteau, Prisme d'étoiles).");
+                if (GameData.CanDance(e))
+                    Tog("Smart Dancing", e.SmartDance, v => e.SmartDance = v, "Pendant la danse, l'icône montre le pas à faire, puis le final.\nLes autres icônes ne se transforment plus en pas.");
+                if (GameData.OtherFang(e) != 0)
+                    Tog("Serpent par terre !", e.SnakeDown, v => e.SnakeDown = v, "Crochets vicieux et Crochets frénétiques sur la même icône : elle montre celui qui brille.\nQuand aucun ne brille, elle montre l'action choisie.");
+                Tog("Changement du jeu", !e.NoAuto, v => e.NoAuto = !v, "Remplacement automatique du jeu. Désactive-le pour qu'une action comme Suppuration ne devienne pas Aspiration d'énergie.");
+                if (plugin.Data.IsCard(e.Id))
+                    Tog("Stylish Draw", e.StylishDraw, v => e.StylishDraw = v, "Carte de l'Astromancien dans un cadre, qui se retourne en apparaissant et en partant. Pour ne la voir qu'une fois tirée, mets l'affichage sur « Si utilisable ».");
+            }
 
-        Ui.EndCard();
+            Ui.EndCard();
+        }
 
         if (Ui.Fold("Texte sur l'icône", e.CustomText.Length == 0 ? "Aucun" : e.CustomText))
         {
@@ -264,14 +273,15 @@ public sealed partial class SettingsWindow
             Ui.EndCard();
         }
 
-        if (Ui.Fold("Surbrillance", e.Kind == Kind.Cooldown && e.HighlightProcs ? "Combos et procs" : "Conditions seulement", "Surbrillance du jeu. Pour une surbrillance à toi, utilise l'onglet « Conditions »."))
+        if (e.Kind == Kind.Cooldown && Ui.Fold("Surbrillance", e.HighlightProcs ? "Combos et procs" : "Conditions seulement", "Surbrillance du jeu. Pour une surbrillance à toi, utilise l'onglet « Conditions »."))
         {
-            if (e.Kind == Kind.Cooldown) Tog("Combos et procs", e.HighlightProcs, v => e.HighlightProcs = v);
+            Tog("Combos et procs", e.HighlightProcs, v => e.HighlightProcs = v);
             Num("Vitesse", e.HighlightSpeed, 2, 40, v => e.HighlightSpeed = v, "Vitesse des pointillés.");
             Ui.EndCard();
         }
 
-        DrawTracks(group, e);
+        // L'icône d'un effet montre déjà sa durée. Un suivi ajouté avant reste réglable, pour pouvoir le retirer.
+        if (e.Kind == Kind.Cooldown || IconRules.Tracks(e).Any()) DrawTracks(group, e);
 
         if (action && Ui.Fold("Remplacement", e.Alternate == 0 ? "Aucun" : plugin.Data.EntryName(new Entry { Kind = Kind.Cooldown, Id = e.Alternate }), "Autre action, affichée à la place dès qu'elle est utilisable."))
         {
@@ -378,10 +388,10 @@ public sealed partial class SettingsWindow
                 Ui.Word(i == 0 ? "Si" : "et");
                 var not = cond.Not ? 1 : 0;
                 if (Ui.Segments(ref not, new[] { "Oui", "Non" }, em * 5.5f)) { cond.Not = not == 1; touched = true; }
-                Ui.List(IconRules.Label(cond.Type, cond.Not), () =>
+                Ui.List(IconRules.Label(cond.Type, cond.Not, e), () =>
                 {
-                    foreach (var type in Enum.GetValues<CondType>())
-                        if (ImGui.Selectable(IconRules.Label(type, cond.Not), type == cond.Type)) { cond.Type = type; touched = true; }
+                    foreach (var type in Enum.GetValues<CondType>().Where(t => t == cond.Type || IconRules.Suits(t, e)))
+                        if (ImGui.Selectable(IconRules.Label(type, cond.Not, e), type == cond.Type)) { cond.Type = type; touched = true; }
                 }, em * 18, "type");
                 if (cond.Type == CondType.EffectActive)
                 {
@@ -424,7 +434,7 @@ public sealed partial class SettingsWindow
                 Ui.Word(i == 0 ? "Alors" : "et");
                 Ui.List(IconRules.Label(act.Type), () =>
                 {
-                    foreach (var type in Enum.GetValues<ActType>())
+                    foreach (var type in Enum.GetValues<ActType>().Where(t => t == act.Type || IconRules.Suits(t, e)))
                         if (ImGui.Selectable(IconRules.Label(type), type == act.Type)) { act.Type = type; touched = true; }
                 }, em * 18, "effet");
                 Ui.EndRow();
@@ -433,7 +443,7 @@ public sealed partial class SettingsWindow
             Reorder(rule.Then, drop);
             Ui.Row("##ajout");
             Ui.FromLeft = true;
-            if (Ui.PlaceButton("+ Condition")) { rule.If.Add(new IconCond { Type = CondType.Ready }); touched = true; }
+            if (Ui.PlaceButton("+ Condition")) { rule.If.Add(new IconCond { Type = e.Kind == Kind.Cooldown ? CondType.Ready : CondType.Active }); touched = true; }
             if (Ui.PlaceButton("+ Effet")) { rule.Then.Add(new IconAct { Type = ActType.Glow }); touched = true; }
             Ui.EndRow();
             Ui.EndCard();

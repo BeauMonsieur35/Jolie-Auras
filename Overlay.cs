@@ -167,7 +167,7 @@ public sealed partial class Overlay
             foreach (var entry in group.Entries)
             {
                 // Anciennes options converties en règles (une fois), puis conditions de l'icône évaluées.
-                if (entry.RulesVersion < 3) IconRules.Migrate(entry);
+                if (entry.RulesVersion < IconRules.Version) IconRules.Migrate(entry);
                 var state = plugin.Data.Read(entry, player, target);
                 var buffLeft = plugin.Data.TrackLeft(entry, player, target) ?? 0;
                 var look = plugin.Data.Evaluate(entry, state, buffLeft, player, target);
