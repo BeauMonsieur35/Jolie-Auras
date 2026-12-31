@@ -200,13 +200,13 @@ public sealed partial class SettingsWindow
         var scale = ImGuiHelpers.GlobalScale;
         var em = ImGui.GetFontSize();
         var pieces = new List<ScenePiece>();
-        foreach (var group in SceneGroups(job).Where(g => g.Enabled))
+        foreach (var group in SceneGroups(job))
         {
             var (pos, size, icons) = plugin.Display.SceneGroup(group, job);
             pieces.Add(new ScenePiece(pos, size, group, null, icons));
         }
 
-        foreach (var bar in SceneBars(job).Where(b => b.Enabled))
+        foreach (var bar in SceneBars(job))
         {
             var (pos, size) = plugin.Display.SceneBar(bar, job);
             pieces.Add(new ScenePiece(pos, size, null, bar, new List<Vector2>()));
@@ -216,6 +216,8 @@ public sealed partial class SettingsWindow
         var pad = MathF.Round(16 * scale);
         var wide = MathF.Max(em * 4, Ui.Right - top.X);
         var tags = PlaceTags(pieces, top + new Vector2(MathF.Round(12 * scale)), top.X + wide - MathF.Round(12 * scale));
+        // Ce qui est désactivé garde son étiquette, grisée. Dans l'aperçu, il ne reste, pâle, que s'il est choisi : rien ne bouge quand on l'éteint.
+        pieces.RemoveAll(p => Off(p) && !Chosen(p));
         // La scène commence sous les étiquettes : elles ne passent jamais devant les icônes.
         var start = tags.Count == 0 ? top : top with { Y = tags[^1].Max.Y - MathF.Round(4 * scale) };
         var (low, high) = (Vector2.Zero, Vector2.One);
@@ -241,6 +243,7 @@ public sealed partial class SettingsWindow
         foreach (var piece in pieces)
             if (piece.Bar != null) SceneBar(draw, piece.Bar, At(piece.Pos), piece.Size * fit);
             else SceneGroup(draw, piece.Group!, piece, At, fit);
+        foreach (var piece in pieces.Where(Off)) draw.AddRectFilled(At(piece.Pos) - Vector2.One, At(piece.Pos + piece.Size) + Vector2.One, ImGui.GetColorU32(Ui.Night(0.06f, 0.7f)));
 
         // Sous la souris : le plus petit d'abord. Un nouveau clic au même endroit passe à celui d'en dessous.
         var mouse = ImGui.GetMousePos();
@@ -305,10 +308,12 @@ public sealed partial class SettingsWindow
         var below = ImGui.GetCursorScreenPos();
         DrawTags(draw, tags);
         ImGui.SetCursorScreenPos(below);
-        DrawDisabled(job);
+        Ui.Gap();
     }
 
-    // --- Étiquettes en haut de l'aperçu : les groupes, puis les jauges actives. Un clic choisit le groupe entier ou la jauge.
+    private static bool Off(ScenePiece piece) => !(piece.Bar?.Enabled ?? piece.Group!.Enabled);
+
+    // --- Étiquettes en haut de l'aperçu : les groupes, puis les jauges ; en gris, ce qui est désactivé. Un clic choisit le groupe entier ou la jauge.
     private sealed record Tag(ScenePiece Piece, string Name, Vector2 Min, Vector2 Max);
 
     private static float TagSign => MathF.Round(ImGui.GetFontSize() * 0.8f);
@@ -321,7 +326,7 @@ public sealed partial class SettingsWindow
         var tags = new List<Tag>();
         foreach (var piece in pieces)
         {
-            var name = piece.Bar != null ? BarName(piece.Bar) : piece.Group!.Name;
+            var name = piece.Bar != null ? BarName(piece.Bar, false) : piece.Group!.Name;
             var width = pad * 2 + TagSign + gap + ImGui.CalcTextSize(name).X;
             if (at.X > from.X && at.X + width > right) at = new Vector2(from.X, at.Y + high + gap);
             tags.Add(new Tag(piece, name, at, at + new Vector2(width, high)));
@@ -346,14 +351,14 @@ public sealed partial class SettingsWindow
             var on = mine && (piece.Bar != null || ChosenEntry(piece.Group) == null);
             draw.AddRectFilled(min, max, ImGui.GetColorU32(on ? Ui.Gold : Ui.Night(over ? 0.24f : 0.155f)), 5 * scale);
             if (!on) draw.AddRect(min, max, ImGui.GetColorU32(mine ? Ui.Gold with { W = 0.7f } : Ui.Night(0.3f)), 5 * scale);
-            var ink = ImGui.GetColorU32(on ? Ui.Night(0.1f) : Ui.Cream);
+            var ink = ImGui.GetColorU32(on ? Ui.Night(0.1f) : Off(piece) ? Ui.Dim : Ui.Cream);
             var sign = new Vector2(min.X + MathF.Round(10 * scale), MathF.Round(min.Y + (max.Y - min.Y - side) / 2));
             if (piece.Bar != null)
             {
                 // Une petite jauge, à sa couleur.
                 var (low, tall) = (sign + new Vector2(0, MathF.Round(side * 0.3f)), MathF.Round(side * 0.4f));
                 draw.AddRectFilled(low, low + new Vector2(side, tall), ImGui.GetColorU32(new Vector4(0, 0, 0, 0.75f)));
-                draw.AddRectFilled(low, low + new Vector2(MathF.Round(side * 0.67f), tall), ImGui.GetColorU32(piece.Bar.Color with { W = 1 }));
+                draw.AddRectFilled(low, low + new Vector2(MathF.Round(side * 0.67f), tall), ImGui.GetColorU32(Off(piece) ? Ui.Dim : piece.Bar.Color with { W = 1 }));
             }
             else
             {
@@ -364,6 +369,7 @@ public sealed partial class SettingsWindow
 
             draw.AddText(new Vector2(sign.X + side + MathF.Round(7 * scale), min.Y + (max.Y - min.Y - ImGui.GetFontSize()) / 2), ink, name);
             if (over) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            if (over && Off(piece)) ImGui.SetTooltip("Désactivé");
             if (pressed) Choose(piece.Group, piece.Bar);
         }
     }
@@ -407,50 +413,5 @@ public sealed partial class SettingsWindow
         draw.AddRectFilled(at, at + new Vector2(size.X * full, high), ImGui.GetColorU32(bar.Color));
         for (var i = 1; i < cells; i++) Overlay.UprightLine(draw, at.X + size.X * i / cells, at.Y, at.Y + high, 1, ImGui.GetColorU32(new Vector4(0, 0, 0, 1)));
         draw.AddRect(at, at + new Vector2(size.X, high), ImGui.GetColorU32(new Vector4(0, 0, 0, 1)));
-    }
-
-    // Ce qui est désactivé n'est pas dans l'aperçu : un bouton grisé permet de l'ouvrir.
-    private void DrawDisabled(uint job)
-    {
-        var off = SceneGroups(job).Where(g => !g.Enabled).Select(g => (Name: "Icônes : " + g.Name, Group: (Group?)g, Bar: (TrackerBar?)null, On: !OnBarPage && g.Key == selectedGroup))
-            .Concat(SceneBars(job).Where(b => !b.Enabled).Select(b => (Name: "Jauge : " + BarName(b, false), Group: (Group?)null, Bar: (TrackerBar?)b, On: OnBarPage && b.Key == selectedBar))).ToList();
-        if (off.Count > 0)
-        {
-            Ui.Gap();
-            var row = new ChipRow();
-            for (var i = 0; i < off.Count; i++)
-                if (row.Add("##eteint" + i, off[i].Name, off[i].On, true)) Choose(off[i].Group, off[i].Bar);
-            row.End();
-        }
-        else Ui.Gap();
-    }
-
-    // Rangée de boutons arrondis, qui passe à la ligne quand elle est pleine.
-    private sealed class ChipRow
-    {
-        private readonly Vector2 start = ImGui.GetCursorScreenPos();
-        private Vector2 at = ImGui.GetCursorScreenPos();
-
-        public bool Add(string id, string label, bool on, bool off)
-        {
-            var scale = ImGuiHelpers.GlobalScale;
-            var (high, pad, gap) = (ImGui.GetFrameHeight(), MathF.Round(11 * scale), MathF.Round(7 * scale));
-            var text = ImGui.CalcTextSize(label);
-            var size = new Vector2(text.X + pad * 2, high);
-            if (at.X > start.X && at.X + size.X > Ui.Right) at = new Vector2(start.X, at.Y + high + gap);
-            ImGui.SetCursorScreenPos(at);
-            var pressed = ImGui.InvisibleButton(id, size);
-            var draw = ImGui.GetWindowDrawList();
-            draw.AddRectFilled(at, at + size, ImGui.GetColorU32(on ? Ui.Gold : Ui.Night(ImGui.IsItemHovered() ? 0.21f : 0.155f)), 7 * scale);
-            draw.AddText(at + (size - text) / 2, ImGui.GetColorU32(on ? Ui.Night(0.1f) : off ? Ui.Dim : Ui.Cream), label);
-            at.X += size.X + gap;
-            return pressed;
-        }
-
-        public void End()
-        {
-            ImGui.SetCursorScreenPos(new Vector2(start.X, at.Y));
-            ImGui.Dummy(new Vector2(1, ImGui.GetFrameHeight() + MathF.Round(8 * ImGuiHelpers.GlobalScale)));
-        }
     }
 }

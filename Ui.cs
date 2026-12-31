@@ -7,7 +7,12 @@ namespace JolieAuras;
 // Style des fenêtres (bleu nuit et crème, coins arrondis, titres dorés, fin liseré en haut) et quelques composants maison.
 internal static partial class Ui
 {
-    // Titres, choix en cours et repères : la couleur du liseré, éclaircie si elle est trop sombre pour être lue.
+    // Couleur choisie pour les titres, prise dans les réglages avant chaque image. Nulle : jaune doux dans les cadres, couleur du plugin dans le menu.
+    public static Vector4? TitleColor { get; set; }
+    public static Vector4 TitleInk => TitleColor ?? new(0xF0 / 255f, 0xD6 / 255f, 0x8C / 255f, 1f);
+    public static Vector4 MenuInk => TitleColor ?? Gold;
+
+    // Titres du menu, choix en cours et repères : la couleur du liseré, éclaircie si elle est trop sombre pour être lue.
     public static Vector4 Gold
     {
         get
@@ -108,7 +113,7 @@ internal static partial class Ui
 
     // Titres des parties d'une page : plus petits, en capitales.
     public static Dalamud.Interface.ManagedFontAtlas.IFontHandle? SectionFont { get; set; }
-    public const float SectionSize = 16;
+    public const float SectionSize = 18;
 
     private static IDisposable? SectionHeading() => SectionFont == null ? null : Fonts.Push(SectionFont, SectionSize * ImGuiHelpers.GlobalScale);
 

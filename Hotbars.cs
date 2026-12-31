@@ -32,16 +32,6 @@ public sealed unsafe class Hotbars : IDisposable
     public Hotbars()
     {
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, FrameAddons.Append(StoryAddon), KeepHidden);
-        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, GaugeAddon, HideGauge);
-    }
-
-    // Jauge de mission : pas dessinée, mais intacte. Son opacité dit si le jeu la montre vraiment, il ne faut pas l'écraser.
-    private const string GaugeAddon = "_ContentGauge";
-    private bool hideGauge;
-
-    private void HideGauge(AddonEvent type, AddonArgs args)
-    {
-        if (hideGauge && Overlay.GaugeShown) args.PreventOriginal();
     }
 
     // Le jeu remet son opacité quand il les anime : cachés de nouveau juste avant d'être dessinés.
@@ -71,7 +61,6 @@ public sealed unsafe class Hotbars : IDisposable
         var dragging = stage != null && stage->DragDropManager.IsDragging;
         var editing = (layout != null && layout->IsVisible) || dragging;
         var combat = Plugin.Condition[ConditionFlag.InCombat];
-        hideGauge = !editing && config.BossLife is { Enabled: true, Power: true, PowerHideGame: true };
 
         for (var i = 0; i < config.Bars.Length; i++)
             Apply(i, Bar(i), config.Bars[i], editing, combat);
@@ -166,7 +155,6 @@ public sealed unsafe class Hotbars : IDisposable
     public void Dispose()
     {
         Plugin.AddonLifecycle.UnregisterListener(KeepHidden);
-        Plugin.AddonLifecycle.UnregisterListener(HideGauge);
         for (var i = 0; i < FrameAddons.Length; i++)
         {
             var frame = Find(FrameAddons[i]);

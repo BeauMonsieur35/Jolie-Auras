@@ -179,12 +179,12 @@ public sealed partial class SettingsWindow
     private void DrawColors()
     {
         Ui.Split();
-        if (Ui.CardButton("Couleurs des fenêtres", "Par défaut", "Réglages, infobulle, panneau des jobs, journal et ALÉA. Le mog et le dé suivent la couleur du plugin.")) { (Config.WindowColor, Config.StripColor, Config.WindowTextColor) = (Ui.BackDefault, Ui.StripDefault, Ui.Ink); touched = true; }
+        if (Ui.CardButton("Couleurs des paramètres", "Par défaut", "Réglages, infobulle, panneau des jobs, journal et ALÉA. Le mog et le dé suivent la couleur du plugin.")) { (Config.WindowColor, Config.StripColor, Config.WindowTextColor, Config.WindowTitleColor) = (Ui.BackDefault, Ui.StripDefault, Ui.Ink, null); touched = true; }
         Ui.Row("Couleur");
         foreach (var (name, tone) in StripTones.Reverse())
             if (Ui.Dot(tone, name, (Config.StripColor - tone).Length() < 0.01f)) { Config.StripColor = tone; touched = true; }
         Ui.EndRow();
-        Ui.Row("Autre couleur", "Celle du liseré, des titres, des interrupteurs allumés, du mog et du dé.");
+        Ui.Row("Autre couleur", "Celle du liseré, des interrupteurs allumés, du mog et du dé.");
         var strip = Config.StripColor;
         if (Ui.Swatch(ref strip, "lisere")) { Config.StripColor = strip; touched = true; }
         Ui.EndRow();
@@ -192,7 +192,11 @@ public sealed partial class SettingsWindow
         var back = Config.WindowColor;
         if (Ui.Swatch(ref back, "fond")) { Config.WindowColor = back; touched = true; }
         Ui.EndRow();
-        Ui.Row("Textes", "Les textes clairs des fenêtres du plugin.");
+        Ui.Row("Couleur des titres", "Les titres des cadres et ceux du menu de gauche.\nTant que tu n'y touches pas : jaune doux dans les cadres, couleur du plugin dans le menu.");
+        var title = Ui.TitleInk;
+        if (Ui.Swatch(ref title, "titres")) { Config.WindowTitleColor = title; touched = true; }
+        Ui.EndRow();
+        Ui.Row("Textes des modules", "Les textes clairs des fenêtres du plugin, dont les noms des modules à gauche.");
         var ink = Config.WindowTextColor;
         if (Ui.Swatch(ref ink, "encre")) { Config.WindowTextColor = ink; touched = true; }
         Ui.EndRow();

@@ -303,7 +303,6 @@ public sealed class Config : IPluginConfiguration
     public DodgeSoundConfig DodgeSound { get; set; } = new();
     public ExpBarConfig ExpBar { get; set; } = new();
     public InfoBarsConfig InfoBars { get; set; } = new();
-    public BossLifeConfig BossLife { get; set; } = new();
     public EnemyListConfig EnemyList { get; set; } = new();
     public PeopleConfig People { get; set; } = new();
     public CastBarConfig CastBar { get; set; } = new();
@@ -433,6 +432,8 @@ public sealed class Config : IPluginConfiguration
     // Liseré en haut des fenêtres.
     public Vector4 StripColor { get; set; } = Ui.StripDefault;
     public Vector4 WindowTextColor { get; set; } = Ui.Ink;
+    // Titres des cadres et du menu. Nul : jaune doux dans les cadres, couleur du plugin dans le menu.
+    public Vector4? WindowTitleColor { get; set; }
     // Contour des textes du panneau des jobs et de l'infobulle.
     public bool JobOutline { get; set; }
     public int JobOutlineWidth { get; set; } = 1;

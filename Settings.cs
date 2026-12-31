@@ -59,11 +59,10 @@ public sealed partial class SettingsWindow
         new("Combat", "Chronologie des boss", NoTabs, _ => DrawBossPage(), () => Config.BossBars.Enabled, v => Config.BossBars.Enabled = v),
         new("Combat", ShamePage, NoTabs, _ => DrawDodgePage(), () => Config.DodgeSound.Enabled, v => Config.DodgeSound.Enabled = v),
         new("Interface", "Barre d'expérience", NoTabs, _ => DrawExpPage(), () => Config.ExpBar.Enabled, v => (Config.ExpBar.Enabled, Config.ExpBar.HideGame) = (v, v || Config.ExpBar.HideGame)),
+        new("Interface", "Barres d'info", NoTabs, _ => DrawInfoPage(), () => Config.InfoBars.Enabled, SwitchInfoBars),
         new("Interface", FatePage, NoTabs, _ => DrawFatePage(), () => Config.FateList, v => Config.FateList = v),
         new("Interface", JobPage, NoTabs, _ => DrawJobRoll()),
         // Nouveaux modules : catégorie « Expérimental », à créer ici, tant qu'ils ne sont pas validés.
-        new("Expérimental", "Barre de boss", new[] { "Barre", "Textes", "Incantation", "Puissance" }, DrawBossLifePage, () => Config.BossLife.Enabled, v => Config.BossLife.Enabled = v),
-        new("Expérimental", "Barres d'info", NoTabs, _ => DrawInfoPage(), () => Config.InfoBars.Enabled, SwitchInfoBars),
         new("Expérimental", ProcPage, NoTabs, _ => DrawProcPage(), () => Config.ProcAuras.Enabled, v => Config.ProcAuras.Enabled = v),
         new("Réglages", ComfortPage, NoTabs, _ => DrawComfortPage(), Within: GeneralPage),
         new("Réglages", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v, GeneralPage),
@@ -226,7 +225,7 @@ public sealed partial class SettingsWindow
                 group = info.Group;
                 ImGui.Dummy(new Vector2(1, (i == 0 ? 4 : 10) * scale));
                 var title = ImGui.GetCursorScreenPos() + new Vector2(14 * scale, 0);
-                using (Ui.Heading()) draw.AddText(title, ImGui.GetColorU32(Ui.Gold), group);
+                using (Ui.Heading()) draw.AddText(title, ImGui.GetColorU32(Ui.MenuInk), group);
                 ImGui.Dummy(new Vector2(1, ImGui.GetFontSize() + 4 * scale));
             }
 
@@ -245,11 +244,6 @@ public sealed partial class SettingsWindow
             }
 
             draw.AddText(at + new Vector2(24 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(off ? Ui.Dim : Ui.Cream), TitleOf(info.Name));
-            if (info.On == null) continue;
-            // Point allumé ou éteint, comme le module.
-            var dot = at + new Vector2(width - MathF.Round(18 * scale), high / 2);
-            if (!off) draw.AddCircleFilled(dot, 6.5f * scale, ImGui.GetColorU32(Ui.Gold with { W = 0.22f }), 20);
-            draw.AddCircleFilled(dot, 3.5f * scale, ImGui.GetColorU32(off ? Ui.Night(0.24f) : Ui.Gold), 16);
         }
 
         ImGui.PopStyleVar();

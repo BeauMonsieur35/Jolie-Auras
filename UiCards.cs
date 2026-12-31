@@ -332,7 +332,7 @@ internal static partial class Ui
         using (titleRow ? SectionHeading() : null)
         {
             size = ImGui.CalcTextSize(shown);
-            draw.AddText(new Vector2(rowAt.X, rowAt.Y + (high - size.Y) / 2), titleRow ? ImGui.GetColorU32(Gold) : ImGui.GetColorU32(ImGuiCol.Text), shown);
+            draw.AddText(new Vector2(rowAt.X, rowAt.Y + (high - size.Y) / 2), titleRow ? ImGui.GetColorU32(TitleInk) : ImGui.GetColorU32(ImGuiCol.Text), shown);
         }
 
         helpEnd = rowAt.X + size.X;
@@ -782,17 +782,29 @@ internal static partial class Ui
     {
         rowAt = ImGui.GetCursorScreenPos();
         Vector2 size;
+        float high, foot;
         using (font)
         {
+            // Les majuscules au milieu de la ligne, à la hauteur de l'interrupteur.
             size = ImGui.CalcTextSize(title);
-            ImGui.GetWindowDrawList().AddText(rowAt with { Y = rowAt.Y + (MathF.Max(RowHeight, size.Y) - size.Y) / 2 }, ImGui.GetColorU32(Cream), title);
+            high = MathF.Max(RowHeight, size.Y);
+            var (top, low) = Capital();
+            var y = MathF.Round(rowAt.Y + high / 2 - (top + low) / 2);
+            foot = y + low;
+            ImGui.GetWindowDrawList().AddText(rowAt with { Y = y }, ImGui.GetColorU32(Cream), title);
         }
 
-        var high = MathF.Max(RowHeight, size.Y);
         rowAt.Y += (high - RowHeight) / 2;
         rowLeft = rowAt.X + size.X + Em * 0.7f;
         FromLeft = true;
-        if (note.Length > 0) Word(note);
+        if (note.Length > 0)
+        {
+            // Posé sur la même ligne d'écriture que le titre.
+            var wide = ImGui.CalcTextSize(note);
+            Take(wide.X, wide.Y);
+            ImGui.GetWindowDrawList().AddText(ImGui.GetCursorScreenPos() with { Y = MathF.Round(foot - Capital().Low) }, ImGui.GetColorU32(Muted), note);
+        }
+
         var changed = module && Switch(ref on, "module");
         FromLeft = false;
         // Boutons de droite, sur la ligne du titre.
@@ -802,6 +814,15 @@ internal static partial class Ui
         ImGui.SetCursorScreenPos(rowAt);
         ImGui.Dummy(new Vector2(1, high + Between * 0.8f));
         return changed;
+    }
+
+    // Haut et bas d'une majuscule, depuis le haut du texte, dans la police en cours.
+    private static unsafe (float Top, float Low) Capital()
+    {
+        var font = ImGui.GetFont();
+        var size = ImGui.GetFontSize();
+        var glyph = font.FindGlyph('H');
+        return glyph == null ? (size * 0.2f, size * 0.8f) : (glyph->Y0 * size / font.FontSize, glyph->Y1 * size / font.FontSize);
     }
 
     public static void Gap() => ImGui.Dummy(new Vector2(1, Em * 0.3f));

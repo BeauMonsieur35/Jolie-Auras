@@ -373,13 +373,6 @@ public sealed partial class SettingsWindow
         Ink("Textes flottants", "Soins", () => c.FlyHealColor, v => c.FlyHealColor = v);
         Ink("Textes flottants", "Boucliers", () => c.FlyShieldColor, v => c.FlyShieldColor = v);
         Ink("Textes flottants", "Nom du sort", () => c.FlyNameColor, v => c.FlyNameColor = v);
-        Text("Barre de boss", "Nom", c.BossLife.Name);
-        Text("Barre de boss", "Texte 1", c.BossLife.Left);
-        Text("Barre de boss", "Texte 2", c.BossLife.Right);
-        Text("Barre de boss", "Nom du sort", c.BossLife.CastName);
-        Text("Barre de boss", "Temps d'incantation", c.BossLife.CastTime);
-        Text("Barre de boss", "Nom de la puissance", c.BossLife.PowerName);
-        Text("Barre de boss", "Valeur de la puissance", c.BossLife.PowerValue);
         Text("Chronologie des boss", "Nom", c.BossBars.Name);
         Text("Chronologie des boss", "Temps", c.BossBars.Time);
         Add("Infobulle", "Texte", () => c.TipFont, v => c.TipFont = v, true);
@@ -420,9 +413,6 @@ public sealed partial class SettingsWindow
         }
 
         Add("Journal", "Barres", () => c.MeterTexture, v => c.MeterTexture = v);
-        Add("Barre de boss", "Vie", () => c.BossLife.Texture, v => c.BossLife.Texture = v);
-        Add("Barre de boss", "Incantation", () => c.BossLife.CastTexture, v => c.BossLife.CastTexture = v);
-        Add("Barre de boss", "Puissance", () => c.BossLife.PowerTexture, v => c.BossLife.PowerTexture = v);
         Add("Chronologie des boss", "Barres", () => c.BossBars.Texture, v => c.BossBars.Texture = v);
         return parts;
     }
@@ -458,7 +448,6 @@ public sealed partial class SettingsWindow
         }
 
         Add("Journal", "Barres", () => c.MeterRowBg, v => c.MeterRowBg = v);
-        Add("Barre de boss", "Vie, incantation et puissance", () => c.BossLife.BackColor, v => c.BossLife.BackColor = v);
         Add("Chronologie des boss", "Barres", () => c.BossBars.BackColor, v => c.BossBars.BackColor = v);
         return parts;
     }

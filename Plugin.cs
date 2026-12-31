@@ -314,6 +314,7 @@ public sealed partial class Plugin : IDalamudPlugin
         ResolveProfile();
         Ui.StripColor = Config.StripColor;
         Ui.Cream = Config.WindowTextColor;
+        Ui.TitleColor = Config.WindowTitleColor;
         Ui.BackColor = Config.WindowColor;
         Addons.Read();
         try

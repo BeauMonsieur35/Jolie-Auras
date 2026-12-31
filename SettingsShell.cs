@@ -45,7 +45,6 @@ public sealed partial class SettingsWindow
         "Chronologie des boss" => "Les prochaines capacités du boss",
         ShamePage => "Un son quand une attaque évitable te touche",
         FatePage => "Le temps, l'avancement et le bonus de chaque ALÉA",
-        "Barre de boss" => "Une grande barre de vie pour les boss",
         "Barres d'info" => "Heure, gils, sacs, durabilité...",
         ComfortPage => "Curseur, surbrillance de ton personnage et quêtes",
         "Messages du jeu" => "La place des annonces, et les textes rouges",
