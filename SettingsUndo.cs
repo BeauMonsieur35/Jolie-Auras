@@ -88,7 +88,7 @@ public sealed partial class SettingsWindow
             "Barre d'expérience" => fresh.ExpBar,
             "Chronologie des boss" => tab == 1 ? fresh.DodgeSound : fresh.BossBars,
             "Barre de boss" => fresh.BossLife,
-            "Surbrillance joueur" => fresh.SelfGlow,
+            ComfortPage => fresh.SelfGlow,
             "Messages du jeu" => fresh.Messages,
             _ => null,
         };
@@ -114,7 +114,7 @@ public sealed partial class SettingsWindow
         "Barre d'expérience" => Config.ExpBar,
         "Chronologie des boss" => tab == 1 ? Config.DodgeSound : Config.BossBars,
         "Barre de boss" => Config.BossLife,
-        "Surbrillance joueur" => Config.SelfGlow,
+        ComfortPage => Config.SelfGlow,
         "Messages du jeu" => Config.Messages,
         _ => null,
     };
@@ -122,7 +122,8 @@ public sealed partial class SettingsWindow
     // Pages dont les réglages sont rangés directement dans la configuration.
     private static Func<string, bool>? LooseOf(string page) => page switch
     {
-        "Curseur" => n => n.StartsWith("CursorRing") && n != nameof(Config.CursorRing) || n is nameof(Config.RingBackColor) or nameof(Config.RingFlankColor) or nameof(Config.RingFrontColor) or nameof(Config.RingNoneColor),
+        ComfortPage => n => n.StartsWith("CursorRing") && n != nameof(Config.CursorRing) || n is nameof(Config.RingBackColor) or nameof(Config.RingFlankColor) or nameof(Config.RingFrontColor) or nameof(Config.RingNoneColor)
+            || n.StartsWith("Quest") && n is not (nameof(Config.QuestTeleport) or nameof(Config.QuestSay)) || n is nameof(Config.FateText) or nameof(Config.FateBare) or nameof(Config.FateBonusTint) or nameof(Config.FateBonusColor),
         "Journal" => n => n.StartsWith("Meter") && n is not (nameof(Config.MeterEnabled) or nameof(Config.MeterHidden) or nameof(Config.MeterDefaultChecked) or nameof(Config.MeterMode)),
         "Textes flottants" => n => n.StartsWith("Fly") && n != nameof(Config.FlyEnabled),
         _ => null,
@@ -134,7 +135,8 @@ public sealed partial class SettingsWindow
     {
         var tab = TabOf(info);
         if (LooseOf(info.Name) is { } loose) CopyStart(new Config(), Config, loose);
-        else if (StartOf(info.Name, tab) is { } start && NowOf(info.Name, tab) is { } now) CopyStart(start, now, _ => true);
+        // « QoL » a les deux : le curseur, et la surbrillance qui a sa propre configuration.
+        if (StartOf(info.Name, tab) is { } start && NowOf(info.Name, tab) is { } now) CopyStart(start, now, _ => true);
         touched = true;
     }
 

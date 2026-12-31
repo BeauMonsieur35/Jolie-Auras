@@ -48,11 +48,10 @@ public sealed partial class SettingsWindow
         new("Cadres", "Liste d'inimitié", EnemyTabs, DrawEnemyPage, () => Config.EnemyList.Enabled, v => (Config.EnemyList.Enabled, Config.EnemyList.HideGame) = (v, v || Config.EnemyList.HideGame)),
         new("Cadres", "Buffs et débuffs", AuraTabs, DrawAuraPage, () => Config.Auras.Enabled, v => (Config.Auras.Enabled, Config.Auras.HideGame) = (v, v || Config.Auras.HideGame)),
         new("Cadres", "Cooldown tracker", NoTabs, _ => DrawTrackerPage(), () => Config.Cooldowns.Enabled, v => Config.Cooldowns.Enabled = v),
-        new("Interface", "Quêtes", NoTabs, _ => DrawQuestPage()),
         new("Interface", JobPage, NoTabs, _ => DrawJobRoll()),
-        new("Interface", "Curseur", NoTabs, _ => DrawCursorPage(), () => Config.CursorRing, v => Config.CursorRing = v),
-        new("Interface", "Nameplates", new[] { "Barre", "Couleurs", "Distance", "Textes", "Effets", "Incantation" }, DrawPlatePage, () => Config.Nameplates.Enabled, v => Config.Nameplates.Enabled = v),
-        new("Interface", "Noms", new[] { "Qui", "Textes", "Barre de vie" }, DrawPeoplePage, () => Config.People.Enabled, v => Config.People.Enabled = v),
+        new("Interface", PlatePage, new[] { "Barre", "Couleurs", "Distance", "Textes", "Effets", "Incantation" }, DrawPlatePage, () => Config.Nameplates.Enabled, v => Config.Nameplates.Enabled = v,
+            Any: () => Config.Nameplates.Enabled || Config.People.Enabled),
+        new("Interface", "Noms", new[] { "Qui", "Textes", "Barre de vie" }, DrawPeoplePage, () => Config.People.Enabled, v => Config.People.Enabled = v, PlatePage),
         new("Interface", "Barre d'expérience", NoTabs, _ => DrawExpPage(), () => Config.ExpBar.Enabled, v => (Config.ExpBar.Enabled, Config.ExpBar.HideGame) = (v, v || Config.ExpBar.HideGame)),
         new("Combat", "Journal", NoTabs, _ => DrawMeterPage(), () => Config.MeterEnabled, v => Config.MeterEnabled = v),
         new("Combat", "Textes flottants", new[] { "Dégâts", "Soins", "Apparence", "Cacher du jeu" }, DrawFlyPage, () => Config.FlyEnabled, v => Config.FlyEnabled = v),
@@ -62,12 +61,12 @@ public sealed partial class SettingsWindow
         // Nouveaux modules : catégorie « Expérimental », à créer ici, tant qu'ils ne sont pas validés.
         new("Expérimental", "Barre de boss", new[] { "Barre", "Textes", "Incantation", "Puissance" }, DrawBossLifePage, () => Config.BossLife.Enabled, v => Config.BossLife.Enabled = v),
         new("Expérimental", "Barres d'info", NoTabs, _ => DrawInfoPage(), () => Config.InfoBars.Enabled, SwitchInfoBars),
-        new("Réglages", "Surbrillance joueur", NoTabs, _ => DrawSelfGlowPage(), () => Config.SelfGlow.Enabled, v => Config.SelfGlow.Enabled = v),
-        new("Réglages", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v),
-        new("Réglages", "Masquer l'interface", NoTabs, _ => DrawGameBarsPage()),
-        new("Réglages", "Frost UI", NoTabs, _ => FrostInstaller.Draw()),
+        new("Réglages", ComfortPage, NoTabs, _ => DrawComfortPage(), Within: GeneralPage),
+        new("Réglages", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v, GeneralPage),
+        new("Réglages", "Masquer l'interface", NoTabs, _ => DrawGameBarsPage(), Within: GeneralPage),
+        new("Réglages", "Frost UI", NoTabs, _ => FrostInstaller.Draw(), Within: GeneralPage),
         new("Réglages", "Général", GeneralTabs, DrawGeneralPage),
-        new("Réglages", "Profils", NoTabs, _ => DrawProfilePage()),
+        new("Réglages", ProfilePage, NoTabs, _ => DrawProfilePage()),
     };
 
     // L'interrupteur des pages « Barre de progression » et « Chronologie des boss » est celui de l'onglet ouvert.
@@ -122,14 +121,24 @@ public sealed partial class SettingsWindow
 
             var finding = settingSearch.Trim().Length > 0;
             var top = banner + MathF.Round(4 * scale);
-            if (!finding && !OnScenePage && Pages[page].Tabs.Length > 1)
+            if (!finding && OnGeneral)
+            {
+                DrawGeneralTabs(side, top);
+                top += ImGui.GetFrameHeight() * 2 + MathF.Round(24 * scale);
+            }
+            else if (!finding && OnPlates)
+            {
+                DrawPlateTabs(side, top);
+                top += ImGui.GetFrameHeight() * 2 + MathF.Round(24 * scale);
+            }
+            else if (!finding && !OnScenePage && Pages[page].Tabs.Length > 1)
             {
                 DrawPageTabs(side, top);
                 top += ImGui.GetFrameHeight() + MathF.Round(12 * scale);
             }
 
             // Aperçu fixe, au-dessus des réglages : il reste visible quand on descend dans la page.
-            if (!finding && Pages[page].Name == "Nameplates" && bottom - top > 330 * scale)
+            if (!finding && Pages[page].Name == PlatePage && bottom - top > 330 * scale)
             {
                 var high = MathF.Round(176 * scale);
                 ImGui.SetCursorPos(new Vector2(side + 1, top));
@@ -205,8 +214,8 @@ public sealed partial class SettingsWindow
         for (var i = 0; i < Pages.Length; i++)
         {
             var info = Pages[i];
-            // « Général » a son raccourci au-dessus.
-            if (info.Within.Length > 0 || info.Name == GeneralPage) continue;
+            // « Général » a son raccourci au-dessus, « Profils » le sien tout en bas.
+            if (info.Within.Length > 0 || info.Name is GeneralPage or ProfilePage) continue;
             if (info.Group != group)
             {
                 group = info.Group;

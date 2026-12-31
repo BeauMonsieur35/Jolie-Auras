@@ -10,6 +10,9 @@ namespace JolieAuras;
 public sealed partial class SettingsWindow
 {
     private const string GeneralPage = "Général";
+    private const string ProfilePage = "Profils";
+    private const string ComfortPage = "QoL";
+    private const string PlatePage = "Nameplates";
     private readonly IFontHandle sectionFont = MakeFont(Ui.SectionSize, true);
 
     // Une phrase sous le titre de chaque page.
@@ -29,9 +32,7 @@ public sealed partial class SettingsWindow
         "Liste d'inimitié" => "Les ennemis en combat avec toi",
         "Buffs et débuffs" => "Tes effets, rangés comme tu veux",
         "Cooldown tracker" => "Les recharges de ton groupe",
-        "Quêtes" => "Téléportation, phrases à écrire et ALÉA",
         JobPage => "Le job au hasard",
-        "Curseur" => "Un rond autour de la souris",
         "Nameplates" => "La barre de vie au-dessus des ennemis",
         "Noms" => "Le nom des joueurs et des PNJ",
         "Barre d'expérience" => "Ton niveau et ton bonus de repos",
@@ -41,12 +42,12 @@ public sealed partial class SettingsWindow
         "Chronologie des boss" => "Les prochaines capacités du boss",
         "Barre de boss" => "Une grande barre de vie pour les boss",
         "Barres d'info" => "Heure, gils, sacs, durabilité...",
-        "Surbrillance joueur" => "Un contour autour de ton personnage",
+        ComfortPage => "Curseur, surbrillance de ton personnage, quêtes et ALÉA",
         "Messages du jeu" => "La place des annonces, et les textes rouges",
         "Masquer l'interface" => "Cacher les barres et les noms du jeu",
         "Frost UI" => "L'interface grise de Sevii",
         GeneralPage => "Couleurs, textes et textures de tout le plugin",
-        "Profils" => "Un affichage par personnage, à partager",
+        ProfilePage => "Un affichage par personnage, à partager",
         _ => string.Empty,
     };
 
@@ -129,7 +130,7 @@ public sealed partial class SettingsWindow
         if (Shortcut(FontAwesomeIcon.ArrowsAlt, "Mode édition", editing, y, width, "Déplacer les modules à la souris, avec la grille.")) { Config.Locked = editing; touched = true; }
         y += MathF.Round(28 * scale);
         var general = Array.FindIndex(Pages, p => p.Name == GeneralPage);
-        if (Shortcut(FontAwesomeIcon.Cog, GeneralPage, page == general && settingSearch.Trim().Length == 0, y, width, string.Empty)) { page = general; settingSearch = string.Empty; scrollTop = true; }
+        if (Shortcut(FontAwesomeIcon.Cog, GeneralPage, OnGeneral && settingSearch.Trim().Length == 0, y, width, string.Empty)) { page = general; settingSearch = string.Empty; scrollTop = true; }
         y += MathF.Round(34 * scale);
 
         var margin = MathF.Round(14 * scale);
@@ -139,8 +140,13 @@ public sealed partial class SettingsWindow
         y += ImGui.GetFrameHeight() + MathF.Round(6 * scale);
 
         ImGui.SetCursorPos(new Vector2(1, y));
-        if (ImGui.BeginChild("menu", new Vector2(width - 2, height - y - MathF.Round(8 * scale)))) DrawMenu(scale);
+        // « Profils » reste tout en bas, sous un trait.
+        var last = height - MathF.Round(38 * scale);
+        if (ImGui.BeginChild("menu", new Vector2(width - 2, last - y - MathF.Round(10 * scale)))) DrawMenu(scale);
         ImGui.EndChild();
+        draw.AddLine(at + new Vector2(margin, last - MathF.Round(5 * scale)), at + new Vector2(width - margin, last - MathF.Round(5 * scale)), ImGui.GetColorU32(Ui.Night(0.16f)));
+        var profiles = Array.FindIndex(Pages, p => p.Name == ProfilePage);
+        if (Shortcut(FontAwesomeIcon.User, ProfilePage, page == profiles && settingSearch.Trim().Length == 0, last, width, string.Empty)) { page = profiles; settingSearch = string.Empty; scrollTop = true; }
     }
 
     private static bool Shortcut(FontAwesomeIcon icon, string label, bool on, float y, float width, string help)
@@ -244,6 +250,53 @@ public sealed partial class SettingsWindow
         if (Ui.PageTabs(info.Tabs, ref tab)) { pageTabs[info.Name] = tab; scrollTop = true; }
         Ui.FromLeft = false;
         ImGui.PopID();
+    }
+
+    private bool OnGeneral => Pages[page].Name == GeneralPage || Pages[page].Within == GeneralPage;
+
+    // « Général » : ses onglets, puis dessous les pages qu'il range.
+    private void DrawGeneralTabs(float left, float top)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var general = Array.FindIndex(Pages, p => p.Name == GeneralPage);
+        var inside = Pages.Where(p => p.Within == GeneralPage).ToArray();
+        var at = page == general ? TabOf(Pages[general]) : -1;
+        var inner = Array.IndexOf(inside, Pages[page]);
+
+        ImGui.SetCursorPos(new Vector2(left + MathF.Round(24 * scale), top));
+        Ui.Row("##onglets");
+        Ui.FromLeft = true;
+        var first = Ui.PageTabs(GeneralTabs, ref at);
+        Ui.FromLeft = false;
+        ImGui.PopID();
+
+        ImGui.SetCursorPos(new Vector2(left + MathF.Round(24 * scale), top + ImGui.GetFrameHeight() + MathF.Round(12 * scale)));
+        Ui.Row("##pages");
+        Ui.FromLeft = true;
+        var second = Ui.PageTabs(inside.Select(p => p.Name).ToArray(), ref inner);
+        Ui.FromLeft = false;
+        ImGui.PopID();
+
+        if (first) (page, pageTabs[GeneralPage], scrollTop) = (general, at, true);
+        else if (second) (page, scrollTop) = (Array.IndexOf(Pages, inside[inner]), true);
+    }
+
+    private bool OnPlates => Pages[page].Name == PlatePage || Pages[page].Within == PlatePage;
+
+    // « Nameplates » et « Noms » d'abord, puis dessous les onglets de celle qui est ouverte.
+    private void DrawPlateTabs(float left, float top)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var plates = Pages.Where(p => p.Name == PlatePage || p.Within == PlatePage).ToArray();
+        var at = Array.IndexOf(plates, Pages[page]);
+        ImGui.SetCursorPos(new Vector2(left + MathF.Round(24 * scale), top));
+        Ui.Row("##lesquelles");
+        Ui.FromLeft = true;
+        var other = Ui.PageTabs(plates.Select(p => p.Name).ToArray(), ref at);
+        Ui.FromLeft = false;
+        ImGui.PopID();
+        DrawPageTabs(left, top + ImGui.GetFrameHeight() + MathF.Round(12 * scale));
+        if (other) (page, innerPages[PlatePage], scrollTop) = (Array.IndexOf(Pages, plates[at]), Array.IndexOf(Pages, plates[at]), true);
     }
 
     // --- Bas de la fenêtre.

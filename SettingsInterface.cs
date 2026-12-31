@@ -22,9 +22,8 @@ public sealed partial class SettingsWindow
         Ui.Join();
     }
 
-    private void DrawQuestPage()
+    private void DrawQuestCards()
     {
-        Ui.Split();
         if (TogCard("Téléportation des quêtes", Config.QuestTeleport, v => Config.QuestTeleport = v, "Bouton à côté des quêtes suivies."))
         {
             Num("Taille", Config.QuestTeleportSize, 12, 48, v => Config.QuestTeleportSize = v);
@@ -54,26 +53,30 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
+    }
+
+    // « QoL » : les petits plus, chacun avec son interrupteur.
+    private void DrawComfortPage()
+    {
+        Ui.Split();
+        DrawCursorCard();
+        DrawSelfGlowCard();
+        DrawQuestCards();
         Ui.Join();
     }
 
-    private void DrawCursorPage()
+    private void DrawCursorCard()
     {
-        Ui.Split();
-        Ui.Card("Rond", "Suit ta souris. Sa couleur donne ta position par rapport à la cible.");
+        if (!TogCard("Curseur", Config.CursorRing, v => Config.CursorRing = v, "Un rond qui suit ta souris. Sa couleur donne ta position par rapport à la cible.")) { Ui.EndCard(); return; }
         Num("Taille", Config.CursorRingSize, 16, 96, v => Config.CursorRingSize = v);
         Num("Décalage X", Config.CursorRingDx, -40, 40, v => Config.CursorRingDx = v);
         Num("Décalage Y", -Config.CursorRingDy, -40, 40, v => Config.CursorRingDy = -v);
         Tog("Balayage du GCD", Config.CursorRingGcd, v => Config.CursorRingGcd = v);
+        One("Couleur de dos", Config.RingBackColor, v => Config.RingBackColor = v);
+        One("Couleur de flanc", Config.RingFlankColor, v => Config.RingFlankColor = v);
+        One("Couleur de face", Config.RingFrontColor, v => Config.RingFrontColor = v);
+        One("Couleur sans cible", Config.RingNoneColor, v => Config.RingNoneColor = v);
         Ui.EndCard();
-        Ui.SecondColumn();
-        Ui.Card("Couleurs", "Selon ta position par rapport à la cible.");
-        One("Dos", Config.RingBackColor, v => Config.RingBackColor = v);
-        One("Flanc", Config.RingFlankColor, v => Config.RingFlankColor = v);
-        One("Face", Config.RingFrontColor, v => Config.RingFrontColor = v);
-        One("Sans cible", Config.RingNoneColor, v => Config.RingNoneColor = v);
-        Ui.EndCard();
-        Ui.Join();
     }
 
     private static readonly string[] ShortBarModes = { "Normale", "En combat", "Au survol", "Jamais" };

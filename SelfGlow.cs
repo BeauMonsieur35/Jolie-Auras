@@ -77,11 +77,10 @@ public sealed class SelfGlow : IDisposable
 
 public sealed partial class SettingsWindow
 {
-    private void DrawSelfGlowPage()
+    private void DrawSelfGlowCard()
     {
         var c = Config.SelfGlow;
-        Ui.Split();
-        Ui.Card("Contour", "Autour de ton personnage, sur ton écran seulement.");
+        if (!TogCard("Surbrillance joueur", c.Enabled, v => c.Enabled = v, "Un contour autour de ton personnage, sur ton écran seulement.")) { Ui.EndCard(); return; }
         Pick("Couleur", SelfGlowConfig.Colors.Select(x => x.Name).ToArray(), c.Color, v => c.Color = v, "Les couleurs que le jeu permet pour ce contour.");
         Tog("Visible à travers", c.Through, v => c.Through = v, "Caché par un boss ou un décor, le contour de ton personnage reste visible.");
         TogTint("Cercle de hitbox", c.Ring, v => c.Ring = v, c.RingColor, v => c.RingColor = v, "À tes pieds. La pointe montre où tu regardes. Le point au centre est l'endroit que touchent les zones des ennemis.");
@@ -93,6 +92,5 @@ public sealed partial class SettingsWindow
 
         Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
         Ui.EndCard();
-        Ui.Join();
     }
 }
