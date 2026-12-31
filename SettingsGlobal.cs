@@ -3,7 +3,7 @@ using Dalamud.Bindings.ImGui;
 
 namespace JolieAuras;
 
-// Page Général : une police, une texture ou un fond mis d'un coup dans les parties cochées des modules.
+// Page Général : une police, une couleur de texte, une texture ou un fond mis d'un coup dans les parties cochées des modules.
 public sealed partial class SettingsWindow
 {
     // Un réglage qu'on peut changer d'un coup. Off : décoché au départ.
@@ -12,7 +12,7 @@ public sealed partial class SettingsWindow
         public string Key => $"{Module}/{(Id.Length > 0 ? Id : Name)}";
     }
 
-    private string? wantedFont, wantedTexture, wantedBack;
+    private string? wantedFont, wantedInk, wantedTexture, wantedBack;
     private readonly HashSet<string> openModules = new();
     // Ce qui a été remplacé la dernière fois, pour revenir en arrière tant que le jeu tourne.
     private readonly Dictionary<string, List<Action>> undo = new();
@@ -35,6 +35,24 @@ public sealed partial class SettingsWindow
         if (wantedFont == Fonts.Expressway) ExpresswayFile();
         Global("police", parts, Config.FontPicks, Start, wantedFont, $"la police {FontLabel(wantedFont)}",
             "Attention : chaque police a sa largeur et sa hauteur. La taille et la place de certains textes ne correspondront peut-être plus, il faudra alors les reprendre dans leur module.");
+        Ui.EndCard();
+    }
+
+    private void DrawGlobalInk()
+    {
+        Ui.Card("Couleur des textes", "Met la même couleur à tous les textes cochés, module par module. Au départ, seuls les textes blancs sont cochés.");
+        var parts = TextParts(true);
+        static bool White(Vector4 v) => MathF.Min(v.X, MathF.Min(v.Y, v.Z)) >= 0.8f;
+        static bool Start(Part part) => !part.Off && White(Tone(part.Get()));
+        // Textes encore tout blancs : le blanc cassé est proposé.
+        if (wantedInk == null && (wantedInk = Common(parts, Config.InkPicks, Start, Tone(Ui.Ink))) == Tone(Vector4.One)) wantedInk = Tone(Ui.Ink);
+        // Un simple choix : rien n'est encore changé dans les réglages.
+        var before = touched;
+        One("Couleur", Tone(wantedInk), v => wantedInk = Tone(v));
+        touched = before;
+        Sample(new TextLook { Font = Fonts.Expressway, Size = 24, Color = Tone(wantedInk), Outline = true, OutlineColor = new Vector4(0, 0, 0, 1) }, ImGui.GetCursorScreenPos().X);
+        Global("encre", parts, Config.InkPicks, Start, wantedInk, "cette couleur",
+            "Attention : tous les textes cochés prennent exactement cette couleur. Un texte coloré exprès, coché à la main, perd la sienne.");
         Ui.EndCard();
     }
 
@@ -204,26 +222,63 @@ public sealed partial class SettingsWindow
         ImGui.EndChild();
     }
 
-    private List<Part> FontParts()
+    private List<Part> FontParts() => TextParts(false);
+
+    // Tous les textes réglables : leur police, ou leur couleur (tint).
+    private List<Part> TextParts(bool tint)
     {
         var c = Config;
         var parts = new List<Part>();
-        void Add(string module, string name, Func<string> get, Action<string> set, bool off = false, string id = "") => parts.Add(new Part(module, name, get, set, off, id));
-        void Text(string module, string name, CdText? text, bool off = false) { if (text != null) Add(module, name, () => text.Font, v => text.Font = v, off); }
+        void Ink(string module, string name, Func<Vector4> get, Action<Vector4> set, string id = "", bool off = false)
+        {
+            if (tint) parts.Add(new Part(module, name, () => Tone(get()), v => set(Tone(v)), off, id));
+        }
+
+        void Add(string module, string name, Func<string> get, Action<string> set, bool off = false, string id = "")
+        {
+            if (!tint) parts.Add(new Part(module, name, get, set, off, id));
+        }
+
+        void Text(string module, string name, CdText? text, bool off = false) 
+        {
+            if (text == null) return;
+            Add(module, name, () => text.Font, v => text.Font = v, off);
+            Ink(module, name, () => text.Color, v => text.Color = v, off: off);
+        }
+
         void Many(string module, string name, List<FrameText>? texts)
         {
             if (texts is { Count: > 0 }) Add(module, name, () => texts[0].Style.Font, v => { foreach (var text in texts) text.Style.Font = v; });
+            for (var i = 0; i < (texts?.Count ?? 0); i++)
+            {
+                var style = texts![i].Style;
+                Ink(module, $"Texte ajouté {i + 1}", () => style.Color, v => style.Color = v);
+            }
         }
 
         Add("Icônes", "Temps de recharge", () => c.CooldownFont, v => c.CooldownFont = v);
+        Ink("Icônes", "Temps de recharge", () => c.CooldownColor, v => c.CooldownColor = v);
+        foreach (var tier in c.CooldownByTime ? c.Tiers ?? new() : new List<Tier>())
+            Ink("Icônes", $"Temps sous {tier.Seconds:0.#} s", () => tier.Color, v => tier.Color = v);
         Add("Icônes", "Charges", () => c.StackFont, v => c.StackFont = v, true);
+        Ink("Icônes", "Charges", () => c.StackColor, v => c.StackColor = v, off: true);
         Add("Icônes", "Coût en mana", () => c.CostFont, v => c.CostFont = v, true);
+        Ink("Icônes", "Coût en mana", () => c.CostColor, v => c.CostColor = v, off: true);
         Add("Icônes", "Raccourci clavier", () => c.KeybindFont, v => c.KeybindFont = v, true);
+        Ink("Icônes", "Raccourci clavier", () => c.KeybindColor, v => c.KeybindColor = v);
         var entries = plugin.Profile.Groups.SelectMany(g => g.Entries).ToList();
         if (entries.Count > 0) Add("Icônes", "Textes personnalisés", () => entries[0].CustomTextFont, v => { foreach (var entry in entries) entry.CustomTextFont = v; }, true);
+        foreach (var entry in tint ? entries : new())
+        {
+            if (entry.CustomText.Length > 0) Ink("Icônes", $"{plugin.Data.EntryName(entry)} : texte", () => entry.CustomTextColor, v => entry.CustomTextColor = v, "texte" + entry.Key);
+            if (entry.TrackBuff != 0) Ink("Icônes", $"{plugin.Data.EntryName(entry)} : temps de l'effet", () => entry.TrackColor, v => entry.TrackColor = v, "effet" + entry.Key);
+        }
+
         foreach (var bar in plugin.Bars.OrderBy(b => b.JobId))
         {
             Add("Jauges de job", $"{plugin.Data.JobName(bar.JobId)} : {BarName(bar)}", () => bar.TextFont, v => bar.TextFont = v, id: bar.Key.ToString());
+            Ink("Jauges de job", $"{plugin.Data.JobName(bar.JobId)} : {BarName(bar)} : nom", () => bar.TextColor, v => bar.TextColor = v, "nom" + bar.Key);
+            Ink("Jauges de job", $"{plugin.Data.JobName(bar.JobId)} : {BarName(bar)} : temps", () => bar.TimeColor, v => bar.TimeColor = v, "temps" + bar.Key);
         }
 
         foreach (var (name, timer) in Timers())
@@ -256,6 +311,7 @@ public sealed partial class SettingsWindow
 
         Text("Cooldown tracker", "Noms", c.Cooldowns.Names());
         Add("Cooldown tracker", "Temps de recharge", () => c.Cooldowns.TimeFont ?? c.CooldownFont, v => c.Cooldowns.TimeFont = v);
+        Ink("Cooldown tracker", "Temps de recharge", () => c.Cooldowns.TimeColor ?? c.CooldownColor, v => c.Cooldowns.TimeColor = v);
         Text("Cooldown tracker", "Durée de l'effet", c.Cooldowns.EffectText);
         Text("Cooldown tracker", "Charges", c.Cooldowns.Charges, true);
 
@@ -274,20 +330,35 @@ public sealed partial class SettingsWindow
         Many("Nameplates", "Textes ajoutés", plates.Texts);
         Text("Noms", "Nom", c.People.Name);
         Text("Noms", "Titre", c.People.Title);
+        foreach (var (name, look) in new[] { ("Moi", c.People.Me), ("Groupe", c.People.Party), ("Amis", c.People.Friends), ("Autres joueurs", c.People.Others), ("PNJ", c.People.Npcs), ("Familiers", c.People.Pets), ("Objets", c.People.Things) })
+            Ink("Noms", $"Qui : {name}", () => look.Color, v => look.Color = v);
         Text("Barre d'expérience", "Texte de gauche", c.ExpBar.Left);
         Text("Barre d'expérience", "Texte de droite", c.ExpBar.Right);
         for (var i = 0; i < c.InfoBars.Bars.Count; i++)
         {
             var info = c.InfoBars.Bars[i];
             Add("Barres d'info", $"Barre {i + 1}", () => info.Text.Font, v => info.Text.Font = v, id: info.Key.ToString());
+            Ink("Barres d'info", $"Barre {i + 1}", () => info.Text.Color, v => info.Text.Color = v, info.Key.ToString());
+            Ink("Barres d'info", $"Barre {i + 1} : valeurs", () => info.ValueColor ?? Ui.Gold, v => info.ValueColor = v, "valeurs" + info.Key);
         }
 
         Text("Quêtes", "Liste des ALÉA", c.FateText);
         Add("Journal", "Barres", () => c.MeterFont, v => c.MeterFont = v);
         Add("Journal", "Titre", () => c.MeterTitleFont, v => c.MeterTitleFont = v);
         Add("Journal", "Temps de combat", () => c.MeterTimeFont, v => c.MeterTimeFont = v);
+        Ink("Journal", "Barres", () => c.MeterTextColor, v => c.MeterTextColor = v);
+        Ink("Journal", "Titre", () => c.MeterTitleColor, v => c.MeterTitleColor = v);
+        Ink("Journal", "Temps de combat", () => c.MeterTimeColor, v => c.MeterTimeColor = v);
+        Ink("Journal", "Temps, combat fini", () => c.MeterTimeEndedColor, v => c.MeterTimeEndedColor = v);
         if (!c.MeterMenuLikeBars) Text("Journal", "Menus", c.MeterMenuText);
         Add("Textes flottants", "Dégâts et soins", () => c.FlyFont.Length > 0 ? c.FlyFont : Fonts.Expressway, v => c.FlyFont = v);
+        Ink("Textes flottants", "Dégâts : normal", () => c.FlyColor, v => c.FlyColor = v);
+        Ink("Textes flottants", "Dégâts : critique", () => c.FlyCritColor, v => c.FlyCritColor = v);
+        Ink("Textes flottants", "Dégâts : coup direct", () => c.FlyDirectColor, v => c.FlyDirectColor = v);
+        Ink("Textes flottants", "Dégâts : critique direct", () => c.FlyCritDirectColor, v => c.FlyCritDirectColor = v);
+        Ink("Textes flottants", "Soins", () => c.FlyHealColor, v => c.FlyHealColor = v);
+        Ink("Textes flottants", "Boucliers", () => c.FlyShieldColor, v => c.FlyShieldColor = v);
+        Ink("Textes flottants", "Nom du sort", () => c.FlyNameColor, v => c.FlyNameColor = v);
         Text("Barre de boss", "Nom", c.BossLife.Name);
         Text("Barre de boss", "Texte 1", c.BossLife.Left);
         Text("Barre de boss", "Texte 2", c.BossLife.Right);
@@ -298,6 +369,7 @@ public sealed partial class SettingsWindow
         Text("Chronologie des boss", "Nom", c.BossBars.Name);
         Text("Chronologie des boss", "Temps", c.BossBars.Time);
         Add("Infobulle", "Texte", () => c.TipFont, v => c.TipFont = v, true);
+        Ink("Infobulle", "Texte", () => c.TipColor, v => c.TipColor = v);
         return parts;
     }
 

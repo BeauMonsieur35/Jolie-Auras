@@ -227,12 +227,13 @@ public sealed partial class SettingsWindow
             Tog("Icône en gris", c.GrayCooling, v => c.GrayCooling = v);
             Num("Opacité", c.CoolingAlpha, 10, 100, v => c.CoolingAlpha = v, format: "%d %%");
             var time = c.Time(Config);
-            var look = new TextLook { OwnColor = false, Font = c.TimeFont ?? Config.CooldownFont, Color = Config.CooldownColor, Outline = c.TimeOutline ?? Config.CooldownOutline, OutlineColor = c.TimeOutlineColor ?? Config.CooldownOutlineColor, OutlineWidth = c.TimeOutlineWidth ?? Config.CooldownOutlineWidth, Size = time.Size, X = time.X, Y = time.Y };
-            if (TextRow("Temps", c.ShowTime, v => c.ShowTime = v, look, "Couleurs : celles de « Toutes les icônes »."))
+            var look = new TextLook { Font = c.TimeFont ?? Config.CooldownFont, Color = c.TimeColor ?? Config.CooldownColor, Outline = c.TimeOutline ?? Config.CooldownOutline, OutlineColor = c.TimeOutlineColor ?? Config.CooldownOutlineColor, OutlineWidth = c.TimeOutlineWidth ?? Config.CooldownOutlineWidth, Size = time.Size, X = time.X, Y = time.Y };
+            if (TextRow("Temps", c.ShowTime, v => c.ShowTime = v, look, "Tant que tu n'y touches pas : police et couleurs de « Toutes les icônes »."))
             {
                 (c.TimeSize, c.TimeX, c.TimeY) = (look.Size, look.X, look.Y);
                 // Seulement ce qui a changé : le reste continue de suivre « Toutes les icônes ».
                 if (look.Font != (c.TimeFont ?? Config.CooldownFont)) c.TimeFont = look.Font;
+                if (look.Color != (c.TimeColor ?? Config.CooldownColor)) c.TimeColor = look.Color;
                 if (look.Outline != (c.TimeOutline ?? Config.CooldownOutline)) c.TimeOutline = look.Outline;
                 if (look.OutlineWidth != (c.TimeOutlineWidth ?? Config.CooldownOutlineWidth)) c.TimeOutlineWidth = look.OutlineWidth;
                 if (look.OutlineColor != (c.TimeOutlineColor ?? Config.CooldownOutlineColor)) c.TimeOutlineColor = look.OutlineColor;
@@ -586,7 +587,7 @@ public sealed partial class SettingsWindow
         {
             case 0:
                 Ui.Card("Dégâts");
-                FlyStyle(Config.FlyDamageSize > 0 ? Config.FlyDamageSize : Config.FlySize, v => Config.FlyDamageSize = v);
+                FlyStyle(Config.FlyDamageSize > 0 ? Config.FlyDamageSize : Config.FlySize, v => Config.FlyDamageSize = v, Config.FlyColor, v => Config.FlyColor = v);
                 Tog("Familier", Config.FlyPets, v => Config.FlyPets = v);
                 Tog("Attaques auto", Config.FlyAutoAttacks, v => Config.FlyAutoAttacks = v, "Désactivé : retirées, aussi celles du jeu.");
                 Tog("Dégâts sur la durée", Config.FlyTicks, v => Config.FlyTicks = v, "Mes DoT, à chaque tick.");
@@ -604,7 +605,7 @@ public sealed partial class SettingsWindow
             case 1:
                 if (TogCard("Soins", Config.FlyHeals, v => Config.FlyHeals = v, "Tes soins, au-dessus de la personne soignée."))
                 {
-                    FlyStyle(Config.FlyHealSize > 0 ? Config.FlyHealSize : Config.FlySize, v => Config.FlyHealSize = v);
+                    FlyStyle(Config.FlyHealSize > 0 ? Config.FlyHealSize : Config.FlySize, v => Config.FlyHealSize = v, Config.FlyHealColor, v => Config.FlyHealColor = v);
                     One("Couleur", Config.FlyHealColor, v => Config.FlyHealColor = v);
                     Tog("Sur les autres", Config.FlyHealsOnOthers, v => Config.FlyHealsOnOthers = v, "Désactivé : seulement mes soins sur moi.");
                     Tog("Soins sur la durée", Config.FlyHots, v => Config.FlyHots = v, "Mes HoT, à chaque tick.");
@@ -660,12 +661,13 @@ public sealed partial class SettingsWindow
         Ui.Join();
     }
 
-    // Même police et même contour pour les dégâts et les soins ; la taille est propre à chacun.
-    private void FlyStyle(int size, Action<int> setSize)
+    // Même police et même contour pour les dégâts et les soins ; la taille et la couleur sont propres à chacun.
+    private void FlyStyle(int size, Action<int> setSize, Vector4 color, Action<Vector4> setColor)
     {
-        var look = new TextLook { Font = Config.FlyFont, Size = size, Min = 10, OwnColor = false, Color = Vector4.One, Place = false, Outline = Config.FlyOutline, OutlineColor = Config.FlyOutlineColor, OutlineWidth = Config.FlyOutlineWidth };
-        if (!TextRow("Texte", null, null, look, "Police et contour communs aux dégâts et aux soins.")) return;
+        var look = new TextLook { Font = Config.FlyFont, Size = size, Min = 10, Color = color, Place = false, Outline = Config.FlyOutline, OutlineColor = Config.FlyOutlineColor, OutlineWidth = Config.FlyOutlineWidth };
+        if (!TextRow("Texte", null, null, look, "Police et contour communs aux dégâts et aux soins. Dégâts : la couleur est celle des coups normaux.")) return;
         if (look.Size != size) setSize(look.Size);
+        if (look.Color != color) setColor(look.Color);
         (Config.FlyFont, Config.FlyOutline, Config.FlyOutlineColor, Config.FlyOutlineWidth) = (look.Font, look.Outline, look.OutlineColor, look.OutlineWidth);
     }
 

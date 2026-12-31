@@ -78,12 +78,12 @@ public sealed class Entry
     public bool TrackBuffOnTarget { get; set; }
     // Autres effets suivis sur la même icône, par ordre de priorité (le premier présent l'emporte ; TrackBuff passe avant).
     public List<TrackedEffect> ExtraTracks { get; set; } = new();
-    public Vector4 TrackColor { get; set; } = new(1f, 1f, 1f, 1f);
+    public Vector4 TrackColor { get; set; } = Ui.Ink;
     // Texte libre affiché sur l'icône : le texte, sa place (0 à 8 : haut gauche... bas droite), police, couleur, contour, taille (en %) et décalage.
     public string CustomText { get; set; } = "";
     public int CustomTextPlace { get; set; } = 7;
     public string CustomTextFont { get; set; } = "Axis";
-    public Vector4 CustomTextColor { get; set; } = Vector4.One;
+    public Vector4 CustomTextColor { get; set; } = Ui.Ink;
     public bool CustomTextOutline { get; set; } = true;
     public Vector4 CustomTextOutlineColor { get; set; } = new(0, 0, 0, 1);
     public int CustomTextOutlineWidth { get; set; } = 1;
@@ -244,7 +244,7 @@ public sealed class Config : IPluginConfiguration
     public Group? Potion { get; set; }
 
     // Texte de recharge.
-    public Vector4 CooldownColor { get; set; } = Vector4.One;
+    public Vector4 CooldownColor { get; set; } = Ui.Ink;
     public int CooldownX { get; set; }
     public int CooldownY { get; set; }
     public bool CooldownByTime { get; set; }
@@ -382,7 +382,7 @@ public sealed class Config : IPluginConfiguration
     public int FlyRise { get; set; } = 70;
     public int FlyLaneGap { get; set; } = 90;
     public int FlyHeight { get; set; } = 25;
-    public Vector4 FlyColor { get; set; } = new(1f, 1f, 1f, 1f);
+    public Vector4 FlyColor { get; set; } = Ui.Ink;
     public Vector4 FlyCritColor { get; set; } = new(1f, 0.78f, 0.25f, 1f);
     public Vector4 FlyDirectColor { get; set; } = new(0.55f, 0.85f, 1f, 1f);
     public Vector4 FlyCritDirectColor { get; set; } = new(1f, 0.45f, 0.25f, 1f);
@@ -415,6 +415,7 @@ public sealed class Config : IPluginConfiguration
     public Vector4 WindowColor { get; set; } = Ui.BackDefault;
     // Liseré en haut des fenêtres.
     public Vector4 StripColor { get; set; } = Ui.StripDefault;
+    public Vector4 WindowTextColor { get; set; } = Ui.Ink;
     // Contour des textes du panneau des jobs et de l'infobulle.
     public bool JobOutline { get; set; }
     public int JobOutlineWidth { get; set; } = 1;
@@ -424,7 +425,7 @@ public sealed class Config : IPluginConfiguration
     // Taille de toute l'infobulle, en % : actions et objets, puis buffs et débuffs.
     public int TipActionSize { get; set; } = 100;
     public int TipAuraSize { get; set; } = 100;
-    public Vector4 TipColor { get; set; } = Ui.Cream;
+    public Vector4 TipColor { get; set; } = Ui.Ink;
     public bool TipOutline { get; set; }
     public int TipOutlineWidth { get; set; } = 1;
     public Vector4 TipOutlineColor { get; set; } = new(0, 0, 0, 1);
@@ -455,7 +456,7 @@ public sealed class Config : IPluginConfiguration
     public int MeterTimeSize { get; set; } = 16;
     public Vector4 MeterTimeColor { get; set; } = new(0.30f, 0.82f, 0.42f, 1);
     public Vector4 MeterTimeEndedColor { get; set; } = new(0.55f, 0.56f, 0.60f, 1);
-    public Vector4 MeterTextColor { get; set; } = new(1, 1, 1, 1);
+    public Vector4 MeterTextColor { get; set; } = Ui.Ink;
     public bool MeterTextOutline { get; set; } = true;
     public int MeterTextOutlineWidth { get; set; } = 1;
     public Vector4 MeterTextOutlineColor { get; set; } = new(0, 0, 0, 1);
@@ -489,6 +490,7 @@ public sealed class Config : IPluginConfiguration
     // Page Général : parties cochées pour changer la police ou la texture d'un coup (absente : choix de départ).
     public Dictionary<string, bool> FontPicks { get; set; } = new();
     public Dictionary<string, bool> TexturePicks { get; set; } = new();
+    public Dictionary<string, bool> InkPicks { get; set; } = new(); // pareil, pour la couleur des textes
     public Dictionary<string, bool> BackPicks { get; set; } = new(); // pareil, pour le fond des barres
 
     // Police de chaque texte (nom d'une police du jeu, ou « Expressway »), et fichier d'Expressway si elle n'est pas dans les polices de Windows.
@@ -518,12 +520,12 @@ public sealed class Config : IPluginConfiguration
     public int KeybindX { get; set; }
     public int KeybindY { get; set; }
     public string KeybindFont { get; set; } = "Axis";
-    public Vector4 KeybindColor { get; set; } = Vector4.One;
+    public Vector4 KeybindColor { get; set; } = Ui.Ink;
     public bool KeybindOutline { get; set; } = true;
     public Vector4 KeybindOutlineColor { get; set; } = new(0, 0, 0, 1);
     public int KeybindOutlineWidth { get; set; } = 1;
 
-    public Vector4 StackColor { get; set; } = Vector4.One;
+    public Vector4 StackColor { get; set; } = Ui.Ink;
     // Taille du texte des stacks en % de la taille de base.
     public int StackSize { get; set; } = 100;
     public int StackX { get; set; }

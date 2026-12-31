@@ -16,7 +16,7 @@ public static class TooltipText
     public static readonly Vector4 Gcd = new(0.2f, 0.78f, 0.7f, 1f);
     public static readonly Vector4 OffGcd = new(0.98f, 0.5f, 0.75f, 1f);
     public static readonly Vector4 Number = new(1f, 0.97f, 0.7f, 1f);
-    private static readonly Vector4 Normal = Ui.Cream;
+    private static readonly Vector4 Normal = Ui.Ink;
     // Toujours jaune : ne suit pas la couleur du liseré.
     private static readonly Vector4 Title = new(1f, 0.76f, 0.12f, 1f);
 

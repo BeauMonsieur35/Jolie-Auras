@@ -290,6 +290,7 @@ public sealed partial class Plugin : IDalamudPlugin
         var clock = shown ? null : System.Diagnostics.Stopwatch.StartNew();
         ResolveProfile();
         Ui.StripColor = Config.StripColor;
+        Ui.Cream = Config.WindowTextColor;
         Ui.BackColor = Config.WindowColor;
         Addons.Read();
         try

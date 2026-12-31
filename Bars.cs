@@ -118,7 +118,7 @@ public sealed class TrackerBar
     public int ManaMarkHeight { get; set; } = 100;
     public Vector4 ManaMarkColor { get; set; } = new(1f, 1f, 1f, 1f);
     public Vector4 BackColor { get; set; } = new(0x3B / 255f, 0x3B / 255f, 0x3F / 255f, 1f);
-    public Vector4 TextColor { get; set; } = Vector4.One;
+    public Vector4 TextColor { get; set; } = Ui.Ink;
     // Taille du texte choisie par l'utilisateur (jamais adaptée à la barre).
     public int TextSize { get; set; } = 13;
 
@@ -212,7 +212,7 @@ public sealed class TrackerBar
     public int TimeAlign { get; set; } = 2;
     public int TimeX { get; set; }
     public int TimeY { get; set; }
-    public Vector4 TimeColor { get; set; } = Vector4.One;
+    public Vector4 TimeColor { get; set; } = Ui.Ink;
     public string TextFont { get; set; } = "Axis";
     public bool TextOutline { get; set; } = true;
     public Vector4 TextOutlineColor { get; set; } = new(0, 0, 0, 1);

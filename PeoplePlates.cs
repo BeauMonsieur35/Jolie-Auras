@@ -39,6 +39,9 @@ public sealed class PeopleConfig
 
     // Nom des joueurs à la couleur de leur job.
     public bool JobColor { get; set; }
+    // Nom et titre à la couleur de l'onglet « Qui » ; éteint : la couleur de leur propre texte.
+    public bool NameByKind { get; set; } = true;
+    public bool TitleByKind { get; set; } = true;
     public int MaxDistance { get; set; } = 50;
     public int WallAlpha { get; set; }
 
@@ -354,7 +357,7 @@ public sealed partial class Overlay
         {
             var line = Snap((style.Points + 2) * scale);
             top -= line;
-            var (left, wide) = PlateText(style, text, new Vector2(min.X, top), new Vector2(size.X, line), 0, Align.Center, 1, person.Color);
+            var (left, wide) = PlateText(style, text, new Vector2(min.X, top), new Vector2(size.X, line), 0, Align.Center, 1, (style == config.Title ? config.TitleByKind : config.NameByKind) ? person.Color : style.Color);
             person.ClickMin.X = MathF.Min(person.ClickMin.X, left);
             person.ClickMax.X = MathF.Max(person.ClickMax.X, left + wide);
             person.ClickMax.Y = MathF.Max(person.ClickMax.Y, top + line);
@@ -407,10 +410,16 @@ public sealed partial class SettingsWindow
         }
         else if (tab == 1)
         {
-            Ui.Card("Textes", "Leur couleur est celle de l'onglet « Qui ».");
+            Ui.Card("Textes");
+            // Choisir une couleur dans le style suffit : le texte ne suit plus l'onglet « Qui ».
+            var (nameInk, titleInk) = (c.Name.Color, c.Title.Color);
             TextRow("Nom", c.ShowName, v => c.ShowName = v, c.Name, 300, 300);
+            if (c.Name.Color != nameInk) c.NameByKind = false;
+            Tog("Nom à la couleur de « Qui »", c.NameByKind, v => c.NameByKind = v, "Désactivé : la couleur choisie dans son style.");
             Pick("Affichage du nom", TextTags.Names.Select(n => n.Label).ToArray(), Math.Max(0, Array.FindIndex(TextTags.Names, n => n.Tag == c.NameTag)), v => c.NameTag = TextTags.Names[v].Tag);
             TextRow("Titre", c.ShowTitle, v => c.ShowTitle = v, c.Title, 300, 300);
+            if (c.Title.Color != titleInk) c.TitleByKind = false;
+            Tog("Titre à la couleur de « Qui »", c.TitleByKind, v => c.TitleByKind = v, "Désactivé : la couleur choisie dans son style.");
             Ui.EndCard();
             Ui.SecondColumn();
             if (TogCard("Icône du job", c.ShowJob, v => c.ShowJob = v)) Num("Taille", c.JobSize, 8, 100, v => c.JobSize = v);

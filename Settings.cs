@@ -481,7 +481,7 @@ public sealed partial class SettingsWindow
         public int X, Y, ReachX = 40, ReachY = 40;
         // Police et couleur remises par « Par défaut » (vide : pas de bouton).
         public string BaseFont = string.Empty;
-        public Vector4 BaseColor = Vector4.One;
+        public Vector4 BaseColor = Ui.Ink;
         public bool Reset;
     }
 

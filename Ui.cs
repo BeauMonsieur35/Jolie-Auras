@@ -18,7 +18,10 @@ internal static partial class Ui
     }
     public static readonly Vector4 Green = new(0.30f, 0.82f, 0.42f, 1f);
     public static Vector4 Muted => Clear(new(0.56f, 0.57f, 0.67f, 1f));
-    public static readonly Vector4 Cream = new(0.976f, 0.933f, 0.875f, 1f);
+    // Blanc cassé (F6EED4) : la couleur de départ de tous les textes blancs, en jeu et dans les fenêtres.
+    public static readonly Vector4 Ink = new(0xF6 / 255f, 0xEE / 255f, 0xD4 / 255f, 1f);
+    // Textes des fenêtres, pris dans les réglages avant chaque image.
+    public static Vector4 Cream { get; set; } = Ink;
     public static Vector4 Dim => Clear(new(0.35f, 0.36f, 0.46f, 1f));
 
     // Textes discrets : éclaircis d'autant que le fond choisi est clair, pour rester lisibles.
@@ -122,7 +125,7 @@ internal static partial class Ui
         Color(ImGuiCol.TabHovered, 0.15f, 0.15f, 0.15f);
         Color(ImGuiCol.TabActive, 0.085f, 0.085f, 0.085f);
         Color(ImGuiCol.Separator, 0.17f, 0.17f, 0.17f);
-        Color(ImGuiCol.Text, Cream.X, Cream.Y, Cream.Z);
+        ImGui.PushStyleColor(ImGuiCol.Text, Cream with { W = 1 });
         Color(ImGuiCol.TextDisabled, Muted.X, Muted.Y, Muted.Z);
         ImGui.PushStyleColor(ImGuiCol.CheckMark, Accent);
         Color(ImGuiCol.SliderGrab, Cream.X, Cream.Y, Cream.Z, 0.85f);

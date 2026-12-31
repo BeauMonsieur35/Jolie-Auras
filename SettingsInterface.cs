@@ -127,6 +127,7 @@ public sealed partial class SettingsWindow
     {
         Ui.Split();
         DrawGlobalFont();
+        DrawGlobalInk();
         DrawGlobalTexture();
         DrawGlobalBack();
         Ui.Card("Boutons de la mini-carte");
@@ -147,7 +148,7 @@ public sealed partial class SettingsWindow
         Num("Pas de la grille", Config.GridSize, 20, 200, v => Config.GridSize = v);
         Num("Aimant des groupes", Config.GroupSnap, 0, 60, v => Config.GroupSnap = v, "Distance à laquelle deux groupes se collent. 0 : aucun aimant.");
         Ui.EndCard();
-        if (Ui.CardButton("Couleurs des fenêtres", "Par défaut", "Réglages, infobulle, panneau des jobs, journal et ALÉA.")) { (Config.WindowColor, Config.StripColor) = (Ui.BackDefault, Ui.StripDefault); touched = true; }
+        if (Ui.CardButton("Couleurs des fenêtres", "Par défaut", "Réglages, infobulle, panneau des jobs, journal et ALÉA.")) { (Config.WindowColor, Config.StripColor, Config.WindowTextColor) = (Ui.BackDefault, Ui.StripDefault, Ui.Ink); touched = true; }
         Ui.Row("Fond");
         var back = Config.WindowColor;
         if (Ui.Swatch(ref back, "fond")) { Config.WindowColor = back; touched = true; }
@@ -155,6 +156,10 @@ public sealed partial class SettingsWindow
         Ui.Row("Liseré", "Le trait de couleur tout en haut, les titres et les interrupteurs allumés.");
         var strip = Config.StripColor;
         if (Ui.Swatch(ref strip, "lisere")) { Config.StripColor = strip; touched = true; }
+        Ui.EndRow();
+        Ui.Row("Textes", "Les textes clairs des fenêtres du plugin.");
+        var ink = Config.WindowTextColor;
+        if (Ui.Swatch(ref ink, "encre")) { Config.WindowTextColor = ink; touched = true; }
         Ui.EndRow();
         Ui.EndCard();
         Ui.SecondColumn();

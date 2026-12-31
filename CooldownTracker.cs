@@ -22,7 +22,7 @@ public sealed class CdText
     public int Size { get; set; } = 100;
     // Taille fixe du texte (0 : pas encore calculée).
     public int Points { get; set; }
-    public Vector4 Color { get; set; } = Vector4.One;
+    public Vector4 Color { get; set; } = Ui.Ink;
     public bool Outline { get; set; } = true;
     public Vector4 OutlineColor { get; set; } = new(0, 0, 0, 1);
     public int OutlineWidth { get; set; } = 1;
@@ -99,8 +99,9 @@ public sealed class CdConfig
     public int TimeSize { get; set; }
     public int? TimeX { get; set; }
     public int? TimeY { get; set; }
-    // Police et contour du temps de recharge (nuls : ceux de « Toutes les icônes »).
+    // Police, couleur et contour du temps de recharge (nuls : ceux de « Toutes les icônes »).
     public string? TimeFont { get; set; }
+    public Vector4? TimeColor { get; set; }
     public bool? TimeOutline { get; set; }
     public int? TimeOutlineWidth { get; set; }
     public Vector4? TimeOutlineColor { get; set; }
@@ -623,7 +624,7 @@ public sealed partial class Overlay
             var seconds = (int)MathF.Ceiling(time);
             var text = Config.LongInMinutes && seconds >= 60 ? $"{seconds / 60}m" : seconds.ToString();
             var outline = style?.Outline ?? config.TimeOutline ?? Config.CooldownOutline ? style?.OutlineWidth ?? config.TimeOutlineWidth ?? Config.CooldownOutlineWidth : 0;
-            WriteTime(style?.Font ?? config.TimeFont ?? Config.CooldownFont, style != null ? Math.Clamp(style.Points, 8, 80) : own.Size, text, at + size / 2 + new Vector2(style?.X ?? own.X, style?.Y ?? own.Y) * (size.X / 44f), time, style == null, style?.Color,
+            WriteTime(style?.Font ?? config.TimeFont ?? Config.CooldownFont, style != null ? Math.Clamp(style.Points, 8, 80) : own.Size, text, at + size / 2 + new Vector2(style?.X ?? own.X, style?.Y ?? own.Y) * (size.X / 44f), time, style == null, style?.Color ?? config.TimeColor,
                 style?.OutlineColor ?? config.TimeOutlineColor ?? Config.CooldownOutlineColor, outline);
         }
     }
