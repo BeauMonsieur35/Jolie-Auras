@@ -169,6 +169,9 @@ public sealed partial class Overlay
         if (id.StartsWith("info:"))
             return Config.InfoBars.Enabled && Config.InfoBars.Bars.FirstOrDefault(b => IdOf(b) == id) is { Enabled: true, Position: { } low } info ? new Piece(Whole((low, InfoSize(info))), low, p => info.Position = p) : null;
 
+        foreach (var (key, _, addon) in GamePieces)
+            if (key == id) return GamePiece(addon);
+
         foreach (var (key, _, of) in FramePieces)
             if (key == id) return of(Config) is { Enabled: true } frame ? new Piece(Whole((frame.Position, new Vector2(frame.Width, frame.Height) * scale)), frame.Position, p => frame.Position = p) : null;
 
@@ -226,6 +229,27 @@ public sealed partial class Overlay
         }
     }
 
+    // Éléments du jeu où l'on peut s'attacher : ils ne bougent que dans la disposition du jeu.
+    private static readonly (string Id, string Name, string Addon)[] GamePieces =
+    {
+        ("jeucarte", "Jeu : mini-carte", "_NaviMap"), ("jeuchat", "Jeu : fenêtre de discussion", "ChatLog"), ("jeuquetes", "Jeu : liste des quêtes", "_ToDoList"), ("jeubarre", "Jeu : barre d'action 1", "_ActionBar"),
+    };
+
+    private static unsafe Piece? GamePiece(string addon)
+    {
+        var found = Addons.Find(addon);
+        if (found == null || found->RootNode == null || !found->IsVisible) return null;
+        var at = new Vector2(found->X, found->Y);
+        var size = new Vector2(found->RootNode->Width, found->RootNode->Height) * found->Scale;
+        return size.X < 1 || size.Y < 1 ? null : new Piece(Whole((at, size)), at, null);
+    }
+
+    // La barre d'info attachée au-dessus ou en dessous d'un élément, et qui en prend la largeur.
+    private InfoBar? Matching(string id) =>
+        id.StartsWith("info:") && Config.Links?.GetValueOrDefault(id) is { Side: Side.Above or Side.Below } && Config.InfoBars.Bars.FirstOrDefault(b => IdOf(b) == id) is { MatchWidth: true } bar ? bar : null;
+
+    internal bool WidthFollows(string id) => Matching(id) != null;
+
     // Noms des éléments, pour les réglages : seulement ceux qui sont affichés.
     internal List<(string Id, string Name)> Pieces()
     {
@@ -253,6 +277,7 @@ public sealed partial class Overlay
         if (Config.BossBars.Enabled) list.Add(("boss", "Chronologie des boss"));
         for (var i = 0; i < 4; i++) if (Config.Auras.Enabled && Config.Auras.Block(i) is { Show: true, InFrame: false }) list.Add(("effets" + i, AuraNames[i]));
         if (Config.MeterEnabled) list.Add(("journal", "Journal"));
+        foreach (var (id, name, _) in GamePieces) list.Add((id, name));
         return list;
     }
 
@@ -313,6 +338,14 @@ public sealed partial class Overlay
             if (Real(link.To) == id || PieceOf(id) is not { Move: { } move } mine) return;
             // Absent sur ce job : reste où il est.
             if (PieceOf(link.To) is not { } to) { linkPlaces.Remove(id); return; }
+            var matching = Matching(id);
+            if (matching != null)
+            {
+                var wide = Math.Clamp((int)MathF.Round(to.Box.Size.X / ImGuiHelpers.GlobalScale), 60, 4000);
+                if (wide != matching.Width) { matching.Width = wide; linkChanged = true; }
+                mine = PieceOf(id) ?? mine;
+            }
+
             // Ancien calcul (centres alignés) : converti une fois, sans rien bouger sur ce job.
             if (!link.FromTop)
             {
@@ -327,6 +360,8 @@ public sealed partial class Overlay
                 linkChanged = true;
             }
 
+            // Même largeur : les deux bords restent alignés.
+            if (matching != null) link.Shift = 0;
             var edge = Edge(link, to.Box);
             var spot = Beside(edge.Pos, edge.Size, mine.Box.Size, link.Side, link.Gap, link.Shift);
             var away = new Vector2(Snap(spot.X), Snap(spot.Y)) - mine.Box.Pos;
@@ -386,7 +421,9 @@ public sealed partial class SettingsWindow
             var upright = link.Side is Side.Above or Side.Below;
             Pick("Côté", new[] { "Au-dessus", "En dessous", "À gauche", "À droite" }, (int)link.Side, v => { link.Side = (Side)v; link.Shift = 0; link.FromTop = false; link.Gap = Math.Clamp(link.Gap, 0, 100); });
             Num(upright ? "Écart Y" : "Écart X", link.Gap, -200, 1000, v => link.Gap = v);
-            Num(upright ? "Décalage X" : "Décalage Y", upright ? link.Shift : -link.Shift, -1000, 1000, v => link.Shift = upright ? v : -v);
+            if (upright && Config.InfoBars.Bars.FirstOrDefault(b => Overlay.IdOf(b) == id) is { } info)
+                Tog("Même largeur", info.MatchWidth, v => info.MatchWidth = v, "La barre prend la largeur de cet élément et la suit.");
+            if (!plugin.Display.WidthFollows(id)) Num(upright ? "Décalage X" : "Décalage Y", upright ? link.Shift : -link.Shift, -1000, 1000, v => link.Shift = upright ? v : -v);
         }
 
         Ui.EndCard();

@@ -27,6 +27,8 @@ public sealed class InfoBar
     public List<string> Slots { get; set; } = new();
     public InfoStyle Style { get; set; } = InfoStyle.Cells;
     public int Width { get; set; } = 760;
+    // Attachée au-dessus ou en dessous d'un élément : elle prend sa largeur.
+    public bool MatchWidth { get; set; } = true;
     public int Height { get; set; } = 26;
     public int Gap { get; set; } = 8;
     public int Alpha { get; set; } = 100;
@@ -529,7 +531,8 @@ public sealed partial class SettingsWindow
         Ui.SecondColumn();
         Ui.Card("Barre", "Déverrouille pour la déplacer à la souris.");
         Pick("Style", new[] { "D'un bloc", "En cases", "En pastilles" }, (int)c.Style, v => c.Style = (InfoStyle)v);
-        Num("Largeur", c.Width, 60, 4000, v => c.Width = v);
+        // Réglée par l'élément suivi, sinon à la main.
+        if (!plugin.Display.WidthFollows(Overlay.IdOf(c))) Num("Largeur", c.Width, 60, 4000, v => c.Width = v);
         Num("Hauteur", c.Height, 10, 80, v => c.Height = v);
         if (c.Style == InfoStyle.Pills)
         {
