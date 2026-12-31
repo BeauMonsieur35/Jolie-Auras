@@ -9,7 +9,12 @@ namespace JolieAuras;
 // Fenêtre de réglages : menu à gauche, une page par sujet, recherche. L'ancienne présentation reste dans SettingsWindow.cs.
 public sealed partial class SettingsWindow
 {
-    private sealed record PageInfo(string Group, string Name, string[] Tabs, Action<int> Draw, Func<bool>? On = null, Action<bool>? SetOn = null);
+    // Within : page rangée dans une autre, choisie en haut de celle-ci au lieu du menu.
+    private sealed record PageInfo(string Group, string Name, string[] Tabs, Action<int> Draw, Func<bool>? On = null, Action<bool>? SetOn = null, string Within = "");
+
+    private const string AllFramesPage = "Tous les cadres";
+    // Page ouverte la dernière fois dans chaque page qui en range d'autres.
+    private readonly Dictionary<string, int> innerPages = new();
 
     private static readonly string[] NoTabs = Array.Empty<string>();
     private PageInfo[]? pageList;
@@ -32,14 +37,14 @@ public sealed partial class SettingsWindow
         new("Affichage", "GCD", NoTabs, _ => DrawTimerPage(Config.GcdBar), () => Config.GcdBar.Enabled, v => Config.GcdBar.Enabled = v),
         new("Affichage", "Sort prêt", NoTabs, _ => DrawSpellReadyPage(), () => Config.SpellReady.Enabled, v => Config.SpellReady.Enabled = v),
         new("Affichage", "Potion de combat", new[] { "Icône", "Conditions" }, DrawPotionPage, () => Config.Potion?.Enabled ?? false, v => plugin.PotionGroup.Enabled = v),
-        new("Cadres", "Tous les cadres", NoTabs, _ => DrawSharedFrames()),
-        new("Cadres", "Joueur", FrameTabs, t => DrawFramePage(Config.PlayerFrame, t), () => Config.PlayerFrame.Enabled, v => (Config.PlayerFrame.Enabled, Config.PlayerFrame.HideGame) = (v, v || Config.PlayerFrame.HideGame)),
-        new("Cadres", "Groupe", FrameTabs, t => DrawFramePage(Config.PartyFrames, t), () => Config.PartyFrames.Enabled, v => (Config.PartyFrames.Enabled, Config.PartyFrames.HideGame) = (v, v || Config.PartyFrames.HideGame)),
-        new("Cadres", "Alliance 1", FrameTabs, t => DrawFramePage(Config.AllianceOne, t), () => Config.AllianceOne.Enabled, v => (Config.AllianceOne.Enabled, Config.AllianceOne.HideGame) = (v, v || Config.AllianceOne.HideGame)),
-        new("Cadres", "Alliance 2", FrameTabs, t => DrawFramePage(Config.AllianceTwo, t), () => Config.AllianceTwo.Enabled, v => (Config.AllianceTwo.Enabled, Config.AllianceTwo.HideGame) = (v, v || Config.AllianceTwo.HideGame)),
-        new("Cadres", "Cible", FrameTabs, t => DrawFramePage(Config.TargetFrame, t), () => Config.TargetFrame.Enabled, v => (Config.TargetFrame.Enabled, Config.TargetFrame.HideGame) = (v, v || Config.TargetFrame.HideGame)),
-        new("Cadres", "Cible de la cible", FrameTabs, t => DrawFramePage(Config.TargetTargetFrame, t), () => Config.TargetTargetFrame.Enabled, v => (Config.TargetTargetFrame.Enabled, Config.TargetTargetFrame.HideGame) = (v, v || Config.TargetTargetFrame.HideGame)),
-        new("Cadres", "Focalisation", FrameTabs, t => DrawFramePage(Config.FocusFrame, t), () => Config.FocusFrame.Enabled, v => (Config.FocusFrame.Enabled, Config.FocusFrame.HideGame) = (v, v || Config.FocusFrame.HideGame)),
+        new("Cadres", AllFramesPage, NoTabs, _ => DrawSharedFrames()),
+        new("Cadres", "Joueur", FrameTabs, t => DrawFramePage(Config.PlayerFrame, t), () => Config.PlayerFrame.Enabled, v => (Config.PlayerFrame.Enabled, Config.PlayerFrame.HideGame) = (v, v || Config.PlayerFrame.HideGame), AllFramesPage),
+        new("Cadres", "Cible", FrameTabs, t => DrawFramePage(Config.TargetFrame, t), () => Config.TargetFrame.Enabled, v => (Config.TargetFrame.Enabled, Config.TargetFrame.HideGame) = (v, v || Config.TargetFrame.HideGame), AllFramesPage),
+        new("Cadres", "Cible de la cible", FrameTabs, t => DrawFramePage(Config.TargetTargetFrame, t), () => Config.TargetTargetFrame.Enabled, v => (Config.TargetTargetFrame.Enabled, Config.TargetTargetFrame.HideGame) = (v, v || Config.TargetTargetFrame.HideGame), AllFramesPage),
+        new("Cadres", "Groupe", FrameTabs, t => DrawFramePage(Config.PartyFrames, t), () => Config.PartyFrames.Enabled, v => (Config.PartyFrames.Enabled, Config.PartyFrames.HideGame) = (v, v || Config.PartyFrames.HideGame), AllFramesPage),
+        new("Cadres", "Alliance 1", FrameTabs, t => DrawFramePage(Config.AllianceOne, t), () => Config.AllianceOne.Enabled, v => (Config.AllianceOne.Enabled, Config.AllianceOne.HideGame) = (v, v || Config.AllianceOne.HideGame), AllFramesPage),
+        new("Cadres", "Alliance 2", FrameTabs, t => DrawFramePage(Config.AllianceTwo, t), () => Config.AllianceTwo.Enabled, v => (Config.AllianceTwo.Enabled, Config.AllianceTwo.HideGame) = (v, v || Config.AllianceTwo.HideGame), AllFramesPage),
+        new("Cadres", "Focalisation", FrameTabs, t => DrawFramePage(Config.FocusFrame, t), () => Config.FocusFrame.Enabled, v => (Config.FocusFrame.Enabled, Config.FocusFrame.HideGame) = (v, v || Config.FocusFrame.HideGame), AllFramesPage),
         new("Cadres", "Liste d'inimitié", EnemyTabs, DrawEnemyPage, () => Config.EnemyList.Enabled, v => (Config.EnemyList.Enabled, Config.EnemyList.HideGame) = (v, v || Config.EnemyList.HideGame)),
         new("Cadres", "Buffs et débuffs", AuraTabs, DrawAuraPage, () => Config.Auras.Enabled, v => (Config.Auras.Enabled, Config.Auras.HideGame) = (v, v || Config.Auras.HideGame)),
         new("Cadres", "Cooldown tracker", NoTabs, _ => DrawTrackerPage(), () => Config.Cooldowns.Enabled, v => Config.Cooldowns.Enabled = v),
@@ -202,6 +207,7 @@ public sealed partial class SettingsWindow
         for (var i = 0; i < Pages.Length; i++)
         {
             var info = Pages[i];
+            if (info.Within.Length > 0) continue;
             if (info.Group != group)
             {
                 group = info.Group;
@@ -220,9 +226,9 @@ public sealed partial class SettingsWindow
             }
 
             var at = ImGui.GetCursorScreenPos();
-            if (ImGui.InvisibleButton("##page" + i, new Vector2(width, high))) { page = i; settingSearch = string.Empty; scrollTop = true; }
+            if (ImGui.InvisibleButton("##page" + i, new Vector2(width, high))) { page = innerPages.GetValueOrDefault(info.Name, i); settingSearch = string.Empty; scrollTop = true; }
             var hot = ImGui.IsItemHovered();
-            var on = i == page && settingSearch.Trim().Length == 0;
+            var on = (i == page || Pages[Math.Clamp(page, 0, Pages.Length - 1)].Within == info.Name) && settingSearch.Trim().Length == 0;
             // Module désactivé : son nom est grisé.
             var off = info.On != null && !info.On();
             if (on || hot) draw.AddRectFilled(at, at + new Vector2(width - 4 * scale, high), ImGui.GetColorU32(Ui.Night(on ? 0.15f : 0.1f)), 8 * scale, ImDrawFlags.RoundCornersRight);
@@ -233,9 +239,42 @@ public sealed partial class SettingsWindow
         ImGui.PopStyleVar();
     }
 
+    // Boutons du haut : la page elle-même (réglages communs), puis celles qu'elle range. Un module désactivé est grisé.
+    private void InnerPages()
+    {
+        var parent = Pages[page].Within.Length > 0 ? Pages[page].Within : Pages[page].Name;
+        if (!Pages.Any(p => p.Within == parent)) return;
+        innerPages[parent] = page;
+        var scale = ImGuiHelpers.GlobalScale;
+        var (high, pad, gap) = (ImGui.GetFrameHeight(), MathF.Round(11 * scale), MathF.Round(7 * scale));
+        var start = ImGui.GetCursorScreenPos();
+        var at = start;
+        var draw = ImGui.GetWindowDrawList();
+        for (var i = 0; i < Pages.Length; i++)
+        {
+            var info = Pages[i];
+            if (info.Name != parent && info.Within != parent) continue;
+            var label = info.Name == parent ? "Réglages communs" : info.Name;
+            var text = ImGui.CalcTextSize(label);
+            var size = new Vector2(text.X + pad * 2, high);
+            if (at.X > start.X && at.X + size.X > Ui.Right) at = new Vector2(start.X, at.Y + high + gap);
+            ImGui.SetCursorScreenPos(at);
+            if (ImGui.InvisibleButton("##interne" + i, size) && i != page) { page = i; innerPages[parent] = i; scrollTop = true; }
+            var on = i == page;
+            var off = info.On != null && !info.On();
+            draw.AddRectFilled(at, at + size, ImGui.GetColorU32(on ? Ui.Gold : Ui.Night(ImGui.IsItemHovered() ? 0.21f : 0.155f)), 7 * scale);
+            draw.AddText(at + (size - text) / 2, ImGui.GetColorU32(on ? Ui.Night(0.1f) : off ? Ui.Dim : Ui.Cream), label);
+            at.X += size.X + gap;
+        }
+
+        ImGui.SetCursorScreenPos(new Vector2(start.X, at.Y));
+        ImGui.Dummy(new Vector2(1, high + MathF.Round(8 * scale)));
+    }
+
     private void DrawPage()
     {
         page = Math.Clamp(page, 0, Pages.Length - 1);
+        InnerPages();
         var info = Pages[page];
         var tab = TabOf(info);
         var before = tab;
