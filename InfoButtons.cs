@@ -21,6 +21,7 @@ public sealed partial class Overlay
         new("b:reglages", "Réglages", false, "Ouvrir ou fermer les réglages"),
         new("b:journal", "Journal", false, "Afficher ou cacher le journal"),
         new("b:jobs", "Jobs", false, "Ouvrir ou fermer le panneau des jobs"),
+        new("b:perso", "Personnage", false, "Ouvrir ou fermer la fiche de personnage du jeu"),
         new("b:miroir", "Miroir", true, "Ouvrir ou fermer Jolie-Miroir"),
         new("b:skins", "Skins", true, "Ouvrir ou fermer le panneau des skins", "Retirer le skin porté"),
         new("b:surprise", "Surprise", true, "Un look au hasard, tout de suite", "Choisir ce qui est mélangé"),
@@ -126,6 +127,13 @@ public sealed partial class Overlay
                 var job = Plugin.Textures.GetFromGameIcon(new GameIconLookup(62100 + player.ClassJob.RowId)).GetWrapOrEmpty();
                 draw.AddImage(job.Handle, min - grow * 0.2f, max + grow * 0.2f, Vector2.Zero, Vector2.One, white);
                 break;
+            case "b:perso":
+                // Une tête et des épaules, sur la même teinte que le journal.
+                var skin = ImGui.GetColorU32(Ui.Ink);
+                var middle = min.X + grow.X / 2;
+                draw.AddCircleFilled(new Vector2(middle, min.Y + grow.Y * 0.29f), grow.X * 0.21f, skin, 32);
+                draw.AddRectFilled(new Vector2(middle - grow.X * 0.38f, min.Y + grow.Y * 0.57f), new Vector2(middle + grow.X * 0.38f, max.Y - grow.Y * 0.04f), skin, grow.X * 0.3f, ImDrawFlags.RoundCornersTop);
+                break;
             case "b:journal":
                 var ink = ImGui.GetColorU32(Ui.Ink with { W = Config.MeterHidden ? 0.4f : 1 });
                 for (var i = 0; i < 3; i++)
@@ -152,6 +160,7 @@ public sealed partial class Overlay
                 plugin.Save();
                 break;
             case "b:jobs" when !right: plugin.ToggleJobPanel(); break;
+            case "b:perso" when !right: OpenInfo("ilvl"); break;
             case "b:miroir" when !right: Plugin.Commands.ProcessCommand(MirrorCommand); break;
             case "b:skins": Plugin.Commands.ProcessCommand(MirrorCommand + (right ? " retirer" : " skins")); break;
             case "b:surprise": Plugin.Commands.ProcessCommand(MirrorCommand + (right ? " melange" : " surprise")); break;
