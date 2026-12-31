@@ -185,9 +185,7 @@ public sealed partial class SettingsWindow
         var line = MathF.Round(height - 6 * scale);
 
         // Rien tout en haut : le coin arrondi de la fenêtre reste net.
-        var none = ImGui.GetColorU32(Ui.Gold with { W = 0 });
-        draw.AddRectFilledMultiColor(at with { Y = window.Y + ImGui.GetStyle().WindowRounding }, new Vector2(end, window.Y + line), none, none, ImGui.GetColorU32(Ui.Gold with { W = 0.20f }), ImGui.GetColorU32(Ui.Gold with { W = 0.06f }));
-        Glow(draw, at.X, end, window.Y + line);
+        Glow(draw, at.X, end, window.Y + ImGui.GetStyle().WindowRounding, window.Y + line);
 
         var finding = settingSearch.Trim().Length > 0;
         var info = Pages[page];
@@ -221,21 +219,50 @@ public sealed partial class SettingsWindow
         ImGui.PopID();
     }
 
-    // Trait de lumière : de plus en plus vif vers la droite, avec une marche.
-    private static void Glow(ImDrawListPtr draw, float from, float to, float y)
+    // Bandeau : un reflet qui descend jusqu'au trait de lumière. Le trait, de plus en plus vif vers la droite, y monte en une longue vague.
+    private static void Glow(ImDrawListPtr draw, float from, float to, float top, float y)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var step = MathF.Round(10 * scale);
-        var bend = to - MathF.Min(MathF.Round(190 * scale), (to - from) * 0.35f);
-        var thick = MathF.Max(1, MathF.Round(1.5f * scale));
-        // Une lueur large et pâle, puis le trait lui-même.
-        foreach (var (size, alpha) in new[] { (9f, 0.06f), (6f, 0.09f), (3.5f, 0.16f), (0f, 0.95f) })
+        var wide = to - from;
+        var columns = Math.Clamp((int)(wide / (6 * scale)), 24, 300);
+        var rise = MathF.Round(18 * scale);
+        var half = MathF.Max(1, 1.5f * scale) / 2;
+
+        float Wave(float part)
         {
-            var high = thick + size * scale;
-            uint Ink(float part) => ImGui.GetColorU32(Ui.Gold with { W = alpha * part });
-            draw.AddRectFilledMultiColor(new Vector2(from, y - high / 2), new Vector2(bend, y + high / 2), Ink(0), Ink(0.55f), Ink(0.55f), Ink(0));
-            draw.AddLine(new Vector2(bend, y), new Vector2(bend + step * 1.4f, y - step), Ink(0.6f), high);
-            draw.AddRectFilledMultiColor(new Vector2(bend + step * 1.4f, y - step - high / 2), new Vector2(to, y - step + high / 2), Ink(0.65f), Ink(1), Ink(1), Ink(0.65f));
+            var t = Math.Clamp((part - 0.5f) / 0.36f, 0, 1);
+            return y - rise * t * t * t * (t * (6 * t - 15) + 10);
+        }
+
+        static float Light(float part) => part < 0.8f ? part * 0.75f : 0.6f + (part - 0.8f) * 2;
+
+        // Le reflet, puis la lueur en dégradé, puis le trait et ses bords adoucis.
+        Ribbon([0, 1], [0, 0.16f], (part, row) => row == 0 ? top : Wave(part), false);
+        float[] far = [-18, -12, -7.5f, -4, 0, 4, 7.5f, 12, 18];
+        Ribbon(far, [0, 0.03f, 0.1f, 0.22f, 0.36f, 0.22f, 0.1f, 0.03f, 0], (part, row) => Wave(part) + far[row] * scale, true);
+        float[] near = [-half - 0.8f, -half, half, half + 0.8f];
+        Ribbon(near, [0, 0.95f, 0.95f, 0], (part, row) => Wave(part) + near[row], true);
+
+        // Une bande de couleur d'un seul tenant : aucune couture entre ses morceaux.
+        void Ribbon(float[] rows, float[] alphas, Func<float, int, float> height, bool lit)
+        {
+            var count = rows.Length;
+            var white = ImGui.GetFontTexUvWhitePixel();
+            draw.PrimReserve(columns * (count - 1) * 6, (columns + 1) * count);
+            var first = draw.VtxCurrentIdx;
+            for (var c = 0; c <= columns; c++)
+            {
+                var part = c / (float)columns;
+                for (var r = 0; r < count; r++)
+                    draw.PrimWriteVtx(new Vector2(from + wide * part, height(part, r)), white, ImGui.GetColorU32(Ui.Gold with { W = alphas[r] * (lit ? Light(part) : 1) }));
+            }
+
+            for (var c = 0; c < columns; c++)
+                for (var r = 0; r < count - 1; r++)
+                {
+                    var corner = (uint)(first + c * count + r);
+                    foreach (var add in new[] { 0, count, count + 1, 0, count + 1, 1 }) draw.PrimWriteIdx((ushort)(corner + add));
+                }
         }
     }
 
