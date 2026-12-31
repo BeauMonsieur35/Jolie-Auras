@@ -17,13 +17,21 @@ internal static partial class Ui
         }
     }
     public static readonly Vector4 Green = new(0.30f, 0.82f, 0.42f, 1f);
-    public static readonly Vector4 Muted = new(0.56f, 0.57f, 0.67f, 1f);
+    public static Vector4 Muted => Clear(new(0.56f, 0.57f, 0.67f, 1f));
     public static readonly Vector4 Cream = new(0.976f, 0.933f, 0.875f, 1f);
-    public static readonly Vector4 Dim = new(0.35f, 0.36f, 0.46f, 1f);
-    public static readonly Vector4 StripDefault = new(0.89f, 0.604f, 0.706f, 1f); // rose poudré, plus doux que le mog
+    public static Vector4 Dim => Clear(new(0.35f, 0.36f, 0.46f, 1f));
 
-    // Fond des fenêtres, pris dans les réglages avant chaque image. Presque noir, à peine bleuté.
-    public static readonly Vector4 BackDefault = new(0.022f, 0.025f, 0.047f, 0.98f);
+    // Textes discrets : éclaircis d'autant que le fond choisi est clair, pour rester lisibles.
+    private static Vector4 Clear(Vector4 color)
+    {
+        var more = Math.Clamp(MathF.Max(BackColor.X, MathF.Max(BackColor.Y, BackColor.Z)) - 0.047f, 0, 0.3f);
+        return Vector4.Min(color + new Vector4(more, more, more, 0), Vector4.One);
+    }
+
+    public static readonly Vector4 StripDefault = new(0.686f, 0.718f, 0.581f, 1f); // vert sauge, celui de Frost UI
+
+    // Fond des fenêtres, pris dans les réglages avant chaque image. Le gris de Frost UI.
+    public static readonly Vector4 BackDefault = new(0.129f, 0.129f, 0.129f, 0.98f);
     public static Vector4 BackColor { get; set; } = BackDefault;
 
     // Le fond (0.065), puis des tons de plus en plus clairs de la même teinte : cartes, champs et boutons.
