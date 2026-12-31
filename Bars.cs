@@ -88,6 +88,8 @@ public sealed class TrackerBar
     // Masquer quand il n'y a rien à suivre (effet absent, action prête). Sans effet pendant le placement des barres.
     public bool HideWhenIdle { get; set; }
     public bool CombatOnly { get; set; }
+    public bool CalmOnly { get; set; } // seulement hors combat
+    public int Alpha { get; set; } = 100;
     // Action à recharge : la barre s'affiche pleine, avec « Prêt », quand l'action est disponible (prête et utilisable).
     public bool ShowReady { get; set; }
     // Écrire « Prêt » dans la barre : facultatif, la couleur suffit souvent.
@@ -126,6 +128,12 @@ public sealed class TrackerBar
     public Vector4 TextColor { get; set; } = Ui.Ink;
     // Taille du texte choisie par l'utilisateur (jamais adaptée à la barre).
     public int TextSize { get; set; } = 13;
+    // Style du temps (nul : celui du nom).
+    public string? TimeFont { get; set; }
+    public int? TimeSize { get; set; }
+    public bool? TimeOutline { get; set; }
+    public Vector4? TimeOutlineColor { get; set; }
+    public int? TimeOutlineWidth { get; set; }
 
     // Échelle de la barre en % : taille, icône, contour, séparations. Le texte ne change pas.
     public int Scale { get; set; } = 100;
@@ -227,7 +235,7 @@ public sealed class TrackerBar
     {
         Name = b.Name, Enabled = b.Enabled, JobId = b.JobId, Source = b.Source, Kind = b.Kind, Id = b.Id, GaugeId = b.GaugeId,
         Position = b.Position, Width = b.Width, Height = b.Height, ShowIcon = b.ShowIcon, ShowName = b.ShowName,
-        ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
+        ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, CalmOnly = b.CalmOnly, Alpha = b.Alpha, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
         Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, LucidPreview = b.LucidPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, DarkArtsColorOn = b.DarkArtsColorOn, DarkArtsBackOn = b.DarkArtsBackOn, DarkArtsBackColor = b.DarkArtsBackColor, DarkArtsColor = b.DarkArtsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Outline = b.Outline, OutlineWidth = b.OutlineWidth, OutlineColor = b.OutlineColor, OutlineFull = b.OutlineFull,
         DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor, SegmentColorsOn = b.SegmentColorsOn, Gradient = b.Gradient, CellOrder = b.CellOrder?.ToList(), SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(),
@@ -235,7 +243,7 @@ public sealed class TrackerBar
         AsShapes = b.AsShapes, Shape = b.Shape, SymbolPicks = b.SymbolPicks?.ToList(), ShapeSize = b.ShapeSize, ShapeGap = b.ShapeGap, ShapeCount = b.ShapeCount, Hidden = b.Hidden == null ? null : b.Hidden with { },
         MaxDuration = b.MaxDuration, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
         Rules = b.Rules.Select(r => new ColorRule { Type = r.Type, Percent = r.Percent, UseValue = r.UseValue, Value = r.Value, BuffId = r.BuffId, OnTarget = r.OnTarget, Color = r.Color }).ToList(),
-        NameAlign = b.NameAlign, NameX = b.NameX, NameY = b.NameY, TimeAlign = b.TimeAlign, TimeX = b.TimeX, TimeY = b.TimeY, TimeColor = b.TimeColor, TextFont = b.TextFont, TextOutline = b.TextOutline, TextOutlineColor = b.TextOutlineColor, TextOutlineWidth = b.TextOutlineWidth,
+        NameAlign = b.NameAlign, NameX = b.NameX, NameY = b.NameY, TimeAlign = b.TimeAlign, TimeX = b.TimeX, TimeY = b.TimeY, TimeColor = b.TimeColor, TimeFont = b.TimeFont, TimeSize = b.TimeSize, TimeOutline = b.TimeOutline, TimeOutlineColor = b.TimeOutlineColor, TimeOutlineWidth = b.TimeOutlineWidth, TextFont = b.TextFont, TextOutline = b.TextOutline, TextOutlineColor = b.TextOutlineColor, TextOutlineWidth = b.TextOutlineWidth,
     }).ToList();
 }
 
@@ -338,8 +346,8 @@ public sealed class BarsOverlay
         foreach (var bar in plugin.Bars)
         {
             if (!bar.Enabled || (bar.JobId != 0 && bar.JobId != player.ClassJob.RowId)) continue;
-            if (Config.Locked && bar.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat]) continue;
-            DrawBar(bar, player, target, groupBox, covered);
+            if (Config.Locked && Overlay.Hushed(bar.CombatOnly, bar.CalmOnly)) continue;
+            Overlay.Faded(bar.Alpha, TextLayer, () => DrawBar(bar, player, target, groupBox, covered));
         }
     }
 
@@ -737,7 +745,7 @@ public sealed class BarsOverlay
                 if (iconId != 0)
                 {
                     var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
-                    draw.AddImage(texture.Handle, origin, origin + new Vector2(height), new Vector2(0.04f), new Vector2(0.96f));
+                    draw.AddImage(texture.Handle, origin, origin + new Vector2(height), new Vector2(0.04f), new Vector2(0.96f), ImGui.GetColorU32(Vector4.One));
                 }
                 else
                 {
@@ -988,16 +996,14 @@ public sealed class BarsOverlay
             TextLayer.Add(() =>
             {
             var draw = ImGui.GetWindowDrawList();
-            using (fonts.Push(bar.TextFont, GameFontFamily.Axis, Math.Max(8, bar.TextSize) * textScale, Config.ExpresswayPath))
             {
                 var pad = 4 * scale;
-                var edge = bar.TextOutline ? bar.TextOutlineColor : new Vector4(0, 0, 0, 0);
-                var edgeWidth = bar.TextOutline ? bar.TextOutlineWidth : 0;
                 // Le texte peut déborder de la barre s'il est décalé.
                 draw.PushClipRect(left - new Vector2(60 * scale), end + new Vector2(60 * scale), false);
 
-                void Write(string value, int align, int dx, int dy, Vector4 color)
+                void Write(string value, int align, int dx, int dy, Vector4 color, string face, int points, int edgeWidth, Vector4 edge)
                 {
+                    using var own = fonts.Push(face, GameFontFamily.Axis, Math.Max(8, points) * textScale, Config.ExpresswayPath);
                     var measured = ImGui.CalcTextSize(value);
                     var x = align switch
                     {
@@ -1017,8 +1023,8 @@ public sealed class BarsOverlay
                     draw.AddText(at, ImGui.GetColorU32(color), value);
                 }
 
-                if (bar.ShowName && label.Length > 0) Write(label, bar.NameAlign, bar.NameX, bar.NameY, bar.TextColor);
-                if (bar.ShowTime && time.Length > 0) Write(time, bar.TimeAlign, bar.TimeX, bar.TimeY, bar.TimeColor);
+                if (bar.ShowName && label.Length > 0) Write(label, bar.NameAlign, bar.NameX, bar.NameY, bar.TextColor, bar.TextFont, bar.TextSize, bar.TextOutline ? bar.TextOutlineWidth : 0, bar.TextOutlineColor);
+                if (bar.ShowTime && time.Length > 0) Write(time, bar.TimeAlign, bar.TimeX, bar.TimeY, bar.TimeColor, bar.TimeFont ?? bar.TextFont, bar.TimeSize ?? bar.TextSize, bar.TimeOutline ?? bar.TextOutline ? bar.TimeOutlineWidth ?? bar.TextOutlineWidth : 0, bar.TimeOutlineColor ?? bar.TextOutlineColor);
 
                 draw.PopClipRect();
             }

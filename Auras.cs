@@ -53,6 +53,9 @@ public sealed class AuraBlock
     public string Texture { get; set; } = string.Empty;
     public Vector4 BackColor { get; set; } = new(0, 0, 0, 0.55f);
 
+    public bool CombatOnly { get; set; }
+    public bool CalmOnly { get; set; } // seulement hors combat
+    public int Alpha { get; set; } = 100;
     public bool OnlyMine { get; set; }
     public bool HidePermanent { get; set; } = true;
     // Seulement quand il reste peu de temps.
@@ -71,6 +74,10 @@ public sealed class AuraBlock
     public CdText Name { get; set; } = new() { Font = Fonts.Expressway, Points = 15 };
     public bool ShowTime { get; set; } = true;
     public CdText Time { get; set; } = new() { Font = Fonts.Expressway, Points = 18 };
+    // Sur une barre (nom à gauche, temps à droite au départ), et sur une icône (au milieu).
+    public Align NameAlign { get; set; } = Align.Start;
+    public Align TimeAlign { get; set; } = Align.End;
+    public Align IconTimeAlign { get; set; } = Align.Center;
     public int Low { get; set; } = 5;
     public Vector4 LowColor { get; set; } = new(1f, 0.45f, 0.38f, 1f);
 
@@ -275,7 +282,7 @@ public sealed partial class Overlay
         var scale = ImGuiHelpers.GlobalScale;
         var size = AuraSize(c);
         var at = viewport.Pos + new Vector2(Snap(c.Position.X), Snap(c.Position.Y));
-        if (list.Count == 0 && Config.Locked) return;
+        if (Config.Locked && (list.Count == 0 || Hushed(c.CombatOnly, c.CalmOnly))) return;
         var shown = SortAuras(list, c.Max);
         var spots = AuraSpots(c, shown, at, size);
         var (low, high) = (at, at + size);
@@ -294,9 +301,11 @@ public sealed partial class Overlay
                 PlateText(new CdText { Font = Fonts.Expressway, Points = 15 }, AuraNames[index], at - new Vector2(0, 20 * scale), new Vector2(size.X, 18 * scale), 0, Align.Center, scale, Vector4.One);
             }
 
+            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(c.Alpha, 10, 100) / 100f);
             for (var i = 0; i < shown.Count; i++)
                 if (c.Bars) DrawAuraBar(c, shown[i], spots[i].At, spots[i].Size, scale);
                 else DrawAuraIcon(c, shown[i], spots[i].At, spots[i].Size, scale);
+            ImGui.PopStyleVar();
         }
 
         ImGui.End();
@@ -370,7 +379,7 @@ public sealed partial class Overlay
         AuraPicture(aura.Icon, at, size);
         if (c.Border) PlateBorder(at, at + size, c.BorderWidth * scale, aura.Color);
         // Le texte suit la taille de l'icône : plus petit sur les effets des autres.
-        if (c.ShowTime && aura.Left > 0) PlateText(c.Time, AuraTime(aura.Left), at, size, 0, Align.Center, size.X / MathF.Max(1, c.Size), aura.Left <= c.Low ? c.LowColor : c.Time.Color);
+        if (c.ShowTime && aura.Left > 0) PlateText(c.Time, AuraTime(aura.Left), at, size, c.IconTimeAlign == Align.Center ? 0 : 3 * scale, c.IconTimeAlign, size.X / MathF.Max(1, c.Size), aura.Left <= c.Low ? c.LowColor : c.Time.Color);
     }
 
     private void DrawAuraBar(AuraBlock c, Aura aura, Vector2 at, Vector2 size, float scale)
@@ -383,8 +392,9 @@ public sealed partial class Overlay
         if (c.Border) PlateBorder(at, at + size, c.BorderWidth * scale, c.EdgeColor);
         var (pad, box) = (6 * scale, new Vector2(size.X - icon.X, size.Y));
         var wide = 0f;
-        if (c.ShowTime && aura.Left > 0) wide = PlateText(c.Time, AuraTime(aura.Left), from, box, pad, Align.End, scale, aura.Left <= c.Low ? c.LowColor : c.Time.Color).Width + pad;
-        if (c.ShowName) PlateText(c.Name, aura.Name, from, box, pad, Align.Start, scale, c.Name.Color, box.X - wide - pad * 2);
+        if (c.ShowTime && aura.Left > 0) wide = PlateText(c.Time, AuraTime(aura.Left), from, box, pad, c.TimeAlign, scale, aura.Left <= c.Low ? c.LowColor : c.Time.Color).Width + pad;
+        if (c.TimeAlign == c.NameAlign) wide = 0;
+        if (c.ShowName) PlateText(c.Name, aura.Name, from, box, pad, c.NameAlign, scale, c.Name.Color, box.X - wide - pad * 2);
     }
 
     private void AuraTooltip(Aura aura)
@@ -425,14 +435,13 @@ public sealed partial class SettingsWindow
         var all = Config.Auras;
         var c = all.Block(tab);
         var harmful = tab % 2 == 1;
-        Ui.Split();
-        if (Ui.CardButton("Affichage", "Copier partout", "Déverrouille pour déplacer à la souris.\nCopier partout : donne ces réglages aux trois autres blocs, sauf la place et la couleur."))
+        Ui.Columns();
+        if (Ui.CardButton("Apparence", "Copier partout", "Copier partout : donne ces réglages aux trois autres blocs, sauf la place et la couleur."))
         {
             for (var i = 0; i < 4; i++) if (i != tab) all.Block(i).CopyFrom(c);
             touched = true;
         }
 
-        Tog("Affiché", c.Show, v => c.Show = v);
         Seg("Où", new[] { "À part", tab < 2 ? "Cadre Joueur" : "Cadre Cible" }, c.InFrame ? 1 : 0, v => c.InFrame = v == 1, "Dans le cadre : le cadre l'affiche, avec les réglages de sa page « Effets ».");
         var apart = !c.InFrame || Ui.Collecting;
         if (apart)
@@ -455,14 +464,37 @@ public sealed partial class SettingsWindow
             }
 
             Num("Écart", c.Gap, 0, 30, v => c.Gap = v);
+            AlphaRow(c.Alpha, v => c.Alpha = v);
             Num("Nombre maximum", c.Max, 1, 30, v => c.Max = v);
             Seg("Se remplit vers", new[] { "Le bas", "Le haut" }, c.Upward ? 1 : 0, v => c.Upward = v == 1);
         }
 
         Ui.EndCard();
-        if (apart) LinkCard("effets" + tab);
+        if (apart) PositionCard("effets" + tab);
 
         Ui.SecondColumn();
+        Ui.Card("Quand l'afficher");
+        Tog("Affiché", c.Show, v => c.Show = v);
+        if (apart) VisibleRow(c.CombatOnly, c.CalmOnly, (a, b) => (c.CombatOnly, c.CalmOnly) = (a, b));
+        Tog("Cacher ceux du jeu", all.HideGame, v => all.HideGame = v, "Les miens : quand « Mes buffs » et « Mes débuffs » sont affichés tous les deux. Les effets divers (nourriture, bonus d'expérience...) restent, s'ils sont séparés dans la disposition du jeu.\nCeux de la cible : pareil, si la cible est en plusieurs morceaux dans la disposition du jeu.");
+        Ui.EndCard();
+        if (apart)
+        {
+            Ui.Card("Textes");
+            if (c.Bars) TextRow("Nom", c.ShowName, v => c.ShowName = v, c.Name, c.NameAlign, v => c.NameAlign = v);
+            if (c.Bars) TextRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time, c.TimeAlign, v => c.TimeAlign = v);
+            else
+            {
+                var look = LookOf(c.Time);
+                var normal = look.Normal!;
+                look.Normal = () => { var start = normal(); start!.Align = Align.Center; return start; };
+                if (TextRow("Temps", c.ShowTime, v => c.ShowTime = v, look, string.Empty, c.IconTimeAlign, v => c.IconTimeAlign = v)) Keep(c.Time, look);
+            }
+
+            EndingRow(c.Low, v => c.Low = v, c.LowColor, v => c.LowColor = v);
+            Ui.EndCard();
+        }
+
         if (apart)
         {
             Ui.Card("Lesquels");
@@ -481,16 +513,8 @@ public sealed partial class SettingsWindow
             if (c.Bars) Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.EdgeColor, v => c.EdgeColor = v);
             Ui.EndCard();
 
-            Ui.Card("Textes");
-            if (c.Bars) TextRow("Nom", c.ShowName, v => c.ShowName = v, c.Name, 300, 0);
-            TextRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time, 150, 0);
-            EndingRow(c.Low, v => c.Low = v, c.LowColor, v => c.LowColor = v);
-            Ui.EndCard();
         }
 
-        Ui.Card("Jeu");
-        Tog("Cacher ceux du jeu", all.HideGame, v => all.HideGame = v, "Les miens : quand « Mes buffs » et « Mes débuffs » sont affichés tous les deux. Les effets divers (nourriture, bonus d'expérience...) restent, s'ils sont séparés dans la disposition du jeu.\nCeux de la cible : pareil, si la cible est en plusieurs morceaux dans la disposition du jeu.");
-        Ui.EndCard();
         Ui.Join();
     }
 

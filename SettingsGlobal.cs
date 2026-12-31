@@ -118,7 +118,7 @@ public sealed partial class SettingsWindow
             ImGui.PushID(wide.Label);
             var chosen = wide.Parts.Where(p => Picked(p, wide.Picks, wide.Start)).ToList();
             Ui.Row(wide.Label, "Ouvre un module pour choisir chaque partie. Une partie décochée garde son réglage actuel.");
-            if (Ui.Pill($"{chosen.Count} sur {wide.Parts.Count}")) ImGui.OpenPopup("parties");
+            if (Ui.PlaceButton($"{chosen.Count} sur {wide.Parts.Count}")) ImGui.OpenPopup("parties");
             ImGui.PushStyleColor(ImGuiCol.Border, Ui.Gold with { W = 0.7f });
             var list = ImGui.BeginPopup("parties");
             ImGui.PopStyleColor();
@@ -142,7 +142,7 @@ public sealed partial class SettingsWindow
         ImGui.EndDisabled();
         if (undo.TryGetValue(id, out var steps) && Ui.PlaceButton("Revenir en arrière"))
         {
-            foreach (var step in steps) step();
+            plugin.Display.ForAllRoles(() => { foreach (var step in steps) step(); });
             undo.Remove(id);
             touched = true;
         }
@@ -166,7 +166,7 @@ public sealed partial class SettingsWindow
                 {
                     // Le choix est retenu tel quel pour la prochaine fois : lu avant que les valeurs changent.
                     var kept = wide.Parts.Select(p => (p.Key, On: Picked(p, wide.Picks, wide.Start))).ToList();
-                    foreach (var part in some) part.Set(wide.Value);
+                    plugin.Display.ForAllRoles(() => { foreach (var part in some) part.Set(wide.Value); });
                     foreach (var (key, on) in kept) wide.Picks[key] = on;
                 }
 
@@ -289,7 +289,7 @@ public sealed partial class SettingsWindow
 
         foreach (var bar in plugin.Bars.OrderBy(b => b.JobId))
         {
-            Add("Jauges de job", $"{plugin.Data.JobName(bar.JobId)} : {BarName(bar)}", () => bar.TextFont, v => bar.TextFont = v, id: bar.Key.ToString());
+            Add("Jauges de job", $"{plugin.Data.JobName(bar.JobId)} : {BarName(bar)}", () => bar.TextFont, v => { bar.TextFont = v; bar.TimeFont = null; }, id: bar.Key.ToString());
             Ink("Jauges de job", $"{plugin.Data.JobName(bar.JobId)} : {BarName(bar)} : nom", () => bar.TextColor, v => bar.TextColor = v, "nom" + bar.Key);
             Ink("Jauges de job", $"{plugin.Data.JobName(bar.JobId)} : {BarName(bar)} : temps", () => bar.TimeColor, v => bar.TimeColor = v, "temps" + bar.Key);
         }
@@ -302,6 +302,7 @@ public sealed partial class SettingsWindow
 
         Text("Sort prêt", "Texte", c.SpellReady.Style);
         Text("Dernier sort", "Nom", c.LastCast.Name);
+        for (var i = 0; i < c.ProcAuras.Items.Count; i++) Text(ProcPage, $"{i + 1}. {ProcName(c.ProcAuras.Items[i])} : temps", c.ProcAuras.Items[i].Time);
         foreach (var (name, frame) in AllFrames())
         {
             Text(name, "Nom", frame.Name);

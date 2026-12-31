@@ -32,7 +32,7 @@ public sealed partial class SettingsWindow
             Ui.Plain("icones");
             DrawMiniBar(group, true);
             Ui.EndCard();
-            Ui.Split();
+            Ui.Columns();
             DrawGroupCards(group);
             Ui.Join();
         }
@@ -102,13 +102,14 @@ public sealed partial class SettingsWindow
 
     private void DrawGroupCards(Group group)
     {
-        Ui.Card("Groupe");
+        Ui.Card("Apparence");
         var name = group.Name;
         if (Ui.Input("Nom", ref name, "Nom du groupe", 40)) { group.Name = name; touched = true; }
         Ui.Row("Job", "Les jobs où ce groupe s'affiche.");
         Ui.List(plugin.Data.JobName(group.JobId), () => JobList(group.JobId, true, 0, id => later = () => GiveGroup(group, id)), 0, "jobgroupe");
         Ui.EndRow();
         Num("Taille", (int)MathF.Round(group.IconSize), 20, 160, v => group.IconSize = v);
+        AlphaRow(group.Alpha, v => group.Alpha = v);
         Num("Écart", (int)MathF.Round(group.Spacing), 0, 20, v => group.Spacing = v);
         Num(group.Vertical ? "Par colonne" : "Par ligne", group.MaxPerLine, 0, 20, v => group.MaxPerLine = v, "0 : illimité.");
         Seg("Sens", new[] { "Ligne", "Colonne" }, group.Vertical ? 1 : 0, v => group.Vertical = v == 1);
@@ -116,7 +117,7 @@ public sealed partial class SettingsWindow
         Tog("Resserrer", group.Collapse, v => group.Collapse = v, "Les autres icônes prennent la place de celle qui est masquée.");
         if (group.JobId != 0 && plugin.Groups.FirstOrDefault(g => g.JobId == group.JobId && g.Enabled) != group)
         {
-            Ui.Row("Ordre", "Les éléments attachés aux « Icônes du job en cours » suivent le premier groupe du job.");
+            Ui.Row("Ordre", "L'ordre des groupes de ce job dans la liste.");
             if (Ui.PlaceButton("Mettre en premier"))
                 later = () =>
                 {
@@ -128,8 +129,13 @@ public sealed partial class SettingsWindow
 
         Ui.EndCard();
 
+        DrawAnchorCards(group);
+        Ui.SecondColumn();
         Ui.Card("Quand l'afficher");
-        Tog("En combat seulement", group.CombatOnly, v => group.CombatOnly = v);
+        VisibleRow(group.CombatOnly, group.CalmOnly, (a, b) => (group.CombatOnly, group.CalmOnly) = (a, b));
+        Ui.EndCard();
+        Ui.Card("Textes", "Temps, charges, raccourcis clavier et coût en mana : les mêmes pour toutes les icônes.");
+        IconTexts();
         Ui.EndCard();
 
         var limits = group.RowLimits.Any(l => l > 0) ? string.Join(", ", group.RowLimits.Select(l => l == 0 ? "auto" : l.ToString())) : "Automatique";
@@ -148,14 +154,12 @@ public sealed partial class SettingsWindow
 
             Ui.EndCard();
         }
-
-        DrawAnchorCards(group);
     }
 
     // Ce que le groupe suit.
     private void DrawAnchorCards(Group group)
     {
-        if (group.Parent == null && group.DelvAnchor == 0) LinkCard(Overlay.IdOf(group));
+        if (group.Parent == null && group.DelvAnchor == 0) PositionCard(Overlay.IdOf(group));
         var anchors = DelvAnchors.Elements.Select(e => e.Label).ToArray();
         var anchor = Math.Clamp(group.DelvAnchor, 0, anchors.Length - 1);
         if (!Ui.Fold("Ancrage DelvUI", anchor == 0 ? "Aucun" : anchors[anchor])) return;
@@ -245,20 +249,18 @@ public sealed partial class SettingsWindow
             var text = e.CustomText;
             if (Ui.Input("Texte", ref text, "Aucun", 40)) { e.CustomText = text; touched = true; }
             Pick("Place", TextPlaces, e.CustomTextPlace, v => e.CustomTextPlace = v);
-            Ui.Row("Style");
-            Ui.NoSwitch();
             var look = new TextLook
             {
                 Font = e.CustomTextFont, Size = e.CustomTextSize, Min = 40, Max = 300, Percent = true, Color = e.CustomTextColor, Outline = e.CustomTextOutline,
-                OutlineColor = e.CustomTextOutlineColor, OutlineWidth = e.CustomTextOutlineWidth, X = e.CustomTextX, Y = e.CustomTextY, BaseFont = "Axis",
+                OutlineColor = e.CustomTextOutlineColor, OutlineWidth = e.CustomTextOutlineWidth, X = e.CustomTextX, Y = e.CustomTextY,
+                Normal = () => new TextLook { Font = "Axis", Size = 100, Color = Ui.Ink, Outline = true, OutlineColor = new(0, 0, 0, 1) },
             };
-            if (Style(look))
+            if (TextFields(look))
             {
                 (e.CustomTextFont, e.CustomTextSize, e.CustomTextColor, e.CustomTextX, e.CustomTextY) = (look.Font, look.Size, look.Color, look.X, look.Y);
                 (e.CustomTextOutline, e.CustomTextOutlineColor, e.CustomTextOutlineWidth) = (look.Outline, look.OutlineColor, look.OutlineWidth);
             }
 
-            Ui.EndRow();
             Ui.EndCard();
         }
 
@@ -444,55 +446,48 @@ public sealed partial class SettingsWindow
         Ui.EndRow();
     }
 
+    // Les quatre textes communs à toutes les icônes.
+    private void IconTexts()
+    {
+        var c = Config;
+        One_("Temps", null, null, k => new TextLook { Font = k.CooldownFont, Size = k.CooldownTextSize, Color = k.CooldownColor, Outline = k.CooldownOutline, OutlineColor = k.CooldownOutlineColor, OutlineWidth = k.CooldownOutlineWidth, X = k.CooldownX, Y = k.CooldownY }, l =>
+        {
+            (c.CooldownFont, c.CooldownTextSize, c.CooldownColor, c.CooldownX, c.CooldownY) = (l.Font, l.Size, l.Color, l.X, l.Y);
+            (c.CooldownOutline, c.CooldownOutlineColor, c.CooldownOutlineWidth) = (l.Outline, l.OutlineColor, l.OutlineWidth);
+        });
+        One_("Charges", null, null, k => new TextLook { Font = k.StackFont, Size = k.StackSize, Color = k.StackColor, Outline = k.StackOutline, OutlineColor = k.StackOutlineColor, OutlineWidth = k.StackOutlineWidth, X = k.StackX, Y = k.StackY }, l =>
+        {
+            (c.StackFont, c.StackSize, c.StackColor, c.StackX, c.StackY) = (l.Font, l.Size, l.Color, l.X, l.Y);
+            (c.StackOutline, c.StackOutlineColor, c.StackOutlineWidth) = (l.Outline, l.OutlineColor, l.OutlineWidth);
+        });
+        One_("Raccourcis clavier", c.ShowKeybinds, v => c.ShowKeybinds = v, k => new TextLook { Font = k.KeybindFont, Size = k.KeybindSize, Color = k.KeybindColor, Outline = k.KeybindOutline, OutlineColor = k.KeybindOutlineColor, OutlineWidth = k.KeybindOutlineWidth, X = k.KeybindX, Y = k.KeybindY }, l =>
+        {
+            (c.KeybindFont, c.KeybindSize, c.KeybindColor, c.KeybindX, c.KeybindY) = (l.Font, l.Size, l.Color, l.X, l.Y);
+            (c.KeybindOutline, c.KeybindOutlineColor, c.KeybindOutlineWidth) = (l.Outline, l.OutlineColor, l.OutlineWidth);
+        }, "À la même place que sur la barre du jeu. Rien ne s'affiche si l'action n'est sur aucune barre. Maj = S, Ctrl = C, Alt = A.");
+        One_("Coût en mana", c.ShowCost, v => c.ShowCost = v, k => new TextLook { Font = k.CostFont, Size = k.CostSize, Color = k.CostColor, Outline = k.CostOutline, OutlineColor = k.CostOutlineColor, OutlineWidth = k.CostOutlineWidth, X = k.CostX, Y = k.CostY }, l =>
+        {
+            (c.CostFont, c.CostSize, c.CostColor, c.CostX, c.CostY) = (l.Font, l.Size, l.Color, l.X, l.Y);
+            if (l.Reset) c.CostLackColor = Config.DefaultCostLack;
+            (c.CostOutline, c.CostOutlineColor, c.CostOutlineWidth) = (l.Outline, l.OutlineColor, l.OutlineWidth);
+        });
+
+        void One_(string label, bool? on, Action<bool>? set, Func<Config, TextLook> of, Action<TextLook> save, string help = "")
+        {
+            var look = of(c);
+            (look.Min, look.Max, look.Percent) = (40, 300, true);
+            look.Normal = () => of(new Config());
+            if (TextRow(label, on, set, look, help)) save(look);
+        }
+    }
+
     // --- Ce qui vaut pour toutes les icônes : textes, recharge, animations, copie d'un job à l'autre.
     private void DrawAllIcons()
     {
         var c = Config;
         Ui.Split();
         Ui.Card("Textes");
-        Ui.Row("Temps");
-        Ui.NoSwitch();
-        var look = new TextLook { Font = c.CooldownFont, Size = c.CooldownTextSize, Min = 40, Max = 300, Percent = true, Color = c.CooldownColor, Outline = c.CooldownOutline, OutlineColor = c.CooldownOutlineColor, OutlineWidth = c.CooldownOutlineWidth, X = c.CooldownX, Y = c.CooldownY, BaseFont = "TrumpGothic" };
-        if (Style(look))
-        {
-            (c.CooldownFont, c.CooldownTextSize, c.CooldownColor, c.CooldownX, c.CooldownY) = (look.Font, look.Size, look.Color, look.X, look.Y);
-            (c.CooldownOutline, c.CooldownOutlineColor, c.CooldownOutlineWidth) = (look.Outline, look.OutlineColor, look.OutlineWidth);
-        }
-
-        Ui.EndRow();
-        Ui.Row("Charges");
-        Ui.NoSwitch();
-        look = new TextLook { Font = c.StackFont, Size = c.StackSize, Min = 40, Max = 300, Percent = true, Color = c.StackColor, Outline = c.StackOutline, OutlineColor = c.StackOutlineColor, OutlineWidth = c.StackOutlineWidth, X = c.StackX, Y = c.StackY, BaseFont = "MiedingerMid" };
-        if (Style(look))
-        {
-            (c.StackFont, c.StackSize, c.StackColor, c.StackX, c.StackY) = (look.Font, look.Size, look.Color, look.X, look.Y);
-            (c.StackOutline, c.StackOutlineColor, c.StackOutlineWidth) = (look.Outline, look.OutlineColor, look.OutlineWidth);
-        }
-
-        Ui.EndRow();
-        Ui.Row("Raccourcis clavier", "À la même place que sur la barre du jeu. Rien ne s'affiche si l'action n'est sur aucune barre. Maj = S, Ctrl = C, Alt = A.");
-        var keys = c.ShowKeybinds;
-        if (Ui.Switch(ref keys)) { c.ShowKeybinds = keys; touched = true; }
-        look = new TextLook { Font = c.KeybindFont, Size = c.KeybindSize, Min = 40, Max = 300, Percent = true, Color = c.KeybindColor, Outline = c.KeybindOutline, OutlineColor = c.KeybindOutlineColor, OutlineWidth = c.KeybindOutlineWidth, X = c.KeybindX, Y = c.KeybindY, BaseFont = "Axis" };
-        if (Style(look))
-        {
-            (c.KeybindFont, c.KeybindSize, c.KeybindColor, c.KeybindX, c.KeybindY) = (look.Font, look.Size, look.Color, look.X, look.Y);
-            (c.KeybindOutline, c.KeybindOutlineColor, c.KeybindOutlineWidth) = (look.Outline, look.OutlineColor, look.OutlineWidth);
-        }
-
-        Ui.EndRow();
-        Ui.Row("Coût en mana");
-        var cost = c.ShowCost;
-        if (Ui.Switch(ref cost)) { c.ShowCost = cost; touched = true; }
-        look = new TextLook { Font = c.CostFont, Size = c.CostSize, Min = 50, Max = 200, Percent = true, Color = c.CostColor, Outline = c.CostOutline, OutlineColor = c.CostOutlineColor, OutlineWidth = c.CostOutlineWidth, X = c.CostX, Y = c.CostY, BaseFont = "Axis", BaseColor = Config.DefaultCostColor };
-        if (Style(look))
-        {
-            (c.CostFont, c.CostSize, c.CostColor, c.CostX, c.CostY) = (look.Font, look.Size, look.Color, look.X, look.Y);
-            if (look.Reset) c.CostLackColor = Config.DefaultCostLack;
-            (c.CostOutline, c.CostOutlineColor, c.CostOutlineWidth) = (look.Outline, look.OutlineColor, look.OutlineWidth);
-        }
-
-        Ui.EndRow();
+        IconTexts();
         One("Mana manquante", c.CostLackColor, v => c.CostLackColor = v, "Couleur du coût, aussi quand la cible est hors de portée.");
         One("Contour mana manquante", c.CostLackOutlineColor, v => c.CostLackOutlineColor = v);
         Tog("Temps longs en minutes", c.LongInMinutes, v => c.LongInMinutes = v);

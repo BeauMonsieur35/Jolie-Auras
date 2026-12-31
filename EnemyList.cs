@@ -39,6 +39,7 @@ public sealed class EnemyListConfig : UnitFrameConfig
     // Lettre de la liste du jeu, remplacée par le signe posé sur l'ennemi.
     public bool ShowLetter { get; set; } = true;
     public CdText Letter { get; set; } = new() { Font = Fonts.Expressway, Points = 18 };
+    public Align LetterAlign { get; set; } = Align.End;
     public bool ShowSign { get; set; } = true;
     public int SignSize { get; set; } = 30;
 }
@@ -138,7 +139,7 @@ public sealed partial class Overlay
     private void DrawEnemyList(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers, ref nint hovered)
     {
         var config = Config.EnemyList;
-        if (!config.Enabled || (Config.Locked && Plugin.ClientState.IsPvP)) return;
+        if (!config.Enabled || !FrameWanted(config) || (Config.Locked && Plugin.ClientState.IsPvP)) return;
         var viewport = ImGui.GetMainViewport();
         if (config.Position == new Vector2(-1))
         {
@@ -181,7 +182,8 @@ public sealed partial class Overlay
             var at = min + new Vector2(size.X - Snap(side / 2) + Snap(config.Letter.X), Snap((size.Y - side) / 2) + Snap(config.Letter.Y));
             draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(unit.Sign)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
         }
-        else if (config.ShowLetter) PlateText(config.Letter, unit.Letter, min with { X = min.X + size.X - 20 * scale }, new Vector2(40 * scale, size.Y), 0, Align.Center, 1, config.Letter.Color);
+        // Au milieu du bord choisi : le droit au départ.
+        else if (config.ShowLetter) PlateText(config.Letter, unit.Letter, min with { X = min.X + config.LetterAlign switch { Align.Start => 0, Align.Center => size.X / 2, _ => size.X } - 20 * scale }, new Vector2(40 * scale, size.Y), 0, Align.Center, 1, config.Letter.Color);
     }
 }
 
@@ -193,10 +195,10 @@ public sealed partial class SettingsWindow
     {
         var c = Config.EnemyList;
         if (tab > 2) { DrawFramePage(c, tab); return; }
-        Ui.Split();
+        Ui.Columns();
         if (tab == 0)
         {
-            Ui.Card("Liste", "Déverrouille pour voir un exemple et la déplacer à la souris.\nClic gauche : cibler. Clic droit : menu.");
+            Ui.Card("Apparence", "Clic gauche : cibler. Clic droit : menu.");
             Num("Largeur", c.Width, 40, 800, v => c.Width = v);
             Num("Hauteur", c.Height, 4, 200, v => c.Height = v);
             Num("Écart", c.Gap, 0, 200, v => c.Gap = v, "Entre deux ennemis. L'incantation se met dedans.");
@@ -206,8 +208,12 @@ public sealed partial class SettingsWindow
             Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
             Edge("Bordure de ma cible", c.TargetBorder, v => c.TargetBorder = v, c.TargetBorderWidth, 8, v => c.TargetBorderWidth = v, c.TargetBorderColor, v => c.TargetBorderColor = v);
             Ui.EndCard();
-            LinkCard("inimitie");
+            PositionCard("inimitie");
             Ui.SecondColumn();
+            Ui.Card("Quand l'afficher");
+            VisibleRow(c.CombatOnly, c.CalmOnly, (a, b) => (c.CombatOnly, c.CalmOnly) = (a, b));
+            Tog("Cacher celle du jeu", c.HideGame, v => c.HideGame = v);
+            Ui.EndCard();
             if (TogCard("Icône d'inimitié", c.ShowThreat, v => c.ShowThreat = v, "Carré rouge : l'ennemi t'attaque.\nTriangle orange : ton inimitié dépasse 75 %.\nTriangle jaune : elle dépasse 50 %.\nRond vert : en dessous."))
             {
                 Num("Taille", c.ThreatSize, 8, 100, v => c.ThreatSize = v);
@@ -218,9 +224,6 @@ public sealed partial class SettingsWindow
             Ui.EndCard();
             if (TogCard("Signes", c.ShowSign, v => c.ShowSign = v, "Attaquer, entraver, ignorer... À la place de la lettre."))
                 Num("Taille", c.SignSize, 10, 100, v => c.SignSize = v);
-            Ui.EndCard();
-            Ui.Card("Quand l'afficher");
-            Tog("Cacher celle du jeu", c.HideGame, v => c.HideGame = v);
             Ui.EndCard();
         }
         else if (tab == 1)
@@ -235,11 +238,10 @@ public sealed partial class SettingsWindow
         }
         else
         {
-            TextCard("Nom", c.ShowName, v => c.ShowName = v, TextTags.Names, c.NameShown, v => c.NameTag = v, c.Name, c.NameAlign, v => c.NameAlign = v);
-            Ui.SecondColumn();
-            TextCard("Points de vie", c.ShowHealth, v => c.ShowHealth = v, TextTags.Life, c.HealthShown, v => c.HealthTag = v, c.Health, c.HealthAlign, v => c.HealthAlign = v);
-            Ui.Card("Lettre", "La même que dans la liste du jeu.");
-            TextRow("Lettre", c.ShowLetter, v => c.ShowLetter = v, c.Letter, 300, 300);
+            Ui.Card("Textes");
+            TagText("Nom", c.ShowName, v => c.ShowName = v, TextTags.Names, c.NameShown, v => c.NameTag = v, c.Name, c.NameAlign, v => c.NameAlign = v);
+            TagText("Points de vie", c.ShowHealth, v => c.ShowHealth = v, TextTags.Life, c.HealthShown, v => c.HealthTag = v, c.Health, c.HealthAlign, v => c.HealthAlign = v);
+            TextRow("Lettre", c.ShowLetter, v => c.ShowLetter = v, c.Letter, c.LetterAlign, v => c.LetterAlign = v, "La même que dans la liste du jeu.");
             Ui.EndCard();
         }
 

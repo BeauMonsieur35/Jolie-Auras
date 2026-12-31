@@ -71,7 +71,7 @@ public sealed partial class SettingsWindow
         return page switch
         {
             TimerPage => tab == 0 ? fresh.CastBar : tab == 1 ? fresh.TargetCast : fresh.GcdBar,
-            "Sort prêt" => fresh.SpellReady,
+            ReadyPage => tab == 1 ? fresh.LastCast : fresh.SpellReady,
             AllFramesPage => new FrameShared(),
             "Joueur" => UnitFrameConfig.StyledPlayer(),
             "Cible" => UnitFrameConfig.StyledTarget(),
@@ -86,8 +86,10 @@ public sealed partial class SettingsWindow
             "Nameplates" => fresh.Nameplates,
             "Noms" => fresh.People,
             "Barre d'expérience" => fresh.ExpBar,
-            "Chronologie des boss" => tab == 1 ? fresh.DodgeSound : fresh.BossBars,
+            "Chronologie des boss" => fresh.BossBars,
+            ShamePage => fresh.DodgeSound,
             "Barre de boss" => fresh.BossLife,
+            ProcPage => fresh.ProcAuras,
             ComfortPage => fresh.SelfGlow,
             "Messages du jeu" => fresh.Messages,
             _ => null,
@@ -97,7 +99,7 @@ public sealed partial class SettingsWindow
     private object? NowOf(string page, int tab) => page switch
     {
         TimerPage => TimerOf(tab),
-        "Sort prêt" => Config.SpellReady,
+        ReadyPage => tab == 1 ? Config.LastCast : Config.SpellReady,
         AllFramesPage => Config.AllFrames ??= new FrameShared(),
         "Joueur" => Config.PlayerFrame,
         "Cible" => Config.TargetFrame,
@@ -112,8 +114,10 @@ public sealed partial class SettingsWindow
         "Nameplates" => Config.Nameplates,
         "Noms" => Config.People,
         "Barre d'expérience" => Config.ExpBar,
-        "Chronologie des boss" => tab == 1 ? Config.DodgeSound : Config.BossBars,
+        "Chronologie des boss" => Config.BossBars,
+        ShamePage => Config.DodgeSound,
         "Barre de boss" => Config.BossLife,
+        ProcPage => Config.ProcAuras,
         ComfortPage => Config.SelfGlow,
         "Messages du jeu" => Config.Messages,
         _ => null,
@@ -123,7 +127,9 @@ public sealed partial class SettingsWindow
     private static Func<string, bool>? LooseOf(string page) => page switch
     {
         ComfortPage => n => n.StartsWith("CursorRing") && n != nameof(Config.CursorRing) || n is nameof(Config.RingBackColor) or nameof(Config.RingFlankColor) or nameof(Config.RingFrontColor) or nameof(Config.RingNoneColor)
-            || n.StartsWith("Quest") && n is not (nameof(Config.QuestTeleport) or nameof(Config.QuestSay)) || n is nameof(Config.FateText) or nameof(Config.FateBare) or nameof(Config.FateBonusTint) or nameof(Config.FateBonusColor),
+            || n.StartsWith("Quest") && n is not (nameof(Config.QuestTeleport) or nameof(Config.QuestSay)),
+        FatePage => n => n is nameof(Config.FateText) or nameof(Config.FateBare) or nameof(Config.FateBonusTint) or nameof(Config.FateBonusColor)
+            or nameof(Config.FateAlpha) or nameof(Config.FateCombatOnly) or nameof(Config.FateCalmOnly),
         "Journal" => n => n.StartsWith("Meter") && n is not (nameof(Config.MeterEnabled) or nameof(Config.MeterHidden) or nameof(Config.MeterDefaultChecked) or nameof(Config.MeterMode)),
         "Textes flottants" => n => n.StartsWith("Fly") && n != nameof(Config.FlyEnabled),
         _ => null,
@@ -146,7 +152,7 @@ public sealed partial class SettingsWindow
         {
             if (!property.CanRead || !property.CanWrite || property.GetIndexParameters().Length > 0 || property.GetCustomAttribute<JsonIgnoreAttribute>() != null) continue;
             // Place à l'écran, interrupteur du module et élément du jeu masqué : gardés.
-            if (property.PropertyType == typeof(System.Numerics.Vector2) || property.Name is "Enabled" or "HideGame" || !which(property.Name)) continue;
+            if (property.PropertyType == typeof(System.Numerics.Vector2) || property.Name is "Enabled" or "HideGame" or "Worn" or "Common" or "Own" or "PlaceByJob" or "PlaceJob" or "CommonPlace" or "JobPlaces" or "CanLink" || !which(property.Name)) continue;
             if (from.GetType().GetProperty(property.Name) is { } source) property.SetValue(to, source.GetValue(from));
         }
     }

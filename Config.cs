@@ -117,6 +117,8 @@ public sealed class Group
     // Limite d'icônes par rangée (0 = limite du groupe), dans l'ordre des rangées.
     public List<int> RowLimits { get; set; } = new();
     public bool CombatOnly { get; set; }
+    public bool CalmOnly { get; set; } // seulement hors combat
+    public int Alpha { get; set; } = 100;
     public uint JobId { get; set; }
     public Guid? Parent { get; set; }
     public Side Side { get; set; } = Side.Below;
@@ -162,6 +164,8 @@ public sealed class Group
                 MaxPerLine = g.MaxPerLine,
                 RowLimits = new List<int>(g.RowLimits),
                 CombatOnly = g.CombatOnly,
+                CalmOnly = g.CalmOnly,
+                Alpha = g.Alpha,
                 JobId = job ?? g.JobId,
                 Parent = g.Parent,
                 Side = g.Side,
@@ -193,6 +197,8 @@ public sealed class Profile
     public List<Group> Groups { get; set; } = new();
     // Barres de suivi (onglet Expérimental).
     public List<TrackerBar> Bars { get; set; } = new();
+    // Point de fixation (voir Anchor.cs). Nul : pas encore posé.
+    public AnchorPoint? Anchor { get; set; }
 }
 
 // Au-dessous de ce temps restant (en secondes), le texte de recharge prend cette couleur.
@@ -263,7 +269,9 @@ public sealed class Config : IPluginConfiguration
     public bool PetReminder { get; set; } = true;
     public bool KardiaReminder { get; set; } = true;
     public bool PartnerReminder { get; set; } = true;
-    public bool RemindersInCombat { get; set; } = true;
+    public bool RemindersInCombat { get; set; } = true; // faux : seulement hors combat
+    public bool RemindersFightOnly { get; set; }
+    public int RemindersAlpha { get; set; } = 100;
     public Vector2 RoleReminderOffset { get; set; }
     // Bouton JolieAuras à l écran (icône du plugin).
     public bool ShowButton { get; set; } = true;
@@ -291,6 +299,7 @@ public sealed class Config : IPluginConfiguration
     public LastCastConfig LastCast { get; set; } = new();
     public SpellReadyConfig SpellReady { get; set; } = new();
     public SelfGlowConfig SelfGlow { get; set; } = new();
+    public ProcAuraConfig ProcAuras { get; set; } = new();
     public DodgeSoundConfig DodgeSound { get; set; } = new();
     public ExpBarConfig ExpBar { get; set; } = new();
     public InfoBarsConfig InfoBars { get; set; } = new();
@@ -321,6 +330,9 @@ public sealed class Config : IPluginConfiguration
     public UnitFrameConfig FocusFrame { get; set; } = UnitFrameConfig.Small(1240, 560);
     // Fenêtre qui liste les ALÉA de la zone.
     public bool FateList { get; set; }
+    public bool FateCombatOnly { get; set; }
+    public bool FateCalmOnly { get; set; }
+    public int FateAlpha { get; set; } = 100;
     // Cadenas fermé : ni déplacement ni agrandissement. Taille du texte, réglée en tirant le coin de la fenêtre.
     public bool FateLocked { get; set; }
     public CdText FateText { get; set; } = new() { Font = Fonts.Expressway, Points = 20 };
@@ -400,6 +412,8 @@ public sealed class Config : IPluginConfiguration
     // 0 : dégâts, 1 : soins.
     public int MeterMode { get; set; }
     public bool MeterHideEmpty { get; set; }
+    public bool MeterCombatOnly { get; set; }
+    public bool MeterCalmOnly { get; set; }
     public bool MeterPreview { get; set; }
     // Cachée par le bouton « - » : réaffichée par un clic droit sur le bouton rond ou /ja degats.
     public bool MeterHidden { get; set; }

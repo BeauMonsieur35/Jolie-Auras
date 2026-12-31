@@ -8,17 +8,24 @@ public sealed partial class SettingsWindow
 {
     private void DrawReminderPage()
     {
-        Ui.Split();
-        Ui.Card("Au milieu de l'écran");
-        Tog("Posture de tank", Config.RoleReminder, v => Config.RoleReminder = v);
-        Tog("Nourriture", Config.FoodReminder, v => Config.FoodReminder = v);
-        Tog("Familier absent", Config.PetReminder, v => Config.PetReminder = v, "Invocateur et Érudit.");
-        Tog("Kardia", Config.KardiaReminder, v => Config.KardiaReminder = v, "Sage.");
-        Tog("Partenaire de danse", Config.PartnerReminder, v => Config.PartnerReminder = v, "Danseur, à partir du niveau 60, avec au moins un équipier près de moi. Cible quelqu'un du groupe puis clique sur l'icône pour le choisir.");
-        Tog("Aussi en combat", Config.RemindersInCombat, v => Config.RemindersInCombat = v);
-        Num("Taille", (int)Config.RoleReminderSize, 30, 200, v => Config.RoleReminderSize = v);
+        var c = Config;
+        Ui.Columns();
+        Ui.Card("Apparence");
+        Num("Taille", (int)c.RoleReminderSize, 30, 200, v => c.RoleReminderSize = v);
+        AlphaRow(c.RemindersAlpha, v => c.RemindersAlpha = v);
         Ui.EndCard();
-        LinkCard("rappels");
+        PositionCard("rappels");
+        Ui.SecondColumn();
+        Ui.Card("Quand l'afficher");
+        VisibleRow(c.RemindersFightOnly, !c.RemindersInCombat, (a, b) => (c.RemindersFightOnly, c.RemindersInCombat) = (a, !b));
+        Ui.EndCard();
+        Ui.Card("Rappels", "Au milieu de l'écran, quand il manque quelque chose.");
+        Tog("Posture de tank", c.RoleReminder, v => c.RoleReminder = v);
+        Tog("Nourriture", c.FoodReminder, v => c.FoodReminder = v);
+        Tog("Familier absent", c.PetReminder, v => c.PetReminder = v, "Invocateur et Érudit.");
+        Tog("Kardia", c.KardiaReminder, v => c.KardiaReminder = v, "Sage.");
+        Tog("Partenaire de danse", c.PartnerReminder, v => c.PartnerReminder = v, "Danseur, à partir du niveau 60, avec au moins un équipier près de moi. Cible quelqu'un du groupe puis clique sur l'icône pour le choisir.");
+        Ui.EndCard();
         Ui.Join();
     }
 
@@ -42,17 +49,28 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
-        Ui.SecondColumn();
-        if (TogCard("ALÉA de la zone", Config.FateList, v => Config.FateList = v, "Liste avec le temps, l'avancement et le bonus."))
-        {
-            var t = Config.FateText;
-            var look = new TextLook { Font = t.Font, Size = t.Points, Min = 10, Max = 40, Place = false, Color = t.Color, Outline = t.Outline, OutlineColor = t.OutlineColor, OutlineWidth = t.OutlineWidth };
-            if (TextRow("Texte", null, null, look)) (t.Font, t.Points, t.Color, t.Outline, t.OutlineColor, t.OutlineWidth) = (look.Font, look.Size, look.Color, look.Outline, look.OutlineColor, look.OutlineWidth);
-            Tog("Fond et bordure", !Config.FateBare, v => Config.FateBare = !v);
-            TogTint("Bonus d'expérience", Config.FateBonusTint, v => Config.FateBonusTint = v, Config.FateBonusColor, v => Config.FateBonusColor = v, "Colore les ALÉA qui donnent un bonus.");
-        }
+    }
 
+    private void DrawFatePage()
+    {
+        var c = Config;
+        Ui.Columns();
+        Ui.Card("Apparence", "La largeur et la hauteur se règlent en tirant les bords de la fenêtre.");
+        AlphaRow(c.FateAlpha, v => c.FateAlpha = v);
+        Tog("Fond et bordure", !c.FateBare, v => c.FateBare = !v);
+        TogTint("Bonus d'expérience", c.FateBonusTint, v => c.FateBonusTint = v, c.FateBonusColor, v => c.FateBonusColor = v, "Colore les ALÉA qui donnent un bonus.");
         Ui.EndCard();
+        PositionCard("aleas");
+        Ui.SecondColumn();
+        Ui.Card("Quand l'afficher", "Les ALÉA de la zone, avec le temps, l'avancement et le bonus.");
+        VisibleRow(c.FateCombatOnly, c.FateCalmOnly, (a, b) => (c.FateCombatOnly, c.FateCalmOnly) = (a, b));
+        Ui.EndCard();
+        Ui.Card("Textes");
+        var look = LookOf(c.FateText, 0);
+        (look.Min, look.Max) = (10, 40);
+        if (TextRow("Texte", null, null, look)) Keep(c.FateText, look);
+        Ui.EndCard();
+        Ui.Join();
     }
 
     // « QoL » : les petits plus, chacun avec son interrupteur.
@@ -61,6 +79,7 @@ public sealed partial class SettingsWindow
         Ui.Split();
         DrawCursorCard();
         DrawSelfGlowCard();
+        Ui.SecondColumn();
         DrawQuestCards();
         Ui.Join();
     }
@@ -109,7 +128,13 @@ public sealed partial class SettingsWindow
         Ui.Card("Quêtes");
         Pick("Quête suivante de l'épopée", ShortBarModes, (int)Config.StoryMode, v => Config.StoryMode = (BarMode)v);
         Ui.EndCard();
-        Ui.Card("Immersion", "Modules visibles sur une monture. Éteint : caché tant que tu es dessus.");
+        Ui.Join();
+    }
+
+    private void DrawMounts()
+    {
+        Ui.Split();
+        Ui.Card("Visibles sur une monture", "Éteint : caché tant que tu es dessus.");
         var away = Mounts.Hidden(Config);
         Tog("Tous", away.Count == 0, v =>
         {
@@ -135,7 +160,7 @@ public sealed partial class SettingsWindow
 
     private static Vector4 Rgb(uint hex) => new((hex >> 16 & 255) / 255f, (hex >> 8 & 255) / 255f, (hex & 255) / 255f, 1);
 
-    private static readonly string[] GeneralTabs = { "Couleurs", "Textes", "Barres", "Infobulle", "Mini-carte", "Affichage" };
+    private static readonly string[] GeneralTabs = { "Couleurs", "Textes", "Barres", "Infobulle", "Grille et fenêtres", "Mini-carte", "Monture" };
 
     private void DrawGeneralPage(int tab)
     {
@@ -145,8 +170,9 @@ public sealed partial class SettingsWindow
             case 1: Ui.Split(); DrawGlobalText(); Ui.Join(); break;
             case 2: Ui.Split(); DrawGlobalTexture(); DrawGlobalBack(); Ui.Join(); break;
             case 3: DrawTips(); break;
-            case 4: DrawMapButtons(); break;
-            default: DrawPlacing(); break;
+            case PlacementTab: DrawPlacing(); break;
+            case PlacementTab + 1: DrawMapButtons(); break;
+            default: DrawMounts(); break;
         }
     }
 
@@ -226,7 +252,7 @@ public sealed partial class SettingsWindow
     private void DrawMapButtons()
     {
         Ui.Split();
-        Ui.Card("Boutons de la mini-carte");
+        Ui.Card("Boutons de la mini-carte", "Ils existent aussi dans les barres d'info : là-bas, choisis un bouton pour une case, puis éteins ici ceux que tu ne veux plus.");
         Tog("Réglages", Config.ShowButton, v => Config.ShowButton = v, "Le bouton Jolie-Auras.");
         Tog("Jobs", Config.ShowJobButton, v => Config.ShowJobButton = v, "Ouvre le panneau des jobs.");
         Num("Taille", Config.MapButtonSize, 16, 64, v => Config.MapButtonSize = v);
@@ -240,7 +266,9 @@ public sealed partial class SettingsWindow
 
     private void DrawPlacing()
     {
-        Ui.Split();
+        Ui.Columns();
+        AnchorCard();
+        Ui.SecondColumn();
         Ui.Card("Icônes et barres");
         Tog("Sous les fenêtres du jeu", Config.AvoidWindows, v => Config.AvoidWindows = v, "Tous les modules s'effacent tant qu'une fenêtre ou un menu du jeu (inventaire, carte...) les recouvre.");
         Ui.EndCard();

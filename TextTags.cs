@@ -167,59 +167,32 @@ public sealed partial class Overlay
 
 public sealed partial class SettingsWindow
 {
-    // Carte complète d'un texte : la même pour les nameplates, les cadres et leurs incantations.
-    private void TextCard(string title, bool on, Action<bool> set, (string Label, string Tag)[] choices, string tag, Action<string> setTag, CdText style, Align align, Action<Align> setAlign,
+    // Ligne complète d'un texte, avec son contenu : la même pour les nameplates, les cadres et leurs incantations.
+    private void TagText(string label, bool on, Action<bool> set, (string Label, string Tag)[] choices, string tag, Action<string> setTag, CdText style, Align align, Action<Align> setAlign,
         string help = "", FramePlace? place = null, Action<FramePlace>? setPlace = null, Action? more = null, string tagHelp = TextTags.Help)
     {
-        if (TogCard(title, on, set, help))
-        {
-            Ui.Row("Affichage");
-            var at = Array.FindIndex(choices, c => c.Tag == tag);
-            Ui.List(at < 0 ? "Personnalisé" : choices[at].Label, () =>
-            {
-                for (var i = 0; i < choices.Length; i++)
-                    if (ImGui.Selectable($"{choices[i].Label}##{i}", i == at)) { setTag(choices[i].Tag); touched = true; }
-            });
-            Ui.EndRow();
-            var text = tag;
-            if (Ui.Input("Tag", ref text, "[nom] [pourcent] [valeur]", 120, tagHelp)) { setTag(text); touched = true; }
-            Ui.Row("Police et couleur");
-            Style(style, 0);
-            Ui.EndRow();
-            Num("Taille", style.Points, 8, 80, v => style.Points = v);
-            if (place is { } side) FramePlacing(side, setPlace!, align, setAlign);
-            else Seg("Alignement", LongAligns, Math.Max(0, Array.IndexOf(CdAlignValues, align)), v => setAlign(CdAlignValues[v]));
-            Num("Décalage X", style.X, -300, 300, v => style.X = v);
-            Num("Décalage Y", -style.Y, -300, 300, v => style.Y = -v);
-            more?.Invoke();
-        }
-
-        Ui.EndCard();
+        var look = LookOf(style);
+        (look.Choices, look.Tag, look.SetTag, look.TagHelp) = (choices, tag, setTag, tagHelp);
+        (look.Side, look.SetSide) = (place, setPlace);
+        if (TextRow(label, on, set, look, help, align, setAlign, more)) Keep(style, look);
     }
 
     private void ExtraTexts(List<FrameText> texts)
     {
         if (Ui.CardButton("Mes textes", "+ Texte", "Ajoute autant de textes que tu veux : vie, distance, cible, mana...")) { texts.Add(new FrameText()); touched = true; }
-        Ui.EndCard();
-        if (texts.Count == 0) return;
         FrameText? gone = null;
-        Ui.Split();
-        for (var column = 0; column < 2; column++)
+        for (var i = 0; i < texts.Count; i++)
         {
-            if (column == 1) Ui.SecondColumn();
-            for (var i = column; i < texts.Count; i += 2)
+            var t = texts[i];
+            TagText($"Texte {i + 1}", t.Show, v => t.Show = v, TextTags.All, t.Tag, v => t.Tag = v, t.Style, t.Align, v => t.Align = v, string.Empty, t.Place, v => t.Place = v, () =>
             {
-                var t = texts[i];
-                TextCard($"Texte {i + 1}", t.Show, v => t.Show = v, TextTags.All, t.Tag, v => t.Tag = v, t.Style, t.Align, v => t.Align = v, string.Empty, t.Place, v => t.Place = v, () =>
-                {
-                    Ui.Row("##retirer");
-                    if (Ui.PlaceButton("Retirer ce texte")) gone = t;
-                    Ui.EndRow();
-                });
-            }
+                Ui.Row("##retirer");
+                if (Ui.PlaceButton("Retirer ce texte")) gone = t;
+                Ui.EndRow();
+            });
         }
 
-        Ui.Join();
+        Ui.EndCard();
         if (gone == null) return;
         texts.Remove(gone);
         touched = true;

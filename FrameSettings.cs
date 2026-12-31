@@ -30,7 +30,8 @@ public sealed partial class SettingsWindow
     private void DrawFramePage(UnitFrameConfig c, int tab)
     {
         var party = c as PartyFrameConfig;
-        Ui.Split();
+        RoleCard(c);
+        Ui.Columns();
         switch (tab)
         {
             case 0: FrameShape(c, party); break;
@@ -45,7 +46,7 @@ public sealed partial class SettingsWindow
                 if (TogCard("Incantation", c.ShowCast, v => c.ShowCast = v))
                 {
                     var apart = c == Config.TargetFrame && Config.TargetCast.Enabled;
-                    if (c == Config.TargetFrame) Tog("Détachée", apart, v => Config.TargetCast.Enabled = v, "Le cadre ne s'en occupe plus : la barre se règle dans la page « Incantation », onglet Cible, et se déplace à la souris.");
+                    if (c == Config.TargetFrame) Tog("Détachée", apart, v => Config.TargetCast.Enabled = v, "Le cadre ne s'en occupe plus : la barre se règle dans la page « Barre de progression », onglet « Incantation de la cible », et se déplace à la souris.");
                     if (!apart || Ui.Collecting)
                     {
                         Num("Hauteur", c.CastHeight, 2, 60, v => c.CastHeight = v);
@@ -59,8 +60,10 @@ public sealed partial class SettingsWindow
                 Ui.EndCard();
                 Ui.SecondColumn();
                 if (c == Config.TargetFrame && Config.TargetCast.Enabled && !Ui.Collecting) break;
-                TextCard("Nom du sort", c.ShowCastName, v => c.ShowCastName = v, TextTags.Casts, c.CastTag ?? "[sort]", v => c.CastTag = v, c.Cast, c.CastNameAlign, v => c.CastNameAlign = v);
-                TextCard("Temps du sort", c.ShowCastTime, v => c.ShowCastTime = v, TextTags.Casts, c.CastTimeTag ?? "[temps]", v => c.CastTimeTag = v, c.CastTime, c.CastTimeAlign, v => c.CastTimeAlign = v);
+                Ui.Card("Textes");
+                TagText("Nom du sort", c.ShowCastName, v => c.ShowCastName = v, TextTags.Casts, c.CastTag ?? "[sort]", v => c.CastTag = v, c.Cast, c.CastNameAlign, v => c.CastNameAlign = v);
+                TagText("Temps du sort", c.ShowCastTime, v => c.ShowCastTime = v, TextTags.Casts, c.CastTimeTag ?? "[temps]", v => c.CastTimeTag = v, c.CastTime, c.CastTimeAlign, v => c.CastTimeAlign = v);
+                Ui.EndCard();
                 break;
         }
 
@@ -72,14 +75,13 @@ public sealed partial class SettingsWindow
     private void FrameShape(UnitFrameConfig c, PartyFrameConfig? party)
     {
         var alliance = c as AllianceFrameConfig;
-        const string move = "Déverrouille pour le déplacer à la souris.";
         if (alliance != null)
         {
             var second = c == Config.AllianceTwo;
-            if (Ui.CardButton("Cadre", second ? "Copier Alliance 1" : "Copier le groupe", move + "\nLe bouton reprend tous les réglages, sauf la place.")) { c.CopyFrom(second ? Config.AllianceOne : Config.PartyFrames); touched = true; }
+            if (Ui.CardButton("Apparence", second ? "Copier Alliance 1" : "Copier le groupe", "Le bouton reprend tous les réglages, sauf la place.")) { c.CopyFrom(second ? Config.AllianceOne : Config.PartyFrames); touched = true; }
         }
-        else if (party != null || c == Config.TargetFrame) Ui.Card("Cadre", move);
-        else if (Ui.CardButton("Cadre", "Copier la cible", move + "\nCopier la cible : reprend tous les réglages du cadre de cible, sauf sa place."))
+        else if (party != null || c == Config.TargetFrame) Ui.Card("Apparence");
+        else if (Ui.CardButton("Apparence", "Copier la cible", "Copier la cible : reprend tous les réglages du cadre de cible, sauf sa place."))
         {
             c.CopyFrom(Config.TargetFrame);
             touched = true;
@@ -92,6 +94,29 @@ public sealed partial class SettingsWindow
         Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
         if (c != Config.TargetFrame && c != Config.PlayerFrame)
             Edge("Bordure de ma cible", c.TargetBorder, v => c.TargetBorder = v, c.TargetBorderWidth, 8, v => c.TargetBorderWidth = v, c.TargetBorderColor, v => c.TargetBorderColor = v);
+        Ui.EndCard();
+
+        PositionCard(alliance != null ? c == Config.AllianceOne ? "cadrealliance1" : "cadrealliance2" : party != null ? "cadregroupe" : c == Config.PlayerFrame ? "cadrejoueur" : c == Config.TargetFrame ? "cadrecible" : c == Config.FocusFrame ? "cadrefocus" : "cadrecibledecible");
+
+        if (party != null)
+        {
+            Ui.Card("Rangement");
+            if (alliance == null) Seg("Aperçu", new[] { "4 joueurs", "8 joueurs" }, party.PreviewFour ? 0 : 1, v => party.PreviewFour = v == 0, "Faux groupe, tant que les réglages sont déverrouillés.");
+            Seg("Sens", new[] { "En colonne", "En ligne" }, party.Horizontal ? 1 : 0, v => party.Horizontal = v == 1);
+            Num(party.Horizontal ? "Par ligne" : "Par colonne", party.PerLine, 1, 8, v => party.PerLine = v);
+            Seg(party.Horizontal ? "S'étend vers" : "Joueurs en plus", new[] { "À gauche", "À droite" }, party.Leftward ? 0 : 1, v => party.Leftward = v == 0, party.Horizontal ? string.Empty : "Côté où se mettent les joueurs 5 à 8. Les quatre premiers ne bougent pas.");
+            Num("Écart X", party.GapX, 0, 200, v => party.GapX = v);
+            Num("Écart Y", party.GapY, 0, 200, v => party.GapY = v);
+            Ui.EndCard();
+        }
+
+        Ui.SecondColumn();
+        Ui.Card("Quand l'afficher");
+        VisibleRow(c.CombatOnly, c.CalmOnly, (a, b) => (c.CombatOnly, c.CalmOnly) = (a, b));
+        if (c != Config.TargetTargetFrame)
+            Tog("Cacher celui du jeu", c.HideGame, v => c.HideGame = v, c == Config.PlayerFrame ? "La barre de PV et de PM." : c == Config.TargetFrame ? "Avec ses effets, son incantation et la cible de la cible." : string.Empty);
+        if (party != null && alliance == null) Tog("Hors groupe", party.ShowSolo, v => party.ShowSolo = v, "S'affiche aussi quand je suis seul.");
+        if (party != null && alliance == null) Seg("Me montrer", new[] { "Toujours", "Sauf à 4", "Jamais" }, party.HideSelf ? 2 : party.HideSelfFour ? 1 : 0, v => (party.HideSelfFour, party.HideSelf) = (v == 1, v == 2), "Sauf à 4 : caché dans un groupe de 4 joueurs ou moins, affiché à 8.\nJamais : seulement les autres joueurs.\nMes recharges accrochées à ce cadre se cachent avec lui. Quand je suis seul, c'est « Hors groupe » qui décide.");
         Ui.EndCard();
 
         if (TogCard("Barre de mana", c.ShowMana, v => c.ShowMana = v, "Pour les joueurs."))
@@ -111,38 +136,7 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
-        Ui.SecondColumn();
-        if (party != null)
-        {
-            Ui.Card("Disposition");
-            var job = CooldownList.Job(Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0);
-            Tog("Selon le job", party.PlaceByJob, v => party.SetPlaceByJob(v, job), "Chaque job garde sa place à l'écran, son sens, son nombre de joueurs par ligne et ses écarts. Change de job, puis règle ou déplace le cadre.\nLes jobs pas encore réglés gardent la disposition commune : celle d'avant d'allumer cette option.");
-            if ((party.PlaceByJob && party.PlaceJob != 0 && party.CommonPlace is { } common && party.Place != common) || Ui.Collecting)
-            {
-                Ui.Row(party.PlaceJob != 0 ? plugin.Data.JobName(party.PlaceJob) : "Ce job", "Ce job a sa propre disposition.");
-                if (Ui.PlaceButton("Remettre la commune") && party.CommonPlace is { } back) { party.Place = back; touched = true; }
-                Ui.EndRow();
-            }
-
-            if (alliance == null) Seg("Aperçu", new[] { "4 joueurs", "8 joueurs" }, party.PreviewFour ? 0 : 1, v => party.PreviewFour = v == 0, "Faux groupe, tant que les réglages sont déverrouillés.");
-            Seg("Sens", new[] { "En colonne", "En ligne" }, party.Horizontal ? 1 : 0, v => party.Horizontal = v == 1);
-            Num(party.Horizontal ? "Par ligne" : "Par colonne", party.PerLine, 1, 8, v => party.PerLine = v);
-            Seg(party.Horizontal ? "S'étend vers" : "Joueurs en plus", new[] { "À gauche", "À droite" }, party.Leftward ? 0 : 1, v => party.Leftward = v == 0, party.Horizontal ? string.Empty : "Côté où se mettent les joueurs 5 à 8. Les quatre premiers ne bougent pas.");
-            Num("Écart X", party.GapX, 0, 200, v => party.GapX = v);
-            Num("Écart Y", party.GapY, 0, 200, v => party.GapY = v);
-            Ui.EndCard();
-            PartyOrderCard(party);
-        }
-
-        LinkCard(alliance != null ? c == Config.AllianceOne ? "cadrealliance1" : "cadrealliance2" : party != null ? "cadregroupe" : c == Config.PlayerFrame ? "cadrejoueur" : c == Config.TargetFrame ? "cadrecible" : c == Config.FocusFrame ? "cadrefocus" : "cadrecibledecible");
-
-        Ui.Card("Quand l'afficher");
-        if (party != null && alliance == null) Tog("Hors groupe", party.ShowSolo, v => party.ShowSolo = v, "S'affiche aussi quand je suis seul.");
-        if (party != null && alliance == null) Tog("Me cacher à 4", party.HideSelfFour, v => party.HideSelfFour = v, "Dans un groupe de 4 joueurs ou moins, seulement les autres. À 8, je reste affiché. Mes recharges accrochées à ce cadre se cachent avec lui.");
-        Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
-        if (c != Config.TargetTargetFrame)
-            Tog("Cacher celui du jeu", c.HideGame, v => c.HideGame = v, c == Config.PlayerFrame ? "La barre de PV et de PM." : c == Config.TargetFrame ? "Avec ses effets, son incantation et la cible de la cible." : string.Empty);
-        Ui.EndCard();
+        if (party != null) PartyOrderCard(party);
 
         // On n'est jamais loin de soi-même.
         if (c == Config.PlayerFrame && !Ui.Collecting) return;
@@ -150,20 +144,6 @@ public sealed partial class SettingsWindow
         Num("Ma portée", c.Range, 3, 50, v => c.Range = v, format: "%d m");
         Num("Hors de portée", c.RangeAlpha, 10, 100, v => c.RangeAlpha = v, "Opacité du cadre quand il est trop loin.", "%d %%");
         Num("Assombrir hors de portée", c.RangeDark, 0, 100, v => c.RangeDark = v, "Assombrit la barre quand il est trop loin.", "%d %%");
-        if (party != null)
-        {
-            Ui.Row("Sur une autre carte");
-            var away = party.ShowAway;
-            if (Ui.Switch(ref away)) { party.ShowAway = away; touched = true; }
-            Tint(party.AwayColor, v => party.AwayColor = v);
-            Ui.EndRow();
-            Ui.Row("Morts", "Cadre de cette couleur avec une tête de mort, puis un ange quand une résurrection est en attente.");
-            var dead = party.ShowDead;
-            if (Ui.Switch(ref dead)) { party.ShowDead = dead; touched = true; }
-            Tint(party.DeadColor, v => party.DeadColor = v);
-            Ui.EndRow();
-        }
-
         Ui.EndCard();
     }
 
@@ -219,6 +199,19 @@ public sealed partial class SettingsWindow
             Ui.EndCard();
         }
 
+        if (c is not PartyFrameConfig party) return;
+        Ui.Card("États");
+        Ui.Row("Sur une autre carte");
+        var away = party.ShowAway;
+        if (Ui.Switch(ref away)) { party.ShowAway = away; touched = true; }
+        Tint(party.AwayColor, v => party.AwayColor = v);
+        Ui.EndRow();
+        Ui.Row("Morts", "Cadre de cette couleur avec une tête de mort, puis un ange quand une résurrection est en attente.");
+        var dead = party.ShowDead;
+        if (Ui.Switch(ref dead)) { party.ShowDead = dead; touched = true; }
+        Tint(party.DeadColor, v => party.DeadColor = v);
+        Ui.EndRow();
+        Ui.EndCard();
     }
 
     // Une seule fois pour tous les cadres.
@@ -258,10 +251,14 @@ public sealed partial class SettingsWindow
 
     private void FrameTexts(UnitFrameConfig c)
     {
-        TextCard("Nom", c.ShowName, v => c.ShowName = v, TextTags.Names, c.NameShown, v => c.NameTag = v, c.Name, c.NameAlign, v => c.NameAlign = v);
-        TextCard("Mana", c.ShowManaText, v => c.ShowManaText = v, TextTags.Mana, c.ManaTag ?? "[mana]", v => c.ManaTag = v, c.ManaText, c.ManaAlign, v => c.ManaAlign = v, "Sur la barre de mana.");
+        Ui.Card("Textes");
+        TagText("Nom", c.ShowName, v => c.ShowName = v, TextTags.Names, c.NameShown, v => c.NameTag = v, c.Name, c.NameAlign, v => c.NameAlign = v);
+        TagText("Points de vie", c.ShowHealth, v => c.ShowHealth = v, TextTags.Life, c.HealthShown, v => c.HealthTag = v, c.Health, c.HealthAlign, v => c.HealthAlign = v);
+        TagText("Mana", c.ShowManaText, v => c.ShowManaText = v, TextTags.Mana, c.ManaTag ?? "[mana]", v => c.ManaTag = v, c.ManaText, c.ManaAlign, v => c.ManaAlign = v, "Sur la barre de mana.");
+        if (c is AllianceFrameConfig team)
+            TagText("Nom de l'équipe", team.ShowTitle, v => team.ShowTitle = v, new[] { ("Alliance A", "Alliance [lettre]"), ("A", "[lettre]") }, team.TitleTag, v => team.TitleTag = v, team.Title, team.TitleAlign, v => team.TitleAlign = v, "Au-dessus de l'équipe. [lettre] : A, B ou C.");
+        Ui.EndCard();
         Ui.SecondColumn();
-        TextCard("Points de vie", c.ShowHealth, v => c.ShowHealth = v, TextTags.Life, c.HealthShown, v => c.HealthTag = v, c.Health, c.HealthAlign, v => c.HealthAlign = v);
         if (TogCard("Icône du job", c.ShowJob, v => c.ShowJob = v))
         {
             Tog("Sans son carré", c.JobBare, v => c.JobBare = v);
@@ -272,8 +269,6 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
-        if (c is AllianceFrameConfig team)
-            TextCard("Nom de l'équipe", team.ShowTitle, v => team.ShowTitle = v, new[] { ("Alliance A", "Alliance [lettre]"), ("A", "[lettre]") }, team.TitleTag, v => team.TitleTag = v, team.Title, team.TitleAlign, v => team.TitleAlign = v, "Au-dessus de l'équipe. [lettre] : A, B ou C.");
         if (c is PartyFrameConfig party)
         {
             if (TogCard("Icône du chef de groupe", party.ShowLeader, v => party.ShowLeader = v))
@@ -335,18 +330,7 @@ public sealed partial class SettingsWindow
             Tog("Seulement les miens", e.OnlyMine, v => e.OnlyMine = v);
             if (!plate) Tog("À dissiper seulement", e.OnlyDispel, v => e.OnlyDispel = v);
             Tog("Cacher les permanents", e.HidePermanent, v => e.HidePermanent = v, "Postures, nourriture : effets sans durée ou de plus de dix minutes.");
-            Ui.Row("Temps");
-            var shown = e.ShowTime;
-            if (Ui.Switch(ref shown)) { e.ShowTime = shown; touched = true; }
-            Style(e.Time, 0);
-            Ui.EndRow();
-            if (e.ShowTime || Ui.Collecting)
-            {
-                Num("Taille du temps", e.Time.Points, 8, 80, v => e.Time.Points = v);
-                Num("Décalage X du temps", e.Time.X, -150, 150, v => e.Time.X = v);
-                Num("Décalage Y du temps", -e.Time.Y, -150, 150, v => e.Time.Y = -v);
-            }
-
+            TextRow("Temps", e.ShowTime, v => e.ShowTime = v, e.Time);
             EndingRow(e.Low, v => e.Low = v, e.LowColor, v => e.LowColor = v);
         }
 

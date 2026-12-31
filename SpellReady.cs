@@ -21,6 +21,7 @@ public sealed class SpellReadyConfig
     // Les sorts qui reviennent plus vite ne sont pas annoncés.
     public int MinRecast { get; set; } = 10;
     public bool CombatOnly { get; set; }
+    public bool CalmOnly { get; set; } // seulement hors combat
 
     public bool ShowText { get; set; } = true;
     public string Text { get; set; } = string.Empty; // vide : le nom du sort
@@ -159,7 +160,7 @@ public sealed partial class Overlay
         }
         else
         {
-            if (immersed || (config.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat])) return;
+            if (immersed || (Hushed(config.CombatOnly, config.CalmOnly))) return;
             icons.AddRange(readyShown.Select(s => (s.Action, (float)(now - s.At) / length)));
         }
 
@@ -253,36 +254,25 @@ public sealed partial class SettingsWindow
     private void DrawSpellReadyPage()
     {
         var c = Config.SpellReady;
-        Ui.Split();
-        Ui.Card("Affichage", "Déverrouille pour voir un exemple et le déplacer à la souris.");
+        Ui.Columns();
+        Ui.Card("Apparence");
         Num("Taille", c.IconSize, 16, 300, v => c.IconSize = v);
         Num("Opacité", c.Alpha, 5, 100, v => c.Alpha = v, format: "%d %%");
+        Ui.EndCard();
+        PositionCard("sortpret");
+        Ui.SecondColumn();
+        Ui.Card("Quand l'afficher");
+        VisibleRow(c.CombatOnly, c.CalmOnly, (a, b) => (c.CombatOnly, c.CalmOnly) = (a, b));
         var length = c.Duration;
         if (Ui.Number("Durée", ref length, 0.3f, 5f, "Temps d'affichage de l'icône.", "%.1f s")) { c.Duration = length; touched = true; }
-        if (c.Position != null || Ui.Collecting)
-        {
-            Ui.Row("Position");
-            if (Ui.PlaceButton("Remettre au centre")) { c.Position = null; touched = true; }
-            Ui.EndRow();
-        }
-
-        Ui.EndCard();
-        Ui.Card("Quand l'afficher");
         Num("Recharge minimum", c.MinRecast, 3, 180, v => c.MinRecast = v, "Les sorts qui reviennent plus vite ne s'affichent pas.\nUn sort à charges s'affiche à chaque charge gagnée.", "%d s");
-        Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
         Ui.EndCard();
-        Ui.SecondColumn();
         Ui.Card("Textes");
-        TextRow("Texte", c.ShowText, v => c.ShowText = v, c.Style, 300, 300);
-        if (c.ShowText || Ui.Collecting)
-        {
-            var text = c.Text;
-            if (Ui.Input("Texte libre", ref text, "[nom]", 60, "Vide : le nom du sort.\nExemple : [nom] prêt")) { c.Text = text; touched = true; }
-            Pick("Côté du texte", CdSides, Math.Max(0, Array.IndexOf(CdSideValues, c.TextSide)), v => c.TextSide = CdSideValues[v]);
-        }
-
+        TextRow("Texte", c.ShowText, v => c.ShowText = v, c.Style);
+        var text = c.Text;
+        if (Ui.Input("Texte libre", ref text, "[nom]", 60, "Vide : le nom du sort.\nExemple : [nom] prêt")) { c.Text = text; touched = true; }
+        Pick("Côté du texte", CdSides, Math.Max(0, Array.IndexOf(CdSideValues, c.TextSide)), v => c.TextSide = CdSideValues[v]);
         Ui.EndCard();
-        LinkCard("sortpret");
         Ui.Join();
     }
 }

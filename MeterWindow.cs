@@ -72,7 +72,7 @@ public sealed partial class MeterWindow : IDisposable
         var min = ImGui.GetMainViewport().Pos + Config.MeterPos;
         var max = min + Config.MeterSize;
         if (Config.Locked && covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y)) return;
-        if (Config.Locked && Config.MeterHideEmpty && encounter == null) return;
+        if (Config.Locked && ((Config.MeterHideEmpty && encounter == null) || Overlay.Hushed(Config.MeterCombatOnly, Config.MeterCalmOnly))) return;
 
         var scale = ImGuiHelpers.GlobalScale;
         var flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse
@@ -82,7 +82,8 @@ public sealed partial class MeterWindow : IDisposable
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(min, Config.Locked || Moved ? ImGuiCond.Always : ImGuiCond.Appearing);
         Moved = false;
-        ImGui.SetNextWindowSize(Config.MeterSize, Config.Locked ? ImGuiCond.Always : ImGuiCond.Appearing);
+        ImGui.SetNextWindowSize(Config.MeterSize, Config.Locked || Resized ? ImGuiCond.Always : ImGuiCond.Appearing);
+        Resized = false;
         ImGui.SetNextWindowSizeConstraints(new Vector2(160, 80) * scale, new Vector2(2000, 2000));
 
         // Même style que les réglages de JolieAuras : fond sombre, liseré fin, titres dorés ; seule l'opacité du fond change.
@@ -152,6 +153,7 @@ public sealed partial class MeterWindow : IDisposable
         eraseUntil = DateTime.MinValue;
     }
 
+    public bool Resized; // taille changée dans les réglages
     public bool Moved; // déplacée avec l'élément auquel elle est attachée
     private DateTime eraseUntil; // corbeille : le premier clic demande confirmation jusqu'à cette heure
 

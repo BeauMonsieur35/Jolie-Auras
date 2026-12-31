@@ -97,10 +97,10 @@ public sealed unsafe class Hotbars : IDisposable
             {
                 var ours = FrameAddons[i] switch
                 {
-                    "_Exp" => config.ExpBar is { Enabled: true, HideGame: true },
-                    // La nôtre ne se montre qu'en combat : celle du jeu revient en dehors.
-                    "_CastBar" => config.CastBar is { Enabled: true, HideGame: true } && (combat || !config.CastBar.CombatOnly),
-                    _ => config.EnemyList is { Enabled: true, HideGame: true } && !Plugin.ClientState.IsPvP,
+                    // Quand la nôtre se tait (en combat ou hors combat), celle du jeu revient.
+                    "_Exp" => config.ExpBar is { Enabled: true, HideGame: true } && !Overlay.Hushed(config.ExpBar.CombatOnly, config.ExpBar.CalmOnly),
+                    "_CastBar" => config.CastBar is { Enabled: true, HideGame: true } && !Overlay.Hushed(config.CastBar.CombatOnly, config.CastBar.CalmOnly),
+                    _ => config.EnemyList is { Enabled: true, HideGame: true } && !Overlay.Hushed(config.EnemyList.CombatOnly, config.EnemyList.CalmOnly) && !Plugin.ClientState.IsPvP,
                 };
                 Apply(FrameKey + i, Find(FrameAddons[i]), ours ? BarMode.Never : BarMode.Normal, editing, combat);
                 continue;

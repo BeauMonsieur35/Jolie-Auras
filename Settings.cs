@@ -31,36 +31,40 @@ public sealed partial class SettingsWindow
     // Activer un module cache toujours l'élément du jeu qu'il remplace ; on peut le remontrer ensuite.
     private PageInfo[] Pages => pageList ??= new PageInfo[]
     {
-        new("Affichage", ScenePage, new[] { "Groupe", "Conditions", "Toutes les icônes" }, DrawIconPage),
-        new("Affichage", BarPage, new[] { "Jauge", "Couleurs" }, DrawBarPage, Within: ScenePage),
-        new("Affichage", TimerPage, new[] { "Incantation", "Incantation de la cible", "GCD" }, t => DrawTimerPage(TimerOf(t)), () => TimerOf(TimerTab).Enabled, SwitchTimer,
+        new("Mon job", ScenePage, new[] { "Groupe", "Conditions", "Toutes les icônes" }, DrawIconPage),
+        new("Mon job", BarPage, new[] { "Jauge", "Couleurs" }, DrawBarPage, Within: ScenePage),
+        new("Mon job", TimerPage, new[] { "Incantation", "Incantation de la cible", "GCD" }, t => DrawTimerPage(TimerOf(t)), () => TimerOf(TimerTab).Enabled, SwitchTimer,
             Any: () => Config.CastBar.Enabled || Config.TargetCast.Enabled || Config.GcdBar.Enabled),
-        new("Affichage", "Sort prêt", NoTabs, _ => DrawSpellReadyPage(), () => Config.SpellReady.Enabled, v => Config.SpellReady.Enabled = v),
-        new("Affichage", "Potion de combat", new[] { "Icône", "Conditions" }, DrawPotionPage, () => Config.Potion?.Enabled ?? false, v => plugin.PotionGroup.Enabled = v),
-        new("Cadres", AllFramesPage, NoTabs, _ => DrawSharedFrames()),
-        new("Cadres", "Joueur", FrameTabs, t => DrawFramePage(Config.PlayerFrame, t), () => Config.PlayerFrame.Enabled, v => (Config.PlayerFrame.Enabled, Config.PlayerFrame.HideGame) = (v, v || Config.PlayerFrame.HideGame), AllFramesPage),
-        new("Cadres", "Cible", FrameTabs, t => DrawFramePage(Config.TargetFrame, t), () => Config.TargetFrame.Enabled, v => (Config.TargetFrame.Enabled, Config.TargetFrame.HideGame) = (v, v || Config.TargetFrame.HideGame), AllFramesPage),
-        new("Cadres", "Cible de la cible", FrameTabs, t => DrawFramePage(Config.TargetTargetFrame, t), () => Config.TargetTargetFrame.Enabled, v => (Config.TargetTargetFrame.Enabled, Config.TargetTargetFrame.HideGame) = (v, v || Config.TargetTargetFrame.HideGame), AllFramesPage),
-        new("Cadres", "Groupe", FrameTabs, t => DrawFramePage(Config.PartyFrames, t), () => Config.PartyFrames.Enabled, v => (Config.PartyFrames.Enabled, Config.PartyFrames.HideGame) = (v, v || Config.PartyFrames.HideGame), AllFramesPage),
-        new("Cadres", "Alliance 1", FrameTabs, t => DrawFramePage(Config.AllianceOne, t), () => Config.AllianceOne.Enabled, v => (Config.AllianceOne.Enabled, Config.AllianceOne.HideGame) = (v, v || Config.AllianceOne.HideGame), AllFramesPage),
-        new("Cadres", "Alliance 2", FrameTabs, t => DrawFramePage(Config.AllianceTwo, t), () => Config.AllianceTwo.Enabled, v => (Config.AllianceTwo.Enabled, Config.AllianceTwo.HideGame) = (v, v || Config.AllianceTwo.HideGame), AllFramesPage),
-        new("Cadres", "Focalisation", FrameTabs, t => DrawFramePage(Config.FocusFrame, t), () => Config.FocusFrame.Enabled, v => (Config.FocusFrame.Enabled, Config.FocusFrame.HideGame) = (v, v || Config.FocusFrame.HideGame), AllFramesPage),
-        new("Cadres", "Liste d'inimitié", EnemyTabs, DrawEnemyPage, () => Config.EnemyList.Enabled, v => (Config.EnemyList.Enabled, Config.EnemyList.HideGame) = (v, v || Config.EnemyList.HideGame)),
-        new("Cadres", "Buffs et débuffs", AuraTabs, DrawAuraPage, () => Config.Auras.Enabled, v => (Config.Auras.Enabled, Config.Auras.HideGame) = (v, v || Config.Auras.HideGame)),
-        new("Cadres", "Cooldown tracker", NoTabs, _ => DrawTrackerPage(), () => Config.Cooldowns.Enabled, v => Config.Cooldowns.Enabled = v),
-        new("Interface", JobPage, NoTabs, _ => DrawJobRoll()),
-        new("Interface", PlatePage, new[] { "Barre", "Couleurs", "Distance", "Textes", "Effets", "Incantation" }, DrawPlatePage, () => Config.Nameplates.Enabled, v => Config.Nameplates.Enabled = v,
+        new("Mon job", ReadyPage, new[] { "Sort prêt", "Dernier sort" }, t => { if (t == 1) DrawLastCastPage(); else DrawSpellReadyPage(); },
+            () => LastCastTab ? Config.LastCast.Enabled : Config.SpellReady.Enabled, v => { if (LastCastTab) Config.LastCast.Enabled = v; else Config.SpellReady.Enabled = v; },
+            Any: () => Config.SpellReady.Enabled || Config.LastCast.Enabled),
+        new("Mon job", "Potion de combat", new[] { "Icône", "Conditions" }, DrawPotionPage, () => Config.Potion?.Enabled ?? false, v => plugin.PotionGroup.Enabled = v),
+        new("Mon job", "Rappels", NoTabs, _ => DrawReminderPage()),
+        new("Cadres et noms", AllFramesPage, NoTabs, _ => DrawSharedFrames()),
+        new("Cadres et noms", "Joueur", FrameTabs, t => DrawFramePage(Config.PlayerFrame, t), () => Config.PlayerFrame.Enabled, v => (Config.PlayerFrame.Enabled, Config.PlayerFrame.HideGame) = (v, v || Config.PlayerFrame.HideGame), AllFramesPage),
+        new("Cadres et noms", "Cible", FrameTabs, t => DrawFramePage(Config.TargetFrame, t), () => Config.TargetFrame.Enabled, v => (Config.TargetFrame.Enabled, Config.TargetFrame.HideGame) = (v, v || Config.TargetFrame.HideGame), AllFramesPage),
+        new("Cadres et noms", "Cible de la cible", FrameTabs, t => DrawFramePage(Config.TargetTargetFrame, t), () => Config.TargetTargetFrame.Enabled, v => (Config.TargetTargetFrame.Enabled, Config.TargetTargetFrame.HideGame) = (v, v || Config.TargetTargetFrame.HideGame), AllFramesPage),
+        new("Cadres et noms", "Groupe", FrameTabs, t => DrawFramePage(Config.PartyFrames, t), () => Config.PartyFrames.Enabled, v => (Config.PartyFrames.Enabled, Config.PartyFrames.HideGame) = (v, v || Config.PartyFrames.HideGame), AllFramesPage),
+        new("Cadres et noms", "Alliance 1", FrameTabs, t => DrawFramePage(Config.AllianceOne, t), () => Config.AllianceOne.Enabled, v => (Config.AllianceOne.Enabled, Config.AllianceOne.HideGame) = (v, v || Config.AllianceOne.HideGame), AllFramesPage),
+        new("Cadres et noms", "Alliance 2", FrameTabs, t => DrawFramePage(Config.AllianceTwo, t), () => Config.AllianceTwo.Enabled, v => (Config.AllianceTwo.Enabled, Config.AllianceTwo.HideGame) = (v, v || Config.AllianceTwo.HideGame), AllFramesPage),
+        new("Cadres et noms", "Focalisation", FrameTabs, t => DrawFramePage(Config.FocusFrame, t), () => Config.FocusFrame.Enabled, v => (Config.FocusFrame.Enabled, Config.FocusFrame.HideGame) = (v, v || Config.FocusFrame.HideGame), AllFramesPage),
+        new("Cadres et noms", "Liste d'inimitié", EnemyTabs, DrawEnemyPage, () => Config.EnemyList.Enabled, v => (Config.EnemyList.Enabled, Config.EnemyList.HideGame) = (v, v || Config.EnemyList.HideGame)),
+        new("Cadres et noms", "Buffs et débuffs", AuraTabs, DrawAuraPage, () => Config.Auras.Enabled, v => (Config.Auras.Enabled, Config.Auras.HideGame) = (v, v || Config.Auras.HideGame)),
+        new("Cadres et noms", "Cooldown tracker", NoTabs, _ => DrawTrackerPage(), () => Config.Cooldowns.Enabled, v => Config.Cooldowns.Enabled = v),
+        new("Cadres et noms", PlatePage, new[] { "Barre", "Couleurs", "Distance", "Textes", "Effets", "Incantation" }, DrawPlatePage, () => Config.Nameplates.Enabled, v => Config.Nameplates.Enabled = v,
             Any: () => Config.Nameplates.Enabled || Config.People.Enabled),
-        new("Interface", "Noms", new[] { "Qui", "Textes", "Barre de vie" }, DrawPeoplePage, () => Config.People.Enabled, v => Config.People.Enabled = v, PlatePage),
-        new("Interface", "Barre d'expérience", NoTabs, _ => DrawExpPage(), () => Config.ExpBar.Enabled, v => (Config.ExpBar.Enabled, Config.ExpBar.HideGame) = (v, v || Config.ExpBar.HideGame)),
+        new("Cadres et noms", "Noms", new[] { "Qui", "Textes", "Barre de vie" }, DrawPeoplePage, () => Config.People.Enabled, v => Config.People.Enabled = v, PlatePage),
         new("Combat", "Journal", NoTabs, _ => DrawMeterPage(), () => Config.MeterEnabled, v => Config.MeterEnabled = v),
         new("Combat", "Textes flottants", new[] { "Dégâts", "Soins", "Apparence", "Cacher du jeu" }, DrawFlyPage, () => Config.FlyEnabled, v => Config.FlyEnabled = v),
-        new("Combat", "Rappels", NoTabs, _ => DrawReminderPage()),
-        new("Combat", "Chronologie des boss", new[] { "Chronologie", "Sons de la honte" }, t => { if (t == 1) DrawDodgePage(); else DrawBossPage(); },
-            () => ShameTab ? Config.DodgeSound.Enabled : Config.BossBars.Enabled, v => { if (ShameTab) Config.DodgeSound.Enabled = v; else Config.BossBars.Enabled = v; }),
+        new("Combat", "Chronologie des boss", NoTabs, _ => DrawBossPage(), () => Config.BossBars.Enabled, v => Config.BossBars.Enabled = v),
+        new("Combat", ShamePage, NoTabs, _ => DrawDodgePage(), () => Config.DodgeSound.Enabled, v => Config.DodgeSound.Enabled = v),
+        new("Interface", "Barre d'expérience", NoTabs, _ => DrawExpPage(), () => Config.ExpBar.Enabled, v => (Config.ExpBar.Enabled, Config.ExpBar.HideGame) = (v, v || Config.ExpBar.HideGame)),
+        new("Interface", FatePage, NoTabs, _ => DrawFatePage(), () => Config.FateList, v => Config.FateList = v),
+        new("Interface", JobPage, NoTabs, _ => DrawJobRoll()),
         // Nouveaux modules : catégorie « Expérimental », à créer ici, tant qu'ils ne sont pas validés.
         new("Expérimental", "Barre de boss", new[] { "Barre", "Textes", "Incantation", "Puissance" }, DrawBossLifePage, () => Config.BossLife.Enabled, v => Config.BossLife.Enabled = v),
         new("Expérimental", "Barres d'info", NoTabs, _ => DrawInfoPage(), () => Config.InfoBars.Enabled, SwitchInfoBars),
+        new("Expérimental", ProcPage, NoTabs, _ => DrawProcPage(), () => Config.ProcAuras.Enabled, v => Config.ProcAuras.Enabled = v),
         new("Réglages", ComfortPage, NoTabs, _ => DrawComfortPage(), Within: GeneralPage),
         new("Réglages", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v, GeneralPage),
         new("Réglages", "Masquer l'interface", NoTabs, _ => DrawGameBarsPage(), Within: GeneralPage),
@@ -69,8 +73,9 @@ public sealed partial class SettingsWindow
         new("Réglages", ProfilePage, NoTabs, _ => DrawProfilePage()),
     };
 
-    // L'interrupteur des pages « Barre de progression » et « Chronologie des boss » est celui de l'onglet ouvert.
-    private bool ShameTab => pageTabs.GetValueOrDefault("Chronologie des boss") == 1;
+    // L'interrupteur des pages « Barre de progression » et « Sort prêt et dernier sort » est celui de l'onglet ouvert.
+    private const string ReadyPage = "Sort prêt et dernier sort", ShamePage = "Sons de la honte", FatePage = "ALÉA de la zone";
+    private bool LastCastTab => pageTabs.GetValueOrDefault(ReadyPage) == 1;
     private const string TimerPage = "Barre de progression";
     private int TimerTab => pageTabs.GetValueOrDefault(TimerPage);
     private TimerBarConfig TimerOf(int tab) => tab switch { 0 => Config.CastBar, 1 => Config.TargetCast, _ => Config.GcdBar };
@@ -123,14 +128,14 @@ public sealed partial class SettingsWindow
             var top = banner + MathF.Round(4 * scale);
             if (!finding && OnGeneral)
             {
-                DrawGeneralTabs(side, top);
-                top += ImGui.GetFrameHeight() * 2 + MathF.Round(24 * scale);
+                top += DrawGeneralTabs(side, top);
             }
             else if (!finding && OnPlates)
             {
                 DrawPlateTabs(side, top);
                 top += ImGui.GetFrameHeight() * 2 + MathF.Round(24 * scale);
             }
+            else if (!finding && OnFrames) top += DrawFrameTabs(side, top);
             else if (!finding && !OnScenePage && Pages[page].Tabs.Length > 1)
             {
                 DrawPageTabs(side, top);
@@ -239,7 +244,7 @@ public sealed partial class SettingsWindow
                 draw.AddRectFilled(at, at + new Vector2(MathF.Round(3 * scale), high), ImGui.GetColorU32(Ui.Gold));
             }
 
-            draw.AddText(at + new Vector2(24 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(off ? Ui.Dim : Ui.Cream), info.Name);
+            draw.AddText(at + new Vector2(24 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(off ? Ui.Dim : Ui.Cream), TitleOf(info.Name));
             if (info.On == null) continue;
             // Point allumé ou éteint, comme le module.
             var dot = at + new Vector2(width - MathF.Round(18 * scale), high / 2);
@@ -462,7 +467,7 @@ public sealed partial class SettingsWindow
         touched = true;
     }
 
-    // --- Style d'un texte : la même petite fenêtre pour tous les textes du plugin.
+    // --- Textes : les mêmes réglages, dans le même ordre, pour tous les textes du plugin.
     private sealed class TextLook
     {
         public string Font = string.Empty;
@@ -473,9 +478,17 @@ public sealed partial class SettingsWindow
         public Vector4 OutlineColor;
         public int OutlineWidth = 1;
         public int X, Y, ReachX = 40, ReachY = 40;
-        // Police et couleur remises par « Par défaut » (vide : pas de bouton).
-        public string BaseFont = string.Empty;
-        public Vector4 BaseColor = Ui.Ink;
+        // Alignement (nul : ce texte n'en a pas), et ancrage s'il en a un.
+        public Align? Align;
+        public Action<Align>? SetAlign;
+        public FramePlace? Side;
+        public Action<FramePlace>? SetSide;
+        // Ce que le texte écrit : choix tout prêts et balises.
+        public (string Label, string Tag)[]? Choices;
+        public string Tag = string.Empty, TagHelp = string.Empty;
+        public Action<string>? SetTag;
+        // Style remis par « Par défaut ».
+        public Func<TextLook?>? Normal;
         public bool Reset;
     }
 
@@ -484,72 +497,86 @@ public sealed partial class SettingsWindow
     private static string FontLabel(string font) =>
         font.Length == 0 ? SameFont : (Fonts.Choices.FirstOrDefault(c => c.Name == font).Label ?? font).Split(" (")[0];
 
-    // Bouton dans une ligne ; vrai quand le style a changé.
-    private bool Style(TextLook look, string id = "style")
+    private static string TextSummary(TextLook look) =>
+        $"{(look.OwnFont ? FontLabel(look.Font) : "Taille")}{(look.OwnSize ? $" {look.Size}{(look.Percent ? " %" : string.Empty)}" : string.Empty)}";
+
+    // Vrai quand le style a changé.
+    private bool TextFields(TextLook look)
     {
-        ImGui.PushID(id);
-        if (Ui.Pill($"{(look.OwnFont ? FontLabel(look.Font) : "Taille")}{(look.OwnSize ? $" {look.Size}{(look.Percent ? " %" : string.Empty)}" : string.Empty)}")) ImGui.OpenPopup("style");
         var changed = false;
-        ImGui.PushStyleColor(ImGuiCol.Border, Ui.Gold with { W = 0.7f });
-        var open = ImGui.BeginPopup("style");
-        ImGui.PopStyleColor();
-        if (open)
+        if (look.Choices is { } choices)
         {
-            var kept = Ui.Keep();
-            var left = ImGui.GetCursorScreenPos().X;
-            Ui.Right = left + ImGui.GetFontSize() * 20;
-            if (look.OwnFont)
+            Ui.Row("Contenu");
+            var at = Array.FindIndex(choices, c => c.Tag == look.Tag);
+            Ui.List(at < 0 ? "Personnalisé" : choices[at].Label, () =>
             {
-                Ui.Row("Police");
-                Ui.List(FontLabel(look.Font), () =>
-                {
-                    if (look.DalamudFont && ImGui.Selectable(SameFont, look.Font.Length == 0)) { look.Font = string.Empty; changed = true; }
-                    foreach (var (name, label) in Fonts.Choices)
-                        if (ImGui.Selectable(label, name == look.Font)) { look.Font = name; changed = true; }
-                });
-                Ui.EndRow();
-            }
-
-            if (look.OwnSize) changed |= Ui.Number("Taille", ref look.Size, look.Min, look.Max, string.Empty, look.Percent ? "%d %%" : "%d");
-            if (look.OwnColor)
-            {
-                Ui.Row("Couleur");
-                Ui.NoSwitch();
-                changed |= Ui.Swatch(ref look.Color);
-                Ui.EndRow();
-            }
-
-            if (look.OwnOutline)
-            {
-                Ui.Row("Contour");
-                changed |= Ui.Switch(ref look.Outline);
-                changed |= Ui.Swatch(ref look.OutlineColor);
-                changed |= Ui.Box(ref look.OutlineWidth, 1, 4);
-                Ui.EndRow();
-            }
-
-            if (look.Place)
-            {
-                changed |= Ui.Number("Décalage X", ref look.X, -look.ReachX, look.ReachX);
-                var rise = -look.Y;
-                if (Ui.Number("Décalage Y", ref rise, -look.ReachY, look.ReachY)) { look.Y = -rise; changed = true; }
-            }
-
-            Sample(look, left);
-            if (look.Font == Fonts.Expressway) ExpresswayFile();
-            if (look.BaseFont.Length > 0 && ImGui.Button("Police et couleur par défaut"))
-            {
-                look.Font = look.BaseFont;
-                look.Color = look.BaseColor;
-                look.Reset = true;
-                changed = true;
-            }
-
-            Ui.Return(kept);
-            ImGui.EndPopup();
+                for (var i = 0; i < choices.Length; i++)
+                    if (ImGui.Selectable($"{choices[i].Label}##{i}", i == at)) { look.SetTag!(choices[i].Tag); touched = true; }
+            });
+            Ui.EndRow();
+            var text = look.Tag;
+            if (Ui.Input("Tag", ref text, "[nom] [pourcent] [valeur]", 120, look.TagHelp)) { look.SetTag!(text); touched = true; }
         }
 
-        ImGui.PopID();
+        if (look.OwnColor)
+        {
+            Ui.Row("Couleur");
+            changed |= Ui.Swatch(ref look.Color);
+            Ui.EndRow();
+        }
+
+        if (look.OwnFont)
+        {
+            Ui.Row("Police");
+            Ui.List(FontLabel(look.Font), () =>
+            {
+                if (look.DalamudFont && ImGui.Selectable(SameFont, look.Font.Length == 0)) { look.Font = string.Empty; changed = true; }
+                foreach (var (name, label) in Fonts.Choices)
+                    if (ImGui.Selectable(label, name == look.Font)) { look.Font = name; changed = true; }
+            });
+            Ui.EndRow();
+            if (look.Font == Fonts.Expressway && (Config.ExpresswayPath.Length > 0 || Fonts.FindExpressway(Config.ExpresswayPath) == null)) ExpresswayFile();
+        }
+
+        if (look.OwnOutline)
+        {
+            Ui.Row("Contour");
+            changed |= Ui.Switch(ref look.Outline);
+            changed |= Ui.Swatch(ref look.OutlineColor);
+            changed |= Ui.Box(ref look.OutlineWidth, 1, 4);
+            Ui.EndRow();
+        }
+
+        if (look.OwnSize) changed |= Ui.Number("Taille", ref look.Size, look.Min, look.Max, string.Empty, look.Percent ? "%d %%" : "%d");
+        if (look.Align is { } align)
+        {
+            if (look.Side is { } side) FramePlacing(side, look.SetSide!, align, look.SetAlign!);
+            else Seg("Alignement", LongAligns, Math.Max(0, Array.IndexOf(CdAlignValues, align)), v => look.SetAlign!(CdAlignValues[v]));
+        }
+
+        if (look.Place)
+        {
+            changed |= Ui.Number("Décalage X", ref look.X, -look.ReachX, look.ReachX);
+            var rise = -look.Y;
+            if (Ui.Number("Décalage Y", ref rise, -look.ReachY, look.ReachY)) { look.Y = -rise; changed = true; }
+        }
+
+        if (!Ui.Collecting) Sample(look, ImGui.GetCursorScreenPos().X);
+
+        if (look.Normal != null)
+        {
+            Ui.Row("##defaut");
+            if (Ui.PlaceButton("Par défaut") && look.Normal() is { } base_)
+            {
+                (look.Font, look.Size, look.Color, look.X, look.Y) = (base_.Font, base_.Size, base_.Color, base_.X, base_.Y);
+                (look.Outline, look.OutlineColor, look.OutlineWidth) = (base_.Outline, base_.OutlineColor, base_.OutlineWidth);
+                if (look.Align != null && base_.Align is { } side) look.SetAlign!(side);
+                look.Reset = changed = true;
+            }
+
+            Ui.EndRow();
+        }
+
         if (changed) touched = true;
         return changed;
     }
@@ -586,52 +613,44 @@ public sealed partial class SettingsWindow
         if (Ui.Input("Fichier", ref path, "Trouvé tout seul", 260, "Chemin du fichier Expressway, seulement si le plugin ne le trouve pas.")) { Config.ExpresswayPath = path; touched = true; }
     }
 
-    private bool Style(CdText text, int reachX = 40, int reachY = 0, string id = "style")
+    private TextLook LookOf(CdText text, int reach = 300) => new()
     {
-        var look = new TextLook
+        Font = text.Font, Size = text.Points, Color = text.Color, Outline = text.Outline, OutlineColor = text.OutlineColor, OutlineWidth = text.OutlineWidth,
+        X = text.X, Y = text.Y, ReachX = reach, ReachY = reach, Place = reach > 0,
+        Normal = () =>
         {
-            Font = text.Font, Size = text.Points, Color = text.Color, Outline = text.Outline, OutlineColor = text.OutlineColor, OutlineWidth = text.OutlineWidth,
-            X = text.X, Y = text.Y, ReachX = reachX, ReachY = reachY > 0 ? reachY : reachX, Place = reachX > 0,
-        };
-        if (!Style(look, id)) return false;
+            var known = DefaultOf(text);
+            var style = known?.Style ?? new CdText { Font = Fonts.Expressway, Points = text.Points };
+            return new TextLook
+            {
+                Font = style.Font, Size = style.Points, Color = style.Color, Outline = style.Outline, OutlineColor = style.OutlineColor, OutlineWidth = style.OutlineWidth,
+                X = style.X, Y = style.Y, Align = known?.Align,
+            };
+        },
+    };
+
+    private static void Keep(CdText text, TextLook look)
+    {
         (text.Font, text.Points, text.Color, text.X, text.Y) = (look.Font, look.Size, look.Color, look.X, look.Y);
         (text.Outline, text.OutlineColor, text.OutlineWidth) = (look.Outline, look.OutlineColor, look.OutlineWidth);
-        return true;
     }
 
-    // Ligne de texte complète : interrupteur, style, et place si besoin.
-    private bool TextRow(string label, bool? on, Action<bool>? set, TextLook look, string help = "", Align? align = null, Action<Align>? setAlign = null)
+    // Ligne d'un texte dans une carte « Textes » : elle s'ouvre sur tous ses réglages.
+    private bool TextRow(string label, bool? on, Action<bool>? set, TextLook look, string help = "", Align? align = null, Action<Align>? setAlign = null, Action? more = null)
     {
-        Ui.Row(label, help);
-        if (on is not { } active) Ui.NoSwitch();
-        else if (Ui.Switch(ref active)) { set!(active); touched = true; }
-        if (align != null) Ui.PillWidth = 7.4f;
-        var changed = Style(look);
-        Ui.PillWidth = 9;
-        if (align is { } a) AlignSegments(a, setAlign!);
-        Ui.EndRow();
+        if (align is { } side) (look.Align, look.SetAlign) = (side, setAlign);
+        var open = Ui.OpenText(label, TextSummary(look), help, on, out var switched);
+        if (switched) { set!(on != true); touched = true; }
+        if (!open) return false;
+        var changed = TextFields(look);
+        more?.Invoke();
+        Ui.CloseText();
         return changed;
     }
 
-    private void TextRow(string label, bool? on, Action<bool>? set, CdText text, int reach = 40, int reachY = 0, Align? align = null, Action<Align>? setAlign = null)
+    private void TextRow(string label, bool? on, Action<bool>? set, CdText text, Align? align = null, Action<Align>? setAlign = null, string help = "", Action? more = null, int reach = 300)
     {
-        Ui.Row(label);
-        if (on is not { } active) Ui.NoSwitch();
-        else if (Ui.Switch(ref active)) { set!(active); touched = true; }
-        if (align != null) Ui.PillWidth = 7.4f;
-        Style(text, reach, reachY);
-        Ui.PillWidth = 9;
-        if (align is { } a) AlignSegments(a, setAlign!);
-        Ui.EndRow();
-    }
-
-    private static readonly string[] ShortAligns = { "G", "C", "D" };
-
-    private void AlignSegments(Align align, Action<Align> set)
-    {
-        var at = Math.Max(0, Array.IndexOf(CdAlignValues, align));
-        if (!Ui.Segments(ref at, ShortAligns, ImGui.GetFontSize() * 4.4f, "place")) return;
-        set(CdAlignValues[at]);
-        touched = true;
+        var look = LookOf(text, reach);
+        if (TextRow(label, on, set, look, help, align, setAlign, more)) Keep(text, look);
     }
 }

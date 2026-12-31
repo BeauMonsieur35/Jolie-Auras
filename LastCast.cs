@@ -16,6 +16,7 @@ public sealed class LastCastConfig
     public int IconSize { get; set; } = 60;
     public int Alpha { get; set; } = 100;
     public bool CombatOnly { get; set; }
+    public bool CalmOnly { get; set; } // seulement hors combat
     // Secondes avant de disparaître (0 : reste affichée).
     public int HideAfter { get; set; }
 
@@ -56,7 +57,7 @@ public sealed partial class Overlay
         if (Config.Locked)
         {
             if (action == 0) return;
-            if (config.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat]) return;
+            if (Hushed(config.CombatOnly, config.CalmOnly)) return;
             if (config.HideAfter > 0 && ImGui.GetTime() - lastCast.At > config.HideAfter) return;
         }
         // Déverrouillé : toujours visible pour la placer, avec un sort du job en exemple.

@@ -53,6 +53,9 @@ public sealed class CdConfig
     public int OffsetX { get; set; }
     public int OffsetY { get; set; } = 2;
     public Vector2 Position { get; set; } = new(300, 300);
+    // Attachée depuis sa carte « Position ». Faux : un ancien lien, qui ne compte plus.
+    public bool CanLink { get; set; }
+    public int Alpha { get; set; } = 100;
     public bool ShowNames { get; set; } = true;
     public int NameSize { get; set; } = 18;
     public CdText? NameText { get; set; }
@@ -77,6 +80,7 @@ public sealed class CdConfig
     public bool ShowSolo { get; set; }
     public bool DutyOnly { get; set; }
     public bool CombatOnly { get; set; }
+    public bool CalmOnly { get; set; } // seulement hors combat
     public bool Offense { get; set; } = true;
     public bool Defense { get; set; } = true;
     // 0 toujours, 1 seulement prêt, 2 seulement actif ou en recharge, 3 seulement pendant l'effet (aucune recharge affichée).
@@ -444,7 +448,7 @@ public sealed partial class Overlay
         {
             if (immersed) return;
             if (members.Count <= 1 && !config.ShowSolo) return;
-            if (config.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat]) return;
+            if (Hushed(config.CombatOnly, config.CalmOnly)) return;
             if (config.DutyOnly && !Plugin.Condition[ConditionFlag.BoundByDuty]) return;
         }
 
@@ -466,7 +470,7 @@ public sealed partial class Overlay
         }
 
         // Ancien réglage : la liste libre ne suit plus d'autre élément.
-        if (Config.Links?.Remove("cooldowns") == true) plugin.Save();
+        if (!config.CanLink && Config.Links?.Remove("cooldowns") == true) plugin.Save();
 
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);
@@ -474,6 +478,7 @@ public sealed partial class Overlay
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         if (ImGui.Begin("##joliecooldowns", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
+            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(config.Alpha, 10, 100) / 100f);
             if (frames != null) AboveFrames(Config.PartyFrames.Enabled ? "##joliecadregroupe"u8 : "DelvUI_"u8);
             var icon = config.IconSize * scale;
             var step = (config.IconSize + config.Spacing) * scale;
@@ -512,7 +517,7 @@ public sealed partial class Overlay
                     if (covers.Any(c => row.X < c.Max.X && row.X + names > c.Min.X && row.Y < c.Max.Y && row.Y + icon > c.Min.Y)) { top += height + config.RowGap * scale; continue; }
                     widest = MathF.Max(widest, names);
                     if (config.ShowJob && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62000 + member.Job), out var badge))
-                        ImGui.GetWindowDrawList().AddImage(badge.GetWrapOrEmpty().Handle, row, row + new Vector2(MathF.Round(icon)));
+                        ImGui.GetWindowDrawList().AddImage(badge.GetWrapOrEmpty().Handle, row, row + new Vector2(MathF.Round(icon)), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
                     if (config.ShowNames)
                         using (fonts.Push(config.Names().Font, GameFontFamily.Axis, Math.Clamp(config.Names().Points, 8, 80), Config.ExpresswayPath))
                         {
@@ -566,6 +571,7 @@ public sealed partial class Overlay
             }
 
             cdBlock = new Vector2(widest, top - free.Y);
+            ImGui.PopStyleVar();
 
             void Put((CdInfo Info, CooldownBook.Reading Read) spell, Vector2 at, int unit)
             {

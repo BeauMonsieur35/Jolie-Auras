@@ -293,8 +293,8 @@ public sealed partial class SettingsWindow
             Pick("Style des icônes", new[] { "Couleurs", "Doré", "Plein", "Rétro" }, (int)c.IconStyle, v => c.IconStyle = (MechanicStyle)v,
                 "Couleurs et Plein : la couleur dit quoi faire.\nRouge : ça fait mal. Doré : change de place. Turquoise : avec les autres. Violet : on te déplace. Bleu : réagis vite.");
 
-        Ui.Split();
-        Ui.Card("Affichage", "Barres : une barre par capacité.\nChute : des icônes descendent, et le sort part quand elles touchent la ligne du bas.\nDéverrouille pour déplacer à la souris.");
+        Ui.Columns();
+        Ui.Card("Apparence", "Barres : une barre par capacité.\nChute : des icônes descendent, et le sort part quand elles touchent la ligne du bas.");
         Seg("Style", new[] { "Barres", "Chute" }, c.Fall ? 1 : 0, v => c.Fall = v == 1);
         if (c.Fall)
         {
@@ -323,11 +323,11 @@ public sealed partial class SettingsWindow
         if (!c.Fall) Seg("Remplissage", new[] { "Se remplit", "Se vide" }, c.Drain ? 1 : 0, v => c.Drain = v == 1);
         Ui.EndCard();
 
+        PositionCard("boss");
         Ui.Card("Bientôt", "La couleur change juste avant la capacité.");
         Num("Durée", c.Soon, 0, 15, v => c.Soon = v, format: "%d s");
         One("Couleur", c.SoonColor, v => c.SoonColor = v);
         Ui.EndCard();
-        LinkCard("boss");
 
         Ui.SecondColumn();
         Ui.Card("Capacités", plugin.Display.BossState() + "\nRien ne s'affiche contre les monstres hors boss.");
@@ -347,15 +347,16 @@ public sealed partial class SettingsWindow
         Ui.Card("Textes");
         if (c.Fall)
         {
-            Seg("Place", new[] { "À gauche", "À droite" }, c.NamesLeft ? 0 : 1, v => c.NamesLeft = v == 0);
-            TextRow("Nom du sort", c.ShowName, v => c.ShowName = v, c.Name, 300, 0);
-            TextRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time, 300, 0);
+            Seg("Place", new[] { "À gauche", "À droite" }, c.NamesLeft ? 0 : 1, v => c.NamesLeft = v == 0, "Côté des icônes où s'écrivent le nom et le temps.");
+            TextRow("Nom du sort", c.ShowName, v => c.ShowName = v, c.Name);
+            TextRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time);
         }
         else
         {
-            TextRow("Nom du sort", c.ShowName, v => c.ShowName = v, c.Name, 300, 0, c.NameAlign, v => c.NameAlign = v);
-            TextRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time, 300, 0, c.TimeAlign, v => c.TimeAlign = v);
+            TextRow("Nom du sort", c.ShowName, v => c.ShowName = v, c.Name, c.NameAlign, v => c.NameAlign = v);
+            TextRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time, c.TimeAlign, v => c.TimeAlign = v);
         }
+
         Ui.EndCard();
 
         if (TogCard("Combats à partager", Config.RecordFights, v => Config.RecordFights = v, "Écrit sur ton PC ce que lancent les ennemis dans tes donjons, défis et raids, pour améliorer la chronologie. Rien n'est envoyé tout seul.\nAucun nom de joueur : seulement les sorts des ennemis, qui ils touchent (joueur 1, joueur 2…), les jobs et la vie.\nIl faut IINACT."))

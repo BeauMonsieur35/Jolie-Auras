@@ -15,10 +15,22 @@ public sealed partial class Overlay
 
     // Place de la fenêtre à la dernière image : elle s'efface derrière les fenêtres du jeu, comme les groupes.
     private (Vector2 Min, Vector2 Max) fateBox;
+    private bool fateFull; // la liste entière, pas le bouton « + »
+    private Vector2? fateTo; // place demandée par les réglages ou par l'élément suivi, prise à la prochaine image
+
+    private Piece? FatePiece()
+    {
+        if (!Config.FateList || Config.FateHidden || !fateFull) return null;
+        var at = fateTo ?? fateBox.Min - ImGui.GetMainViewport().Pos;
+        // Étirée ou tirée à la souris : elle ne bouge pas toute seule en même temps.
+        var click = ImGui.GetIO().MouseClickedPos[0];
+        var held = ImGui.IsMouseDown(ImGuiMouseButton.Left) && click.X >= fateBox.Min.X - 6 && click.X <= fateBox.Max.X + 6 && click.Y >= fateBox.Min.Y - 6 && click.Y <= fateBox.Max.Y + 6;
+        return new Piece(Whole((at, fateBox.Max - fateBox.Min)), at, p => { if (!held) fateTo = p; });
+    }
 
     private void DrawFates(List<(Vector2 Min, Vector2 Max)> covers)
     {
-        if (!Config.FateList) return;
+        if (!Config.FateList || (Config.Locked && Hushed(Config.FateCombatOnly, Config.FateCalmOnly))) return;
         if (covers.Any(c => fateBox.Min.X < c.Max.X && fateBox.Max.X > c.Min.X && fateBox.Min.Y < c.Max.Y && fateBox.Max.Y > c.Min.Y)) return;
 
         // Bonus d'abord, puis ceux qui finissent le plus tôt ; ceux qui attendent d'être lancés en dernier.
@@ -46,8 +58,11 @@ public sealed partial class Overlay
         if (bare)
             foreach (var part in new[] { ImGuiCol.WindowBg, ImGuiCol.Border, ImGuiCol.TitleBg, ImGuiCol.TitleBgActive }) ImGui.PushStyleColor(part, Vector4.Zero);
         var open = true;
+        ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(Config.FateAlpha, 10, 100) / 100f);
+        fateFull = !Config.FateHidden;
         if (Config.FateHidden) DrawFateShow(zoom);
         else DrawFateWindow(fates, ref open);
+        ImGui.PopStyleVar();
         ImGui.PopStyleColor(bare ? 7 : 3);
         ImGui.PopStyleVar(3);
         Ui.PopStyle();
@@ -67,6 +82,8 @@ public sealed partial class Overlay
         ImGuiHelpers.ForceNextWindowMainViewport();
         // Largeur et hauteur libres ; au minimum, le titre, ses boutons et une ligne.
         var least = new Vector2(ImGui.CalcTextSize(FateTitle).X + (ImGui.GetFontSize() + ImGui.GetStyle().FramePadding.X) * 4, ImGui.GetFontSize() * 4.5f);
+        if (fateTo is { } to) ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + to, ImGuiCond.Always);
+        fateTo = null;
         ImGui.SetNextWindowSizeConstraints(least, new Vector2(4000));
         ImGui.SetNextWindowSize(new Vector2(480, 220) * ImGuiHelpers.GlobalScale, ImGuiCond.FirstUseEver);
         // Titre écrit par FateControls, avec la police et le contour choisis.

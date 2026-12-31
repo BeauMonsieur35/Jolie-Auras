@@ -46,7 +46,8 @@ public sealed partial class SettingsWindow
             // Les symboles sont propres à leur jauge.
             if (bar.Shape < Shapes.Names.Length) other.Shape = bar.Shape;
             // Barre et formes ont chacune leur échelle et leur taille de texte.
-            if (other.AsShapes == bar.AsShapes) (other.Scale, other.TextSize) = (bar.Scale, bar.TextSize);
+            if (other.AsShapes == bar.AsShapes) (other.Scale, other.TextSize, other.TimeSize) = (bar.Scale, bar.TextSize, bar.TimeSize);
+            (other.Alpha, other.TimeFont, other.TimeOutline, other.TimeOutlineColor, other.TimeOutlineWidth) = (bar.Alpha, bar.TimeFont, bar.TimeOutline, bar.TimeOutlineColor, bar.TimeOutlineWidth);
             (other.Outline, other.OutlineWidth, other.OutlineColor, other.OutlineFull) = (bar.Outline, bar.OutlineWidth, bar.OutlineColor, bar.OutlineFull);
             other.BackColor = bar.BackColor; other.Texture = bar.Texture;
             other.SegmentMerged = bar.SegmentMerged; other.SegmentGap = bar.SegmentGap;
@@ -59,7 +60,56 @@ public sealed partial class SettingsWindow
 
     private void DrawBarShape(TrackerBar bar)
     {
-        Ui.Split();
+        Ui.Columns();
+        Ui.Card("Apparence");
+        var named = NamedCells(bar);
+        Seg("Style", new[] { "Barre", "Formes" }, bar.AsShapes ? 1 : 0, v => bar.SwitchTo(v == 1), "Chacun garde sa taille, sa place et ses textes quand tu passes de l'un à l'autre.");
+        if (bar.AsShapes)
+        {
+            Ui.Row("Forme");
+            var symbols = bar.Source == BarSource.Gauge ? Gauges.Find(bar.GaugeId)?.Symbols : null;
+            var shape = bar.Shape < Shapes.Names.Length || symbols != null ? bar.Shape : 0;
+            var choices = Enumerable.Range(0, Shapes.Names.Length).Select(i => (i, Shapes.NameOf(i))).ToList();
+            if (symbols != null) choices.Add((symbols[0][0], "Symboles : un dessin par case"));
+            if (Ui.ShapeChoice(ref shape, choices)) { bar.Shape = shape; touched = true; }
+            Ui.EndRow();
+            Num("Taille", bar.ShapeSize, 8, 100, v => bar.ShapeSize = v);
+            var single = bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.Unit == GaugeUnit.Count;
+            if (!single && !(bar.DrkSegments && DarkMana(bar)))
+                Num("Nombre de formes", bar.ShapeCount, 1, 30, v => bar.ShapeCount = v, "La jauge est partagée entre elles : chacune se remplit de bas en haut.");
+            if (BarsOverlay.CountOf(bar) > 1) Num("Écart", bar.ShapeGap, 0, 60, v => bar.ShapeGap = v);
+        }
+        else
+        {
+            Num("Largeur", (int)bar.Width, 60, 600, v => bar.Width = v);
+            Num("Hauteur", (int)bar.Height, 2, 80, v => bar.Height = v);
+            Num("Échelle", bar.Scale, 50, 300, v => bar.Scale = v, "Agrandit la barre, l'icône, le contour et les séparations. Le texte garde sa taille.", "%d %%");
+        }
+
+        AlphaRow(bar.Alpha, v => bar.Alpha = v);
+        var blend = bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.Gradient != null;
+        if (blend) Seg("Style de couleur", new[] { "Unie", "Dégradé" }, bar.Gradient ? 1 : 0, v => bar.Gradient = v == 1, "Dégradé : du rouge au violet, dans l'ordre de l'arc-en-ciel.");
+        if (named != null) DrawNamedCells(bar, named);
+        else if (!blend || !bar.Gradient) One("Couleur", bar.Color, v => bar.Color = v);
+        if (bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId) is { Alt: not null } two)
+            One($"Couleur {two.AltLabel}", bar.AltColor, v => bar.AltColor = v);
+        One("Fond", bar.BackColor, v => bar.BackColor = v);
+        Texture(bar.Texture, v => bar.Texture = v);
+        Edge("Contour", bar.Outline, v => bar.Outline = v, bar.OutlineWidth, 10, v => bar.OutlineWidth = v, bar.OutlineColor, v => bar.OutlineColor = v);
+        if (bar.Outline) Tog("Contour si plein", bar.OutlineFull, v => bar.OutlineFull = v, "Seulement autour de ce qui est plein : chaque forme ou case séparée, sinon toute la barre.");
+        Seg("Remplissage", new[] { "Se remplit", "Se vide" }, bar.Reverse ? 0 : 1, v => bar.Reverse = v == 0);
+        Tog(bar.AsShapes ? "Remplissage fluide" : "Barre fluide", bar.Smooth, v => bar.Smooth = v);
+        Tog("Icône", bar.ShowIcon, v => bar.ShowIcon = v);
+        Ui.EndCard();
+        DrawBarAnchor(bar);
+
+        Ui.SecondColumn();
+        Ui.Card("Quand l'afficher");
+        VisibleRow(bar.CombatOnly, bar.CalmOnly, (a, b) => (bar.CombatOnly, bar.CalmOnly) = (a, b));
+        if (bar.Source is BarSource.Action or BarSource.Gauge)
+            Tog("Masquer si vide", bar.HideWhenIdle, v => bar.HideWhenIdle = v, "Quand il n'y a rien à suivre : effet absent, action prête, jauge vide.");
+        Ui.EndCard();
+        DrawBarTexts(bar);
         Ui.Card("Suivi");
         var name = bar.Name;
         if (Ui.Input("Nom", ref name, "Automatique", 40)) { bar.Name = name; touched = true; }
@@ -90,54 +140,6 @@ public sealed partial class SettingsWindow
         }
 
         Ui.EndCard();
-
-        DrawBarAnchor(bar);
-        Ui.Card("Quand l'afficher");
-        if (bar.Source is BarSource.Action or BarSource.Gauge)
-            Tog("Masquer si vide", bar.HideWhenIdle, v => bar.HideWhenIdle = v, "Quand il n'y a rien à suivre : effet absent, action prête, jauge vide.");
-        Tog("En combat seulement", bar.CombatOnly, v => bar.CombatOnly = v);
-        Ui.EndCard();
-        DrawBarTexts(bar);
-        Ui.SecondColumn();
-        Ui.Card("Affichage", "Déverrouille pour déplacer la jauge à la souris.");
-        var named = NamedCells(bar);
-        Seg("Style", new[] { "Barre", "Formes" }, bar.AsShapes ? 1 : 0, v => bar.SwitchTo(v == 1), "Chacun garde sa taille, sa place et ses textes quand tu passes de l'un à l'autre.");
-        if (bar.AsShapes)
-        {
-            Ui.Row("Forme");
-            var symbols = bar.Source == BarSource.Gauge ? Gauges.Find(bar.GaugeId)?.Symbols : null;
-            var shape = bar.Shape < Shapes.Names.Length || symbols != null ? bar.Shape : 0;
-            var choices = Enumerable.Range(0, Shapes.Names.Length).Select(i => (i, Shapes.NameOf(i))).ToList();
-            if (symbols != null) choices.Add((symbols[0][0], "Symboles : un dessin par case"));
-            if (Ui.ShapeChoice(ref shape, choices)) { bar.Shape = shape; touched = true; }
-            Ui.EndRow();
-            Num("Taille", bar.ShapeSize, 8, 100, v => bar.ShapeSize = v);
-            var single = bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.Unit == GaugeUnit.Count;
-            if (!single && !(bar.DrkSegments && DarkMana(bar)))
-                Num("Nombre de formes", bar.ShapeCount, 1, 30, v => bar.ShapeCount = v, "La jauge est partagée entre elles : chacune se remplit de bas en haut.");
-            if (BarsOverlay.CountOf(bar) > 1) Num("Écart", bar.ShapeGap, 0, 60, v => bar.ShapeGap = v);
-        }
-        else
-        {
-            Num("Largeur", (int)bar.Width, 60, 600, v => bar.Width = v);
-            Num("Hauteur", (int)bar.Height, 2, 80, v => bar.Height = v);
-            Num("Échelle", bar.Scale, 50, 300, v => bar.Scale = v, "Agrandit la barre, l'icône, le contour et les séparations. Le texte garde sa taille.", "%d %%");
-        }
-
-        var blend = bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId)?.Gradient != null;
-        if (blend) Seg("Style de couleur", new[] { "Unie", "Dégradé" }, bar.Gradient ? 1 : 0, v => bar.Gradient = v == 1, "Dégradé : du rouge au violet, dans l'ordre de l'arc-en-ciel.");
-        if (named != null) DrawNamedCells(bar, named);
-        else if (!blend || !bar.Gradient) One("Couleur", bar.Color, v => bar.Color = v);
-        if (bar.Source == BarSource.Gauge && Gauges.Find(bar.GaugeId) is { Alt: not null } two)
-            One($"Couleur {two.AltLabel}", bar.AltColor, v => bar.AltColor = v);
-        One("Fond", bar.BackColor, v => bar.BackColor = v);
-        Texture(bar.Texture, v => bar.Texture = v);
-        Edge("Contour", bar.Outline, v => bar.Outline = v, bar.OutlineWidth, 10, v => bar.OutlineWidth = v, bar.OutlineColor, v => bar.OutlineColor = v);
-        if (bar.Outline) Tog("Contour si plein", bar.OutlineFull, v => bar.OutlineFull = v, "Seulement autour de ce qui est plein : chaque forme ou case séparée, sinon toute la barre.");
-        Seg("Remplissage", new[] { "Se remplit", "Se vide" }, bar.Reverse ? 0 : 1, v => bar.Reverse = v == 0);
-        Tog(bar.AsShapes ? "Remplissage fluide" : "Barre fluide", bar.Smooth, v => bar.Smooth = v);
-        Tog("Icône", bar.ShowIcon, v => bar.ShowIcon = v);
-        Ui.EndCard();
         if (bar.AsShapes) DrawShapeParts(bar);
         else DrawBarSegments(bar);
         Ui.Join();
@@ -151,52 +153,54 @@ public sealed partial class SettingsWindow
             if (ImGui.Selectable($"{def.Label}###{def.Id}", bar?.Source == BarSource.Gauge && bar.GaugeId == def.Id)) choose(def);
     }
 
-    // Place de la jauge : libre, ou collée à un groupe d'icônes ou à une autre jauge ; puis un décalage.
+    // Place de la jauge : libre, collée à un groupe d'icônes ou à une autre jauge, ou attachée à n'importe quel autre élément.
     private void DrawBarAnchor(TrackerBar bar)
     {
+        var id = Overlay.IdOf(bar);
         var group = plugin.Groups.FirstOrDefault(g => g.Key == bar.FollowGroup);
-        var parent = plugin.Bars.FirstOrDefault(b => b.Key == bar.FollowBar);
-        if (!Ui.Fold("Position", group != null ? group.Name : bar.FollowGroup == null && parent != null ? BarName(parent) : "Libre")) return;
-        Ui.Row("Coller aux icônes");
-        Ui.List(group?.Name ?? "Non", () =>
+        var parent = bar.FollowGroup == null ? plugin.Bars.FirstOrDefault(b => b.Key == bar.FollowBar) : null;
+        var link = Config.Links?.GetValueOrDefault(id);
+        var stuck = group != null || parent != null;
+        Ui.Card("Position", "Déverrouille pour déplacer à la souris.\nX et Y : distance entre le point de fixation et le milieu de l'élément. Y monte quand le nombre grandit.");
+        PlaceRows(id);
+        var pieces = plugin.Display.Pieces().Where(p => !p.Id.StartsWith("g:") && !p.Id.StartsWith("b:")).ToList();
+        var name = group?.Name ?? (parent != null ? BarName(parent) : link == null ? "Rien" : pieces.FirstOrDefault(p => p.Id == link.To).Name ?? "Élément absent");
+        Ui.Row("Attacher à", "Suit cet élément quand il bouge, avec un écart constant.\nPlusieurs jauges attachées l'une à l'autre forment un bloc.");
+        Ui.List(name, () =>
         {
-            if (ImGui.Selectable("Non", group == null)) { bar.FollowGroup = null; bar.FollowOffset = Vector2.Zero; touched = true; }
+            if (ImGui.Selectable("Rien", !stuck && link == null)) { plugin.Display.Loosen(bar); plugin.Display.Attach(id, null); touched = true; }
             foreach (var g in plugin.Groups.Where(g => g.JobId == bar.JobId || g.JobId == 0 || bar.JobId == 0))
-                if (ImGui.Selectable($"{g.Name}###{g.Key}", g.Key == bar.FollowGroup)) { bar.FollowGroup = g.Key; bar.FollowBar = null; touched = true; }
+                if (ImGui.Selectable($"Icônes : {g.Name}###{g.Key}", g == group)) { plugin.Display.Attach(id, null); (bar.FollowGroup, bar.FollowBar) = (g.Key, null); touched = true; }
+            foreach (var other in plugin.Bars.Where(b => b.Key != bar.Key && !Holds(b)))
+                if (ImGui.Selectable($"Jauge : {BarName(other)}###{other.Key}", other == parent)) { plugin.Display.Attach(id, null); (bar.FollowGroup, bar.FollowBar) = (null, other.Key); touched = true; }
+            foreach (var (to, label) in pieces.Where(p => !plugin.Display.Follows(p.Id, id)))
+                if (ImGui.Selectable($"{label}###{to}", !stuck && to == link?.To)) { plugin.Display.Loosen(bar); plugin.Display.Attach(id, to); touched = true; }
         });
         Ui.EndRow();
-
-        // Collée à une autre barre : les barres forment un bloc qui bouge avec la barre de départ.
-        if (bar.FollowGroup == null)
+        if (stuck)
         {
-            Ui.Row("Coller à une jauge");
-            Ui.List(parent != null ? BarName(parent) : "Non", () =>
-            {
-                if (ImGui.Selectable("Non", parent == null)) { bar.FollowBar = null; bar.FollowOffset = Vector2.Zero; touched = true; }
-                foreach (var other in plugin.Bars.Where(b => b.Key != bar.Key))
-                    if (ImGui.Selectable($"{BarName(other)}###{other.Key}", other.Key == bar.FollowBar)) { bar.FollowBar = other.Key; touched = true; }
-            });
-            Ui.EndRow();
-        }
-
-        if (group != null || bar.FollowGroup == null && parent != null)
-        {
+            if (group != null) Pick("Côté", LinkSides[..2], bar.FollowAbove ? 0 : 1, v => bar.FollowAbove = v == 0);
+            else Pick("Côté", LinkSides, bar.BarSide, v => bar.BarSide = v);
             Num("Écart", bar.FollowGap, 0, 100, v => bar.FollowGap = v);
-            if (group != null) Pick("Côté", new[] { "Au-dessus", "En dessous" }, bar.FollowAbove ? 0 : 1, v => bar.FollowAbove = v == 0);
-            else Pick("Côté", new[] { "Au-dessus", "En dessous", "À gauche", "À droite" }, bar.BarSide, v => bar.BarSide = v);
             Num("Décalage X", (int)MathF.Round(bar.FollowOffset.X), -1000, 1000, v => bar.FollowOffset = bar.FollowOffset with { X = v });
             Num("Décalage Y", -(int)MathF.Round(bar.FollowOffset.Y), -1000, 1000, v => bar.FollowOffset = bar.FollowOffset with { Y = -v });
         }
-        else
-        {
-            // Libre : depuis le centre de l'écran.
-            var middle = (ImGui.GetMainViewport().Size - BarsOverlay.SizeOf(bar).Size) / 2;
-            var from = bar.Position - middle;
-            Num("Décalage X", (int)MathF.Round(from.X), -2000, 2000, v => bar.Position = bar.Position with { X = middle.X + v }, "Depuis le centre de l'écran.");
-            Num("Décalage Y", -(int)MathF.Round(from.Y), -1200, 1200, v => bar.Position = bar.Position with { Y = middle.Y - v }, "Depuis le centre de l'écran.");
-        }
+        else LinkRows(id, link);
 
         Ui.EndCard();
+
+        // Vrai si cette autre jauge suit déjà la nôtre.
+        bool Holds(TrackerBar other)
+        {
+            for (var turns = 0; turns < 50 && other is { FollowGroup: null, FollowBar: { } next }; turns++)
+            {
+                if (next == bar.Key) return true;
+                if (plugin.Bars.FirstOrDefault(b => b.Key == next) is not { } up) return false;
+                other = up;
+            }
+
+            return false;
+        }
     }
 
     private static bool DarkMana(TrackerBar bar) => bar.Source == BarSource.Mana && (bar.JobId == 32 || bar.JobId == 0 && Plugin.Objects.LocalPlayer?.ClassJob.RowId == 32);
@@ -423,13 +427,41 @@ public sealed partial class SettingsWindow
 
     private void DrawBarTexts(TrackerBar bar)
     {
-        Ui.Card("Textes", "Police, taille et contour sont communs au nom et au temps.");
-        TextLook Look(Vector4 color, int x, int y) => new() { Font = bar.TextFont, Size = bar.TextSize, Max = 40, Color = color, Outline = bar.TextOutline, OutlineColor = bar.TextOutlineColor, OutlineWidth = bar.TextOutlineWidth, X = x, Y = y, ReachX = 150, ReachY = 60 };
-        void Common(TextLook l) => (bar.TextFont, bar.TextSize, bar.TextOutline, bar.TextOutlineColor, bar.TextOutlineWidth) = (l.Font, l.Size, l.Outline, l.OutlineColor, l.OutlineWidth);
-        var name = Look(bar.TextColor, bar.NameX, bar.NameY);
-        if (TextRow("Nom", bar.ShowName, v => bar.ShowName = v, name, string.Empty, BarAlign(bar.NameAlign), v => bar.NameAlign = (int)v)) { Common(name); (bar.TextColor, bar.NameX, bar.NameY) = (name.Color, name.X, name.Y); }
-        var time = Look(bar.TimeColor, bar.TimeX, bar.TimeY);
-        if (TextRow("Temps ou charges", bar.ShowTime, v => bar.ShowTime = v, time, string.Empty, BarAlign(bar.TimeAlign), v => bar.TimeAlign = (int)v)) { Common(time); (bar.TimeColor, bar.TimeX, bar.TimeY) = (time.Color, time.X, time.Y); }
+        Ui.Card("Textes");
+        static TextLook Name(TrackerBar b) => new() { Font = b.TextFont, Size = b.TextSize, Color = b.TextColor, Outline = b.TextOutline, OutlineColor = b.TextOutlineColor, OutlineWidth = b.TextOutlineWidth, X = b.NameX, Y = b.NameY, ReachX = 300, ReachY = 300 };
+        static TextLook Time(TrackerBar b) => new()
+        {
+            Font = b.TimeFont ?? b.TextFont, Size = b.TimeSize ?? b.TextSize, Color = b.TimeColor, Outline = b.TimeOutline ?? b.TextOutline, OutlineColor = b.TimeOutlineColor ?? b.TextOutlineColor,
+            OutlineWidth = b.TimeOutlineWidth ?? b.TextOutlineWidth, X = b.TimeX, Y = b.TimeY, ReachX = 300, ReachY = 300,
+        };
+
+        // Style de départ : celui d'une jauge créée depuis l'aperçu.
+        static TrackerBar Fresh() => new() { TextFont = Fonts.Expressway, TextSize = 20 };
+        var name = Name(bar);
+        name.Normal = () => { var look = Name(Fresh()); look.Align = BarAlign(Fresh().NameAlign); return look; };
+        if (TextRow("Nom", bar.ShowName, v => bar.ShowName = v, name, string.Empty, BarAlign(bar.NameAlign), v => bar.NameAlign = (int)v))
+        {
+            (bar.TextFont, bar.TextSize, bar.TextColor, bar.NameX, bar.NameY) = (name.Font, name.Size, name.Color, name.X, name.Y);
+            (bar.TextOutline, bar.TextOutlineColor, bar.TextOutlineWidth) = (name.Outline, name.OutlineColor, name.OutlineWidth);
+        }
+
+        var (was, time) = (Time(bar), Time(bar));
+        time.Normal = () => { var look = Time(bar); (look.Color, look.X, look.Y, look.Align) = (Fresh().TimeColor, 0, 0, Align.Center); (look.Font, look.Size, look.Outline, look.OutlineColor, look.OutlineWidth) = (bar.TextFont, bar.TextSize, bar.TextOutline, bar.TextOutlineColor, bar.TextOutlineWidth); return look; };
+        if (TextRow("Temps ou charges", bar.ShowTime, v => bar.ShowTime = v, time, "Tant que tu n'y touches pas : même police, taille et contour que le nom.", BarAlign(bar.TimeAlign), v => bar.TimeAlign = (int)v))
+        {
+            (bar.TimeColor, bar.TimeX, bar.TimeY) = (time.Color, time.X, time.Y);
+            if (time.Reset) (bar.TimeFont, bar.TimeSize, bar.TimeOutline, bar.TimeOutlineColor, bar.TimeOutlineWidth) = (null, null, null, null, null);
+            else
+            {
+                // Seulement ce qui a changé : le reste continue de suivre le nom.
+                if (time.Font != was.Font) bar.TimeFont = time.Font;
+                if (time.Size != was.Size) bar.TimeSize = time.Size;
+                if (time.Outline != was.Outline) bar.TimeOutline = time.Outline;
+                if (time.OutlineColor != was.OutlineColor) bar.TimeOutlineColor = time.OutlineColor;
+                if (time.OutlineWidth != was.OutlineWidth) bar.TimeOutlineWidth = time.OutlineWidth;
+            }
+        }
+
         var format = bar.TextFormat;
         if (Ui.Input("Texte libre", ref format, "[nom] [temps] [valeur] [max]", 80, "Vide : le texte habituel. Balises : [nom] [temps] [pourcent] [valeur] [max] [manque]. Ajoute :court pour 8.4k, par exemple [valeur:court].")) { bar.TextFormat = format; touched = true; }
         Ui.EndCard();

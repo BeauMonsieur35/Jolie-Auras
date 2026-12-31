@@ -160,15 +160,16 @@ public sealed partial class SettingsWindow
         if (tab == 1) DrawIconConditions(group, entry);
         else
         {
-            Ui.Split();
-            Ui.Card("Potion", "La plus forte de tes sacs pour ton job, à ton niveau synchronisé. Elle change avec le job.\nUn clic sur l'icône la boit. Sans potion, l'icône est masquée. Déverrouille pour la déplacer à la souris.");
+            Ui.Columns();
+            Ui.Card("Apparence", "La plus forte de tes sacs pour ton job, à ton niveau synchronisé. Elle change avec le job.\nUn clic sur l'icône la boit. Sans potion, l'icône est masquée.");
             Num("Taille", (int)MathF.Round(group.IconSize), 20, 160, v => group.IconSize = v);
-            Ui.EndCard();
-            Ui.Card("Quand l'afficher");
-            Tog("En combat seulement", group.CombatOnly, v => group.CombatOnly = v);
+            AlphaRow(group.Alpha, v => group.Alpha = v);
             Ui.EndCard();
             DrawAnchorCards(group);
             Ui.SecondColumn();
+            Ui.Card("Quand l'afficher");
+            VisibleRow(group.CombatOnly, group.CalmOnly, (a, b) => (group.CombatOnly, group.CalmOnly) = (a, b));
+            Ui.EndCard();
             DrawIconCards(group, entry);
             Ui.Join();
         }

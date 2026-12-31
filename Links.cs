@@ -18,7 +18,7 @@ public sealed class Link
 
 public sealed partial class Overlay
 {
-    // Le groupe d'icônes du job en cours, quel que soit le job.
+    // Le point de fixation (Anchor.cs). Son nom enregistré reste celui des anciennes « Icônes du job en cours » : rien à refaire chez personne.
     internal const string JobIcons = "icones";
 
     // Un élément de l'écran : sa boîte (depuis le coin de l'écran), et sa place telle qu'elle est enregistrée.
@@ -87,6 +87,7 @@ public sealed partial class Overlay
             (group.Vertical, group.Align, group.Collapse) = (source.Vertical, source.Align, source.Collapse);
             var size = BoxSize(group, Math.Max(group.Entries.Count, 1));
             (group.Position, group.AutoPlace) = (new Vector2(Snap(from.X + (box.X - size.X) / 2), Snap(from.Y)), false);
+            SameAnchor(sourceJob, job);
             groupSizes[group.Key] = size; // déjà centré : ne pas le recentrer une deuxième fois
             moved++;
         }
@@ -109,13 +110,13 @@ public sealed partial class Overlay
     }
 
     // Un groupe et ceux qui sont collés à lui.
-    private (Vector2 Pos, Vector2 Size) BlockBox(Group group)
+    private (Vector2 Pos, Vector2 Size) BlockBox(Group group, uint? job = null)
     {
-        var (min, size) = FullBox(group, new HashSet<Guid>());
+        var (min, size) = FullBox(group, new HashSet<Guid>(), job);
         var max = min + size;
-        foreach (var other in plugin.Placed.Where(g => ForJob(g, MyJob) && IsChildOf(g, group)))
+        foreach (var other in plugin.Placed.Where(g => ForJob(g, job ?? MyJob) && IsChildOf(g, group)))
         {
-            var box = FullBox(other, new HashSet<Guid>());
+            var box = FullBox(other, new HashSet<Guid>(), job);
             (min, max) = (Vector2.Min(min, box.Pos), Vector2.Max(max, box.Pos + box.Size));
         }
 
@@ -152,7 +153,7 @@ public sealed partial class Overlay
     private Piece? PieceOf(string id)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        if (id == JobIcons) return MainGroup(MyJob) is { } main ? PieceOf(IdOf(main)) : null;
+        if (id == JobIcons) return plugin.Profile.Anchor is { } anchor ? new Piece(AnchorBox(MyJob), anchor.Point, null) : null;
         if (id.StartsWith("g:"))
         {
             if (plugin.Placed.FirstOrDefault(g => IdOf(g) == id) is not { } group || !ForJob(group, MyJob)) return null;
@@ -175,11 +176,11 @@ public sealed partial class Overlay
         foreach (var (key, _, of) in FramePieces)
             if (key == id) return of(Config) is { Enabled: true } frame ? new Piece(Whole((frame.Position, new Vector2(frame.Width, frame.Height) * scale)), frame.Position, p => frame.Position = p) : null;
 
-        var four = Config.PartyFrames.HideSelfFour ? 3 : 4;
+        var (four, eight) = (Config.PartyFrames.WithoutMe(4) ? 3 : 4, Config.PartyFrames.WithoutMe(8) ? 7 : 8);
         switch (id)
         {
             // À quatre ou à huit : le bloc ne bouge pas à chaque arrivée.
-            case "cadregroupe" when Config.PartyFrames.Enabled: return Team(Config.PartyFrames, !Config.Locked ? Config.PartyFrames.PreviewFour ? four : 8 : cooldownBook.Members().Count > 4 ? 8 : four);
+            case "cadregroupe" when Config.PartyFrames.Enabled: return Team(Config.PartyFrames, !Config.Locked ? Config.PartyFrames.PreviewFour ? four : eight : cooldownBook.Members().Count > 4 ? eight : four);
             case "cadrealliance1" when Config.AllianceOne.Enabled: return Team(Config.AllianceOne, 8);
             case "cadrealliance2" when Config.AllianceTwo.Enabled: return Team(Config.AllianceTwo, 8);
             case "castbar" when Config.CastBar.Enabled: return Timer(Config.CastBar);
@@ -191,6 +192,8 @@ public sealed partial class Overlay
                 return new Piece(Whole((last.Position, new Vector2(Math.Clamp(last.IconSize, 16, 200) * scale))), last.Position, p => last.Position = p);
             case "sortpret" when Config.SpellReady is { Enabled: true } ready:
                 return new Piece(Whole((ReadyPlace(ready), ReadySize(ready))), ReadyPlace(ready), p => ready.Position = p);
+            case ProcAurasId when Config.ProcAuras is { Enabled: true } procs:
+                return new Piece(Whole((ProcPlace(procs) - ProcSize() / 2, ProcSize())), ProcPlace(procs), p => procs.Position = p);
             case "experience" when Config.ExpBar is { Enabled: true, Position: { } spot } exp:
                 return new Piece(Whole((spot, ExpSize(exp))), spot, p => exp.Position = p);
             case "barreboss" when Config.BossLife is { Enabled: true, Position: { } low } life:
@@ -208,6 +211,9 @@ public sealed partial class Overlay
             case "effets0" or "effets1" or "effets2" or "effets3" when Config.Auras.Enabled && Config.Auras.Block(id[^1] - '0') is { Show: true, InFrame: false } auras:
                 PlaceAuras(auras, id[^1] - '0');
                 return new Piece(Whole((auras.Position, AuraSize(auras))), auras.Position, p => auras.Position = p);
+            case "aleas": return FatePiece();
+            case "annonces" when Config.Messages is { Enabled: true, Notice: { Move: true } notice }: return Message(notice);
+            case "conseils" when Config.Messages is { Enabled: true, Hint: { Move: true } hint }: return Message(hint);
             case "journal" when Config.MeterEnabled:
                 return new Piece((Config.MeterPos, Config.MeterSize), Config.MeterPos, p => { Config.MeterPos = p; meter.Moved = true; });
         }
@@ -221,6 +227,8 @@ public sealed partial class Overlay
             var max = spots.Aggregate(spots[0].Pos, (v, s) => Vector2.Max(v, s.Pos + s.Size));
             return new Piece(Whole((min, max - min)), party.Position, p => party.Position = p);
         }
+
+        static Piece Message(MessagePlace place) => new(Whole((GameMessages.Corner(place), GameMessages.Size(place))), GameMessages.Corner(place), p => place.Position = p);
 
         Piece Timer(TimerBarConfig c)
         {
@@ -262,7 +270,7 @@ public sealed partial class Overlay
     // Noms des éléments, pour les réglages : seulement ceux qui sont affichés.
     internal List<(string Id, string Name)> Pieces()
     {
-        var list = new List<(string, string)> { (JobIcons, "Icônes du job en cours") };
+        var list = new List<(string, string)> { (JobIcons, "Point de fixation") };
         foreach (var group in plugin.Groups.Where(g => ForJob(g, MyJob))) list.Add((IdOf(group), "Icônes : " + group.Name));
         if (Config.Potion is { Enabled: true } potion) list.Add((IdOf(potion), potion.Name));
         foreach (var bar in plugin.Bars.Where(b => b.Enabled && (b.JobId == 0 || b.JobId == MyJob))) list.Add((IdOf(bar), "Jauge : " + plugin.Settings.BarName(bar)));
@@ -275,6 +283,7 @@ public sealed partial class Overlay
         if (Config.GcdBar.Enabled) list.Add(("gcdbar", "GCD"));
         if (Config.LastCast.Enabled) list.Add(("lastcast", "Dernier sort utilisé"));
         if (Config.SpellReady.Enabled) list.Add(("sortpret", "Sort prêt"));
+        if (Config.ProcAuras.Enabled) list.Add((ProcAurasId, ProcAurasName));
         if (Config.ExpBar.Enabled) list.Add(("experience", "Barre d'expérience"));
         if (Config.InfoBars.Enabled)
             for (var i = 0; i < Config.InfoBars.Bars.Count; i++)
@@ -286,19 +295,22 @@ public sealed partial class Overlay
         if (Config.BossBars.Enabled) list.Add(("boss", "Chronologie des boss"));
         for (var i = 0; i < 4; i++) if (Config.Auras.Enabled && Config.Auras.Block(i) is { Show: true, InFrame: false }) list.Add(("effets" + i, AuraNames[i]));
         if (Config.MeterEnabled) list.Add(("journal", "Journal"));
+        if (Config.FateList) list.Add(("aleas", "ALÉA de la zone"));
+        if (Config.Messages is { Enabled: true, Notice.Move: true }) list.Add(("annonces", "Annonces du jeu"));
+        if (Config.Messages is { Enabled: true, Hint.Move: true }) list.Add(("conseils", "Conseils du jeu"));
         foreach (var (id, name, _) in GamePieces) list.Add((id, name));
         return list;
     }
 
-    // Le même élément sous un autre nom : les icônes du job, ou un groupe collé à un autre.
+    // Le même élément sous un autre nom : le point de fixation quand les icônes du job sont elles-mêmes attachées ailleurs, ou un groupe collé à un autre.
     private string Real(string id)
     {
-        if (id == JobIcons) return MainGroup(MyJob) is { } main ? IdOf(main) : id;
+        if (id == JobIcons) return MainGroup(MyJob) is { } main && Config.Links?.ContainsKey(IdOf(main)) == true ? IdOf(main) : id;
         return id.StartsWith("g:") && plugin.Placed.FirstOrDefault(g => IdOf(g) == id) is { } group ? IdOf(RootOf(group)) : id;
     }
 
     // Vrai si « id » suit déjà « other », directement ou non : l'attacher dans l'autre sens ferait une boucle.
-    // now : sur ce job seulement. Sinon, un groupe d'icônes compte comme « icônes du job », car il peut l'être sur un autre job ; jamais la potion.
+    // now : sur ce job seulement. Sinon, un groupe d'icônes compte comme le point de fixation, qui le suit s'il est attaché ailleurs ; jamais la potion.
     internal bool Follows(string id, string other, bool now = false)
     {
         for (var turns = 0; turns < 50; turns++)
@@ -315,6 +327,7 @@ public sealed partial class Overlay
     internal void Attach(string id, string? to)
     {
         linkPlaces.Remove(id);
+        if (id == "cooldowns") Config.Cooldowns.CanLink = true;
         if (to == null) { Config.Links?.Remove(id); return; }
         var link = new Link { To = to, FromTop = true };
         if (PieceOf(id) is { } mine && PieceOf(to) is { } other)
@@ -333,6 +346,7 @@ public sealed partial class Overlay
     {
         var links = Config.Links;
         foreach (var bar in Config.InfoBars.Bars) bar.Followed = 0;
+        EnsureAnchor();
         KeepCentered(links);
         if (links == null || links.Count == 0) return;
         var done = new HashSet<string>();
@@ -382,7 +396,7 @@ public sealed partial class Overlay
         }
     }
 
-    // Une icône de plus ou de moins : un groupe qui porte d'autres éléments grandit des deux côtés (selon son alignement), et reste centré.
+    // Une icône de plus ou de moins : le premier groupe du job, et ceux qui portent d'autres éléments, grandissent des deux côtés (selon leur alignement) et restent centrés.
     private void KeepCentered(Dictionary<string, Link>? links)
     {
         foreach (var group in plugin.Groups)
@@ -390,9 +404,8 @@ public sealed partial class Overlay
             var size = BoxSize(group, Math.Max(group.Entries.Count, 1));
             var known = groupSizes.TryGetValue(group.Key, out var old);
             groupSizes[group.Key] = size;
-            if (!known || old == size || group.AutoPlace || links == null || group.Parent != null || group.DelvAnchor != 0 || links.ContainsKey(IdOf(group))) continue;
-            var main = plugin.Groups.FirstOrDefault(g => g.Enabled && (g.JobId == 0 || g.JobId == group.JobId)) == group;
-            if (!links.Values.Any(l => l.To == IdOf(group) || (main && l.To == JobIcons))) continue;
+            if (!known || old == size || group.AutoPlace || group.Parent != null || group.DelvAnchor != 0 || links?.ContainsKey(IdOf(group)) == true) continue;
+            if (MainGroup(group.JobId) != group && links?.Values.Any(l => l.To == IdOf(group)) != true) continue;
             var shift = (size - old) * Factor(group);
             if (group.Vertical) shift.X = 0; else shift.Y = 0;
             group.Position -= shift;
@@ -408,36 +421,5 @@ public sealed partial class Overlay
         var origin = ImGui.GetMainViewport().Pos;
         foreach (var other in Config.Links.Keys.Where(k => k != id && Follows(k, id, true)))
             if (PieceOf(other) is { Move: not null } piece) PlateBorder(origin + piece.Box.Pos, origin + piece.Box.Pos + piece.Box.Size, 2, Ui.Gold, ImGui.GetForegroundDrawList());
-    }
-}
-
-public sealed partial class SettingsWindow
-{
-    // Carte « Attacher à », la même pour tous les modules qui se déplacent.
-    private void LinkCard(string id)
-    {
-        var link = Config.Links?.GetValueOrDefault(id);
-        var pieces = plugin.Display.Pieces();
-        var name = link == null ? "Rien" : pieces.FirstOrDefault(p => p.Id == link.To).Name ?? "Élément absent";
-        if (!Ui.Fold("Attacher à", name, "Suit cet élément quand il bouge, s'agrandit ou se réduit, avec un écart constant.\n« Icônes du job en cours » : toujours le premier groupe d'icônes du job, même quand tu changes de job.")) return;
-        Ui.Row("Élément");
-        Ui.List(name, () =>
-        {
-            if (ImGui.Selectable("Rien", link == null)) { plugin.Display.Attach(id, null); touched = true; }
-            foreach (var (other, label) in pieces.Where(p => !plugin.Display.Follows(p.Id, id)))
-                if (ImGui.Selectable($"{label}###{other}", other == link?.To)) { plugin.Display.Attach(id, other); touched = true; }
-        });
-        Ui.EndRow();
-        if (link != null)
-        {
-            var upright = link.Side is Side.Above or Side.Below;
-            Pick("Côté", new[] { "Au-dessus", "En dessous", "À gauche", "À droite" }, (int)link.Side, v => { link.Side = (Side)v; link.Shift = 0; link.FromTop = false; link.Gap = Math.Clamp(link.Gap, 0, 100); });
-            Num(upright ? "Écart Y" : "Écart X", link.Gap, -200, 1000, v => link.Gap = v);
-            if (upright && Config.InfoBars.Bars.FirstOrDefault(b => Overlay.IdOf(b) == id) is { } info)
-                Tog("Même largeur", info.MatchWidth, v => info.MatchWidth = v, "La barre prend la largeur de cet élément et la suit.");
-            if (!plugin.Display.WidthFollows(id)) Num(upright ? "Décalage X" : "Décalage Y", upright ? link.Shift : -link.Shift, -1000, 1000, v => link.Shift = upright ? v : -v);
-        }
-
-        Ui.EndCard();
     }
 }

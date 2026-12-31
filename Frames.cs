@@ -98,6 +98,11 @@ public class UnitFrameConfig
     // Cache le cadre du jeu qu'il remplace.
     public bool HideGame { get; set; } = true;
     public bool CombatOnly { get; set; }
+    public bool CalmOnly { get; set; } // seulement hors combat
+    // Réglages par rôle ou par job (FrameRoles.cs) : ceux qui sont à l'écran (0 : ceux de tous), ceux de tous quand ils n'y sont pas, et ce que chacun a de différent.
+    public uint Worn { get; set; }
+    public string? Common { get; set; }
+    public Dictionary<uint, string> Own { get; set; } = new();
     public Vector2 Position { get; set; } = new(900, 640);
     public int Alpha { get; set; } = 100;
     public int Range { get; set; } = 30;
@@ -202,11 +207,11 @@ public class UnitFrameConfig
     protected virtual List<PlateRule> StartRules() => new();
 
     // Reprend tous les réglages d'un autre cadre, sauf sa place et le fait d'être affiché.
-    public virtual void CopyFrom(UnitFrameConfig other)
+    public void CopyFrom(UnitFrameConfig other)
     {
-        var (enabled, position) = (Enabled, Position);
-        JsonConvert.PopulateObject(JsonConvert.SerializeObject(other), this, new JsonSerializerSettings { ObjectCreationHandling = ObjectCreationHandling.Replace });
-        (Enabled, Position) = (enabled, position);
+        var place = Position;
+        FrameRoles.Write(this, FrameRoles.Read(other, null));
+        Position = place;
     }
 
     public static UnitFrameConfig ForTarget() => new()
@@ -299,11 +304,9 @@ public sealed record PartyPlace(Vector2 Position, bool Horizontal, int PerLine, 
 
 public class PartyFrameConfig : UnitFrameConfig
 {
-    // Place et disposition selon le job. Les réglages du cadre sont toujours ceux du job en cours (PlaceJob) :
-    // au changement de job, ils sont rangés dans JobPlaces et ceux du nouveau job les remplacent.
+    // Ancienne disposition selon le job, reprise une fois dans Own (FrameRoles.cs).
     public bool PlaceByJob { get; set; }
     public uint PlaceJob { get; set; }
-    // Celle des jobs qui n'ont pas la leur.
     public PartyPlace? CommonPlace { get; set; }
     public Dictionary<uint, PartyPlace> JobPlaces { get; set; } = new();
 
@@ -312,40 +315,6 @@ public class PartyFrameConfig : UnitFrameConfig
     {
         get => new(Position, Horizontal, PerLine, Leftward, GapX, GapY);
         set => (Position, Horizontal, PerLine, Leftward, GapX, GapY) = (value.Position, value.Horizontal, value.PerLine, value.Leftward, value.GapX, value.GapY);
-    }
-
-    // Allumé : la disposition actuelle devient la commune, et chaque job retrouve la sienne s'il en avait une. Éteint : la commune revient.
-    public void SetPlaceByJob(bool on, uint job)
-    {
-        if (on == PlaceByJob) return;
-        if (on) (CommonPlace, PlaceJob) = (Place, 0);
-        else { KeepPlace(); Place = CommonPlace ?? Place; }
-        PlaceByJob = on;
-        if (on) FollowJob(job);
-    }
-
-    // Vrai si le job a changé.
-    public bool FollowJob(uint job)
-    {
-        if (!PlaceByJob || job == 0 || job == PlaceJob) return false;
-        KeepPlace();
-        PlaceJob = job;
-        if ((JobPlaces.GetValueOrDefault(job) ?? CommonPlace) is { } place) Place = place;
-        return true;
-    }
-
-    private void KeepPlace()
-    {
-        if (PlaceJob == 0) return;
-        if (Place == CommonPlace) JobPlaces.Remove(PlaceJob);
-        else JobPlaces[PlaceJob] = Place;
-    }
-
-    public override void CopyFrom(UnitFrameConfig other)
-    {
-        var (on, job, common, places) = (PlaceByJob, PlaceJob, CommonPlace, JobPlaces);
-        base.CopyFrom(other);
-        (PlaceByJob, PlaceJob, CommonPlace, JobPlaces) = (on, job, common, places);
     }
 
     public PartyFrameConfig()
@@ -404,7 +373,9 @@ public class PartyFrameConfig : UnitFrameConfig
     public bool ShowSolo { get; set; }
     // Groupe de quatre au plus : seulement les autres. Seul, je reste affiché (ShowSolo).
     public bool HideSelfFour { get; set; }
-    public bool WithoutMe(int count) => HideSelfFour && count is > 1 and <= 4;
+    // Quel que soit le nombre de joueurs.
+    public bool HideSelf { get; set; }
+    public bool WithoutMe(int count) => count > 1 && (HideSelf || (HideSelfFour && count <= 4));
     public bool Horizontal { get; set; }
     public int PerLine { get; set; } = 8;
     // Les colonnes suivantes se mettent à gauche ; la première ne bouge pas.
@@ -742,7 +713,7 @@ public sealed partial class Overlay
         }
     }
 
-    private bool FrameWanted(UnitFrameConfig config) => !Config.Locked || !config.CombatOnly || Plugin.Condition[ConditionFlag.InCombat];
+    private bool FrameWanted(UnitFrameConfig config) => !Config.Locked || !Hushed(config.CombatOnly, config.CalmOnly);
 
     // Le jeu connaît la personne survolée : les macros <mo> et les plugins comme Redirect marchent sur les cadres et les nameplates.
     // « weak » (nameplates) : ne remplace pas ce que l'interface du jeu a déjà sous la souris.
@@ -1043,7 +1014,7 @@ public sealed partial class Overlay
         return best;
     }
 
-    private static byte RoleOf(uint job) => job != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(job, out var row) ? row.Role : (byte)0;
+    internal static byte RoleOf(uint job) => job != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(job, out var row) ? row.Role : (byte)0;
 
     private void ColorFrame(UnitFrameConfig config, FrameUnit unit, Func<PlateRule, bool> holds)
     {

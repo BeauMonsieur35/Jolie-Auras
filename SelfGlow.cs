@@ -9,6 +9,7 @@ public sealed class SelfGlowConfig
 {
     public bool Enabled { get; set; }
     public bool CombatOnly { get; set; }
+    public bool CalmOnly { get; set; } // seulement hors combat
     // Rang dans Colors.
     public int Color { get; set; }
     // Partie cachée par un boss ou un décor : son contour reste visible.
@@ -56,7 +57,7 @@ public sealed class SelfGlow : IDisposable
     private void Update(IFramework framework)
     {
         var c = config();
-        var on = c.Enabled && (!c.CombatOnly || Plugin.Condition[ConditionFlag.InCombat])
+        var on = c.Enabled && !Overlay.Hushed(c.CombatOnly, c.CalmOnly)
                  && !Plugin.Condition[ConditionFlag.WatchingCutscene] && !Plugin.Condition[ConditionFlag.WatchingCutscene78] && !Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent];
         Paint(on ? c.Tint().Game : ObjectHighlightColor.None);
     }
@@ -90,7 +91,7 @@ public sealed partial class SettingsWindow
             Num("Taille du point", c.DotSize, 50, 600, v => c.DotSize = v, "Celui du centre. Il garde sa taille quand celle du cercle change.", "%d %%");
         }
 
-        Tog("En combat seulement", c.CombatOnly, v => c.CombatOnly = v);
+        VisibleRow(c.CombatOnly, c.CalmOnly, (a, b) => (c.CombatOnly, c.CalmOnly) = (a, b));
         Ui.EndCard();
     }
 }

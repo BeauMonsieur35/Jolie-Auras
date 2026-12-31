@@ -49,7 +49,10 @@ public sealed class InfoBar
     public bool Details { get; set; } = true;
     // Un clic sur une case ouvre la fenêtre du jeu correspondante.
     public bool Clicks { get; set; } = true;
-    public bool HideInCombat { get; set; }
+    public bool HideInCombat { get; set; } // seulement hors combat
+    public bool CombatOnly { get; set; }
+    public Align TextAlign { get; set; } = Align.Center;
+    public ButtonLook Buttons { get; set; } // cases « bouton » : icône, nom, ou les deux
 
     public static InfoBar Create() => new() { Slots = new List<string> { "durabilite", "sac", "gils", "heure" } };
 }
@@ -78,7 +81,7 @@ public sealed partial class Overlay
         ("ilvl", "Niveau d'objet"), ("experience", "Expérience"), ("ips", "IPS"), ("coordonnees", "Coordonnées"), ("zone", "Zone"), ("meteo", "Météo"),
     };
 
-    internal static string InfoName(string id) => Infos.FirstOrDefault(i => i.Id == id).Name ?? "Vide";
+    internal static string InfoName(string id) => Infos.FirstOrDefault(i => i.Id == id).Name ?? InfoButtons.FirstOrDefault(b => b.Id == id).Name ?? "Vide";
     internal static string IdOf(InfoBar bar) => "info:" + bar.Key;
 
     private static readonly (int Slot, string Name)[] GearSlots =
@@ -93,8 +96,6 @@ public sealed partial class Overlay
     // Gils en arrivant sur ce personnage : pour le gain depuis la connexion.
     private (ulong Who, long Gil) gilStart;
 
-    private static Vector2 InfoSize(InfoBar c) => new(c.Followed > 0 ? c.Followed : MathF.Round(c.Width * ImGuiHelpers.GlobalScale), MathF.Max(8, MathF.Round(c.Height * ImGuiHelpers.GlobalScale)));
-
     private void DrawInfoBars(IPlayerCharacter player, List<(Vector2 Min, Vector2 Max)> covers)
     {
         if (!Config.InfoBars.Enabled) return;
@@ -104,7 +105,7 @@ public sealed partial class Overlay
         foreach (var bar in Config.InfoBars.Bars)
         {
             var turn = index++;
-            if (!bar.Enabled || bar.Slots.Count == 0) continue;
+            if (!bar.Enabled || ShownSlots(bar).Count == 0) continue;
             var size = InfoSize(bar);
             if (bar.Position is not { } place)
             {
@@ -114,7 +115,7 @@ public sealed partial class Overlay
                 plugin.Save();
             }
 
-            if (Config.Locked && bar.HideInCombat && Plugin.Condition[ConditionFlag.InCombat]) continue;
+            if (Config.Locked && Hushed(bar.CombatOnly, bar.HideInCombat)) continue;
             var at = viewport.Pos + new Vector2(Snap(place.X), Snap(place.Y));
             if (covers.Any(o => at.X < o.Max.X && at.X + size.X > o.Min.X && at.Y < o.Max.Y && at.Y + size.Y > o.Min.Y)) continue;
             DrawInfoBar(bar, player, at, size);
@@ -124,14 +125,15 @@ public sealed partial class Overlay
                 continue;
             }
 
-            if (bar.Clicks) ClickInfo(bar, at, size);
-            if (!bar.Details || !Config.Tooltips) continue;
+            var cells = InfoCells(bar, at, size);
+            ClickInfo(bar, cells);
             var mouse = ImGui.GetMousePos();
-            for (var i = 0; i < bar.Slots.Count; i++)
+            foreach (var (id, from, box) in cells)
             {
-                var (from, box) = InfoCell(bar, i, at, size);
+                // Un bouton dit toujours à quoi il sert.
+                if (!IsButton(id) && (!bar.Details || !Config.Tooltips)) continue;
                 if (mouse.X < from.X || mouse.Y < from.Y || mouse.X >= from.X + box.X || mouse.Y >= from.Y + box.Y) continue;
-                if (!UnderWindow()) InfoCard(bar, bar.Slots[i], player);
+                if (!UnderWindow()) InfoCard(bar, id, player);
                 break;
             }
         }
@@ -167,21 +169,30 @@ public sealed partial class Overlay
         }
     }
 
-    // Fenêtre invisible posée sur la barre : elle seule prend la souris.
-    private void ClickInfo(InfoBar c, Vector2 at, Vector2 size)
+    // Fenêtre invisible posée sur les cases à cliquer : elle seule prend la souris.
+    private void ClickInfo(InfoBar c, List<(string Id, Vector2 At, Vector2 Size)> all)
     {
+        var cells = all.Where(s => IsButton(s.Id) || (c.Clicks && InfoMenu(s.Id).Name.Length > 0)).ToList();
+        if (cells.Count == 0) return;
+        var at = cells[0].At;
+        var size = cells[^1].At + cells[^1].Size - at;
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(at, ImGuiCond.Always);
         ImGui.SetNextWindowSize(size, ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
         if (ImGui.Begin($"##jolieinfoclic{c.Key}", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoNav))
-            for (var i = 0; i < c.Slots.Count; i++)
+            for (var i = 0; i < cells.Count; i++)
             {
-                if (InfoMenu(c.Slots[i]).Name.Length == 0) continue;
-                var (from, box) = InfoCell(c, i, at, size);
+                var (id, from, box) = cells[i];
                 ImGui.SetCursorScreenPos(from);
-                if (ImGui.InvisibleButton("##case" + i, Vector2.Max(box, Vector2.One))) OpenInfo(c.Slots[i]);
+                var pressed = ImGui.InvisibleButton("##case" + i, Vector2.Max(box, Vector2.One));
+                if (IsButton(id))
+                {
+                    if (pressed) PressButton(id, false);
+                    else if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) PressButton(id, true);
+                }
+                else if (pressed) OpenInfo(id);
                 if (!ImGui.IsItemHovered()) continue;
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 ImGui.GetWindowDrawList().AddRectFilled(from, from + box, ImGui.GetColorU32(new Vector4(1, 1, 1, ImGui.IsItemActive() ? 0.05f : 0.12f)));
@@ -189,15 +200,6 @@ public sealed partial class Overlay
 
         ImGui.End();
         ImGui.PopStyleVar(2);
-    }
-
-    // Bords arrondis au pixel : les cases se touchent sans trou.
-    private static (Vector2 At, Vector2 Size) InfoCell(InfoBar c, int index, Vector2 at, Vector2 size)
-    {
-        var gap = c.Style == InfoStyle.Pills ? MathF.Round(c.Gap * ImGuiHelpers.GlobalScale) : 0;
-        var wide = MathF.Max(1, (size.X - gap * (c.Slots.Count - 1)) / c.Slots.Count);
-        var from = Snap(index * (wide + gap));
-        return (at with { X = at.X + from }, size with { X = Snap(index * (wide + gap) + wide) - from });
     }
 
     private void DrawInfoBar(InfoBar c, IPlayerCharacter player, Vector2 at, Vector2 size)
@@ -214,9 +216,10 @@ public sealed partial class Overlay
             var draw = ImGui.GetWindowDrawList();
             var pills = c.Style == InfoStyle.Pills;
             if (!pills) PlateFill(c.Texture, at, at + size, 1, c.BackColor);
-            for (var i = 0; i < c.Slots.Count; i++)
+            var cells = InfoCells(c, at, size);
+            for (var i = 0; i < cells.Count; i++)
             {
-                var (from, box) = InfoCell(c, i, at, size);
+                var (id, from, box) = cells[i];
                 if (pills)
                 {
                     PlateFill(c.Texture, from, from + box, 1, c.BackColor);
@@ -226,7 +229,8 @@ public sealed partial class Overlay
                 else if (c.Style == InfoStyle.Cells && i > 0)
                     UprightLine(draw, from.X, at.Y, at.Y + size.Y, c.BorderWidth * scale, ImGui.GetColorU32(c.BorderColor));
 
-                WriteInfo(c, InfoOf(c.Slots[i], player), from, box);
+                if (IsButton(id)) DrawInfoButton(c, id, player, from, box);
+                else WriteInfo(c, InfoOf(id, player), from, box);
             }
 
             if (!pills && c.Border) PlateBorder(at, at + size, c.BorderWidth * scale, c.BorderColor);
@@ -252,7 +256,7 @@ public sealed partial class Overlay
         var first = ImGui.CalcTextSize(before).X;
         var middle = ImGui.CalcTextSize(value);
         var wide = first + middle.X + ImGui.CalcTextSize(after).X;
-        var start = at + new Vector2(Snap((box.X - wide) / 2 + c.Text.X), Snap((box.Y - middle.Y) / 2 + c.Text.Y));
+        var start = at + new Vector2(Snap(c.TextAlign switch { Align.Start => 4 * ImGuiHelpers.GlobalScale, Align.End => box.X - wide - 4 * ImGuiHelpers.GlobalScale, _ => (box.X - wide) / 2 } + c.Text.X), Snap((box.Y - middle.Y) / 2 + c.Text.Y));
         var width = c.Text.Outline ? c.Text.OutlineWidth : 0;
         if (before.Length > 0) Outlined(start, before, c.Text.OutlineColor, width, c.Text.Color);
         Outlined(start with { X = start.X + Snap(first) }, value, c.Text.OutlineColor, width, info.Alert ? c.AlertColor : c.ValueColor ?? Ui.Gold);
@@ -262,7 +266,7 @@ public sealed partial class Overlay
     // Détail au survol : la même fenêtre que les autres infobulles.
     private void InfoCard(InfoBar c, string id, IPlayerCharacter player)
     {
-        var lines = InfoLines(id, player);
+        var lines = IsButton(id) ? ButtonLines(id) : InfoLines(id, player);
         if (c.Clicks && InfoMenu(id) is { Name.Length: > 0 } menu) lines.Add(new("Clic", menu.Name));
         if (lines.Count == 0) return;
         var made = TipSet(false);
@@ -555,9 +559,36 @@ public sealed partial class SettingsWindow
 
     private void DrawInfoSettings(InfoBarsConfig all, InfoBar c)
     {
-        Ui.Split();
-        Ui.Card("Infos", "Choisis ce que montre chaque case, de gauche à droite.");
-        Num("Nombre de cases", c.Slots.Count, 1, 12, v =>
+        Ui.Columns();
+        Ui.Card("Apparence");
+        Pick("Style", new[] { "D'un bloc", "En cases", "En pastilles" }, (int)c.Style, v => c.Style = (InfoStyle)v);
+        // Réglée par l'élément suivi, sinon à la main.
+        // Une barre de boutons prend juste leur largeur.
+        if (!plugin.Display.WidthFollows(Overlay.IdOf(c)) && !Overlay.OnlyButtons(c)) Num("Largeur", c.Width, 60, 4000, v => c.Width = v);
+        Num("Hauteur", c.Height, 10, 80, v => c.Height = v);
+        AlphaRow(c.Alpha, v => c.Alpha = v);
+        One("Fond", c.BackColor, v => c.BackColor = v);
+        Texture(c.Texture, v => c.Texture = v);
+        Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
+        if (c.Style == InfoStyle.Pills)
+        {
+            Num("Écart", c.Gap, 0, 60, v => c.Gap = v);
+            TogTint("Liseré", c.Line, v => c.Line = v, c.LineColor ?? Ui.Gold, v => c.LineColor = v);
+        }
+
+        Ui.EndCard();
+        PositionCard(Overlay.IdOf(c));
+        Ui.SecondColumn();
+        Ui.Card("Quand l'afficher");
+        VisibleRow(c.CombatOnly, c.HideInCombat, (a, b) => (c.CombatOnly, c.HideInCombat) = (a, b));
+        Ui.EndCard();
+        Ui.Card("Textes");
+        TextRow("Texte", null, null, c.Text, c.TextAlign, v => c.TextAlign = v);
+        One("Couleur des valeurs", c.ValueColor ?? Ui.Gold, v => c.ValueColor = v);
+        Tog("Écrire le nom", c.ShowName, v => c.ShowName = v, "« Durabilité », « Sac »... Sinon la valeur seule.");
+        Ui.EndCard();
+        Ui.Card("Infos et boutons", "Choisis ce que montre chaque case, de gauche à droite : une info, ou un bouton de la mini-carte.");
+        Num("Nombre de cases", c.Slots.Count, 1, 16, v =>
         {
             while (c.Slots.Count > v) c.Slots.RemoveAt(c.Slots.Count - 1);
             // Case de plus : la première info pas encore montrée.
@@ -568,15 +599,28 @@ public sealed partial class SettingsWindow
             var at = i;
             ImGui.PushID(at);
             Ui.Row($"Case {at + 1}");
-            Ui.List(Overlay.InfoName(c.Slots[at]), () =>
+            var chosen = Overlay.InfoButtons.FirstOrDefault(b => b.Id == c.Slots[at]);
+            Ui.List(chosen.Id == null ? Overlay.InfoName(c.Slots[at]) : $"Bouton {chosen.Name}{(plugin.Display.ButtonHere(chosen) ? string.Empty : " (absent)")}", () =>
             {
-                foreach (var (id, name) in Overlay.Infos)
+                ImGui.TextColored(Ui.Gold, "Infos");
+                foreach (var (id, name) in Overlay.Infos) Choice(id, name);
+                ImGui.TextColored(Ui.Gold, "Boutons");
+                foreach (var b in Overlay.InfoButtons.Where(b => !b.Mirror && plugin.Display.ButtonHere(b))) Choice(b.Id, b.Name);
+                if (!Overlay.MirrorHere) return;
+                ImGui.TextColored(Ui.Gold, "Jolie-Miroir");
+                foreach (var b in Overlay.InfoButtons.Where(b => b.Mirror)) Choice(b.Id, b.Name);
+
+                void Choice(string id, string name)
+                {
                     if (ImGui.Selectable($"{name}###{id}", id == c.Slots[at])) { c.Slots[at] = id; touched = true; }
+                }
             });
             Ui.EndRow();
             ImGui.PopID();
         }
 
+        if (c.Slots.Any(Overlay.IsButton) || Ui.Collecting)
+            Pick("Affichage des boutons", new[] { "Icône", "Icône et nom", "Nom" }, (int)c.Buttons, v => c.Buttons = (ButtonLook)v, "Le nom s'écrit avec la police des textes de la barre. Au survol, une bulle dit toujours à quoi sert le bouton.");
         if (c.Slots.Contains("gils") || Ui.Collecting)
             Pick("Écriture des gils", new[] { "12 345 678", "12,3 M", "12 M" }, all.GilShort, v => all.GilShort = v, "k : milliers, M : millions, Md : milliards.\nVaut pour toutes les barres d'info. Le montant exact reste visible au survol.");
         Tog("Cliquer pour ouvrir", c.Clicks, v => c.Clicks = v, "Un clic sur une case ouvre sa fenêtre du jeu : inventaire, devises, carte, réparation... Quand le plugin est verrouillé.");
@@ -586,35 +630,6 @@ public sealed partial class SettingsWindow
         One("Couleur", c.AlertColor, v => c.AlertColor = v);
         Num("Durabilité sous", all.LowGear, 0, 100, v => all.LowGear = v, format: "%d %%");
         Num("Places libres sous", all.LowBag, 0, 100, v => all.LowBag = v);
-        Ui.EndCard();
-        LinkCard(Overlay.IdOf(c));
-        Ui.SecondColumn();
-        Ui.Card("Barre", "Déverrouille pour la déplacer à la souris.");
-        Pick("Style", new[] { "D'un bloc", "En cases", "En pastilles" }, (int)c.Style, v => c.Style = (InfoStyle)v);
-        // Réglée par l'élément suivi, sinon à la main.
-        if (!plugin.Display.WidthFollows(Overlay.IdOf(c))) Num("Largeur", c.Width, 60, 4000, v => c.Width = v);
-        Num("Hauteur", c.Height, 10, 80, v => c.Height = v);
-        if (c.Style == InfoStyle.Pills)
-        {
-            Num("Écart", c.Gap, 0, 60, v => c.Gap = v);
-            TogTint("Liseré", c.Line, v => c.Line = v, c.LineColor ?? Ui.Gold, v => c.LineColor = v);
-        }
-
-        Num("Opacité", c.Alpha, 10, 100, v => c.Alpha = v, format: "%d %%");
-        One("Fond", c.BackColor, v => c.BackColor = v);
-        Texture(c.Texture, v => c.Texture = v);
-        Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
-        Tog("Cacher en combat", c.HideInCombat, v => c.HideInCombat = v);
-        Ui.EndCard();
-        Ui.Card("Textes");
-        Tog("Écrire le nom", c.ShowName, v => c.ShowName = v, "« Durabilité », « Sac »... Sinon la valeur seule.");
-        Ui.Row("Police et couleur");
-        Style(c.Text, 0);
-        Ui.EndRow();
-        Num("Taille", c.Text.Points, 8, 80, v => c.Text.Points = v);
-        One("Couleur des valeurs", c.ValueColor ?? Ui.Gold, v => c.ValueColor = v);
-        Num("Décalage X", c.Text.X, -300, 300, v => c.Text.X = v);
-        Num("Décalage Y", -c.Text.Y, -300, 300, v => c.Text.Y = -v);
         Ui.EndCard();
         Ui.Join();
     }

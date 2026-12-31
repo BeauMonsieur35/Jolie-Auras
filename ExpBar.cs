@@ -16,6 +16,8 @@ public sealed class ExpBarConfig
     public int Width { get; set; } = 860;
     public int Height { get; set; } = 10;
     public int Alpha { get; set; } = 100;
+    public bool CombatOnly { get; set; }
+    public bool CalmOnly { get; set; } // seulement hors combat
     // Niveau baissé par un donjon ou un ALÉA : on ne gagne pas la même expérience.
     public bool HideSynced { get; set; } = true;
     public string Texture { get; set; } = string.Empty;
@@ -74,7 +76,7 @@ public sealed partial class Overlay
     private void DrawExpBar(uint job, List<(Vector2 Min, Vector2 Max)> covers)
     {
         var c = Config.ExpBar;
-        if (!c.Enabled) return;
+        if (!c.Enabled || (Config.Locked && Hushed(c.CombatOnly, c.CalmOnly))) return;
         var viewport = ImGui.GetMainViewport();
         var size = ExpSize(c);
         if (c.Position is not { } place)
@@ -128,25 +130,28 @@ public sealed partial class SettingsWindow
     private void DrawExpPage()
     {
         var c = Config.ExpBar;
-        Ui.Split();
-        Ui.Card("Barre", "Déverrouille pour voir un exemple et la déplacer à la souris.\nAu niveau maximum, elle ne s'affiche pas.");
+        Ui.Columns();
+        Ui.Card("Apparence", "Au niveau maximum, la barre ne s'affiche pas.");
         Num("Largeur", c.Width, 50, 3000, v => c.Width = v);
         Num("Hauteur", c.Height, 2, 60, v => c.Height = v);
-        Num("Opacité", c.Alpha, 10, 100, v => c.Alpha = v, format: "%d %%");
+        AlphaRow(c.Alpha, v => c.Alpha = v);
         One("Couleur", c.Color, v => c.Color = v);
         One("Fond", c.BackColor, v => c.BackColor = v);
         TogTint("Bonus de repos", c.ShowRest, v => c.ShowRest = v, c.RestColor, v => c.RestColor = v, "À la suite de l'expérience : ce que le repos en ville te fait gagner en plus.");
         Texture(c.Texture, v => c.Texture = v);
         Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
         Ui.EndCard();
-        Ui.Card("Quand l'afficher");
-        Tog("Cacher si mon niveau est baissé", c.HideSynced, v => c.HideSynced = v, "Dans un donjon ou un ALÉA de plus bas niveau.");
-        Tog("Cacher celle du jeu", c.HideGame, v => c.HideGame = v);
-        Ui.EndCard();
-        LinkCard("experience");
+        PositionCard("experience");
         Ui.SecondColumn();
-        TextCard("Texte 1", c.ShowLeft, v => c.ShowLeft = v, Overlay.ExpTags, c.LeftTag, v => c.LeftTag = v, c.Left, c.LeftAlign, v => c.LeftAlign = v, tagHelp: Overlay.ExpHelp);
-        TextCard("Texte 2", c.ShowRight, v => c.ShowRight = v, Overlay.ExpTags, c.RightTag, v => c.RightTag = v, c.Right, c.RightAlign, v => c.RightAlign = v, tagHelp: Overlay.ExpHelp);
+        Ui.Card("Quand l'afficher");
+        VisibleRow(c.CombatOnly, c.CalmOnly, (a, b) => (c.CombatOnly, c.CalmOnly) = (a, b));
+        Tog("Cacher celle du jeu", c.HideGame, v => c.HideGame = v);
+        Tog("Cacher si mon niveau est baissé", c.HideSynced, v => c.HideSynced = v, "Dans un donjon ou un ALÉA de plus bas niveau.");
+        Ui.EndCard();
+        Ui.Card("Textes");
+        TagText("Texte 1", c.ShowLeft, v => c.ShowLeft = v, Overlay.ExpTags, c.LeftTag, v => c.LeftTag = v, c.Left, c.LeftAlign, v => c.LeftAlign = v, tagHelp: Overlay.ExpHelp);
+        TagText("Texte 2", c.ShowRight, v => c.ShowRight = v, Overlay.ExpTags, c.RightTag, v => c.RightTag = v, c.Right, c.RightAlign, v => c.RightAlign = v, tagHelp: Overlay.ExpHelp);
+        Ui.EndCard();
         Ui.Join();
     }
 }

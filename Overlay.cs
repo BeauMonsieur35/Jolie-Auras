@@ -60,6 +60,7 @@ public sealed partial class Overlay
         meter.Dispose();
         damageNumbers.Dispose();
         selfShape.Dispose();
+        ProcArt.Dispose();
         cooldownBook.Dispose();
         MeterClient.ActionUsed -= OnLastCast;
         StopBoss();
@@ -88,6 +89,9 @@ public sealed partial class Overlay
 
         if (Config.SpellReady is { Enabled: true, ShowText: true }) Warm(Config.SpellReady.Style, ReadyPoints(Config.SpellReady));
         if (Config.LastCast is { Enabled: true, ShowName: true }) Warm(Config.LastCast.Name);
+        if (Config.ProcAuras.Enabled)
+            foreach (var aura in Config.ProcAuras.Items)
+                if (aura is { Enabled: true, ShowTime: true }) Warm(aura.Time);
         foreach (var cast in new TimerBarConfig[] { Config.CastBar, Config.TargetCast })
         {
             if (!cast.Enabled) continue;
@@ -134,9 +138,8 @@ public sealed partial class Overlay
         if (!Config.Locked && Config.ShowGrid) DrawGrid();
 
         PlaceNewGroups();
-        // Cadres du groupe et des alliances : la disposition du nouveau job, avant tout ce qui s'y attache.
-        var layout = CooldownList.Job(player.ClassJob.RowId);
-        if (Config.PartyFrames.FollowJob(layout) | Config.AllianceOne.FollowJob(layout) | Config.AllianceTwo.FollowJob(layout)) plugin.Save();
+        // Cadres : les réglages de mon job ou de mon rôle, avant tout ce qui s'y attache.
+        FollowRoles(CooldownList.Job(player.ClassJob.RowId));
         PlaceLinks();
         var target = Plugin.Targets.Target as IBattleChara;
         var slots = new Dictionary<Guid, List<Slot>>();
@@ -145,7 +148,7 @@ public sealed partial class Overlay
         foreach (var group in plugin.Placed)
         {
             if (!group.Enabled || (group.JobId != 0 && group.JobId != player.ClassJob.RowId)) continue;
-            if (Config.Locked && group.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat]) continue;
+            if (Config.Locked && Hushed(group.CombatOnly, group.CalmOnly)) continue;
             if (Config.Locked && plugin.IsPotion(group) && !plugin.Data.HasPotion(player)) continue;
 
             var list = new List<Slot>();
@@ -187,7 +190,7 @@ public sealed partial class Overlay
         var covers = Config.Locked && Config.AvoidWindows ? GameWindows() : new List<(Vector2 Min, Vector2 Max)>();
         var origin = ImGui.GetMainViewport().Pos;
         // En premier : le cercle et le contour du personnage passent derrière tout le reste.
-        if (Config.SelfGlow is { Enabled: true } glow && !Away("Surbrillance joueur") && (!glow.CombatOnly || Plugin.Condition[ConditionFlag.InCombat]))
+        if (Config.SelfGlow is { Enabled: true } glow && !Away("Surbrillance joueur") && !Hushed(glow.CombatOnly, glow.CalmOnly))
         {
             // Même pendant la mise en place, jamais par-dessus une fenêtre du jeu.
             var windows = covers;
@@ -200,6 +203,8 @@ public sealed partial class Overlay
             selfShape.Draw(player, glow, windows);
         }
 
+        // Derrière les icônes et les barres.
+        DrawProcAuras(player, covers, Away(ProcAurasName));
         foreach (var group in shown)
         {
             if (Away(plugin.IsPotion(group) ? "Potion de combat" : "Icônes")) continue;
@@ -207,7 +212,7 @@ public sealed partial class Overlay
             var min = origin + pos;
             var max = min + size;
             if (covers.Any(c => min.X < c.Max.X && max.X > c.Min.X && min.Y < c.Max.Y && max.Y > c.Min.Y)) continue;
-            DrawGroup(group, slots[group.Key]);
+            Faded(group.Alpha, textLayer, () => DrawGroup(group, slots[group.Key]));
         }
 
         if (!Away("Jauges de job"))
@@ -230,6 +235,7 @@ public sealed partial class Overlay
         if (!Away("Barres d'info")) DrawInfoBars(player, covers);
         if (!Away("Buffs et débuffs")) DrawAuras(player, target, covers);
         DrawMessagePlaces();
+        DrawAnchor();
 
         damageNumbers.Draw(covers);
         meter.Draw(covers, Away("Journal"));
@@ -418,7 +424,7 @@ public sealed partial class Overlay
         return rows;
     }
 
-    // Au milieu de l'écran en largeur, un peu sous le personnage. Les groupes suivants : au milieu en hauteur aussi, l'un sous l'autre s'il y en a plusieurs.
+    // Au milieu de l'écran en largeur, un peu sous le personnage, puis comme le point de fixation s'il a été déplacé. Les groupes suivants : au milieu en hauteur aussi, l'un sous l'autre s'il y en a plusieurs.
     private void PlaceNewGroups()
     {
         var screen = ImGui.GetMainViewport().Size;
@@ -434,7 +440,7 @@ public sealed partial class Overlay
                 taken[group.JobId] = y + size.Y + 8 * ImGuiHelpers.GlobalScale;
             }
 
-            group.Position = new Vector2(Snap((screen.X - size.X) / 2), Snap(y));
+            group.Position = new Vector2(Snap((screen.X - size.X) / 2), Snap(y)) + (plugin.Profile.Anchor?.Moved ?? Vector2.Zero);
         }
     }
 
@@ -1231,7 +1237,7 @@ public sealed partial class Overlay
         var missing = new List<uint>();
         var unlocked = !Config.Locked;
         // Toujours montrés déverrouillé, pour les déplacer.
-        if (!unlocked && !Config.RemindersInCombat && Plugin.Condition[ConditionFlag.InCombat]) return;
+        if (!unlocked && Hushed(Config.RemindersFightOnly, !Config.RemindersInCombat)) return;
         if (Config.RoleReminder && player.ClassJob.RowId is 19 or 1 or 21 or 3 or 32 or 37)
         {
             // Posture : Iron Will (Paladin), Defiance (Guerrier), Grit (Chevalier noir), Royal Guard (Pistosabreur).
@@ -1279,6 +1285,7 @@ public sealed partial class Overlay
         // Joué : comme les icônes, le rappel s'efface sous une fenêtre du jeu (cinématique, dialogue et changement de zone sont déjà gérés plus haut).
         if (!unlocked && covers.Any(c => topLeft.X < c.Max.X && topLeft.X + total.X > c.Min.X && topLeft.Y < c.Max.Y && topLeft.Y + total.Y > c.Min.Y)) return;
 
+        ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(Config.RemindersAlpha, 10, 100) / 100f);
         for (var i = 0; i < missing.Count; i++)
         {
             var at = topLeft + new Vector2(i * (size.X + gap), 0);
@@ -1287,12 +1294,13 @@ public sealed partial class Overlay
                 : plugin.Data.IconOf(new Entry { Kind = Kind.Buff, Id = missing[i] });
             var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty();
             // Couleurs pleines, jamais assombries.
-            draw.AddImage(texture.Handle, at, at + size, new Vector2(0.12f, 0.21f), new Vector2(0.88f, 0.79f), 0xFFFFFFFF);
+            draw.AddImage(texture.Handle, at, at + size, new Vector2(0.12f, 0.21f), new Vector2(0.88f, 0.79f), ImGui.GetColorU32(Vector4.One));
             DrawPart(at, size, 0, 0, null, draw);
             var step = (int)(ImGui.GetTime() * Config.HighlightSpeed) % 8;
             DrawPart(at, size, 2 + step % 3, step / 3, null, draw);
         }
 
+        ImGui.PopStyleVar();
 
         if (!unlocked)
         {

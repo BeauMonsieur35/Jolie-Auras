@@ -15,12 +15,15 @@ public sealed partial class SettingsWindow
     private const string PlatePage = "Nameplates";
     private readonly IFontHandle sectionFont = MakeFont(Ui.SectionSize, true);
 
+    // Nom montré dans le menu et le bandeau : cette page range aussi les noms.
+    private static string TitleOf(string page) => page == PlatePage ? "Nameplates et noms" : page;
+
     // Une phrase sous le titre de chaque page.
     private static string About(string page) => page switch
     {
         ScenePage or BarPage => "Tes recharges, tes effets et les jauges de ton job",
         TimerPage => "Tes sorts, ceux de ta cible et le temps entre deux actions",
-        "Sort prêt" => "Prévient quand un sort est de nouveau disponible",
+        ReadyPage => "Ce qui revient, et ce que tu viens de lancer",
         "Potion de combat" => "La meilleure potion de tes sacs, à portée de clic",
         AllFramesPage => "Ce qui est commun à tous les cadres",
         "Joueur" => "Ta vie et ta mana",
@@ -40,9 +43,11 @@ public sealed partial class SettingsWindow
         "Textes flottants" => "Les chiffres au-dessus de tes cibles",
         "Rappels" => "Ce que tu as oublié avant le combat",
         "Chronologie des boss" => "Les prochaines capacités du boss",
+        ShamePage => "Un son quand une attaque évitable te touche",
+        FatePage => "Le temps, l'avancement et le bonus de chaque ALÉA",
         "Barre de boss" => "Une grande barre de vie pour les boss",
         "Barres d'info" => "Heure, gils, sacs, durabilité...",
-        ComfortPage => "Curseur, surbrillance de ton personnage, quêtes et ALÉA",
+        ComfortPage => "Curseur, surbrillance de ton personnage et quêtes",
         "Messages du jeu" => "La place des annonces, et les textes rouges",
         "Masquer l'interface" => "Cacher les barres et les noms du jeu",
         "Frost UI" => "L'interface grise de Sevii",
@@ -189,7 +194,7 @@ public sealed partial class SettingsWindow
 
         var finding = settingSearch.Trim().Length > 0;
         var info = Pages[page];
-        var title = finding ? "Recherche" : info.Within.Length > 0 ? info.Within : info.Name;
+        var title = finding ? "Recherche" : TitleOf(info.Within.Length > 0 ? info.Within : info.Name);
         var x = at.X + MathF.Round(24 * scale);
         float low;
         using (Fonts.Push(titleFont, TitleSize * scale))
@@ -281,31 +286,57 @@ public sealed partial class SettingsWindow
 
     private bool OnGeneral => Pages[page].Name == GeneralPage || Pages[page].Within == GeneralPage;
 
-    // « Général » : ses onglets, puis dessous les pages qu'il range.
-    private void DrawGeneralTabs(float left, float top)
+    // « Général » : trois familles. Les deux premières se partagent ses onglets, la dernière montre les pages qu'il range.
+    private static readonly string[] GeneralFamilies = { "Apparence", "Placement", "Jeu" };
+    private const int PlacementTab = 4; // premier onglet de « Placement »
+    private readonly int[] familyTabs = { 0, PlacementTab }; // onglet ouvert la dernière fois dans les deux premières
+    private string gamePage = ComfortPage; // et la page, dans « Jeu »
+
+    // Rend la hauteur prise.
+    private float DrawGeneralTabs(float left, float top)
     {
         var scale = ImGuiHelpers.GlobalScale;
+        var start = left + MathF.Round(24 * scale);
         var general = Array.FindIndex(Pages, p => p.Name == GeneralPage);
-        var inside = Pages.Where(p => p.Within == GeneralPage).ToArray();
-        var at = page == general ? TabOf(Pages[general]) : -1;
-        var inner = Array.IndexOf(inside, Pages[page]);
+        var tab = TabOf(Pages[general]);
+        var family = page != general ? 2 : tab >= PlacementTab ? 1 : 0;
+        if (family == 2) gamePage = Pages[page].Name;
+        else familyTabs[family] = tab;
 
-        ImGui.SetCursorPos(new Vector2(left + MathF.Round(24 * scale), top));
-        Ui.Row("##onglets");
+        var at = new Vector2(start, top + MathF.Round(4 * scale));
+        var chosen = -1;
+        for (var i = 0; i < GeneralFamilies.Length; i++)
+        {
+            ImGui.SetCursorPos(at);
+            if (Ui.Chip(GeneralFamilies[i], null, i == family)) chosen = i;
+            at.X += Ui.ChipWidth(GeneralFamilies[i], false) + MathF.Round(6 * scale);
+        }
+
+        var high = Ui.ChipHeight + MathF.Round(12 * scale);
+        var first = family == 1 ? PlacementTab : 0;
+        var names = family switch { 0 => GeneralTabs[..PlacementTab], 1 => GeneralTabs[PlacementTab..], _ => Pages.Where(p => p.Within == GeneralPage).Select(p => p.Name).ToArray() };
+        var open = family == 2 ? Array.IndexOf(names, Pages[page].Name) : tab - first;
+        ImGui.SetCursorPos(new Vector2(start, top + high));
+        Ui.Row("##onglets" + family);
         Ui.FromLeft = true;
-        var first = Ui.PageTabs(GeneralTabs, ref at);
+        var changed = Ui.PageTabs(names, ref open);
         Ui.FromLeft = false;
         ImGui.PopID();
 
-        ImGui.SetCursorPos(new Vector2(left + MathF.Round(24 * scale), top + ImGui.GetFrameHeight() + MathF.Round(12 * scale)));
-        Ui.Row("##pages");
-        Ui.FromLeft = true;
-        var second = Ui.PageTabs(inside.Select(p => p.Name).ToArray(), ref inner);
-        Ui.FromLeft = false;
-        ImGui.PopID();
+        if (chosen >= 0 && chosen != family)
+        {
+            page = chosen == 2 ? Array.FindIndex(Pages, p => p.Name == gamePage) : general;
+            if (chosen < 2) pageTabs[GeneralPage] = familyTabs[chosen];
+            scrollTop = true;
+        }
+        else if (changed)
+        {
+            if (family == 2) page = Array.FindIndex(Pages, p => p.Name == names[open]);
+            else pageTabs[GeneralPage] = first + open;
+            scrollTop = true;
+        }
 
-        if (first) (page, pageTabs[GeneralPage], scrollTop) = (general, at, true);
-        else if (second) (page, scrollTop) = (Array.IndexOf(Pages, inside[inner]), true);
+        return high + ImGui.GetFrameHeight() + MathF.Round(12 * scale);
     }
 
     private bool OnPlates => Pages[page].Name == PlatePage || Pages[page].Within == PlatePage;
@@ -324,6 +355,59 @@ public sealed partial class SettingsWindow
         ImGui.PopID();
         DrawPageTabs(left, top + ImGui.GetFrameHeight() + MathF.Round(12 * scale));
         if (other) (page, innerPages[PlatePage], scrollTop) = (Array.IndexOf(Pages, plates[at]), Array.IndexOf(Pages, plates[at]), true);
+    }
+
+    private bool OnFrames => Pages[page].Name == AllFramesPage || Pages[page].Within == AllFramesPage;
+
+    // Les pastilles des cadres, par famille. Le premier de chaque famille est précédé d'un trait.
+    private static readonly string[][] FrameFamilies =
+    {
+        new[] { AllFramesPage }, new[] { "Joueur", "Cible", "Cible de la cible", "Focalisation" }, new[] { "Groupe", "Alliance 1", "Alliance 2" },
+    };
+
+    // Une ligne de pastilles, ou deux si la fenêtre est étroite (groupe et alliances dessous), puis les onglets du cadre ouvert. Rend la hauteur prise.
+    private float DrawFrameTabs(float left, float top)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var start = left + MathF.Round(24 * scale);
+        var gap = MathF.Round(6 * scale);
+        var between = MathF.Round(21 * scale); // entre deux familles, avec le trait au milieu
+        var line = Ui.ChipHeight + MathF.Round(8 * scale);
+        static string Label(string name) => name == AllFramesPage ? "Communs" : name;
+        float Wide(string[] family) => family.Sum(n => Ui.ChipWidth(Label(n), n != AllFramesPage)) + gap * (family.Length - 1);
+        var fits = FrameFamilies.Sum(Wide) + between * (FrameFamilies.Length - 1) <= ImGui.GetWindowSize().X - start - MathF.Round(24 * scale);
+        var at = new Vector2(start, top + MathF.Round(4 * scale));
+        var chosen = -1;
+        for (var f = 0; f < FrameFamilies.Length; f++)
+        {
+            if (f == FrameFamilies.Length - 1 && !fits) at = new Vector2(start, at.Y + line);
+            else if (f > 0)
+            {
+                var x = ImGui.GetWindowPos().X + at.X - gap + MathF.Round(between / 2);
+                var y = ImGui.GetWindowPos().Y + at.Y;
+                ImGui.GetWindowDrawList().AddLine(new Vector2(x, y + Ui.ChipHeight * 0.2f), new Vector2(x, y + Ui.ChipHeight * 0.8f), ImGui.GetColorU32(Ui.Night(0.27f)), MathF.Max(1, scale));
+                at.X += between - gap;
+            }
+
+            foreach (var name in FrameFamilies[f])
+            {
+                var index = Array.FindIndex(Pages, p => p.Name == name);
+                ImGui.SetCursorPos(at);
+                if (Ui.Chip(Label(name), Pages[index].On?.Invoke(), index == page)) chosen = index;
+                at.X += Ui.ChipWidth(Label(name), name != AllFramesPage) + gap;
+            }
+        }
+
+        var high = at.Y + line - top;
+        // Avant de changer de page : ces onglets sont ceux de la page encore ouverte.
+        if (Pages[page].Tabs.Length > 1)
+        {
+            DrawPageTabs(left, top + high);
+            high += ImGui.GetFrameHeight() + MathF.Round(12 * scale);
+        }
+
+        if (chosen >= 0 && chosen != page) (page, innerPages[AllFramesPage], scrollTop) = (chosen, chosen, true);
+        return high;
     }
 
     // --- Bas de la fenêtre.
@@ -364,7 +448,7 @@ public sealed partial class SettingsWindow
         var open = ImGui.BeginPopup("defaut");
         ImGui.PopStyleColor();
         if (!open) return;
-        var tab = info.Name is TimerPage or "Chronologie des boss" ? $", onglet {info.Tabs[TabOf(info)]}" : string.Empty;
+        var tab = info.Name is TimerPage or ReadyPage ? $", onglet {info.Tabs[TabOf(info)]}" : string.Empty;
         ImGui.TextUnformatted($"Remettre la page « {info.Name}{tab} » comme au départ ?");
         ImGui.PushStyleColor(ImGuiCol.Text, Ui.Muted);
         ImGui.TextUnformatted(info.Tabs.Length > 1 && tab.Length == 0 ? "Tous ses onglets sont remis. Sa place à l'écran est gardée." : "Sa place à l'écran est gardée.");

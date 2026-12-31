@@ -11,6 +11,7 @@
     <EmbeddedResource Include="images\mog.png" />
     <EmbeddedResource Include="images\de.png" />
     <EmbeddedResource Include="images\mog_grand.png" />
+    <EmbeddedResource Include="images\miroir_*.png" />
     <EmbeddedResource Include="Polices\*.ttf" />
     <Reference Include="TerraFX.Interop.Windows"><HintPath>$(DalamudLibPath)TerraFX.Interop.Windows.dll</HintPath><Private>false</Private></Reference>
     <None Include="Polices\*.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -21,5 +22,6 @@
     <EmbeddedResource Include="TexturesCartes\mecaniques.png" />
     <EmbeddedResource Include="TexturesCartes\morts.png" />
     <EmbeddedResource Include="TexturesCartes\art_dos.png" />
+    <EmbeddedResource Include="TexturesAuras\*.png" />
   </ItemGroup>
 </Project>

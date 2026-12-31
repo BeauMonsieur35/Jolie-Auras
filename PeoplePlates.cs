@@ -382,7 +382,7 @@ public sealed partial class SettingsWindow
         Ui.Split();
         if (tab == 0)
         {
-            Ui.Card("Qui", "Toujours, ou seulement quand c'est ta cible.\nCelle du jeu : Jolie-Auras n'y touche pas.\nLes ennemis se règlent dans « Interface », page Nameplates.");
+            Ui.Card("Qui", "Toujours, ou seulement quand c'est ta cible.\nCelle du jeu : Jolie-Auras n'y touche pas.\nLes ennemis se règlent à côté, dans « Nameplates ».");
             void Who(string label, PersonLook look, string help = "")
             {
                 Ui.Row(label, help);
@@ -413,11 +413,11 @@ public sealed partial class SettingsWindow
             Ui.Card("Textes");
             // Choisir une couleur dans le style suffit : le texte ne suit plus l'onglet « Qui ».
             var (nameInk, titleInk) = (c.Name.Color, c.Title.Color);
-            TextRow("Nom", c.ShowName, v => c.ShowName = v, c.Name, 300, 300);
+            TextRow("Nom", c.ShowName, v => c.ShowName = v, c.Name);
             if (c.Name.Color != nameInk) c.NameByKind = false;
             Tog("Nom à la couleur de « Qui »", c.NameByKind, v => c.NameByKind = v, "Désactivé : la couleur choisie dans son style.");
             Pick("Affichage du nom", TextTags.Names.Select(n => n.Label).ToArray(), Math.Max(0, Array.FindIndex(TextTags.Names, n => n.Tag == c.NameTag)), v => c.NameTag = TextTags.Names[v].Tag);
-            TextRow("Titre", c.ShowTitle, v => c.ShowTitle = v, c.Title, 300, 300);
+            TextRow("Titre", c.ShowTitle, v => c.ShowTitle = v, c.Title);
             if (c.Title.Color != titleInk) c.TitleByKind = false;
             Tog("Titre à la couleur de « Qui »", c.TitleByKind, v => c.TitleByKind = v, "Désactivé : la couleur choisie dans son style.");
             Ui.EndCard();

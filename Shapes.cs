@@ -223,6 +223,7 @@ public sealed record BarPlace
     public bool ShowName { get; set; }
     public bool ShowTime { get; set; }
     public int TextSize { get; set; }
+    public int? TimeSize { get; set; }
     public int NameAlign { get; set; }
     public int NameX { get; set; }
     public int NameY { get; set; }
@@ -233,12 +234,12 @@ public sealed record BarPlace
     public static BarPlace Of(TrackerBar b) => new()
     {
         Position = b.Position, Scale = b.Scale, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset,
-        ShowName = b.ShowName, ShowTime = b.ShowTime, TextSize = b.TextSize, NameAlign = b.NameAlign, NameX = b.NameX, NameY = b.NameY, TimeAlign = b.TimeAlign, TimeX = b.TimeX, TimeY = b.TimeY,
+        ShowName = b.ShowName, ShowTime = b.ShowTime, TextSize = b.TextSize, TimeSize = b.TimeSize, NameAlign = b.NameAlign, NameX = b.NameX, NameY = b.NameY, TimeAlign = b.TimeAlign, TimeX = b.TimeX, TimeY = b.TimeY,
     };
 
     public void Apply(TrackerBar b)
     {
         (b.Position, b.Scale, b.FollowGroup, b.FollowAbove, b.FollowGap, b.FollowBar, b.BarSide, b.FollowOffset) = (Position, Scale, FollowGroup, FollowAbove, FollowGap, FollowBar, BarSide, FollowOffset);
-        (b.ShowName, b.ShowTime, b.TextSize, b.NameAlign, b.NameX, b.NameY, b.TimeAlign, b.TimeX, b.TimeY) = (ShowName, ShowTime, TextSize, NameAlign, NameX, NameY, TimeAlign, TimeX, TimeY);
+        (b.ShowName, b.ShowTime, b.TextSize, b.TimeSize, b.NameAlign, b.NameX, b.NameY, b.TimeAlign, b.TimeX, b.TimeY) = (ShowName, ShowTime, TextSize, TimeSize, NameAlign, NameX, NameY, TimeAlign, TimeX, TimeY);
     }
 }

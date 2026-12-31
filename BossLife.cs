@@ -400,10 +400,10 @@ public sealed partial class SettingsWindow
     private void DrawBossLifePage(int tab)
     {
         var c = Config.BossLife;
-        Ui.Split();
+        Ui.Columns();
         if (tab == 0)
         {
-            Ui.Card("Barre", "S'affiche seulement en combat contre un boss : donjon, défi, raid ou combat de quête.\nDéverrouille pour voir un exemple et la déplacer à la souris.");
+            Ui.Card("Apparence", "S'affiche seulement en combat contre un boss : donjon, défi, raid ou combat de quête.\nDéverrouille pour voir un exemple et la déplacer à la souris.");
             Seg("Style", new[] { "Classique", "Couronne", "Fil d'or" }, (int)c.Style, v => c.Wear((BossStyle)v), "Couronne : cadre doré, une couronne au milieu.\nFil d'or : une barre très fine entre deux filets.\nL'incantation est assortie, et tes couleurs restent les mêmes. Si tu n'as pas changé les tailles, elles s'adaptent au style.");
             Num("Largeur", c.Width, 100, 3000, v => c.Width = v);
             Num("Hauteur", c.Height, 4, 80, v => c.Height = v);
@@ -414,7 +414,7 @@ public sealed partial class SettingsWindow
             Texture(c.Texture, v => c.Texture = v);
             Tog("Relief", c.Relief, v => c.Relief = v, "Plus clair en haut, plus sombre en bas. Seulement avec la texture « Unie ».");
             Ui.EndCard();
-            LinkCard("barreboss");
+            PositionCard("barreboss");
             Ui.SecondColumn();
             Ui.Card("Nameplate");
             Tog("Cacher celle du boss", c.HidePlate, v => c.HidePlate = v, "Tant que sa barre est affichée. Celles des renforts restent.");
@@ -432,10 +432,11 @@ public sealed partial class SettingsWindow
         }
         else if (tab == 1)
         {
-            TextCard("Nom", c.ShowName, v => c.ShowName = v, TextTags.Names, c.NameTag, v => c.NameTag = v, c.Name, c.NameAlign, v => c.NameAlign = v, tagHelp: Overlay.BossTagHelp);
-            Ui.SecondColumn();
-            TextCard("Texte 1", c.ShowLeft, v => c.ShowLeft = v, Overlay.BossTags, c.LeftTag, v => c.LeftTag = v, c.Left, c.LeftAlign, v => c.LeftAlign = v, tagHelp: Overlay.BossTagHelp);
-            TextCard("Texte 2", c.ShowRight, v => c.ShowRight = v, Overlay.BossTags, c.RightTag, v => c.RightTag = v, c.Right, c.RightAlign, v => c.RightAlign = v, tagHelp: Overlay.BossTagHelp);
+            Ui.Card("Textes");
+            TagText("Nom", c.ShowName, v => c.ShowName = v, TextTags.Names, c.NameTag, v => c.NameTag = v, c.Name, c.NameAlign, v => c.NameAlign = v, tagHelp: Overlay.BossTagHelp);
+            TagText("Texte 1", c.ShowLeft, v => c.ShowLeft = v, Overlay.BossTags, c.LeftTag, v => c.LeftTag = v, c.Left, c.LeftAlign, v => c.LeftAlign = v, tagHelp: Overlay.BossTagHelp);
+            TagText("Texte 2", c.ShowRight, v => c.ShowRight = v, Overlay.BossTags, c.RightTag, v => c.RightTag = v, c.Right, c.RightAlign, v => c.RightAlign = v, tagHelp: Overlay.BossTagHelp);
+            Ui.EndCard();
         }
         else if (tab == 3)
         {
@@ -452,8 +453,10 @@ public sealed partial class SettingsWindow
 
             Ui.EndCard();
             Ui.SecondColumn();
-            TextCard("Nom de la puissance", c.ShowPowerName, v => c.ShowPowerName = v, Overlay.GaugeNames, c.PowerNameTag, v => c.PowerNameTag = v, c.PowerName, c.PowerNameAlign, v => c.PowerNameAlign = v, tagHelp: Overlay.GaugeHelp);
-            TextCard("Valeur", c.ShowPowerValue, v => c.ShowPowerValue = v, Overlay.GaugeValues, c.PowerValueTag, v => c.PowerValueTag = v, c.PowerValue, c.PowerValueAlign, v => c.PowerValueAlign = v, tagHelp: Overlay.GaugeHelp);
+            Ui.Card("Textes");
+            TagText("Nom de la puissance", c.ShowPowerName, v => c.ShowPowerName = v, Overlay.GaugeNames, c.PowerNameTag, v => c.PowerNameTag = v, c.PowerName, c.PowerNameAlign, v => c.PowerNameAlign = v, tagHelp: Overlay.GaugeHelp);
+            TagText("Valeur", c.ShowPowerValue, v => c.ShowPowerValue = v, Overlay.GaugeValues, c.PowerValueTag, v => c.PowerValueTag = v, c.PowerValue, c.PowerValueAlign, v => c.PowerValueAlign = v, tagHelp: Overlay.GaugeHelp);
+            Ui.EndCard();
         }
         else
         {
@@ -470,8 +473,10 @@ public sealed partial class SettingsWindow
 
             Ui.EndCard();
             Ui.SecondColumn();
-            TextCard("Nom du sort", c.ShowCastName, v => c.ShowCastName = v, TextTags.Casts, c.CastNameTag, v => c.CastNameTag = v, c.CastName, c.CastNameAlign, v => c.CastNameAlign = v);
-            TextCard("Temps", c.ShowCastTime, v => c.ShowCastTime = v, TextTags.Casts, c.CastTimeTag, v => c.CastTimeTag = v, c.CastTime, c.CastTimeAlign, v => c.CastTimeAlign = v);
+            Ui.Card("Textes");
+            TagText("Nom du sort", c.ShowCastName, v => c.ShowCastName = v, TextTags.Casts, c.CastNameTag, v => c.CastNameTag = v, c.CastName, c.CastNameAlign, v => c.CastNameAlign = v);
+            TagText("Temps", c.ShowCastTime, v => c.ShowCastTime = v, TextTags.Casts, c.CastTimeTag, v => c.CastTimeTag = v, c.CastTime, c.CastTimeAlign, v => c.CastTimeAlign = v);
+            Ui.EndCard();
         }
 
         Ui.Join();

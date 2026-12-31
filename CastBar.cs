@@ -32,6 +32,7 @@ public abstract class TimerBarConfig
     public int Height { get; set; } = 24;
     public int Alpha { get; set; } = 100;
     public bool CombatOnly { get; set; }
+    public bool CalmOnly { get; set; } // seulement hors combat
     // Barre d'incantation du jeu : cachée quand la nôtre la remplace.
     public bool HideGame { get; set; } = true;
 
@@ -186,7 +187,7 @@ public sealed partial class Overlay
 
         if (Config.Locked)
         {
-            if (now == null || (config.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat])) return;
+            if (now == null || (Hushed(config.CombatOnly, config.CalmOnly))) return;
         }
         // Déverrouillé : une incantation d'exemple tourne en boucle, pour placer et régler la barre.
         else now ??= new Cast(1, CastSample(player.ClassJob.RowId), player.GameObjectId, (float)(ImGui.GetTime() % 2.5), 2.5f);
@@ -227,7 +228,7 @@ public sealed partial class Overlay
 
         if (Config.Locked)
         {
-            if (now == null || (config.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat])) return;
+            if (now == null || (Hushed(config.CombatOnly, config.CalmOnly))) return;
         }
         else now ??= new Cast(1, CastSample(player.ClassJob.RowId), 0, (float)(ImGui.GetTime() % 2.5), 2.5f);
 
@@ -275,7 +276,7 @@ public sealed partial class Overlay
         gcdBefore = now;
         if (Config.Locked)
         {
-            if (config.CombatOnly && !Plugin.Condition[ConditionFlag.InCombat]) return;
+            if (Hushed(config.CombatOnly, config.CalmOnly)) return;
             // Tout début du GCD : on attend de savoir si le sort s'incante, sinon la barre clignoterait.
             if (config.HideCasting && (gcdOfCast || (!ready && now < 0.15f))) return;
             if (ready && !config.ShowReady) return;
