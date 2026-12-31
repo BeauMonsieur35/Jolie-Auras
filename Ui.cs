@@ -31,10 +31,10 @@ internal static partial class Ui
         return Vector4.Min(color + new Vector4(more, more, more, 0), Vector4.One);
     }
 
-    public static readonly Vector4 StripDefault = new(0xB7 / 255f, 0x9C / 255f, 0xED / 255f, 1f); // lavande
+    public static readonly Vector4 StripDefault = new(0.37f, 0.88f, 0.54f, 1f); // le vert de la fleur
 
     // Fond des fenêtres, pris dans les réglages avant chaque image. Le gris de Frost UI.
-    public static readonly Vector4 BackDefault = new(0.129f, 0.129f, 0.129f, 0.98f);
+    public static readonly Vector4 BackDefault = new(0.022f, 0.025f, 0.047f, 0.98f); // bleu nuit
     public static Vector4 BackColor { get; set; } = BackDefault;
 
     // Le fond (0.065), puis des tons de plus en plus clairs de la même teinte : cartes, champs et boutons.
