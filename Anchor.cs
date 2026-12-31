@@ -113,10 +113,11 @@ public sealed partial class Overlay
             if (!group.AutoPlace && !IsLinked(group)) group.Position += way;
     }
 
-    // Déverrouillé : un carré avec une croix, devant les icônes, et son étiquette. Le carré tire la cordelette, l'étiquette déplace le point.
+    // Déverrouillé : un carré avec une croix, devant les icônes, et son étiquette. Les deux se tirent pour déplacer le point ;
+    // le clic droit sort la corde (Cord.cs).
     private void DrawAnchor()
     {
-        if (Config.Locked || plugin.Profile.Anchor is not { } anchor) return;
+        if (Config.Locked || plugin.Profile.Anchor is not { } anchor) { cordOut = false; return; }
         const string label = "Point de fixation";
         var scale = ImGuiHelpers.GlobalScale;
         var size = new Vector2(Snap(38 * scale));
@@ -127,14 +128,20 @@ public sealed partial class Overlay
         var tag = new Vector2(Snap(words.X), Snap(words.Y)) + pad * 2;
         // De l'étiquette au point.
         var offset = new Vector2(-Snap(tag.X / 2), -Snap(size.X / 2) - tag.Y - Snap(4 * scale));
-        DragModule(JobIcons, middle + offset, tag, anchor.Point + offset, ref anchorDrag, p => MoveAnchor(p - offset));
+        // Une seule prise : l'étiquette et le carré dessous.
+        var grip = new Vector2(MathF.Max(tag.X, size.X), -offset.Y + size.Y - Snap(size.X / 2));
+        DragModule(JobIcons, middle + offset, grip, anchor.Point + offset, ref anchorDrag, p => MoveAnchor(p - offset), () => cordOut = cordNew = true,
+            "Clic gauche : déplacer le point, avec tout ce qui y est lié\nClic droit : sortir la corde pour lier un élément");
+        var ropes = Ropes(middle, scale);
 
         // Dessiné dans la fenêtre qui se tire : elle passe devant les icônes, mais derrière les réglages.
         if (ImGui.Begin($"##jolie{JobIcons}drag"))
         {
+            AboveFrames("drag"u8); // jamais sous un autre élément à déplacer
             var draw = ImGui.GetWindowDrawList();
             var screen = ImGui.GetMainViewport();
             draw.PushClipRect(screen.Pos, screen.Pos + screen.Size, false);
+            ShowTied(draw, ropes, anchorDrag != null || cordOut || ImGui.IsWindowHovered(), scale);
             var back = ImGui.GetColorU32(new Vector4(0.04f, 0.04f, 0.08f, 0.88f));
             var ink = ImGui.GetColorU32(Ui.Gold);
             // Halo qui respire : on le trouve d'un coup d'œil.
@@ -158,6 +165,8 @@ public sealed partial class Overlay
         }
 
         ImGui.End();
-        AnchorCord(at, size);
+        if (cordOut) PullCord(middle, scale);
+        else if (anchorDrag == null) CutCord(ropes, at, size, scale);
+        TiedFlash(middle, scale);
     }
 }

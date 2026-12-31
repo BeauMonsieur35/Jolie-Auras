@@ -120,7 +120,7 @@ public sealed partial class SettingsWindow
         var link = Config.Links?.GetValueOrDefault(id);
         var pieces = plugin.Display.Pieces();
         var name = link == null ? "Rien" : pieces.FirstOrDefault(p => p.Id == link.To).Name ?? "Élément absent";
-        Ui.Row("Attacher à", "Suit cet élément quand il bouge, s'agrandit ou se réduit, avec un écart constant.\n« Point de fixation » : le carré avec une croix, visible quand c'est déverrouillé. Tu peux aussi tirer sa cordelette jusqu'à cet élément.\nLe déplacer déplace tout ce qui y est attaché, icônes comprises.");
+        Ui.Row("Attacher à", "Suit cet élément quand il bouge, s'agrandit ou se réduit, avec un écart constant.\n« Point de fixation » : le carré avec une croix, visible quand c'est déverrouillé. Tu peux aussi faire un clic droit dessus, puis cliquer sur cet élément.\nLe déplacer déplace tout ce qui y est attaché, icônes comprises.");
         Ui.List(name, () =>
         {
             if (ImGui.Selectable("Rien", link == null)) { plugin.Display.Attach(id, null); touched = true; }
@@ -150,7 +150,7 @@ public sealed partial class SettingsWindow
     // Le point de fixation lui-même, depuis le centre de l'écran.
     private void AnchorCard()
     {
-        Ui.Card("Point de fixation", "Le carré avec une croix, visible quand c'est déverrouillé. Tout ce qui y est attaché bouge avec lui, avec les icônes de tous les jobs.\nTire le carré vers un élément pour le lier, ou le détacher s'il l'est déjà. Tire l'étiquette pour déplacer le point.\nX et Y : depuis le centre de l'écran.");
+        Ui.Card("Point de fixation", "Le carré avec une croix, visible quand c'est déverrouillé. Tout ce qui y est attaché bouge avec lui, avec les icônes de tous les jobs.\nClic gauche : le déplacer. Clic droit : sortir la corde, puis cliquer sur l'élément à lier. Clic droit sur une corde : retirer ce lien.\nX et Y : depuis le centre de l'écran.");
         if (plugin.Display.AnchorPlace is { } point)
         {
             var middle = ImGui.GetMainViewport().Size / 2;

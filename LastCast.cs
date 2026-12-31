@@ -120,13 +120,13 @@ public sealed partial class Overlay
     }
 
     // Déverrouillé, sur ce qui vient d'être dessiné : le clic droit ouvre ses réglages.
-    internal static void RightClick(Action open)
+    internal static void RightClick(Action open, string tip = "Clic droit : réglages")
     {
         if (!ImGui.IsItemHovered()) return;
         if (!ImGui.IsItemActive())
         {
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 6) * ImGuiHelpers.GlobalScale);
-            ImGui.SetTooltip("Clic droit : réglages");
+            ImGui.SetTooltip(tip);
             ImGui.PopStyleVar();
         }
 
@@ -134,7 +134,7 @@ public sealed partial class Overlay
     }
 
     // Déverrouillé : l'élément lui-même se déplace à la souris.
-    private void DragModule(string id, Vector2 at, Vector2 size, Vector2 position, ref Vector2? drag, Action<Vector2> set)
+    private void DragModule(string id, Vector2 at, Vector2 size, Vector2 position, ref Vector2? drag, Action<Vector2> set, Action? right = null, string tip = "Clic droit : réglages")
     {
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(at, ImGuiCond.Always);
@@ -150,7 +150,7 @@ public sealed partial class Overlay
                 MarkBlock(id, at, size);
             }
 
-            RightClick(() => plugin.Settings.Show(id));
+            RightClick(right ?? (() => plugin.Settings.Show(id)), tip);
 
             if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
             {

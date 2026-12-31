@@ -413,6 +413,7 @@ public sealed partial class Overlay
     // Surbrillance de ce que la souris va déplacer : l'élément et tout ce qui le suit.
     private void MarkBlock(string id, Vector2 at, Vector2 size)
     {
+        if (id == JobIcons) return; // le point de fixation encadre lui-même ce qu'il emporte (Cord.cs)
         PlateBorder(at, at + size, 2, Ui.Gold, ImGui.GetForegroundDrawList());
         if (Config.Links == null) return;
         var origin = ImGui.GetMainViewport().Pos;
