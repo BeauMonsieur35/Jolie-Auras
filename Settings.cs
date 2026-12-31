@@ -100,7 +100,6 @@ public sealed partial class SettingsWindow
         Escape.Watch("###jolieaurasettings3", () => IsOpen = false);
         if (shown)
         {
-            shellAt = ImGui.GetWindowPos();
             var size = ImGui.GetWindowSize();
             var side = MathF.Round(236 * scale);
             var banner = MathF.Round(96 * scale);

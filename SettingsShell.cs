@@ -61,7 +61,7 @@ public sealed partial class SettingsWindow
     }
 
     private bool reduced; // la fenêtre est réduite à une petite barre : la grille et le déplacement restent actifs
-    private Vector2 shellAt;
+    private Vector2 signAt; // milieu du bouton « - » de la grande fenêtre
 
     internal void Reopen() => (IsOpen, bringUp) = (true, true);
 
@@ -74,7 +74,8 @@ public sealed partial class SettingsWindow
         const string name = "Jolie-Auras";
         var text = ImGui.CalcTextSize(name);
         var width = MathF.Round(56 * scale) + text.X + MathF.Round(18 * scale) + frame * 2 + MathF.Round(8 * scale);
-        ImGui.SetNextWindowPos(shellAt, ImGuiCond.Appearing);
+        // Son « + » se trouve là où était le « - » : la souris n'a pas à bouger.
+        ImGui.SetNextWindowPos(new Vector2(MathF.Round(signAt.X - width + 8 * scale + frame * 1.5f), MathF.Round(signAt.Y - high / 2)), ImGuiCond.Appearing);
         ImGui.SetNextWindowSize(new Vector2(width, high));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
         var shown = ImGui.Begin("Jolie-Auras###jolieaurasreduit", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings);
@@ -201,6 +202,7 @@ public sealed partial class SettingsWindow
         ImGui.SetCursorScreenPos(spot);
         if (WindowSign('x', frame, "Fermer")) IsOpen = false;
         spot.X -= frame;
+        signAt = spot + new Vector2(frame / 2);
         ImGui.SetCursorScreenPos(spot);
         if (WindowSign('-', frame, "Réduire, pour voir la grille et les modules")) reduced = true;
 
