@@ -248,6 +248,15 @@ public sealed partial class Overlay
     private InfoBar? Matching(string id) =>
         id.StartsWith("info:") && Config.Links?.GetValueOrDefault(id) is { Side: Side.Above or Side.Below } && Config.InfoBars.Bars.FirstOrDefault(b => IdOf(b) == id) is { MatchWidth: true } bar ? bar : null;
 
+    // Ce qui se voit d'un élément : quand le fond et le contour du journal sont invisibles, ses barres, sans la marge autour.
+    private (Vector2 Pos, Vector2 Size) Seen(string id, (Vector2 Pos, Vector2 Size) box)
+    {
+        if (Real(id) != "journal" || Config.MeterOpacity > 5 || Config.MeterWindowBorderColor.W > 0.05f) return box;
+        var margin = MeterWindow.Margin * ImGuiHelpers.GlobalScale;
+        var (left, right) = (Snap(box.Pos.X + margin), Snap(box.Pos.X + box.Size.X - margin));
+        return (box.Pos with { X = left }, box.Size with { X = MathF.Max(1, right - left) });
+    }
+
     internal bool WidthFollows(string id) => Matching(id) != null;
 
     // Noms des éléments, pour les réglages : seulement ceux qui sont affichés.
@@ -323,6 +332,7 @@ public sealed partial class Overlay
     private void PlaceLinks()
     {
         var links = Config.Links;
+        foreach (var bar in Config.InfoBars.Bars) bar.Followed = 0;
         KeepCentered(links);
         if (links == null || links.Count == 0) return;
         var done = new HashSet<string>();
@@ -341,6 +351,8 @@ public sealed partial class Overlay
             var matching = Matching(id);
             if (matching != null)
             {
+                to = to with { Box = Seen(link.To, to.Box) };
+                matching.Followed = to.Box.Size.X;
                 var wide = Math.Clamp((int)MathF.Round(to.Box.Size.X / ImGuiHelpers.GlobalScale), 60, 4000);
                 if (wide != matching.Width) { matching.Width = wide; linkChanged = true; }
                 mine = PieceOf(id) ?? mine;

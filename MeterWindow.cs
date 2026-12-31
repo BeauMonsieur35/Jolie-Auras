@@ -12,6 +12,7 @@ namespace JolieAuras;
 // Dégâts subis et compétences sont dans le journal détaillé (MeterJournal.cs).
 public sealed partial class MeterWindow : IDisposable
 {
+    internal const float Margin = 8; // de chaque côté des barres, avant l'échelle
     private readonly Plugin plugin;
     private readonly MeterClient client = new();
     private readonly Fonts gameFonts = new();
@@ -90,7 +91,7 @@ public sealed partial class MeterWindow : IDisposable
         Ui.PushStyle();
         ImGui.PushStyleColor(ImGuiCol.WindowBg, Ui.Back(Config.MeterOpacity / 100f));
         ImGui.PushStyleColor(ImGuiCol.Border, Config.MeterWindowBorderColor);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 6) * scale);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Margin, 6) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6, 4) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(6, 2) * scale);
 

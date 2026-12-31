@@ -29,6 +29,7 @@ public sealed class InfoBar
     public int Width { get; set; } = 760;
     // Attachée au-dessus ou en dessous d'un élément : elle prend sa largeur.
     public bool MatchWidth { get; set; } = true;
+    [Newtonsoft.Json.JsonIgnore] public float Followed; // largeur suivie, au pixel près ; 0 : celle des réglages
     public int Height { get; set; } = 26;
     public int Gap { get; set; } = 8;
     public int Alpha { get; set; } = 100;
@@ -92,7 +93,7 @@ public sealed partial class Overlay
     // Gils en arrivant sur ce personnage : pour le gain depuis la connexion.
     private (ulong Who, long Gil) gilStart;
 
-    private static Vector2 InfoSize(InfoBar c) => new(MathF.Round(c.Width * ImGuiHelpers.GlobalScale), MathF.Max(8, MathF.Round(c.Height * ImGuiHelpers.GlobalScale)));
+    private static Vector2 InfoSize(InfoBar c) => new(c.Followed > 0 ? c.Followed : MathF.Round(c.Width * ImGuiHelpers.GlobalScale), MathF.Max(8, MathF.Round(c.Height * ImGuiHelpers.GlobalScale)));
 
     private void DrawInfoBars(IPlayerCharacter player, List<(Vector2 Min, Vector2 Max)> covers)
     {
