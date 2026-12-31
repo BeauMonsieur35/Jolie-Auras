@@ -50,9 +50,9 @@ public sealed partial class SettingsWindow
     // Clic droit sur une jauge déverrouillée.
     public void Focus(TrackerBar bar)
     {
-        barLastJob = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
-        (barJob, selectedBar) = ((int)bar.JobId, bar.Key);
-        Show("Jauges de job", 0);
+        lastJob = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
+        (editJob, selectedBar) = ((int)bar.JobId, bar.Key);
+        Show(BarPage, 0);
     }
 
     // Clic droit sur un autre élément déverrouillé : sa page, et le bon onglet.
@@ -265,8 +265,6 @@ public sealed partial class SettingsWindow
     }
 
     // --- Expérimental : barres de suivi, façon WeakAuras.
-    private int barJob = -1;
-    private uint barLastJob = uint.MaxValue;
     private Guid? selectedBar;
     private Guid? pickerBar;
     private Guid? pickerRule; // règle de couleur dont on choisit l'effet (avec pickerBar)

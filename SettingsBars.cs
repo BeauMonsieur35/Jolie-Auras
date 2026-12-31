@@ -8,63 +8,20 @@ public sealed partial class SettingsWindow
 {
     private static readonly string[] BarRuleTypes = { "Si inférieur ou égal à", "Effet présent", "Si supérieur ou égal à" };
 
-    internal string BarName(TrackerBar b)
+    internal string BarName(TrackerBar b, bool state = true)
     {
         var title = b.Name.Length > 0 ? b.Name
             : b.Source == BarSource.Mana ? "Mana"
             : b.Source == BarSource.Health ? "Points de vie"
             : b.Source == BarSource.Gauge ? Gauges.Find(b.GaugeId)?.Label ?? "Jauge"
             : b.Id != 0 ? plugin.Data.EntryName(new Entry { Kind = b.Kind, Id = b.Id }) : "Jauge vide";
-        return b.Enabled ? title : $"{title} (désactivée)";
+        return b.Enabled || !state ? title : $"{title} (désactivée)";
     }
 
     private void DrawBarPage(int tab)
     {
-        var current = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
-        if (barJob < 0 || current != barLastJob)
-        {
-            barLastJob = current;
-            barJob = (int)current;
-        }
-
-        var job = (uint)barJob;
-        var bars = plugin.Bars.Where(b => b.JobId == job).ToList();
-        var bar = bars.FirstOrDefault(b => b.Key == selectedBar) ?? bars.FirstOrDefault();
-        if (bar != null) selectedBar = bar.Key;
-
-        var em = ImGui.GetFontSize();
-        Ui.Row("##barre");
-        Ui.FromLeft = true;
-        Ui.List(plugin.Data.JobName(job), () => JobList(job, true, 0, id => barJob = (int)id), em * 11, "job");
-        if (bar != null)
-            Ui.List(BarName(bar), () =>
-            {
-                foreach (var b in bars)
-                    if (ImGui.Selectable($"{BarName(b)}###{b.Key}", b.Key == bar.Key)) selectedBar = b.Key;
-            }, em * 14, "barre");
-        if (Ui.PlaceButton("Ajouter")) ImGui.OpenPopup("ajouter");
-        if (ImGui.BeginPopup("ajouter"))
-        {
-            BarChoices(null, job, def =>
-            {
-                var created = new TrackerBar { JobId = job };
-                Gauges.Choose(created, def);
-                later = () => plugin.Bars.Add(created);
-                selectedBar = created.Key;
-            });
-            ImGui.EndPopup();
-        }
-
-        if (bar != null)
-        {
-            if (DeleteButton()) { later = () => plugin.Bars.Remove(bar); selectedBar = null; }
-            if (OnButton(bar.Enabled)) { bar.Enabled = !bar.Enabled; touched = true; }
-            if (Ui.PlaceButton("Dupliquer")) CopyBar(bar);
-        }
-
-        Ui.EndRow();
+        var bar = ChosenBar(SceneJob());
         if (bar == null) { Ui.Note("Aucune jauge pour ce job."); return; }
-        Ui.Gap();
         ImGui.PushID(bar.Key.ToString());
         if (tab == 0) DrawBarShape(bar);
         else DrawBarColors(bar);
@@ -75,8 +32,9 @@ public sealed partial class SettingsWindow
     {
         var copy = TrackerBar.CopyAll(new[] { bar })[0];
         copy.Position = bar.Position + new Vector2(0, (bar.AsShapes ? bar.ShapeSize : bar.Height) + 6);
-        later = () => plugin.Bars.Add(copy);
-        selectedBar = copy.Key;
+        // Au-dessus des icônes : la place libre suivante, pas par-dessus l'originale.
+        if (copy is { FollowGroup: not null, FollowAbove: true }) copy.FollowGap = FreeGap(copy);
+        later = () => { plugin.Bars.Add(copy); selectedBar = copy.Key; };
     }
 
     private void CopyBarStyle(TrackerBar bar)

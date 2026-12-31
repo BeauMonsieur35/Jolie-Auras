@@ -31,8 +31,8 @@ public sealed partial class SettingsWindow
     // Activer un module cache toujours l'élément du jeu qu'il remplace ; on peut le remontrer ensuite.
     private PageInfo[] Pages => pageList ??= new PageInfo[]
     {
-        new("Affichage", "Icônes", new[] { "Groupe", "Conditions", "Toutes les icônes" }, DrawIconPage),
-        new("Affichage", "Jauges de job", new[] { "Jauge", "Couleurs" }, DrawBarPage),
+        new("Affichage", ScenePage, new[] { "Groupe", "Conditions", "Toutes les icônes" }, DrawIconPage),
+        new("Affichage", BarPage, new[] { "Jauge", "Couleurs" }, DrawBarPage, Within: ScenePage),
         new("Affichage", "Incantation", new[] { "Joueur", "Cible" }, t => DrawTimerPage(CastOf(t)), () => CastOf(CastTab).Enabled, v => (CastOf(CastTab).Enabled, CastOf(CastTab).HideGame) = (v, v || CastOf(CastTab).HideGame)),
         new("Affichage", "GCD", NoTabs, _ => DrawTimerPage(Config.GcdBar), () => Config.GcdBar.Enabled, v => Config.GcdBar.Enabled = v),
         new("Affichage", "Sort prêt", NoTabs, _ => DrawSpellReadyPage(), () => Config.SpellReady.Enabled, v => Config.SpellReady.Enabled = v),
@@ -245,35 +245,23 @@ public sealed partial class SettingsWindow
         var parent = Pages[page].Within.Length > 0 ? Pages[page].Within : Pages[page].Name;
         if (!Pages.Any(p => p.Within == parent)) return;
         innerPages[parent] = page;
-        var scale = ImGuiHelpers.GlobalScale;
-        var (high, pad, gap) = (ImGui.GetFrameHeight(), MathF.Round(11 * scale), MathF.Round(7 * scale));
-        var start = ImGui.GetCursorScreenPos();
-        var at = start;
-        var draw = ImGui.GetWindowDrawList();
+        var row = new ChipRow();
         for (var i = 0; i < Pages.Length; i++)
         {
             var info = Pages[i];
             if (info.Name != parent && info.Within != parent) continue;
-            var label = info.Name == parent ? "Réglages communs" : info.Name;
-            var text = ImGui.CalcTextSize(label);
-            var size = new Vector2(text.X + pad * 2, high);
-            if (at.X > start.X && at.X + size.X > Ui.Right) at = new Vector2(start.X, at.Y + high + gap);
-            ImGui.SetCursorScreenPos(at);
-            if (ImGui.InvisibleButton("##interne" + i, size) && i != page) { page = i; innerPages[parent] = i; scrollTop = true; }
-            var on = i == page;
-            var off = info.On != null && !info.On();
-            draw.AddRectFilled(at, at + size, ImGui.GetColorU32(on ? Ui.Gold : Ui.Night(ImGui.IsItemHovered() ? 0.21f : 0.155f)), 7 * scale);
-            draw.AddText(at + (size - text) / 2, ImGui.GetColorU32(on ? Ui.Night(0.1f) : off ? Ui.Dim : Ui.Cream), label);
-            at.X += size.X + gap;
+            if (!row.Add("##interne" + i, info.Name == parent ? "Réglages communs" : info.Name, i == page, info.On != null && !info.On()) || i == page) continue;
+            page = innerPages[parent] = i;
+            scrollTop = true;
         }
 
-        ImGui.SetCursorScreenPos(new Vector2(start.X, at.Y));
-        ImGui.Dummy(new Vector2(1, high + MathF.Round(8 * scale)));
+        row.End();
     }
 
     private void DrawPage()
     {
         page = Math.Clamp(page, 0, Pages.Length - 1);
+        if (OnScenePage) { DrawScenePage(); return; }
         InnerPages();
         var info = Pages[page];
         var tab = TabOf(info);

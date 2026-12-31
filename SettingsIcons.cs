@@ -17,21 +17,7 @@ public sealed partial class SettingsWindow
     {
         if (tab == 2) { DrawAllIcons(); return; }
 
-        // Le sélecteur suit ton job : à l'ouverture, puis à chaque changement de job en jeu.
-        var current = Plugin.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
-        if (editJob < 0 || current != lastJob)
-        {
-            lastJob = current;
-            editJob = (int)current;
-        }
-
-        var job = (uint)editJob;
-        // Les groupes du job, puis ceux valables pour tous les jobs.
-        var available = plugin.Groups.Where(g => g.JobId == job || (job != 0 && g.JobId == 0)).ToList();
-        if (focused != null && available.Any(g => g.Key == focused)) selectedGroup = focused;
-        var group = available.FirstOrDefault(g => g.Key == selectedGroup) ?? available.FirstOrDefault();
-        if (group != null && group.Key != selectedGroup) { selectedGroup = group.Key; selectedEntry = null; }
-        DrawGroupRow(job, group, available);
+        var group = ChosenGroup(SceneJob());
         if (group == null)
         {
             Ui.Note("Aucun groupe pour ce job.");
@@ -76,41 +62,6 @@ public sealed partial class SettingsWindow
         }
 
         ImGui.PopID();
-    }
-
-    // Job, groupe, et tout ce qu'on peut faire du groupe.
-    private void DrawGroupRow(uint job, Group? group, List<Group> available)
-    {
-        var em = ImGui.GetFontSize();
-        Ui.Row("##groupe");
-        Ui.FromLeft = true;
-        Ui.List(plugin.Data.JobName(job), () => JobList(job, true, 0, id => editJob = (int)id), em * 11, "job");
-        if (group != null)
-            Ui.List(group.Enabled ? group.Name : $"{group.Name} (désactivé)", () =>
-            {
-                foreach (var g in available)
-                {
-                    if (!ImGui.Selectable($"{(g.JobId == 0 ? $"{g.Name} (tous les jobs)" : g.Name)}###{g.Key}", g.Key == group.Key)) continue;
-                    selectedGroup = g.Key;
-                    selectedEntry = null;
-                }
-            }, em * 14, "groupe");
-        if (Ui.PlaceButton("Ajouter"))
-        {
-            var created = Group.Create(NewGroupName(group?.JobId ?? job), group?.JobId ?? job, plugin.Groups);
-            later = () => plugin.Groups.Add(created);
-            selectedGroup = created.Key;
-            selectedEntry = null;
-        }
-
-        if (group != null)
-        {
-            if (DeleteButton()) later = () => DeleteGroup(group);
-            if (OnButton(group.Enabled)) { group.Enabled = !group.Enabled; touched = true; }
-            if (Ui.PlaceButton("Dupliquer")) later = () => CopyGroup(group);
-        }
-
-        Ui.EndRow();
     }
 
     // Les mêmes pour un groupe et pour une jauge.

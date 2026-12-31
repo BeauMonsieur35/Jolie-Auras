@@ -130,9 +130,13 @@ public sealed class Group
     public Vector2 DelvOffset { get; set; }
 
     // Nouveau groupe vide ; le premier du job a sa place de départ.
-    public static Group Create(string name, uint job, List<Group>? others = null) => new()
+    // Valeurs de départ des nouveaux groupes seulement : celles des groupes déjà créés viennent du fichier.
+    // Le premier d'un job : grandes icônes, 7 puis 6 par rangée. Les suivants : icônes plus petites, sur une seule rangée.
+    public static Group Create(string name, uint job, List<Group>? others = null) => others?.Any(g => g.JobId == job) == true
+        ? new() { Name = name, JobId = job, IconSize = 46, MaxPerLine = 20 }
+        : new()
     {
-        Name = name, JobId = job,
+        Name = name, JobId = job, IconSize = 50, MaxPerLine = 7, RowLimits = new List<int> { 0, 6 },
         AutoPlace = others == null || !others.Any(g => g.JobId == job || (g.JobId == 0 && g.Entries.Count > 0)),
     };
 

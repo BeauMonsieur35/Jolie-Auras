@@ -636,7 +636,7 @@ internal static partial class Ui
     }
 
     // Haut d'une page : titre, interrupteur du module et onglets.
-    public static bool Head(string title, IDisposable? font, ref bool on, bool module, string[] tabs, ref int tab)
+    public static bool Head(string title, IDisposable? font, ref bool on, bool module, string[] tabs, ref int tab, Action? more = null)
     {
         rowAt = ImGui.GetCursorScreenPos();
         Vector2 size;
@@ -652,6 +652,9 @@ internal static partial class Ui
         FromLeft = true;
         var changed = module && Switch(ref on, "module");
         FromLeft = false;
+        // Boutons de droite, sur la ligne du titre.
+        rowRight = Right;
+        more?.Invoke();
         if (tabs.Length > 1) PageTabs(tabs, ref tab);
         ImGui.SetCursorScreenPos(rowAt);
         ImGui.Dummy(new Vector2(1, high + Between * 0.8f));
