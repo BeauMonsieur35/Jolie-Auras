@@ -20,6 +20,17 @@ public sealed class ActLines : IDisposable
     private readonly ConcurrentQueue<string[]> lines = new();
 
     private readonly ConcurrentQueue<string[]> enemies = new();
+    // Qui les lit en ce moment. Personne : pas de connexion, et rien n'est gardé.
+    private volatile bool wantLines, wantEnemies;
+
+    // journal : le journal de combat. fights : la chronologie des boss et les combats à partager.
+    public void Need(bool journal, bool fights)
+    {
+        if (wantLines && !journal) { lines.Clear(); queue.Clear(); }
+        if (wantEnemies && !fights) enemies.Clear();
+        (wantLines, wantEnemies) = (journal, fights);
+    }
+
     public bool TryDequeueEnemy(out string[] line) => enemies.TryDequeue(out line!);
 
     // Identifiant de ton personnage, mis à jour par le fil principal.
@@ -48,6 +59,14 @@ public sealed class ActLines : IDisposable
     {
         while (!token.IsCancellationRequested)
         {
+            if (!wantLines && !wantEnemies)
+            {
+                Status = "Pas utilisées";
+                try { await Task.Delay(500, token); }
+                catch (OperationCanceledException) { return; }
+                continue;
+            }
+
             try
             {
                 using var socket = new ClientWebSocket();
@@ -58,7 +77,7 @@ public sealed class ActLines : IDisposable
                 Connected = true;
                 var buffer = new byte[16384];
                 var text = new StringBuilder();
-                while (socket.State == WebSocketState.Open && !token.IsCancellationRequested)
+                while (socket.State == WebSocketState.Open && !token.IsCancellationRequested && (wantLines || wantEnemies))
                 {
                     text.Clear();
                     WebSocketReceiveResult result;
@@ -96,13 +115,13 @@ public sealed class ActLines : IDisposable
             if (data["type"]?.ToString() != "LogLine" || data["line"] is not JArray array || array.Count < 4) return;
             var type = array[0].ToString();
             // Chronologie des boss : ce que lancent les ennemis (20 à 22), et les messages du jeu (41 : fermeture d'une arène).
-            if (type == "41" || (type is "20" or "21" or "22" && array[2].ToString().StartsWith('4')))
+            if (wantEnemies && (type == "41" || (type is "20" or "21" or "22" && array[2].ToString().StartsWith('4'))))
             {
                 enemies.Enqueue(array.Take(26).Select(t => t.ToString()).ToArray());
                 while (enemies.Count > 500) enemies.TryDequeue(out _);
             }
 
-            if (type is not ("03" or "21" or "22" or "24" or "25" or "26" or "30" or "37" or "38")) return;
+            if (!wantLines || type is not ("03" or "21" or "22" or "24" or "25" or "26" or "30" or "37" or "38")) return;
 
             // Le journal détaillé lit toutes ces lignes (sur le fil principal).
             lines.Enqueue(array.Select(t => t.ToString()).ToArray());

@@ -6,7 +6,6 @@ using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using ActionManager = FFXIVClientStructs.FFXIV.Client.Game.ActionManager;
-using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 using UIModule = FFXIVClientStructs.FFXIV.Client.UI.UIModule;
 
 namespace JolieAuras;

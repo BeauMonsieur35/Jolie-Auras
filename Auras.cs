@@ -220,12 +220,12 @@ public sealed partial class Overlay
             var c = all.Block(i);
             if (!c.Show || c.InFrame) continue;
             // Déverrouillé : un exemple à la place d'un bloc vide, pour le voir et le déplacer.
-            if (!Config.Locked && lists[i].Count == 0) SampleAuras(c, i, player, lists[i]);
+            if (!Config.Locked && lists[i].Count == 0) SampleAuras(c, i, lists[i]);
             DrawAuraBlock(c, i, lists[i], covers);
         }
     }
 
-    private void SampleAuras(AuraBlock c, int index, IBattleChara player, List<Aura> list)
+    private void SampleAuras(AuraBlock c, int index, List<Aura> list)
     {
         for (var i = 0; i < AuraSamples[index].Length; i++)
         {

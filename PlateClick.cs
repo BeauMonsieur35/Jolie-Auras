@@ -51,12 +51,20 @@ public sealed partial class Overlay
         try
         {
             plateHook = Plugin.GameInterop.HookFromAddress<AtkResNode.Delegates.CheckCollisionAtCoords>(AtkResNode.Addresses.CheckCollisionAtCoords.Value, OnPlateCollision);
-            plateHook.Enable();
         }
         catch (Exception e)
         {
             Plugin.Log.Warning(e, "Zone de clic des nameplates : celle du jeu reste en place");
         }
+    }
+
+    // Le jeu pose cette question pour chaque morceau d'interface : on n'écoute que quand des nameplates sont remplacées.
+    private void ListenPlateClicks()
+    {
+        var wanted = Config.Nameplates.Enabled || Config.People.Enabled || Config.HideTalkingNames;
+        if (plateHook == null || plateHook.IsEnabled == wanted) return;
+        if (wanted) plateHook.Enable();
+        else plateHook.Disable();
     }
 
     private unsafe bool OnPlateCollision(AtkResNode* node, short x, short y, bool inclusive)

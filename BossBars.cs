@@ -78,10 +78,19 @@ public sealed partial class Overlay
 
     private void StartBoss()
     {
-        learner.Load(LearnedPath);
+        if (Config.BossBars is { Enabled: true, Learn: true }) LoadLearned();
         MeterClient.EnemyLine += OnBossLine;
         MeterClient.ActionUsed += OnBossAction;
         Plugin.Chat.LogMessage += OnBossMessage;
+    }
+
+    private bool learnLoaded;
+
+    private void LoadLearned()
+    {
+        if (learnLoaded) return;
+        learnLoaded = true;
+        learner.Load(LearnedPath);
     }
 
     private void StopBoss()
@@ -165,6 +174,7 @@ public sealed partial class Overlay
 
         bossRun?.SetCombat(Plugin.Condition[ConditionFlag.InCombat], Clock);
         meter.ReadEnemies();
+        if (Config.BossBars.Learn) LoadLearned();
         Mechanics.Learner = Config.BossBars.Learn ? learner : null;
         learner.Update(Clock);
         // Enregistré à la fin de chaque combat.

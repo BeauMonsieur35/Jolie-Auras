@@ -404,6 +404,11 @@ public sealed class MeterClient : IDisposable
     }
 
     public bool ActConnected => actLines.Connected;
+    public void Need(bool journal, bool fights)
+    {
+        actLines.Need(journal, fights);
+        if (!fights) FromAct = false;
+    }
 
     // Adresse du serveur d'IINACT : le port peut être changé dans ses réglages. Sans réponse, on garde la dernière connue.
     private DateTime nextServer = DateTime.MinValue;

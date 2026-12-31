@@ -1,6 +1,5 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Interface.GameFonts;
 using Dalamud.Interface.Textures;
@@ -183,8 +182,4 @@ public sealed partial class Overlay
         ImGui.End();
         ImGui.PopStyleVar(2);
     }
-}
-
-public sealed partial class SettingsWindow
-{
 }

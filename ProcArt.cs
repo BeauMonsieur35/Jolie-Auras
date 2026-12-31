@@ -110,18 +110,29 @@ public sealed class ProcArt : IDisposable
         var key = (file, ImGui.ColorConvertFloat4ToU32(tint with { W = 1 }));
         if (!dyed.TryGetValue(key, out var found))
         {
-            // Pendant le choix d'une couleur, il s'en crée beaucoup : celles qui ne servent plus sont libérées.
-            foreach (var old in dyed.Where(d => (now - d.Value.Used).TotalSeconds > 3).Select(d => d.Key).ToList())
-            {
-                dyed[old].Texture?.Dispose();
-                dyed.Remove(old);
-            }
-
+            Sweep(true); // pendant le choix d'une couleur, il s'en crée beaucoup
             dyed[key] = found = new Dyed { Texture = Dye(file, tint) };
         }
 
         found.Used = now;
         return found.Texture?.Handle;
+    }
+
+    // Libère ce qui ne sert plus : autre job, autre couleur, module éteint.
+    private DateTime swept;
+
+    public void Sweep(bool force = false)
+    {
+        var now = DateTime.UtcNow;
+        if (dyed.Count == 0 && plain.Count == 0 || !force && (now - swept).TotalSeconds < 5) return;
+        swept = now;
+        foreach (var old in dyed.Where(d => (now - d.Value.Used).TotalSeconds > 3).Select(d => d.Key).ToList())
+        {
+            dyed[old].Texture?.Dispose();
+            dyed.Remove(old);
+        }
+
+        foreach (var file in plain.Keys.Where(f => dyed.Keys.All(d => d.File != f)).ToList()) plain.Remove(file);
     }
 
     private IDalamudTextureWrap? Dye(string file, Vector4 tint)

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Interface.GameFonts;
 using Dalamud.Interface.Utility;
@@ -357,7 +356,7 @@ public sealed partial class Overlay
             case "chocobo":
             {
                 var left = ChocoboLeft();
-                return new("Chocobo", left <= 0 ? Nothing : Minutes(left), Alert: left > 0 && left < ChocoboSoon);
+                return new(string.Empty, left <= 0 ? Nothing : Minutes(left), Alert: left > 0 && left < ChocoboSoon);
             }
             case "gils": return new(string.Empty, items == null ? Nothing : ShortGil(items->GetGil(), Config.InfoBars.GilShort), "gils");
             case "heure": return new(string.Empty, HourOf(DateTime.Now));

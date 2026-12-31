@@ -1,14 +1,10 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Game.Addon.Lifecycle;
-using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Interface.GameFonts;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
-using FFXIVClientStructs.FFXIV.Client.Enums;
-using FFXIVClientStructs.FFXIV.Component.GUI;
 using ActionManager = FFXIVClientStructs.FFXIV.Client.Game.ActionManager;
 
 namespace JolieAuras;
@@ -22,6 +18,7 @@ public sealed partial class Overlay
     private Guid? dragging;
     private readonly Fonts fonts = new();
     private readonly GrayIcons gray = new();
+    private uint grayJob; // job dont les icônes grises sont en mémoire
     private Vector2 dragRaw;
     private Entry? dragEntry;
     private bool casting;
@@ -76,6 +73,13 @@ public sealed partial class Overlay
     public void Draw()
     {
         tips.Clear();
+        meter.Need(Config.MeterEnabled, Config.BossBars.Enabled || Config.RecordFights && Plugin.Condition[ConditionFlag.BoundByDuty]);
+        if (Plugin.Objects.LocalPlayer?.ClassJob.RowId is { } job && job != grayJob)
+        {
+            grayJob = job;
+            gray.Clear();
+        }
+
         DrawAll();
         CutTips();
     }

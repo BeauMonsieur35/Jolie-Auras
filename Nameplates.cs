@@ -329,6 +329,7 @@ public sealed partial class Overlay
     // Son icône de quête reste : c'est la seule, JolieAuras n'en dessine pas.
     private unsafe void HideGamePlates(AddonEvent type, AddonArgs args)
     {
+        ListenPlateClicks();
         plateNodes.Clear();
         var addon = (AddonNamePlate*)args.Addon.Address;
         var ui = UIModule.Instance();

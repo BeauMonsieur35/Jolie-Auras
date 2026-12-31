@@ -1,7 +1,3 @@
-using System.Numerics;
-using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Textures;
-
 namespace JolieAuras;
 
 // Onglet « Cooldown tracker » (expérimental).

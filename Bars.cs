@@ -2,7 +2,6 @@ using System.Numerics;
 using System.Runtime.Serialization;
 using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Interface.GameFonts;
 using Dalamud.Interface.Textures;

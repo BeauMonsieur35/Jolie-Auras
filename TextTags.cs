@@ -1,6 +1,5 @@
 using System.Numerics;
 using System.Text;
-using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Objects.Types;
 
 namespace JolieAuras;

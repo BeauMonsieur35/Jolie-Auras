@@ -24,6 +24,7 @@ public sealed partial class MeterWindow : IDisposable
     private Config Config => plugin.Config;
     public string Status => client.Status;
     public void ReadEnemies() => client.ReadEnemies();
+    public void Need(bool journal, bool fights) => client.Need(journal, fights);
     public bool ActConnected => client.ActConnected;
 
     // Couleurs des jobs (celles des sites de classement), classes de base comprises.

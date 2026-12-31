@@ -295,8 +295,6 @@ public sealed partial class SettingsWindow
     }
 
     // Réglages d'une barre. Renvoie vrai quand elle doit être supprimée.
-    private sealed record BarRule(ColorRule Rule, int Move);
-
     private uint copySource;
 
     // Titre de sous-section : un trait puis un texte coloré.

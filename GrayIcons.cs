@@ -39,6 +39,13 @@ public sealed class GrayIcons : IDisposable
         return result;
     }
 
+    // Autre job : les icônes du précédent ne servent plus. À appeler avant le premier dessin de l'image.
+    public void Clear()
+    {
+        foreach (var texture in cache.Values) texture?.Dispose();
+        cache.Clear();
+    }
+
     // Cadres du jeu blanchis : l'original est orange, une couleur posée dessus serait faussée (du bleu donnerait du vert sombre).
     private IDalamudTextureWrap? whiteFrame;
     private readonly List<IDalamudTextureWrap> oldFrames = new();
@@ -84,8 +91,7 @@ public sealed class GrayIcons : IDisposable
 
     public void Dispose()
     {
-        foreach (var texture in cache.Values) texture?.Dispose();
-        cache.Clear();
+        Clear();
         whiteFrame?.Dispose();
         foreach (var old in oldFrames) old.Dispose();
     }

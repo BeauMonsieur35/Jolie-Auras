@@ -41,8 +41,8 @@ public sealed class Fonts
 
     // Polices déjà servies, et leur dernier jour : elles sont redemandées dès le lancement suivant,
     // et l'affichage les attend. Sans cela, les premiers textes s'écrivent dans une autre police.
-    private const int Kept = 60, KeptDays = 30;
-    private const long Longest = 8000; // au-delà, on affiche quand même
+    private const int Kept = 60, KeptDays = 7;
+    private const long Longest = 3000, Again = 1200; // millisecondes : au-delà, on affiche quand même ; sans réponse, on redemande
     private static readonly Dictionary<(string Font, int Size), int> used = new();
     private static readonly List<IFontHandle> early = new();
     private static long startedAt, writeAt;
@@ -85,11 +85,32 @@ public sealed class Fonts
         get
         {
             if (early.Count == 0) return true;
-            if (!early.All(Ready) && Environment.TickCount64 - startedAt < Longest) return false;
+            var waited = Environment.TickCount64 - startedAt;
+            if (!early.All(Ready) && waited < Longest)
+            {
+                if (!asked && waited > Again && !early.Any(Ready)) Ask();
+                return false;
+            }
+
+            if (!early.All(Ready)) Plugin.Log.Warning($"Polices en retard : préparation {Plugin.PluginInterface.UiBuilder.FontAtlas.BuildTask.Status}, redemandée {asked}");
             Plugin.Log.Information($"{early.Count(h => h.Available)} polices sur {early.Count} prêtes en {Environment.TickCount64 - startedAt} ms");
             early.Clear();
             return true;
         }
+    }
+
+    // La préparation part d'elle-même après le chargement ; il arrive qu'elle ne vienne pas. Hors du fil du jeu, pour ne pas l'attendre.
+    private static bool asked;
+
+    private static void Ask()
+    {
+        asked = true;
+        var atlas = Plugin.PluginInterface.UiBuilder.FontAtlas;
+        Task.Run(async () =>
+        {
+            try { await atlas.BuildFontsAsync(); }
+            catch (Exception exception) { Plugin.Log.Warning(exception, "Préparation des polices impossible"); }
+        });
     }
 
     // Retenue pour le prochain lancement ; le fichier est écrit un peu plus tard, une fois pour toutes les nouvelles.

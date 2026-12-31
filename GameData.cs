@@ -1,4 +1,3 @@
-using System.Numerics;
 #pragma warning disable // IUnlockState est encore marqué expérimental
 using Dalamud.Game;
 using Dalamud.Game.ClientState.Objects.Types;

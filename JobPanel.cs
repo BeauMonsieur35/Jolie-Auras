@@ -435,7 +435,6 @@ public sealed unsafe class JobPanel : IDisposable
     // Le dé magique, en bas à droite (la ligne des mages est plus courte) : clic, un job au hasard ; clic droit, ses réglages.
     private void DrawRoll(Vector2 at, Vector2 size, uint current)
     {
-        var scale = ImGuiHelpers.GlobalScale;
         ImGui.SetCursorScreenPos(at);
         var pressed = ImGui.InvisibleButton("##jobhasard", size);
         var over = ImGui.IsItemHovered();

@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Dalamud.Game.ClientState.Conditions;
 
 namespace JolieAuras;

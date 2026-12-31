@@ -3,7 +3,6 @@ using System.Numerics;
 using System.Reflection;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
-using Dalamud.Interface.Utility;
 
 namespace JolieAuras;
 

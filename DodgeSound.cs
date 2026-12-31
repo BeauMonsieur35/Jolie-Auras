@@ -23,6 +23,11 @@ public sealed class DodgeSound : IDisposable
     private HashSet<uint>? weaken;
     private DateTime last;
     private readonly Dictionary<uint, DateTime> struck = new(); // dernier coup évitable reçu, par attaque
+    // Le jeu annonce un coup dès la fin de l'incantation, bien avant qu'il arrive à l'écran : le son attend ce moment.
+    private const double Longest = 3; // secondes : au-delà, il part quand même
+    private readonly List<(uint Action, DateTime At, uint Life)> coming = new();
+    private (uint Action, DateTime At) landed;
+    private bool watching;
 
     public DodgeSound(Func<DodgeSoundConfig> config)
     {
@@ -30,12 +35,52 @@ public sealed class DodgeSound : IDisposable
         SoundBox.Start();
         SoundBox.Fill();
         MeterClient.Struck += OnStruck;
+        DamageNumbers.Landed += OnLanded;
     }
 
     public void Dispose()
     {
         MeterClient.Struck -= OnStruck;
+        DamageNumbers.Landed -= OnLanded;
+        Watch(false);
         SoundBox.Stop();
+    }
+
+    private void Watch(bool on)
+    {
+        if (on == watching) return;
+        watching = on;
+        if (on) Plugin.Framework.Update += Wait;
+        else Plugin.Framework.Update -= Wait;
+    }
+
+    // Vie et bouclier ensemble : un coup absorbé compte aussi.
+    private static uint Life(Dalamud.Game.ClientState.Objects.Types.ICharacter me) => me.CurrentHp + (uint)(me.MaxHp * (ulong)me.ShieldPercentage / 100);
+
+    // Le texte d'une attaque s'affiche sur toi : c'est l'instant du coup.
+    private void OnLanded(uint action)
+    {
+        landed = (action, DateTime.UtcNow);
+        if (coming.RemoveAll(c => c.Action == action) > 0) Play();
+    }
+
+    // Textes du jeu coupés : la vie qui baisse dit la même chose.
+    private void Wait(Dalamud.Plugin.Services.IFramework framework)
+    {
+        if (Plugin.Objects.LocalPlayer is not { } me) coming.Clear();
+        else
+        {
+            var (now, life) = (DateTime.UtcNow, Life(me));
+            if (coming.RemoveAll(c => life < c.Life || (now - c.At).TotalSeconds > Longest) > 0) Play();
+        }
+
+        if (coming.Count == 0) Watch(false);
+    }
+
+    private void Play()
+    {
+        var c = config();
+        if (c.Enabled) SoundBox.Play(c.File, c.Volume);
     }
 
     // statuses : effets posés sur toi par ce coup. targets : personnes touchées en même temps.
@@ -51,12 +96,15 @@ public sealed class DodgeSound : IDisposable
         // Jamais deux sons rapprochés ; et une attaque qui touche en continu ne rejoue rien tant qu'elle ne s'est pas arrêtée.
         var now = DateTime.UtcNow;
         var delay = TimeSpan.FromSeconds(Math.Max(1, c.Delay));
-        var going = struck.TryGetValue(action, out var before) && now - before < delay;
+        // Rester dans une zone qui frappe toutes les trois secondes : un seul son, même avec un délai plus court.
+        var going = struck.TryGetValue(action, out var before) && now - before < TimeSpan.FromSeconds(Math.Max(4, c.Delay));
         if (struck.Count > 200) struck.Clear();
         struck[action] = now;
         if (going || now - last < delay) return;
         last = now;
-        SoundBox.Play(c.File, c.Volume);
+        if (Plugin.Objects.LocalPlayer is not { } me || (landed.Action == action && (now - landed.At).TotalMilliseconds < 200)) { Play(); return; }
+        coming.Add((action, now, Life(me)));
+        Watch(true);
     }
 
     private static unsafe int PartySize() => FFXIVClientStructs.FFXIV.Client.Game.Group.GroupManager.Instance()->MainGroup.MemberCount;

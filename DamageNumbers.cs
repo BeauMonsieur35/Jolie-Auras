@@ -100,9 +100,20 @@ public sealed class DamageNumbers : IDisposable
                     FFXIVClientStructs.FFXIV.Client.Game.BattleLog.Addresses.AddToScreenLogWithScreenLogKind.Value, OnScreenLog);
             }
 
-            screenHook.Enable();
         }
         catch (Exception e) { Plugin.Log.Warning(e, "Lecture des textes à l'écran impossible"); }
+    }
+
+    // Le texte d'une action vient de s'afficher sur toi : l'action.
+    public static event Action<uint>? Landed;
+
+    // Écoutés seulement quand un module s'en sert.
+    private void Listen()
+    {
+        var wanted = Config.FlyEnabled || Config.DodgeSound.Enabled;
+        if (screenHook == null || screenHook.IsEnabled == wanted) return;
+        if (wanted) screenHook.Enable();
+        else screenHook.Disable();
     }
 
     // Textes « Invulnérable » / « Raté » déjà dessinés par nous : celui du jeu, qui arrive juste après, est caché.
@@ -140,8 +151,9 @@ public sealed class DamageNumbers : IDisposable
         var hide = false;
         try
         {
+            if (target != null && actionId != 0 && Landed != null && Plugin.Objects.LocalPlayer?.EntityId == target->EntityId) Landed.Invoke(actionId);
             if (target != null)
-                hide = AllyHot(target->EntityId, source != null ? source->EntityId : 0u, (FlyTextKind)logKind, value1, actionKind, actionId);
+                hide = AllyHot(target->EntityId, (FlyTextKind)logKind, value1, actionKind, actionId);
         }
         catch (Exception e) { Plugin.Log.Verbose(e, "Texte à l'écran illisible"); }
 
@@ -149,9 +161,9 @@ public sealed class DamageNumbers : IDisposable
     }
 
     // Tick d'un de tes HoT sur un allié. Vrai = le texte du jeu est remplacé par le nôtre. Toi-même : voir HotFromGame.
-    private bool AllyHot(uint targetId, uint sourceId, FlyTextKind kind, int value, byte actionKind, uint actionId)
+    private bool AllyHot(uint targetId, FlyTextKind kind, int value, byte actionKind, uint actionId)
     {
-        if (!Config.FlyEnabled || kind is not (FlyTextKind.Healing or FlyTextKind.HealingCrit) || value <= 0) return false;
+        if (!Config.FlyEnabled || !Config.FlyHeals || !Config.FlyHots || !Config.FlyHealsOnOthers || kind is not (FlyTextKind.Healing or FlyTextKind.HealingCrit) || value <= 0) return false;
         // Un tick n'a jamais d'action. Avec une action, c'est un soin direct : le tank qui se soigne avec ses coups, par exemple.
         // La source ne sert à rien ici : pour un tick, le jeu donne toujours la cible elle-même.
         if (actionKind != 0 || actionId != 0) return false;
@@ -159,8 +171,7 @@ public sealed class DamageNumbers : IDisposable
         if (me == null || targetId == me.EntityId) return false;
         if (Plugin.Objects.SearchByEntityId(targetId) is not Dalamud.Game.ClientState.Objects.Types.IBattleChara target) return false;
         var regen = target.StatusList.FirstOrDefault(s => s.StatusId != 0 && s.SourceId == me.EntityId && IsRegen(s.StatusId));
-        if (regen != null) Plugin.Log.Information($"[JolieAuras] soin sur allié : cible={targetId:X} source={sourceId:X} valeur={value} actionKind={actionKind} actionId={actionId} effet={regen.StatusId}");
-        if (regen == null || !Config.FlyHeals || !Config.FlyHots || !Config.FlyHealsOnOthers) return false;
+        if (regen == null) return false;
 
         lock (sync)
         {
@@ -720,6 +731,7 @@ public sealed class DamageNumbers : IDisposable
 
     public void Draw(List<(Vector2 Min, Vector2 Max)> covers)
     {
+        Listen();
         if (!Config.FlyEnabled) return;
         // Chargée d'avance : les premiers chiffres ont tout de suite la bonne police.
         var (face, largest) = Lettering();

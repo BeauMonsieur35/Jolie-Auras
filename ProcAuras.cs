@@ -1,7 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Objects.Types;
-using Dalamud.Interface.GameFonts;
 using Dalamud.Interface.Utility;
 
 namespace JolieAuras;
@@ -144,7 +143,7 @@ public sealed partial class Overlay
     private void DrawProcAuras(IBattleChara player, List<(Vector2 Min, Vector2 Max)> covers, bool immersed)
     {
         var config = Config.ProcAuras;
-        if (!config.Enabled) return;
+        if (!config.Enabled) { ProcArt.Sweep(); return; }
         var job = CooldownList.Job(player.ClassJob.RowId);
         if (config.Seed(job)) plugin.Save();
 
@@ -168,6 +167,8 @@ public sealed partial class Overlay
             foreach (var aura in config.Items)
             {
                 if (aura.Job != 0 && aura.Job != job) continue;
+                // Celles du job restent prêtes : elles s'affichent dès la première image du proc.
+                if (aura.Enabled) ReadyArt(aura);
                 var (on, time) = ProcOn(aura, player);
                 var (shown, last) = procShown.GetValueOrDefault(aura.Key);
                 if (on) last = time;
@@ -221,11 +222,21 @@ public sealed partial class Overlay
             if (!Config.Locked) ProcHandle(draw, center, scale);
         }
 
+        ProcArt.Sweep();
+
         ImGui.End();
         ImGui.PopStyleVar();
         if (Config.Locked) return;
         var (offset, box) = ProcHandleSpot(scale);
         DragModule(ProcAurasId, center + offset, box, place + offset, ref procDrag, p => config.Position = p - offset);
+    }
+
+    private void ReadyArt(ProcAura aura)
+    {
+        var art = ProcArt.Of(aura.Art);
+        Vector4? color = aura.Tint ? aura.Color : null;
+        ProcArt.Get(art.Left, color);
+        if (art.Right != null) ProcArt.Get(art.Right, color);
     }
 
     // Faut-il la montrer, et le temps qu'il lui reste.
