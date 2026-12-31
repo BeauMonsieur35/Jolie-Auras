@@ -442,9 +442,11 @@ public sealed partial class SettingsWindow
                 var tall = em * 5;
                 var wide = tall * (0.77f * 230) / (0.94f * 330);
                 var middle = at + new Vector2(cell.X / 2, 4);
-                if (plugin.Display.ProcArt.Get(arts[i].Left, null) is { } left)
+                // Seuls les dessins visibles dans la liste sont chargés.
+                var seen = ImGui.IsRectVisible(at, at + cell);
+                if (seen && plugin.Display.ProcArt.Get(arts[i].Left, null) is { } left)
                     draw.AddImage(left, middle - new Vector2(wide, 0), middle + new Vector2(0, tall), low, high);
-                if (plugin.Display.ProcArt.Get(arts[i].Right ?? arts[i].Left, null) is { } right)
+                if (seen && plugin.Display.ProcArt.Get(arts[i].Right ?? arts[i].Left, null) is { } right)
                     draw.AddImage(right, middle, middle + new Vector2(wide, tall), new Vector2(high.X, low.Y), new Vector2(low.X, high.Y));
                 var name = ImGui.CalcTextSize(arts[i].Name).X;
                 draw.AddText(at + new Vector2(MathF.Round((cell.X - name) / 2), em * 5.3f), ImGui.GetColorU32(chosen ? Ui.Gold : Ui.Cream), arts[i].Name);
