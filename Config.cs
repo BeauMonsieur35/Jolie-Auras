@@ -287,6 +287,10 @@ public sealed class Config : IPluginConfiguration
     public int MapButtonSize { get; set; } = 28;
     public int MapButtonX { get; set; }
     public int MapButtonY { get; set; }
+    // Mini-carte du jeu : ce qui est caché.
+    public bool HideMapLetters { get; set; } // ouest, sud, est
+    public bool HideMapNorth { get; set; }
+    public bool HideMapSpot { get; set; } // coordonnées
     // Bouton du panneau des jobs : même taille, accroché au bouton des réglages (0 gauche, 1 droite, 2 haut, 3 bas).
     public bool ShowJobButton { get; set; } = true;
     public int JobButtonSide { get; set; }

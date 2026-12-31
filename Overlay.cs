@@ -65,6 +65,7 @@ public sealed partial class Overlay
         StopNameplates();
         castHook?.Dispose();
         MouseOver(nint.Zero);
+        HideMapParts(true);
     }
 
     private Config Config => plugin.Config;
@@ -81,6 +82,7 @@ public sealed partial class Overlay
             gray.Clear();
         }
 
+        HideMapParts();
         DrawAll();
         CutTips();
     }

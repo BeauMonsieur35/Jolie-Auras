@@ -51,6 +51,12 @@ public sealed class InfoBar
     public bool Clicks { get; set; } = true;
     public bool HideInCombat { get; set; } // seulement hors combat
     public bool CombatOnly { get; set; }
+    // Icône, nom ou les deux, case par case ; sinon le choix commun (Buttons, et InfoLook pour les infos).
+    public Dictionary<string, ButtonLook> Looks { get; set; } = new();
+    public ButtonLook? InfoLook { get; set; }
+    public ButtonLook LookOf(string id) => Looks.TryGetValue(id, out var own) ? own : id.StartsWith("b:") ? Buttons : InfoLook ?? (ShowName ? ButtonLook.Both : ButtonLook.Icon);
+    // Taille des icônes, en % de la hauteur de la barre ; au-delà de 100, elles en débordent.
+    public int IconShare { get; set; } = 100;
     // Cachée tant que la souris n'est pas à sa place.
     public bool HoverOnly { get; set; }
     [Newtonsoft.Json.JsonIgnore] public float Shown; // 0 à 1 : apparition au survol
@@ -81,10 +87,10 @@ public sealed partial class Overlay
     {
         ("durabilite", "Durabilité"), ("sac", "Sac"), ("arsenal", "Arsenal"), ("amis", "Amis"), ("chocobo", "Chocobo"), ("gils", "Gils"), ("heure", "Heure"), ("eorzea", "Heure d'Éorzéa"),
         ("poetique", "Tomes poétiques"), ("tomes", "Tomes sans limite"), ("tomeslimites", "Tomes limités par semaine"), ("sceaux", "Sceaux de compagnie"), ("mgp", "MGP"),
-        ("ilvl", "Niveau d'objet"), ("experience", "Expérience"), ("ips", "IPS"), ("coordonnees", "Coordonnées"), ("zone", "Zone"), ("meteo", "Météo"),
+        ("ilvl", "Niveau d'objet"), ("experience", "Expérience"), ("ips", "IPS"), ("coordonnees", "Coordonnées"), ("zone", "Zone"), ("serveur", "Serveur"), ("meteo", "Météo"),
     };
 
-    internal static string InfoName(string id) => Infos.FirstOrDefault(i => i.Id == id).Name ?? InfoButtons.FirstOrDefault(b => b.Id == id).Name ?? "Vide";
+    internal static string InfoName(string id) => Infos.FirstOrDefault(i => i.Id == id).Name ?? ButtonOf(id).Name ?? "Vide";
     internal static string IdOf(InfoBar bar) => "info:" + bar.Key;
 
     private static readonly (int Slot, string Name)[] GearSlots =
@@ -253,7 +259,7 @@ public sealed partial class Overlay
                     UprightLine(draw, from.X, at.Y, at.Y + size.Y, c.BorderWidth * scale, ImGui.GetColorU32(c.BorderColor));
 
                 if (IsButton(id)) DrawInfoButton(c, id, player, from, box);
-                else WriteInfo(c, InfoOf(id, player), from, box);
+                else WriteInfo(c, id, InfoOf(id, player), from, box);
             }
 
             if (!pills && c.Border) PlateBorder(at, at + size, c.BorderWidth * scale, c.BorderColor);
@@ -264,12 +270,24 @@ public sealed partial class Overlay
         ImGui.PopStyleVar();
     }
 
-    // Nom et valeur, centrés ensemble. Trop long : le nom s'efface, puis la valeur est raccourcie.
-    private void WriteInfo(InfoBar c, InfoText info, Vector2 at, Vector2 box)
+    // Ce qu'une case écrit : nom, valeur, unité.
+    // Heure, zone, chocobo... : pas de nom dans leur texte, celui de la liste ne s'écrit que si on l'a choisi pour cette case.
+    private static (string Before, string Value, string After) InfoWords(InfoBar c, string id, InfoText info)
     {
-        using var font = fonts.Push(c.Text.Font, GameFontFamily.Axis, Math.Clamp(c.Text.Points * ImGuiHelpers.GlobalScale, 8, 120), Config.ExpresswayPath);
-        var room = MathF.Max(0, box.X - 8 * ImGuiHelpers.GlobalScale);
-        var (before, value, after) = (c.ShowName && info.Before.Length > 0 ? info.Before + " " : string.Empty, info.Value, c.ShowName && info.After.Length > 0 ? " " + info.After : string.Empty);
+        if (c.LookOf(id) == ButtonLook.Icon) return (string.Empty, info.Value, string.Empty);
+        var title = info.Before.Length > 0 ? info.Before : info.After.Length == 0 && c.Looks.ContainsKey(id) ? InfoName(id) : string.Empty;
+        return (title.Length > 0 ? title + " " : string.Empty, info.Value, info.After.Length > 0 ? " " + info.After : string.Empty);
+    }
+
+    // Icône, nom et valeur, centrés ensemble. Trop long : le nom s'efface, puis la valeur est raccourcie.
+    private void WriteInfo(InfoBar c, string id, InfoText info, Vector2 at, Vector2 box)
+    {
+        using var font = InfoFont(c);
+        var icon = c.LookOf(id) == ButtonLook.Name ? 0 : InfoIcon(id);
+        var side = icon == 0 ? 0 : MathF.Round(MathF.Min(box.Y * IconZoom(c), box.X * 0.5f));
+        var shift = icon == 0 ? 0 : side + IconGap;
+        var room = MathF.Max(0, box.X - 8 * ImGuiHelpers.GlobalScale - shift);
+        var (before, value, after) = InfoWords(c, id, info);
         if (ImGui.CalcTextSize(before + value + after).X > room)
         {
             (before, after) = (string.Empty, string.Empty);
@@ -278,12 +296,50 @@ public sealed partial class Overlay
 
         var first = ImGui.CalcTextSize(before).X;
         var middle = ImGui.CalcTextSize(value);
-        var wide = first + middle.X + ImGui.CalcTextSize(after).X;
+        var wide = shift + first + middle.X + ImGui.CalcTextSize(after).X;
         var start = at + new Vector2(Snap(c.TextAlign switch { Align.Start => 4 * ImGuiHelpers.GlobalScale, Align.End => box.X - wide - 4 * ImGuiHelpers.GlobalScale, _ => (box.X - wide) / 2 } + c.Text.X), Snap((box.Y - middle.Y) / 2 + c.Text.Y));
         var width = c.Text.Outline ? c.Text.OutlineWidth : 0;
+        if (icon != 0) PaintGameIcon(ImGui.GetWindowDrawList(), icon, new Vector2(start.X - Snap(c.Text.X), at.Y + Snap((box.Y - side) / 2)), side, 1);
+        start.X += shift;
         if (before.Length > 0) Outlined(start, before, c.Text.OutlineColor, width, c.Text.Color);
         Outlined(start with { X = start.X + Snap(first) }, value, c.Text.OutlineColor, width, info.Alert ? c.AlertColor : c.ValueColor ?? Ui.Gold);
         if (after.Length > 0) Outlined(start with { X = start.X + Snap(first + middle.X) }, after, c.Text.OutlineColor, width, c.Text.Color);
+    }
+
+    // L'icône du jeu qui va avec chaque info : celle d'un de ses menus dès que possible, pour rester dans le style du mod d'interface
+    // (Frost UI ne redessine que ces icônes-là) ; sinon celle de sa monnaie, ou du temps qu'il fait.
+    private static unsafe uint InfoIcon(string id)
+    {
+        switch (id)
+        {
+            case "durabilite": return 16;
+            case "sac": return 2;
+            case "arsenal": return 32;
+            case "amis": return 18;
+            case "chocobo": return 49;
+            case "gils": return 63;
+            case "heure" or "eorzea": return 47;
+            case "poetique": return TomeIcon(1);
+            case "tomes": return TomeIcon(2);
+            case "tomeslimites": return TomeIcon(3);
+            case "sceaux": return PlayerState.Instance() == null || PlayerState.Instance()->GrandCompany is 0 or > 3 ? 65004u : 65003u + PlayerState.Instance()->GrandCompany;
+            case "mgp": return 65025;
+            case "ilvl": return 1;
+            case "experience": return 4;
+            case "serveur": return 65;
+            case "ips": return 37;
+            case "coordonnees" or "zone": return 7;
+            case "meteo":
+                return WeatherManager.Instance() != null && Plugin.DataManager.GetExcelSheet<Weather>().GetRowOrDefault(WeatherManager.Instance()->GetCurrentWeather()) is { } sky ? (uint)sky.Icon : 0;
+            default: return 0;
+        }
+
+        static uint TomeIcon(int kind)
+        {
+            foreach (var (rank, item) in TomeItems())
+                if (rank == kind && Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(item) is { } row) return row.Icon;
+            return 65023;
+        }
     }
 
     // Détail au survol : la même fenêtre que les autres infobulles.
@@ -404,6 +460,8 @@ public sealed partial class Overlay
                 return new(string.Empty, $"X {spot.X.ToString("0.0", Spaced)}  Y {spot.Y.ToString("0.0", Spaced)}");
             }
             case "zone": return new(string.Empty, ZoneName() is { Length: > 0 } zone ? zone : Nothing);
+            // En visite sur un autre monde : la couleur d'alerte.
+            case "serveur": return new(string.Empty, player.CurrentWorld.ValueNullable?.Name.ExtractText() is { Length: > 0 } world ? world : Nothing, Alert: player.CurrentWorld.RowId != player.HomeWorld.RowId);
             case "meteo": return new(string.Empty, WeatherManager.Instance() == null ? Nothing : WeatherName(WeatherManager.Instance()->GetCurrentWeather()));
             default: return new(string.Empty, string.Empty);
         }
@@ -483,6 +541,15 @@ public sealed partial class Overlay
                 if (Plugin.DataManager.GetExcelSheet<TerritoryType>().GetRowOrDefault(Plugin.ClientState.TerritoryType) is { PlaceNameRegion.ValueNullable: { } region }) lines.Add(new("Région", region.Name.ExtractText()));
                 lines.Add(new("Zone", ZoneName()));
                 lines.Add(new("Coordonnées", $"X {spot.X.ToString("0.0", Spaced)}  Y {spot.Y.ToString("0.0", Spaced)}"));
+                break;
+            case "serveur":
+                if (player.CurrentWorld.ValueNullable is { } world)
+                {
+                    lines.Add(new("Monde actuel", world.Name.ExtractText(), player.CurrentWorld.RowId != player.HomeWorld.RowId));
+                    if (world.DataCenter.ValueNullable is { } center) lines.Add(new("Centre de données", center.Name.ExtractText()));
+                }
+
+                if (player.HomeWorld.ValueNullable is { } home) lines.Add(new("Monde d'origine", home.Name.ExtractText()));
                 break;
             case "meteo":
                 var sky = WeatherManager.Instance();
@@ -695,7 +762,6 @@ public sealed partial class SettingsWindow
         Ui.Card("Textes");
         TextRow("Texte", null, null, c.Text, c.TextAlign, v => c.TextAlign = v);
         One("Couleur des valeurs", c.ValueColor ?? Ui.Gold, v => c.ValueColor = v);
-        Tog("Écrire le nom", c.ShowName, v => c.ShowName = v, "« Durabilité », « Sac »... Sinon la valeur seule.");
         Ui.EndCard();
         Ui.Card("Infos et boutons", "Choisis ce que montre chaque case, de gauche à droite : une info, un bouton de la mini-carte ou un menu du jeu.");
         Num("Nombre de cases", c.Slots.Count, 1, 40, v =>
@@ -704,6 +770,14 @@ public sealed partial class SettingsWindow
             // Case de plus : la première info pas encore montrée.
             while (c.Slots.Count < v) c.Slots.Add(Overlay.Infos.Select(i => i.Id).FirstOrDefault(i => !c.Slots.Contains(i)) ?? Overlay.Infos[0].Id);
         });
+        Ui.Row("Toutes les cases", "Icône, nom ou les deux, pour toutes les cases d'un coup. Chaque case a ensuite son propre choix. La valeur d'une info s'écrit toujours.");
+        var shown = c.Slots.Select(c.LookOf).Distinct().ToList();
+        LookList(shown.Count == 1 ? shown[0].ToString() : string.Empty, v =>
+        {
+            (c.Buttons, c.InfoLook) = (v, v);
+            c.Looks.Clear();
+        }, "toutes");
+        Ui.EndRow();
         (int, int)? edit = null;
         for (var i = 0; i < c.Slots.Count; i++)
         {
@@ -711,7 +785,8 @@ public sealed partial class SettingsWindow
             ImGui.PushID(at);
             Ui.Row($"Case {at + 1}");
             if (Ui.Order(false) is { } move) edit = (at, move);
-            var chosen = Overlay.InfoButtons.FirstOrDefault(b => b.Id == c.Slots[at]);
+            LookList(c.LookOf(c.Slots[at]).ToString(), v => c.Looks[c.Slots[at]] = v, "aspect");
+            var chosen = Overlay.ButtonOf(c.Slots[at]);
             Ui.List(chosen.Id == null ? Overlay.InfoName(c.Slots[at]) : $"Bouton {chosen.Name}{(plugin.Display.ButtonHere(chosen) ? string.Empty : " (absent)")}", () =>
             {
                 ImGui.TextColored(Ui.Gold, "Infos");
@@ -720,6 +795,8 @@ public sealed partial class SettingsWindow
                 foreach (var b in Overlay.InfoButtons.Where(b => !b.Mirror && b.Menu == 0 && plugin.Display.ButtonHere(b))) Choice(b.Id, b.Name);
                 ImGui.TextColored(Ui.Gold, "Menus du jeu");
                 foreach (var b in Overlay.InfoButtons.Where(b => b.Menu != 0)) Choice(b.Id, b.Name);
+                ImGui.TextColored(Ui.Gold, "Objets-clefs");
+                foreach (var b in Overlay.KeyItems()) Choice(b.Id, b.Name);
                 if (!Overlay.MirrorHere) return;
                 ImGui.TextColored(Ui.Gold, "Jolie-Miroir");
                 foreach (var b in Overlay.InfoButtons.Where(b => b.Mirror)) Choice(b.Id, b.Name);
@@ -734,8 +811,8 @@ public sealed partial class SettingsWindow
         }
 
         Reorder(c.Slots, edit);
-        if (c.Slots.Any(Overlay.IsButton) || Ui.Collecting)
-            Pick("Affichage des boutons", new[] { "Icône", "Icône et nom", "Nom" }, (int)c.Buttons, v => c.Buttons = (ButtonLook)v, "Le nom s'écrit avec la police des textes de la barre. Au survol, une bulle dit toujours à quoi sert le bouton.");
+        if (c.Slots.Any(id => c.LookOf(id) != ButtonLook.Name) || Ui.Collecting)
+            Num("Taille des icônes", c.IconShare, 50, 200, v => c.IconShare = v, "Par rapport à la hauteur de la barre. Au-delà de 100 %, les icônes dépassent de la barre.", "%d %%");
         if (c.Slots.Contains("gils") || Ui.Collecting)
             Pick("Écriture des gils", new[] { "12 345 678", "12,3 M", "12 M" }, all.GilShort, v => all.GilShort = v, "k : milliers, M : millions, Md : milliards.\nVaut pour toutes les barres d'info. Le montant exact reste visible au survol.");
         Tog("Cliquer pour ouvrir", c.Clicks, v => c.Clicks = v, "Un clic sur une case ouvre sa fenêtre du jeu : inventaire, devises, carte, réparation... Quand le plugin est verrouillé.");
@@ -748,4 +825,14 @@ public sealed partial class SettingsWindow
         Ui.EndCard();
         Ui.Join();
     }
+
+    private static readonly (ButtonLook Look, string Name)[] LookNames = { (ButtonLook.Both, "Icône et nom"), (ButtonLook.Icon, "Icône"), (ButtonLook.Name, "Nom") };
+
+    // current vide : les cases n'ont pas toutes le même choix.
+    private void LookList(string current, Action<ButtonLook> set, string id) =>
+        Ui.List(LookNames.FirstOrDefault(l => l.Look.ToString() == current).Name ?? "Selon la case", () =>
+        {
+            foreach (var (look, name) in LookNames)
+                if (ImGui.Selectable(name, look.ToString() == current)) { set(look); touched = true; }
+        }, ImGui.GetFontSize() * 8, id);
 }

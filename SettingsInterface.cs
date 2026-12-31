@@ -261,6 +261,12 @@ public sealed partial class SettingsWindow
         Num("Décalage Y", -Config.MapButtonY, -100, 300, v => Config.MapButtonY = -v);
         // Le bouton des jobs reste accroché à celui-ci : son côté se choisit dans « Panneau de job ».
         Ui.EndCard();
+        Ui.SecondColumn();
+        Ui.Card("Alléger la mini-carte", "Cache des éléments de la mini-carte du jeu, avec ou sans Frost UI. Tout revient en éteignant l'option ou le plugin.");
+        Tog("Cacher W, E et S", Config.HideMapLetters, v => Config.HideMapLetters = v, "Les lettres de l'ouest, de l'est et du sud.");
+        Tog("Cacher N", Config.HideMapNorth, v => Config.HideMapNorth = v, "La lettre du nord.");
+        Tog("Cacher les coordonnées", Config.HideMapSpot, v => Config.HideMapSpot = v, "X et Y, sous la carte. Elles existent aussi dans les barres d'infos.");
+        Ui.EndCard();
         Ui.Join();
     }
 
