@@ -16,8 +16,7 @@ public sealed partial class SettingsWindow
     private static string About(string page) => page switch
     {
         ScenePage or BarPage => "Tes recharges, tes effets et les jauges de ton job",
-        "Incantation" => "La barre de tes sorts et celle de ta cible",
-        "GCD" => "Le temps entre deux actions, et ton dernier sort",
+        TimerPage => "Tes sorts, ceux de ta cible et le temps entre deux actions",
         "Sort prêt" => "Prévient quand un sort est de nouveau disponible",
         "Potion de combat" => "La meilleure potion de tes sacs, à portée de clic",
         AllFramesPage => "Ce qui est commun à tous les cadres",
@@ -285,7 +284,7 @@ public sealed partial class SettingsWindow
         var open = ImGui.BeginPopup("defaut");
         ImGui.PopStyleColor();
         if (!open) return;
-        var tab = info.Name is "Incantation" or "Chronologie des boss" ? $", onglet {info.Tabs[TabOf(info)]}" : string.Empty;
+        var tab = info.Name is TimerPage or "Chronologie des boss" ? $", onglet {info.Tabs[TabOf(info)]}" : string.Empty;
         ImGui.TextUnformatted($"Remettre la page « {info.Name}{tab} » comme au départ ?");
         ImGui.PushStyleColor(ImGuiCol.Text, Ui.Muted);
         ImGui.TextUnformatted(info.Tabs.Length > 1 && tab.Length == 0 ? "Tous ses onglets sont remis. Sa place à l'écran est gardée." : "Sa place à l'écran est gardée.");

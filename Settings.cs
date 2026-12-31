@@ -10,7 +10,7 @@ namespace JolieAuras;
 public sealed partial class SettingsWindow
 {
     // Within : page rangée dans une autre, choisie en haut de celle-ci au lieu du menu.
-    private sealed record PageInfo(string Group, string Name, string[] Tabs, Action<int> Draw, Func<bool>? On = null, Action<bool>? SetOn = null, string Within = "");
+    private sealed record PageInfo(string Group, string Name, string[] Tabs, Action<int> Draw, Func<bool>? On = null, Action<bool>? SetOn = null, string Within = "", Func<bool>? Any = null);
 
     private const string AllFramesPage = "Tous les cadres";
     // Page ouverte la dernière fois dans chaque page qui en range d'autres.
@@ -33,8 +33,8 @@ public sealed partial class SettingsWindow
     {
         new("Affichage", ScenePage, new[] { "Groupe", "Conditions", "Toutes les icônes" }, DrawIconPage),
         new("Affichage", BarPage, new[] { "Jauge", "Couleurs" }, DrawBarPage, Within: ScenePage),
-        new("Affichage", "Incantation", new[] { "Joueur", "Cible" }, t => DrawTimerPage(CastOf(t)), () => CastOf(CastTab).Enabled, v => (CastOf(CastTab).Enabled, CastOf(CastTab).HideGame) = (v, v || CastOf(CastTab).HideGame)),
-        new("Affichage", "GCD", NoTabs, _ => DrawTimerPage(Config.GcdBar), () => Config.GcdBar.Enabled, v => Config.GcdBar.Enabled = v),
+        new("Affichage", TimerPage, new[] { "Incantation", "Incantation de la cible", "GCD" }, t => DrawTimerPage(TimerOf(t)), () => TimerOf(TimerTab).Enabled, SwitchTimer,
+            Any: () => Config.CastBar.Enabled || Config.TargetCast.Enabled || Config.GcdBar.Enabled),
         new("Affichage", "Sort prêt", NoTabs, _ => DrawSpellReadyPage(), () => Config.SpellReady.Enabled, v => Config.SpellReady.Enabled = v),
         new("Affichage", "Potion de combat", new[] { "Icône", "Conditions" }, DrawPotionPage, () => Config.Potion?.Enabled ?? false, v => plugin.PotionGroup.Enabled = v),
         new("Cadres", AllFramesPage, NoTabs, _ => DrawSharedFrames()),
@@ -70,10 +70,19 @@ public sealed partial class SettingsWindow
         new("Réglages", "Profils", NoTabs, _ => DrawProfilePage()),
     };
 
-    // L'interrupteur des pages « Incantation » et « Chronologie des boss » est celui de l'onglet ouvert.
+    // L'interrupteur des pages « Barre de progression » et « Chronologie des boss » est celui de l'onglet ouvert.
     private bool ShameTab => pageTabs.GetValueOrDefault("Chronologie des boss") == 1;
-    private int CastTab => pageTabs.GetValueOrDefault("Incantation");
-    private TimerBarConfig CastOf(int tab) => tab == 1 ? Config.TargetCast : Config.CastBar;
+    private const string TimerPage = "Barre de progression";
+    private int TimerTab => pageTabs.GetValueOrDefault(TimerPage);
+    private TimerBarConfig TimerOf(int tab) => tab switch { 0 => Config.CastBar, 1 => Config.TargetCast, _ => Config.GcdBar };
+
+    private void SwitchTimer(bool on)
+    {
+        var bar = TimerOf(TimerTab);
+        bar.Enabled = on;
+        if (on && bar != Config.GcdBar) bar.HideGame = true;
+    }
+
 
     private int TabOf(PageInfo info) => Math.Clamp(pageTabs.GetValueOrDefault(info.Name), 0, Math.Max(0, info.Tabs.Length - 1));
 
@@ -212,7 +221,7 @@ public sealed partial class SettingsWindow
             var hot = ImGui.IsItemHovered();
             var on = (i == page || Pages[Math.Clamp(page, 0, Pages.Length - 1)].Within == info.Name) && settingSearch.Trim().Length == 0;
             // Module désactivé : son nom est grisé.
-            var off = info.On != null && !info.On();
+            var off = info.On != null && !(info.Any ?? info.On)();
             if (hot && !on) draw.AddRectFilled(at, at + new Vector2(width, high), ImGui.GetColorU32(Ui.Night(0.1f)));
             if (on)
             {

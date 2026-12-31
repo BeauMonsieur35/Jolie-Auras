@@ -70,8 +70,7 @@ public sealed partial class SettingsWindow
         var fresh = new Config();
         return page switch
         {
-            "Incantation" => tab == 1 ? fresh.TargetCast : fresh.CastBar,
-            "GCD" => fresh.GcdBar,
+            TimerPage => tab == 0 ? fresh.CastBar : tab == 1 ? fresh.TargetCast : fresh.GcdBar,
             "Sort prêt" => fresh.SpellReady,
             AllFramesPage => new FrameShared(),
             "Joueur" => UnitFrameConfig.StyledPlayer(),
@@ -97,8 +96,7 @@ public sealed partial class SettingsWindow
 
     private object? NowOf(string page, int tab) => page switch
     {
-        "Incantation" => CastOf(tab),
-        "GCD" => Config.GcdBar,
+        TimerPage => TimerOf(tab),
         "Sort prêt" => Config.SpellReady,
         AllFramesPage => Config.AllFrames ??= new FrameShared(),
         "Joueur" => Config.PlayerFrame,
