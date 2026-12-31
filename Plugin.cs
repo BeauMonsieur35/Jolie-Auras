@@ -171,14 +171,17 @@ public sealed partial class Plugin : IDalamudPlugin
                 if (group is { AutoPlace: false, Parent: null, DelvAnchor: 0 } && group.Position == new System.Numerics.Vector2(500, 400) && config.Links?.Keys.Any(k => k.Contains(group.Key.ToString())) != true)
                     (group.AutoPlace, group.Centered, group.IconSize) = (true, true, group.IconSize == 46 ? 50 : group.IconSize);
 
-        // De la lavande au vert, et du gris au bleu nuit : seulement les couleurs jamais changées à la main.
+        // De la lavande au lilas, et du gris au bleu nuit : seulement les couleurs jamais changées à la main.
         if (config.Version < 11)
         {
             if (Near(config.StripColor, new(0xB7 / 255f, 0x9C / 255f, 0xED / 255f, 1f))) config.StripColor = Ui.StripDefault;
             if (Near(config.WindowColor, new(0.129f, 0.129f, 0.129f, 0.98f))) config.WindowColor = Ui.BackDefault;
         }
 
-        config.Version = 11;
+        // Le vert des versions 0.28.186 et 0.28.187 aussi.
+        if (config.Version < 12 && Near(config.StripColor, new(0.37f, 0.88f, 0.54f, 1f))) config.StripColor = Ui.StripDefault;
+
+        config.Version = 12;
         PluginInterface.SavePluginConfig(config);
         return config;
     }

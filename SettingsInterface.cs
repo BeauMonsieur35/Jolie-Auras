@@ -129,7 +129,7 @@ public sealed partial class SettingsWindow
     // Couleurs toutes prêtes du plugin ; la première est celle de départ.
     private static readonly (string Name, Vector4 Color)[] StripTones =
     {
-        ("Vert", Ui.StripDefault), ("Lavande", Rgb(0xB79CED)), ("Lilas", Rgb(0xD6A3D8)), ("Rose poudré", Rgb(0xE39AB4)), ("Corail", Rgb(0xE57F73)), ("Pêche", Rgb(0xF0A07A)),
+        ("Lilas", Ui.StripDefault), ("Vert", new(0.37f, 0.88f, 0.54f, 1f)), ("Lavande", Rgb(0xB79CED)), ("Rose poudré", Rgb(0xE39AB4)), ("Corail", Rgb(0xE57F73)), ("Pêche", Rgb(0xF0A07A)),
         ("Or doux", Rgb(0xE0B15E)), ("Champagne", Rgb(0xD9C7A3)), ("Turquoise", Rgb(0x5EC4B6)), ("Bleu ardoise", Rgb(0x8FA8D8)),
     };
 
