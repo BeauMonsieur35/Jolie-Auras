@@ -245,8 +245,22 @@ public sealed partial class SettingsWindow
         // Sous la souris : le plus petit d'abord. Un nouveau clic au même endroit passe à celui d'en dessous.
         var mouse = ImGui.GetMousePos();
         var reach = new Vector2(3 * scale);
-        var hits = over ? pieces.Where(p => mouse.X >= At(p.Pos).X - reach.X && mouse.Y >= At(p.Pos).Y - reach.Y && mouse.X < At(p.Pos + p.Size).X + reach.X && mouse.Y < At(p.Pos + p.Size).Y + reach.Y)
-            .OrderBy(p => p.Size.X * p.Size.Y).ToList() : new List<ScenePiece>();
+        // Un groupe se choisit par ses icônes, par son contour ou par son espace vide, jamais entre deux icônes.
+        bool Hits(ScenePiece piece)
+        {
+            var edge = piece.Bar != null ? reach : reach * 2;
+            var (min, max) = (At(piece.Pos), At(piece.Pos + piece.Size));
+            if (mouse.X < min.X - edge.X || mouse.Y < min.Y - edge.Y || mouse.X >= max.X + edge.X || mouse.Y >= max.Y + edge.Y) return false;
+            if (piece.Bar != null || piece.Icons.Count == 0 || Under(piece) >= 0) return true;
+            if (mouse.X < min.X || mouse.Y < min.Y || mouse.X >= max.X || mouse.Y >= max.Y) return true;
+            var side = piece.Group!.IconSize * scale * fit;
+            var gap = piece.Group.Spacing * scale * fit + 1;
+            return piece.Icons.Count(i => mouse.X >= At(i).X - gap && mouse.Y >= At(i).Y - gap && mouse.X < At(i).X + side + gap && mouse.Y < At(i).Y + side + gap) < 2;
+        }
+
+        var hits = over ? pieces.Where(Hits).OrderBy(p => p.Size.X * p.Size.Y).ToList() : new List<ScenePiece>();
+        // Une jauge collée au groupe passe avant le contour de celui-ci.
+        if (hits.Any(p => p.Bar != null)) hits.RemoveAll(p => p.Group != null && p.Icons.Count > 0 && Under(p) < 0);
         var hit = hits.Count == 0 ? null : hits[(hits.FindIndex(Chosen) + 1) % hits.Count];
         // L'icône sous la souris, dans le groupe visé.
         int Under(ScenePiece piece)
@@ -283,7 +297,7 @@ public sealed partial class SettingsWindow
             if (pressed)
             {
                 Choose(hit.Group, hit.Bar);
-                // Un clic sur une icône ne montre que ses réglages ; ailleurs, ceux du groupe.
+                // Un clic sur une icône ne montre que ses réglages ; autour, ceux du groupe.
                 if (index >= 0) selectedEntry = hit.Group!.Entries[index].Key;
             }
         }
