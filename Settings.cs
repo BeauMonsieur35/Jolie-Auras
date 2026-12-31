@@ -66,7 +66,7 @@ public sealed partial class SettingsWindow
         new("Réglages", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v),
         new("Réglages", "Masquer l'interface", NoTabs, _ => DrawGameBarsPage()),
         new("Réglages", "Frost UI", NoTabs, _ => FrostInstaller.Draw()),
-        new("Réglages", "Général", NoTabs, _ => DrawGeneralPage()),
+        new("Réglages", "Général", GeneralTabs, DrawGeneralPage),
         new("Réglages", "Profils", NoTabs, _ => DrawProfilePage()),
     };
 

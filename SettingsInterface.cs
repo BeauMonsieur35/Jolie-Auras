@@ -132,7 +132,22 @@ public sealed partial class SettingsWindow
 
     private static Vector4 Rgb(uint hex) => new((hex >> 16 & 255) / 255f, (hex >> 8 & 255) / 255f, (hex & 255) / 255f, 1);
 
-    private void DrawGeneralPage()
+    private static readonly string[] GeneralTabs = { "Couleurs", "Textes", "Barres", "Infobulle", "Mini-carte", "Affichage" };
+
+    private void DrawGeneralPage(int tab)
+    {
+        switch (tab)
+        {
+            case 0: DrawColors(); break;
+            case 1: Ui.Split(); DrawGlobalText(); Ui.Join(); break;
+            case 2: Ui.Split(); DrawGlobalTexture(); DrawGlobalBack(); Ui.Join(); break;
+            case 3: DrawTips(); break;
+            case 4: DrawMapButtons(); break;
+            default: DrawPlacing(); break;
+        }
+    }
+
+    private void DrawColors()
     {
         Ui.Split();
         if (Ui.CardButton("Couleurs des fenêtres", "Par défaut", "Réglages, infobulle, panneau des jobs, journal et ALÉA. Le mog et le dé suivent la couleur du plugin.")) { (Config.WindowColor, Config.StripColor, Config.WindowTextColor) = (Ui.BackDefault, Ui.StripDefault, Ui.Ink); touched = true; }
@@ -153,28 +168,28 @@ public sealed partial class SettingsWindow
         if (Ui.Swatch(ref ink, "encre")) { Config.WindowTextColor = ink; touched = true; }
         Ui.EndRow();
         Ui.EndCard();
-        DrawGlobalText();
-        DrawGlobalTexture();
-        DrawGlobalBack();
-        Ui.Card("Boutons de la mini-carte");
-        Tog("Réglages", Config.ShowButton, v => Config.ShowButton = v, "Le bouton Jolie-Auras.");
-        Tog("Jobs", Config.ShowJobButton, v => Config.ShowJobButton = v, "Ouvre le panneau des jobs.");
-        Num("Taille", Config.MapButtonSize, 16, 64, v => Config.MapButtonSize = v);
-        Num("Décalage X", Config.MapButtonX, -300, 100, v => Config.MapButtonX = v);
-        Num("Décalage Y", -Config.MapButtonY, -100, 300, v => Config.MapButtonY = -v);
-        // Le bouton des jobs reste accroché à celui de JolieAuras : seul son côté se choisit.
-        Pick("Côté des jobs", new[] { "À gauche", "À droite", "En haut", "En bas" }, Config.JobButtonSide, v => Config.JobButtonSide = v, "Son côté par rapport au bouton des réglages.");
+        Ui.Join();
+
+        if (Ui.CardButton("Couleurs des jobs", "Par défaut", "Dans les cadres, le journal de combat et le journal détaillé.")) { Config.JobColors = null; touched = true; }
+        foreach (var (role, jobs) in JobTints.Rows)
+        {
+            Ui.Row(role);
+            // De droite à gauche : la couleur, puis l'icône devant elle.
+            foreach (var (job, id) in jobs.Reverse())
+            {
+                Tint(JobTints.Of(job) ?? Ui.Muted, v => (Config.JobColors ??= new Dictionary<string, Vector4>())[job] = v, job);
+                Ui.Picture(Plugin.Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(62100 + id)).GetWrapOrEmpty().Handle);
+            }
+
+            Ui.EndRow();
+        }
+
         Ui.EndCard();
-        Ui.Card("Icônes et barres");
-        Tog("Sous les fenêtres du jeu", Config.AvoidWindows, v => Config.AvoidWindows = v, "Tous les modules s'effacent tant qu'une fenêtre ou un menu du jeu (inventaire, carte...) les recouvre.");
-        Ui.EndCard();
-        Ui.Card("Alignement", "Visible quand l'affichage est déverrouillé.");
-        Tog("Grille", Config.ShowGrid, v => Config.ShowGrid = v);
-        Tog("Aimanter à la grille", Config.SnapToGrid, v => Config.SnapToGrid = v);
-        Num("Pas de la grille", Config.GridSize, 20, 200, v => Config.GridSize = v);
-        Num("Aimant des groupes", Config.GroupSnap, 0, 60, v => Config.GroupSnap = v, "Distance à laquelle deux groupes se collent. 0 : aucun aimant.");
-        Ui.EndCard();
-        Ui.SecondColumn();
+    }
+
+    private void DrawTips()
+    {
+        Ui.Split();
         if (TogCard("Infobulle", Config.Tooltips, v => Config.Tooltips = v, "Au survol des icônes : nom, recharge, coût, portée et description. Celle du jeu ne s'affiche plus."))
         {
             Num("Taille : actions", Config.TipActionSize, 60, 200, v => Config.TipActionSize = v, "", "%d %%");
@@ -203,22 +218,36 @@ public sealed partial class SettingsWindow
 
         Ui.EndCard();
         Ui.Join();
+    }
 
-        if (Ui.CardButton("Couleurs des jobs", "Par défaut", "Dans les cadres, le journal de combat et le journal détaillé.")) { Config.JobColors = null; touched = true; }
-        foreach (var (role, jobs) in JobTints.Rows)
-        {
-            Ui.Row(role);
-            // De droite à gauche : la couleur, puis l'icône devant elle.
-            foreach (var (job, id) in jobs.Reverse())
-            {
-                Tint(JobTints.Of(job) ?? Ui.Muted, v => (Config.JobColors ??= new Dictionary<string, Vector4>())[job] = v, job);
-                Ui.Picture(Plugin.Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(62100 + id)).GetWrapOrEmpty().Handle);
-            }
-
-            Ui.EndRow();
-        }
-
+    private void DrawMapButtons()
+    {
+        Ui.Split();
+        Ui.Card("Boutons de la mini-carte");
+        Tog("Réglages", Config.ShowButton, v => Config.ShowButton = v, "Le bouton Jolie-Auras.");
+        Tog("Jobs", Config.ShowJobButton, v => Config.ShowJobButton = v, "Ouvre le panneau des jobs.");
+        Num("Taille", Config.MapButtonSize, 16, 64, v => Config.MapButtonSize = v);
+        Num("Décalage X", Config.MapButtonX, -300, 100, v => Config.MapButtonX = v);
+        Num("Décalage Y", -Config.MapButtonY, -100, 300, v => Config.MapButtonY = -v);
+        // Le bouton des jobs reste accroché à celui de JolieAuras : seul son côté se choisit.
+        Pick("Côté des jobs", new[] { "À gauche", "À droite", "En haut", "En bas" }, Config.JobButtonSide, v => Config.JobButtonSide = v, "Son côté par rapport au bouton des réglages.");
         Ui.EndCard();
+        Ui.Join();
+    }
+
+    private void DrawPlacing()
+    {
+        Ui.Split();
+        Ui.Card("Icônes et barres");
+        Tog("Sous les fenêtres du jeu", Config.AvoidWindows, v => Config.AvoidWindows = v, "Tous les modules s'effacent tant qu'une fenêtre ou un menu du jeu (inventaire, carte...) les recouvre.");
+        Ui.EndCard();
+        Ui.Card("Alignement", "Visible quand l'affichage est déverrouillé.");
+        Tog("Grille", Config.ShowGrid, v => Config.ShowGrid = v);
+        Tog("Aimanter à la grille", Config.SnapToGrid, v => Config.SnapToGrid = v);
+        Num("Pas de la grille", Config.GridSize, 20, 200, v => Config.GridSize = v);
+        Num("Aimant des groupes", Config.GroupSnap, 0, 60, v => Config.GroupSnap = v, "Distance à laquelle deux groupes se collent. 0 : aucun aimant.");
+        Ui.EndCard();
+        Ui.Join();
     }
 
     // Ce que le dé magique du panneau des jobs peut tirer.
