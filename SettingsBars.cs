@@ -323,7 +323,14 @@ public sealed partial class SettingsWindow
             if (Ui.Box(ref opacity, 5, 90, "%d %%")) { bar.PreviewOpacity = opacity; touched = true; }
             Ui.EndRow();
             Tog("Rêve lucide", bar.LucidPreview, v => bar.LucidPreview = v, "La mana qu'il va encore rendre, en transparence.");
-            if (job == 32) TogTint("Art ténébreux", bar.DarkArtsColorOn, v => bar.DarkArtsColorOn = v, bar.DarkArtsColor, v => bar.DarkArtsColor = v, "Autre couleur tant qu'il est actif.");
+            if (job == 32)
+            {
+                // Le fond garde ce qu'il montre quand on ne touche qu'à la barre.
+                void Part() => (bar.DarkArtsBackOn, bar.DarkArtsBackColor) = (bar.DarkArtsBack(), bar.DarkArtsBackTint());
+                TogTint("Art ténébreux : barre", bar.DarkArtsColorOn, v => { Part(); bar.DarkArtsColorOn = v; }, bar.DarkArtsColor, v => { Part(); bar.DarkArtsColor = v; }, "Autre couleur de la partie remplie tant qu'il est actif.");
+                TogTint("Art ténébreux : fond", bar.DarkArtsBack(), v => bar.DarkArtsBackOn = v, bar.DarkArtsBackTint(), v => bar.DarkArtsBackColor = v, "Autre couleur du fond tant qu'il est actif : visible même sans mana.");
+            }
+
             if (job == 25)
                 TogTint("Cœurs ombraux", bar.HeartsColorOn, v => bar.HeartsColorOn = v, bar.HeartsColor, v => bar.HeartsColor = v, "Autre couleur quand j'en ai.");
             // Un repère n'a de sens que sur une barre.

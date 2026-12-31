@@ -112,6 +112,11 @@ public sealed class TrackerBar
     // Chevalier noir : couleur à part pendant Art ténébreux, fond compris, pour rester visible sans mana.
     public bool DarkArtsColorOn { get; set; } = true;
     public Vector4 DarkArtsColor { get; set; } = new(1f, 0.25f, 0.55f, 1f);
+    // Le fond pendant Art ténébreux, à part (vides : comme la barre, en plus transparent).
+    public bool? DarkArtsBackOn { get; set; }
+    public Vector4? DarkArtsBackColor { get; set; }
+    public bool DarkArtsBack() => DarkArtsBackOn ?? DarkArtsColorOn;
+    public Vector4 DarkArtsBackTint() => DarkArtsBackColor ?? DarkArtsColor with { W = DarkArtsColor.W * 0.45f };
     public bool ManaMark { get; set; }
     public int ManaMarkValue { get; set; } = 2400;
     public int ManaMarkWidth { get; set; } = 2;
@@ -223,7 +228,7 @@ public sealed class TrackerBar
         Name = b.Name, Enabled = b.Enabled, JobId = b.JobId, Source = b.Source, Kind = b.Kind, Id = b.Id, GaugeId = b.GaugeId,
         Position = b.Position, Width = b.Width, Height = b.Height, ShowIcon = b.ShowIcon, ShowName = b.ShowName,
         ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
-        Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, LucidPreview = b.LucidPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, DarkArtsColorOn = b.DarkArtsColorOn, DarkArtsColor = b.DarkArtsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
+        Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, LucidPreview = b.LucidPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, DarkArtsColorOn = b.DarkArtsColorOn, DarkArtsBackOn = b.DarkArtsBackOn, DarkArtsBackColor = b.DarkArtsBackColor, DarkArtsColor = b.DarkArtsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Outline = b.Outline, OutlineWidth = b.OutlineWidth, OutlineColor = b.OutlineColor, OutlineFull = b.OutlineFull,
         DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor, SegmentColorsOn = b.SegmentColorsOn, Gradient = b.Gradient, CellOrder = b.CellOrder?.ToList(), SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(),
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor, PartialDim = b.PartialDim, PartialColor = b.PartialColor,
@@ -678,12 +683,13 @@ public sealed class BarsOverlay
         // Art ténébreux (un état de la jauge, pas un effet) : remplissage et fond colorés, visibles même à 0 PM.
         var backColor = bar.BackColor;
         var darkArts = false;
-        if (bar.DarkArtsColorOn && bar.Source == BarSource.Mana && player.ClassJob.RowId == 32)
+        if ((bar.DarkArtsColorOn || bar.DarkArtsBack()) && bar.Source == BarSource.Mana && player.ClassJob.RowId == 32)
             try { darkArts = Plugin.JobGauges.Get<Dalamud.Game.ClientState.JobGauge.Types.DRKGauge>().HasDarkArts; } catch { darkArts = false; }
         if (darkArts)
         {
-            fillColor = bar.DarkArtsColor;
-            backColor = bar.DarkArtsColor with { W = bar.DarkArtsColor.W * 0.45f };
+            if (bar.DarkArtsColorOn) fillColor = bar.DarkArtsColor;
+            if (bar.DarkArtsBack()) backColor = bar.DarkArtsBackTint();
+            darkArts = bar.DarkArtsColorOn; // la suite ne concerne que la partie remplie
         }
 
         if (bar.TextFormat.Length > 0)
