@@ -25,41 +25,32 @@ public sealed partial class SettingsWindow
         }
 
         ImGui.PushID(group.Key.ToString());
-        Ui.Plain("icones");
-        DrawMiniBar(group, true);
-        Ui.EndCard();
-        var entry = group.Entries.FirstOrDefault(e => e.Key == selectedEntry);
-        if (entry != null) IconRules.Migrate(entry);
-        if (tab == 1)
+        // Le groupe ou une seule de ses icônes, jamais les deux. La recherche, elle, relève tout.
+        var entry = ChosenEntry(group) ?? (Ui.Collecting ? group.Entries.FirstOrDefault() : null);
+        if (tab == 0 && (entry == null || Ui.Collecting))
         {
-            if (entry == null) Ui.Note("Clique sur une icône pour régler ses conditions.");
-            else
-            {
-                ImGui.PushID(entry.Key.ToString());
-                DrawIconConditions(group, entry);
-                ImGui.PopID();
-            }
-        }
-        else
-        {
+            Ui.Plain("icones");
+            DrawMiniBar(group, true);
+            Ui.EndCard();
             Ui.Split();
             DrawGroupCards(group);
             Ui.Join();
-            Ui.Split();
-            if (entry == null)
-            {
-                Ui.Card("Icône");
-                Ui.Note("Clique sur une icône pour la régler.");
-                Ui.EndCard();
-            }
+        }
+
+        if (entry != null)
+        {
+            IconRules.Migrate(entry);
+            ImGui.PushID(entry.Key.ToString());
+            if (tab == 1) DrawIconConditions(group, entry);
             else
             {
-                ImGui.PushID(entry.Key.ToString());
+                if (Ui.Collecting) Ui.PageTab = IconPlace;
+                Ui.Split();
                 DrawIconCards(group, entry);
-                ImGui.PopID();
+                Ui.Join();
             }
 
-            Ui.Join();
+            ImGui.PopID();
         }
 
         ImGui.PopID();
@@ -190,8 +181,8 @@ public sealed partial class SettingsWindow
     private void DrawIconCards(Group group, Entry e)
     {
         var action = e.Kind == Kind.Cooldown && !e.IsItem;
-        Ui.Card($"Icône : {plugin.Data.EntryName(e)}", "Réglages par défaut : l'onglet « Conditions » passe avant eux.");
-        Pick("Affichage", e.Kind == Kind.Cooldown ? ShortCooldown : ShortStatus, e.Kind != Kind.Cooldown && e.Visibility == Visibility.WhenGlowing ? 3 : (int)e.Visibility,
+        Ui.Card("Affichage", "Réglages par défaut : l'onglet « Conditions » passe avant eux.");
+        Pick("Quand", e.Kind == Kind.Cooldown ? ShortCooldown : ShortStatus, e.Kind != Kind.Cooldown && e.Visibility == Visibility.WhenGlowing ? 3 : (int)e.Visibility,
             v => e.Visibility = e.Kind != Kind.Cooldown && v == 3 ? Visibility.WhenGlowing : (Visibility)v, // un effet n'a pas « Si utilisable »
             "Toujours : grisée quand elle n'est pas disponible.\nSi utilisable : prête et lançable.\nSi en surbrillance : seulement quand elle brille, à cause du jeu (combo, proc) ou d'une condition à toi.");
         if (action)

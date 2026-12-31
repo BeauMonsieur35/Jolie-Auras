@@ -312,11 +312,18 @@ public sealed partial class SettingsWindow
             draw.AddRectFilled(at, at + new Vector2(width, high), ImGui.GetColorU32(new Vector4(1, 1, 1, ImGui.IsItemHovered() ? 0.09f : 0.03f)));
             var y = (high - ImGui.GetFontSize()) / 2;
             draw.AddText(at + new Vector2(12, y), ImGui.GetColorU32(ImGuiCol.Text), place.Label);
-            var where = info.Tabs.Length > 0 ? $"{info.Name}, {info.Tabs[place.Tab]}" : info.Name;
+            var where = place.Tab == IconPlace ? $"{info.Name}, Icône" : info.Tabs.Length > 0 ? $"{info.Name}, {info.Tabs[place.Tab]}" : info.Name;
             if (where != place.Label) draw.AddText(at + new Vector2(width - 12 - ImGui.CalcTextSize(where).X, y), ImGui.GetColorU32(Ui.Muted), where);
             if (!pressed) continue;
             page = Array.IndexOf(Pages, info);
-            pageTabs[info.Name] = place.Tab;
+            pageTabs[info.Name] = place.Tab == IconPlace ? 0 : place.Tab;
+            if (info.Name == ScenePage)
+            {
+                // Réglage d'une icône : celle qui est choisie, sinon la première.
+                if (place.Tab is IconPlace or 1) selectedEntry ??= ChosenGroup(SceneJob())?.Entries.FirstOrDefault()?.Key;
+                else selectedEntry = null;
+            }
+
             settingSearch = collectedFor = string.Empty;
             scrollTop = true;
             Ui.ShowPlace(place);

@@ -34,6 +34,7 @@ public sealed partial class SettingsWindow
         if (plugin.IsPotion(group)) { Show("potion"); return; }
         IsOpen = true;
         focused = group.Key;
+        selectedEntry = null;
         editJob = (int)group.JobId;
         bringUp = true;
     }
@@ -329,8 +330,8 @@ public sealed partial class SettingsWindow
             ImGui.Image(texture.Handle, size);
 
             ImGui.SetCursorScreenPos(pos);
-            ImGui.InvisibleButton($"##mini{entry.Key}", size);
-            if (ImGui.IsItemClicked()) selectedEntry = entry.Key;
+            // Au relâchement, et seulement sans glisser : choisir une icône remplace cette rangée par ses réglages.
+            if (ImGui.InvisibleButton($"##mini{entry.Key}", size) && miniDrag == null) selectedEntry = entry.Key;
             if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) { miniDrag = entry; dragIcon = iconId; }
             if (ImGui.IsItemHovered() && miniDrag == null) ImGui.SetTooltip(plugin.Data.EntryName(entry) + "\nGlisser : ordonner. Clic droit : retirer.");
 
