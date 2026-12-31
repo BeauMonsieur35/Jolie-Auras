@@ -58,6 +58,7 @@ public sealed partial class SettingsWindow
     // Clic droit sur un autre élément déverrouillé : sa page, et le bon onglet.
     public void Show(string id)
     {
+        if (id.StartsWith("info:") && Guid.TryParse(id[5..], out var info)) selectedInfo = info;
         if (PlaceOf(id) is { } place) Show(place.Page, place.Tab);
     }
 
@@ -73,6 +74,7 @@ public sealed partial class SettingsWindow
     // Page et onglet (-1 : celui déjà ouvert) de chaque élément qui se déplace.
     internal static (string Page, int Tab)? PlaceOf(string id)
     {
+        if (id.StartsWith("info:")) return ("Barres d'info", -1);
         // Rangées d'effets d'un cadre : « effetsjoueurbuffs ». Le module Buffs et débuffs : « effets0 » à « effets3 ».
         if (id.StartsWith("effets"))
         {

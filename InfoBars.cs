@@ -1,0 +1,543 @@
+using System.Globalization;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Interface.GameFonts;
+using Dalamud.Interface.Utility;
+using Dalamud.Utility;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
+using Lumina.Excel.Sheets;
+using GameFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
+
+namespace JolieAuras;
+
+public enum InfoStyle { Block, Cells, Pills }
+
+// Barre découpée en cases ; chaque case montre une info du jeu au choix.
+public sealed class InfoBar
+{
+    public Guid Key { get; set; } = Guid.NewGuid();
+    public bool Enabled { get; set; } = true;
+    // Nulle : placée au premier affichage.
+    public Vector2? Position { get; set; }
+    // Identifiants de Overlay.Infos. Vide ici : la lecture du fichier s'ajouterait à une liste déjà remplie.
+    public List<string> Slots { get; set; } = new();
+    public InfoStyle Style { get; set; } = InfoStyle.Cells;
+    public int Width { get; set; } = 760;
+    public int Height { get; set; } = 26;
+    public int Gap { get; set; } = 8;
+    public int Alpha { get; set; } = 100;
+    public string Texture { get; set; } = string.Empty;
+    public Vector4 BackColor { get; set; } = new(0.106f, 0.106f, 0.118f, 0.91f);
+    public bool Border { get; set; } = true;
+    public int BorderWidth { get; set; } = 1;
+    public Vector4 BorderColor { get; set; } = new(0, 0, 0, 1);
+    // Trait en haut des pastilles. Couleur nulle : celle du plugin.
+    public bool Line { get; set; } = true;
+    public Vector4? LineColor { get; set; }
+
+    public bool ShowName { get; set; } = true;
+    public CdText Text { get; set; } = new() { Font = Fonts.Expressway, Points = 18 };
+    public Vector4? ValueColor { get; set; }
+    public Vector4 AlertColor { get; set; } = new(0.95f, 0.69f, 0.3f, 1f);
+    public bool Details { get; set; } = true;
+    public bool HideInCombat { get; set; }
+
+    public static InfoBar Create() => new() { Slots = new List<string> { "durabilite", "sac", "gils", "heure" } };
+}
+
+public sealed class InfoBarsConfig
+{
+    public bool Enabled { get; set; }
+    public List<InfoBar> Bars { get; set; } = new();
+    // En dessous, la valeur prend la couleur d'alerte.
+    public int LowGear { get; set; } = 30;
+    public int LowBag { get; set; } = 10;
+}
+
+public sealed partial class Overlay
+{
+    // Before et After entourent la valeur, dans la couleur du texte.
+    private readonly record struct InfoText(string Before, string Value, string After = "", bool Alert = false);
+    private readonly record struct InfoLine(string Name, string Value, bool Alert = false);
+
+    internal static readonly (string Id, string Name)[] Infos =
+    {
+        ("durabilite", "Durabilité"), ("sac", "Sac"), ("gils", "Gils"), ("heure", "Heure"), ("eorzea", "Heure d'Éorzéa"),
+        ("poetique", "Tomes poétiques"), ("tomes", "Tomes sans limite"), ("tomeslimites", "Tomes limités par semaine"), ("sceaux", "Sceaux de compagnie"), ("mgp", "MGP"),
+        ("ilvl", "Niveau d'objet"), ("experience", "Expérience"), ("ips", "IPS"), ("coordonnees", "Coordonnées"), ("zone", "Zone"), ("meteo", "Météo"),
+    };
+
+    internal static string InfoName(string id) => Infos.FirstOrDefault(i => i.Id == id).Name ?? "Vide";
+    internal static string IdOf(InfoBar bar) => "info:" + bar.Key;
+
+    private static readonly (int Slot, string Name)[] GearSlots =
+    {
+        (0, "Arme"), (1, "Main gauche"), (2, "Tête"), (3, "Torse"), (4, "Mains"), (6, "Jambes"), (7, "Pieds"),
+        (8, "Oreilles"), (9, "Cou"), (10, "Poignets"), (11, "Bague"), (12, "Bague"),
+    };
+
+    private const int InfoPause = 250; // millisecondes entre deux lectures d'une même info
+    private readonly Dictionary<string, (long At, InfoText Text)> infoTexts = new();
+    private Vector2? infoDrag;
+    // Gils en arrivant sur ce personnage : pour le gain depuis la connexion.
+    private (ulong Who, long Gil) gilStart;
+
+    private static Vector2 InfoSize(InfoBar c) => new(MathF.Round(c.Width * ImGuiHelpers.GlobalScale), MathF.Max(8, MathF.Round(c.Height * ImGuiHelpers.GlobalScale)));
+
+    private void DrawInfoBars(IPlayerCharacter player, List<(Vector2 Min, Vector2 Max)> covers)
+    {
+        if (!Config.InfoBars.Enabled) return;
+        WatchGil();
+        var viewport = ImGui.GetMainViewport();
+        var index = 0;
+        foreach (var bar in Config.InfoBars.Bars)
+        {
+            var turn = index++;
+            if (!bar.Enabled || bar.Slots.Count == 0) continue;
+            var size = InfoSize(bar);
+            if (bar.Position is not { } place)
+            {
+                // Première fois : en bas au milieu, l'une au-dessus de l'autre.
+                place = new Vector2(MathF.Round((viewport.Size.X - size.X) / 2), viewport.Size.Y - (turn + 1) * (size.Y + 6 * ImGuiHelpers.GlobalScale));
+                bar.Position = place;
+                plugin.Save();
+            }
+
+            if (Config.Locked && bar.HideInCombat && Plugin.Condition[ConditionFlag.InCombat]) continue;
+            var at = viewport.Pos + new Vector2(Snap(place.X), Snap(place.Y));
+            if (covers.Any(o => at.X < o.Max.X && at.X + size.X > o.Min.X && at.Y < o.Max.Y && at.Y + size.Y > o.Min.Y)) continue;
+            DrawInfoBar(bar, player, at, size);
+            if (!Config.Locked)
+            {
+                DragModule(IdOf(bar), at, size, place, ref infoDrag, p => bar.Position = p);
+                continue;
+            }
+
+            if (!bar.Details || !Config.Tooltips) continue;
+            var mouse = ImGui.GetMousePos();
+            for (var i = 0; i < bar.Slots.Count; i++)
+            {
+                var (from, box) = InfoCell(bar, i, at, size);
+                if (mouse.X < from.X || mouse.Y < from.Y || mouse.X >= from.X + box.X || mouse.Y >= from.Y + box.Y) continue;
+                if (!UnderWindow()) InfoCard(bar, bar.Slots[i], player);
+                break;
+            }
+        }
+    }
+
+    // Bords arrondis au pixel : les cases se touchent sans trou.
+    private static (Vector2 At, Vector2 Size) InfoCell(InfoBar c, int index, Vector2 at, Vector2 size)
+    {
+        var gap = c.Style == InfoStyle.Pills ? MathF.Round(c.Gap * ImGuiHelpers.GlobalScale) : 0;
+        var wide = MathF.Max(1, (size.X - gap * (c.Slots.Count - 1)) / c.Slots.Count);
+        var from = Snap(index * (wide + gap));
+        return (at with { X = at.X + from }, size with { X = Snap(index * (wide + gap) + wide) - from });
+    }
+
+    private void DrawInfoBar(InfoBar c, IPlayerCharacter player, Vector2 at, Vector2 size)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var viewport = ImGui.GetMainViewport();
+        ImGuiHelpers.ForceNextWindowMainViewport();
+        ImGui.SetNextWindowPos(viewport.Pos, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(viewport.Size, ImGuiCond.Always);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        if (ImGui.Begin($"##jolieinfo{c.Key}", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus))
+        {
+            ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(c.Alpha, 10, 100) / 100f);
+            var draw = ImGui.GetWindowDrawList();
+            var pills = c.Style == InfoStyle.Pills;
+            if (!pills) PlateFill(c.Texture, at, at + size, 1, c.BackColor);
+            for (var i = 0; i < c.Slots.Count; i++)
+            {
+                var (from, box) = InfoCell(c, i, at, size);
+                if (pills)
+                {
+                    PlateFill(c.Texture, from, from + box, 1, c.BackColor);
+                    if (c.Border) PlateBorder(from, from + box, c.BorderWidth * scale, c.BorderColor);
+                    if (c.Line) draw.AddRectFilled(from, from + new Vector2(box.X, MathF.Max(1, MathF.Round(2 * scale))), ImGui.GetColorU32(c.LineColor ?? Ui.Gold));
+                }
+                else if (c.Style == InfoStyle.Cells && i > 0)
+                    UprightLine(draw, from.X, at.Y, at.Y + size.Y, c.BorderWidth * scale, ImGui.GetColorU32(c.BorderColor));
+
+                WriteInfo(c, InfoOf(c.Slots[i], player), from, box);
+            }
+
+            if (!pills && c.Border) PlateBorder(at, at + size, c.BorderWidth * scale, c.BorderColor);
+            ImGui.PopStyleVar();
+        }
+
+        ImGui.End();
+        ImGui.PopStyleVar();
+    }
+
+    // Nom et valeur, centrés ensemble. Trop long : le nom s'efface, puis la valeur est raccourcie.
+    private void WriteInfo(InfoBar c, InfoText info, Vector2 at, Vector2 box)
+    {
+        using var font = fonts.Push(c.Text.Font, GameFontFamily.Axis, Math.Clamp(c.Text.Points * ImGuiHelpers.GlobalScale, 8, 120), Config.ExpresswayPath);
+        var room = MathF.Max(0, box.X - 8 * ImGuiHelpers.GlobalScale);
+        var (before, value, after) = (c.ShowName && info.Before.Length > 0 ? info.Before + " " : string.Empty, info.Value, c.ShowName && info.After.Length > 0 ? " " + info.After : string.Empty);
+        if (ImGui.CalcTextSize(before + value + after).X > room)
+        {
+            (before, after) = (string.Empty, string.Empty);
+            value = Shorten(value, room);
+        }
+
+        var first = ImGui.CalcTextSize(before).X;
+        var middle = ImGui.CalcTextSize(value);
+        var wide = first + middle.X + ImGui.CalcTextSize(after).X;
+        var start = at + new Vector2(Snap((box.X - wide) / 2 + c.Text.X), Snap((box.Y - middle.Y) / 2 + c.Text.Y));
+        var width = c.Text.Outline ? c.Text.OutlineWidth : 0;
+        if (before.Length > 0) Outlined(start, before, c.Text.OutlineColor, width, c.Text.Color);
+        Outlined(start with { X = start.X + Snap(first) }, value, c.Text.OutlineColor, width, info.Alert ? c.AlertColor : c.ValueColor ?? Ui.Gold);
+        if (after.Length > 0) Outlined(start with { X = start.X + Snap(first + middle.X) }, after, c.Text.OutlineColor, width, c.Text.Color);
+    }
+
+    // Détail au survol : la même fenêtre que les autres infobulles.
+    private void InfoCard(InfoBar c, string id, IPlayerCharacter player)
+    {
+        var lines = InfoLines(id, player);
+        if (lines.Count == 0) return;
+        var made = TipSet(false);
+        Ui.PushStyle();
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(MathF.Round(made.Size * 2 / 3f)) * ImGuiHelpers.GlobalScale);
+        ImGui.BeginTooltip();
+        Ui.Strip();
+        var gold = ImGui.GetColorU32(Ui.Gold);
+        using (TipFace(made.Title, made.Big))
+        {
+            var top = ImGui.GetCursorScreenPos();
+            ImGui.GetWindowDrawList().AddText(top, gold, InfoName(id));
+            ImGui.Dummy(ImGui.CalcTextSize(InfoName(id)));
+        }
+
+        using (TipFace(made.Text, made.Size))
+        {
+            var em = ImGui.GetFontSize();
+            var wide = MathF.Max(em * 12, lines.Max(l => ImGui.CalcTextSize(l.Name).X + ImGui.CalcTextSize(l.Value).X) + em * 2);
+            foreach (var line in lines)
+            {
+                var at = ImGui.GetCursorScreenPos();
+                var draw = ImGui.GetWindowDrawList();
+                draw.AddText(at, ImGui.GetColorU32(Config.TipColor), line.Name);
+                draw.AddText(at with { X = at.X + wide - ImGui.CalcTextSize(line.Value).X }, line.Alert ? ImGui.GetColorU32(c.AlertColor) : gold, line.Value);
+                ImGui.Dummy(new Vector2(wide, em));
+            }
+        }
+
+        ImGui.EndTooltip();
+        ImGui.PopStyleVar();
+        Ui.PopStyle();
+    }
+
+    private InfoText InfoOf(string id, IPlayerCharacter player)
+    {
+        var now = Environment.TickCount64;
+        if (infoTexts.TryGetValue(id, out var known) && now - known.At < InfoPause) return known.Text;
+        var text = ReadInfo(id, player);
+        infoTexts[id] = (now, text);
+        return text;
+    }
+
+    private const string Nothing = "-";
+    private static string Whole(long value) => value.ToString("#,0", Spaced);
+    private static string HourOf(DateTime time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    private unsafe InfoText ReadInfo(string id, IPlayerCharacter player)
+    {
+        var items = InventoryManager.Instance();
+        switch (id)
+        {
+            case "durabilite":
+            {
+                var gear = GearState();
+                if (gear.Count == 0) return new("Durabilité", Nothing);
+                var low = gear.Min(g => g.Value);
+                return new("Durabilité", $"{low} %", Alert: low <= Config.InfoBars.LowGear);
+            }
+            case "sac":
+                if (items == null) return new("Sac", Nothing);
+                var free = (int)items->GetEmptySlotsInBag();
+                return new("Sac", $"{BagSlots - free} / {BagSlots}", Alert: free <= Config.InfoBars.LowBag);
+            case "gils": return new(string.Empty, items == null ? Nothing : Whole(items->GetGil()), "gils");
+            case "heure": return new(string.Empty, HourOf(DateTime.Now));
+            case "eorzea": return new("HE", HourOf(EorzeaNow()));
+            case "poetique": return new("Poétique", Tomes(1));
+            case "tomes": return new("Tomes", Tomes(2));
+            case "tomeslimites": return new("Tomes limités", Tomes(3));
+            case "sceaux":
+            {
+                var company = PlayerState.Instance() == null ? (byte)0 : PlayerState.Instance()->GrandCompany;
+                return new("Sceaux", items == null || company == 0 ? Nothing : Whole(items->GetCompanySeals(company)));
+            }
+            case "mgp": return new("MGP", items == null ? Nothing : Whole(items->GetGoldSaucerCoin()));
+            case "ilvl": return new("Niv. d'objet", GearLevel() is var level and > 0 ? level.ToString() : Nothing);
+            case "experience":
+            {
+                var hud = AgentHUD.Instance();
+                if (hud == null || hud->ExpNeededExperience == 0 || hud->ExpFlags.HasFlag(AgentHudExpFlag.MaxLevel)) return new("EXP", "niveau max");
+                return new("EXP", ExpFill("[pourcent]", new ExpState(string.Empty, hud->ExpLevel, hud->ExpCurrentExperience, hud->ExpNeededExperience, hud->ExpRestedExperience)));
+            }
+            case "ips": return new("IPS", GameFramework.Instance() == null ? Nothing : $"{GameFramework.Instance()->FrameRate:0}");
+            case "coordonnees":
+            {
+                var spot = player.GetMapCoordinates();
+                return new(string.Empty, $"X {spot.X.ToString("0.0", Spaced)}  Y {spot.Y.ToString("0.0", Spaced)}");
+            }
+            case "zone": return new(string.Empty, ZoneName() is { Length: > 0 } zone ? zone : Nothing);
+            case "meteo": return new(string.Empty, WeatherManager.Instance() == null ? Nothing : WeatherName(WeatherManager.Instance()->GetCurrentWeather()));
+            default: return new(string.Empty, string.Empty);
+        }
+    }
+
+    private unsafe List<InfoLine> InfoLines(string id, IPlayerCharacter player)
+    {
+        var lines = new List<InfoLine>();
+        var items = InventoryManager.Instance();
+        if (items == null) return lines;
+        switch (id)
+        {
+            case "durabilite":
+                foreach (var (name, value) in GearState()) lines.Add(new(name, $"{value} %", value <= Config.InfoBars.LowGear));
+                break;
+            case "sac":
+                var free = (int)items->GetEmptySlotsInBag();
+                lines.Add(new("Occupé", (BagSlots - free).ToString()));
+                lines.Add(new("Libre", free.ToString(), free <= Config.InfoBars.LowBag));
+                break;
+            case "gils":
+                var gain = items->GetGil() - gilStart.Gil;
+                lines.Add(new("Depuis la connexion", (gain > 0 ? "+" : string.Empty) + Whole(gain)));
+                break;
+            case "heure" or "eorzea":
+                lines.Add(new("Date", DateTime.Now.ToString("d MMMM yyyy", CultureInfo.GetCultureInfo("fr-FR"))));
+                lines.Add(new("Heure locale", HourOf(DateTime.Now)));
+                lines.Add(new("Heure du serveur", HourOf(DateTime.UtcNow)));
+                lines.Add(new("Heure d'Éorzéa", HourOf(EorzeaNow())));
+                break;
+            case "poetique" or "tomes" or "tomeslimites":
+                foreach (var (kind, item) in TomeItems().OrderBy(t => t.Key))
+                    if (Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(item) is { } row) lines.Add(new(row.Name.ExtractText(), Tomes(kind)));
+                lines.Add(new("Limités, cette semaine", $"{items->GetWeeklyAcquiredTomestoneCount()} / {InventoryManager.GetLimitedTomestoneWeeklyLimit()}"));
+                break;
+            case "sceaux":
+                var company = PlayerState.Instance() == null ? (byte)0 : PlayerState.Instance()->GrandCompany;
+                if (company == 0) break;
+                if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.GrandCompany>().GetRowOrDefault(company) is { } army) lines.Add(new("Compagnie", army.Name.ExtractText()));
+                lines.Add(new("Sceaux", Whole(items->GetCompanySeals(company))));
+                break;
+            case "ilvl":
+                foreach (var (name, level) in GearLevels()) lines.Add(new(name, level.ToString()));
+                break;
+            case "experience":
+                var hud = AgentHUD.Instance();
+                if (hud == null || hud->ExpNeededExperience == 0 || hud->ExpFlags.HasFlag(AgentHudExpFlag.MaxLevel)) break;
+                lines.Add(new("Actuelle", Whole(hud->ExpCurrentExperience)));
+                lines.Add(new("Niveau suivant", Whole(hud->ExpNeededExperience)));
+                lines.Add(new("Il manque", Whole(Math.Max(0, (long)hud->ExpNeededExperience - hud->ExpCurrentExperience))));
+                if (hud->ExpRestedExperience > 0) lines.Add(new("Bonus de repos", Whole(hud->ExpRestedExperience)));
+                break;
+            case "zone" or "coordonnees":
+                var spot = player.GetMapCoordinates();
+                if (Plugin.DataManager.GetExcelSheet<TerritoryType>().GetRowOrDefault(Plugin.ClientState.TerritoryType) is { PlaceNameRegion.ValueNullable: { } region }) lines.Add(new("Région", region.Name.ExtractText()));
+                lines.Add(new("Zone", ZoneName()));
+                lines.Add(new("Coordonnées", $"X {spot.X.ToString("0.0", Spaced)}  Y {spot.Y.ToString("0.0", Spaced)}"));
+                break;
+            case "meteo":
+                var sky = WeatherManager.Instance();
+                if (sky == null) break;
+                lines.Add(new("En ce moment", WeatherName(sky->GetCurrentWeather())));
+                // La météo change toutes les 8 heures d'Éorzéa, soit 1400 secondes.
+                var next = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 1400 + 1) * 1400;
+                for (var i = 1; i <= 3; i++, next += 1400)
+                    if (WeatherName(sky->GetWeatherForDaytime((ushort)Plugin.ClientState.TerritoryType, i)) is { Length: > 1 } name)
+                        lines.Add(new($"À {HourOf(DateTimeOffset.FromUnixTimeSeconds(next).LocalDateTime)}", name));
+                break;
+        }
+
+        return lines;
+    }
+
+    private const int BagSlots = 140;
+
+    private static unsafe List<(string Name, int Value)> GearState()
+    {
+        var list = new List<(string, int)>();
+        var worn = InventoryManager.Instance() == null ? null : InventoryManager.Instance()->GetInventoryContainer(InventoryType.EquippedItems);
+        if (worn == null || !worn->IsLoaded) return list;
+        foreach (var (slot, name) in GearSlots)
+        {
+            var item = worn->GetInventorySlot(slot);
+            // 30 000 : neuf. Arrondi vers le bas, comme dans le jeu.
+            if (item != null && item->ItemId != 0) list.Add((name, item->Condition / 300));
+        }
+
+        return list;
+    }
+
+    private static unsafe List<(string Name, int Level)> GearLevels()
+    {
+        var list = new List<(string, int)>();
+        var worn = InventoryManager.Instance() == null ? null : InventoryManager.Instance()->GetInventoryContainer(InventoryType.EquippedItems);
+        if (worn == null || !worn->IsLoaded) return list;
+        foreach (var (slot, name) in GearSlots)
+        {
+            var item = worn->GetInventorySlot(slot);
+            if (item == null || item->ItemId == 0 || Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(item->ItemId) is not { } row) continue;
+            list.Add((name, (int)row.LevelItem.RowId));
+        }
+
+        return list;
+    }
+
+    // Moyenne des douze emplacements ; une arme à deux mains compte aussi pour la main gauche.
+    private static unsafe int GearLevel()
+    {
+        var levels = GearLevels();
+        if (levels.Count == 0) return 0;
+        var sum = levels.Sum(l => l.Level);
+        var weapon = InventoryManager.Instance()->GetInventoryContainer(InventoryType.EquippedItems)->GetInventorySlot(0);
+        if (levels[0].Name == "Arme" && Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(weapon->ItemId) is { EquipSlotCategory.ValueNullable: { OffHand: < 0 } }) sum += levels[0].Level;
+        return sum / 12;
+    }
+
+    // Mémoquartz en service : 1 poétique, 2 sans limite, 3 limité par semaine. Le jeu les remplace au fil des mises à jour.
+    private static Dictionary<uint, uint>? tomeItems;
+    private static Dictionary<uint, uint> TomeItems() => tomeItems ??= Plugin.DataManager.GetExcelSheet<TomestonesItem>()
+        .Where(t => t.Tomestones.RowId is >= 1 and <= 3).GroupBy(t => t.Tomestones.RowId).ToDictionary(g => g.Key, g => g.Last().Item.RowId);
+
+    private static unsafe string Tomes(uint kind) =>
+        InventoryManager.Instance() != null && TomeItems().TryGetValue(kind, out var item) ? Whole(InventoryManager.Instance()->GetTomestoneCount(item)) : Nothing;
+
+    private static unsafe DateTime EorzeaNow() => GameFramework.Instance() == null ? DateTime.UnixEpoch : DateTime.UnixEpoch.AddSeconds(GameFramework.Instance()->ClientTime.EorzeaTime);
+
+    private static string ZoneName() => Plugin.DataManager.GetExcelSheet<TerritoryType>().GetRowOrDefault(Plugin.ClientState.TerritoryType)?.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty;
+
+    private static string WeatherName(byte id) => id != 0 && Plugin.DataManager.GetExcelSheet<Weather>().GetRowOrDefault(id)?.Name.ExtractText() is { Length: > 0 } name ? name : Nothing;
+
+    private unsafe void WatchGil()
+    {
+        if (plugin.CharacterId == 0 || gilStart.Who == plugin.CharacterId) return;
+        var items = InventoryManager.Instance();
+        var purse = items == null ? null : items->GetInventoryContainer(InventoryType.Currency);
+        if (purse != null && purse->IsLoaded) gilStart = (plugin.CharacterId, items->GetGil());
+    }
+}
+
+public sealed partial class SettingsWindow
+{
+    private Guid? selectedInfo;
+
+    private void SwitchInfoBars(bool on)
+    {
+        Config.InfoBars.Enabled = on;
+        if (on && Config.InfoBars.Bars.Count == 0) Config.InfoBars.Bars.Add(InfoBar.Create());
+    }
+
+    private void DrawInfoPage()
+    {
+        var all = Config.InfoBars;
+        var bar = all.Bars.FirstOrDefault(b => b.Key == selectedInfo) ?? all.Bars.FirstOrDefault();
+        string Name(InfoBar b) => $"Barre {all.Bars.IndexOf(b) + 1}";
+        Ui.Row("##barreinfo");
+        Ui.FromLeft = true;
+        if (bar != null)
+            Ui.List(Name(bar), () =>
+            {
+                foreach (var b in all.Bars)
+                    if (ImGui.Selectable($"{Name(b)}###{b.Key}", b == bar)) selectedInfo = b.Key;
+            }, ImGui.GetFontSize() * 11, "barre");
+        if (Ui.PlaceButton("Ajouter"))
+        {
+            var created = InfoBar.Create();
+            later = () => all.Bars.Add(created);
+            selectedInfo = created.Key;
+        }
+
+        if (bar != null)
+        {
+            if (DeleteButton()) { later = () => { all.Bars.Remove(bar); Config.Links?.Remove(Overlay.IdOf(bar)); }; selectedInfo = null; }
+            if (OnButton(bar.Enabled)) { bar.Enabled = !bar.Enabled; touched = true; }
+            if (Ui.PlaceButton("Dupliquer"))
+            {
+                var copy = Newtonsoft.Json.JsonConvert.DeserializeObject<InfoBar>(Newtonsoft.Json.JsonConvert.SerializeObject(bar))!;
+                (copy.Key, copy.Position) = (Guid.NewGuid(), bar.Position - new Vector2(0, (bar.Height + 6) * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale));
+                later = () => all.Bars.Add(copy);
+                selectedInfo = copy.Key;
+            }
+        }
+
+        Ui.EndRow();
+        if (bar == null) { Ui.Note("Aucune barre d'info."); return; }
+        Ui.Gap();
+        ImGui.PushID(bar.Key.ToString());
+        DrawInfoSettings(all, bar);
+        ImGui.PopID();
+    }
+
+    private void DrawInfoSettings(InfoBarsConfig all, InfoBar c)
+    {
+        Ui.Split();
+        Ui.Card("Infos", "Choisis ce que montre chaque case, de gauche à droite.");
+        Num("Nombre de cases", c.Slots.Count, 1, 12, v =>
+        {
+            while (c.Slots.Count > v) c.Slots.RemoveAt(c.Slots.Count - 1);
+            // Case de plus : la première info pas encore montrée.
+            while (c.Slots.Count < v) c.Slots.Add(Overlay.Infos.Select(i => i.Id).FirstOrDefault(i => !c.Slots.Contains(i)) ?? Overlay.Infos[0].Id);
+        });
+        for (var i = 0; i < c.Slots.Count; i++)
+        {
+            var at = i;
+            ImGui.PushID(at);
+            Ui.Row($"Case {at + 1}");
+            Ui.List(Overlay.InfoName(c.Slots[at]), () =>
+            {
+                foreach (var (id, name) in Overlay.Infos)
+                    if (ImGui.Selectable($"{name}###{id}", id == c.Slots[at])) { c.Slots[at] = id; touched = true; }
+            });
+            Ui.EndRow();
+            ImGui.PopID();
+        }
+
+        Tog("Détail au survol", c.Details, v => c.Details = v, "Par exemple la durabilité de chaque pièce. Quand le plugin est verrouillé.");
+        Ui.EndCard();
+        Ui.Card("Alertes", "La valeur change de couleur. Ces deux seuils servent à toutes les barres d'info.");
+        One("Couleur", c.AlertColor, v => c.AlertColor = v);
+        Num("Durabilité sous", all.LowGear, 0, 100, v => all.LowGear = v, format: "%d %%");
+        Num("Places libres sous", all.LowBag, 0, 100, v => all.LowBag = v);
+        Ui.EndCard();
+        LinkCard(Overlay.IdOf(c));
+        Ui.SecondColumn();
+        Ui.Card("Barre", "Déverrouille pour la déplacer à la souris.");
+        Pick("Style", new[] { "D'un bloc", "En cases", "En pastilles" }, (int)c.Style, v => c.Style = (InfoStyle)v);
+        Num("Largeur", c.Width, 60, 4000, v => c.Width = v);
+        Num("Hauteur", c.Height, 10, 80, v => c.Height = v);
+        if (c.Style == InfoStyle.Pills)
+        {
+            Num("Écart", c.Gap, 0, 60, v => c.Gap = v);
+            TogTint("Liseré", c.Line, v => c.Line = v, c.LineColor ?? Ui.Gold, v => c.LineColor = v);
+        }
+
+        Num("Opacité", c.Alpha, 10, 100, v => c.Alpha = v, format: "%d %%");
+        One("Fond", c.BackColor, v => c.BackColor = v);
+        Texture(c.Texture, v => c.Texture = v);
+        Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
+        Tog("Cacher en combat", c.HideInCombat, v => c.HideInCombat = v);
+        Ui.EndCard();
+        Ui.Card("Textes");
+        Tog("Écrire le nom", c.ShowName, v => c.ShowName = v, "« Durabilité », « Sac »... Sinon la valeur seule.");
+        Ui.Row("Police et couleur");
+        Style(c.Text, 0);
+        Ui.EndRow();
+        Num("Taille", c.Text.Points, 8, 80, v => c.Text.Points = v);
+        One("Couleur des valeurs", c.ValueColor ?? Ui.Gold, v => c.ValueColor = v);
+        Num("Décalage X", c.Text.X, -300, 300, v => c.Text.X = v);
+        Num("Décalage Y", -c.Text.Y, -300, 300, v => c.Text.Y = -v);
+        Ui.EndCard();
+        Ui.Join();
+    }
+}

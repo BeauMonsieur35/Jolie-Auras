@@ -10,7 +10,7 @@ public static class Mounts
     {
         "Icônes", "Jauges de job", "Incantation", "GCD", "Sort prêt", "Dernier sort utilisé", "Potion de combat",
         "Joueur", "Groupe", "Alliances", "Cible", "Cible de la cible", "Focalisation", "Liste d'inimitié", "Buffs et débuffs", "Cooldown tracker",
-        "Curseur", "Nameplates", "Noms", "Barre d'expérience", "ALÉA de la zone", "Journal", "Surbrillance joueur",
+        "Curseur", "Nameplates", "Noms", "Barre d'expérience", "Barres d'info", "ALÉA de la zone", "Journal", "Surbrillance joueur",
     };
 
     // Ce que l'ancien réglage « Cacher sur une monture » cachait.

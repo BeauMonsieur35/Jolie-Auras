@@ -227,6 +227,7 @@ public sealed partial class Overlay
         DrawBoss(covers);
         DrawBossLife(player, covers);
         if (!Away("Barre d'expérience")) DrawExpBar(player.ClassJob.RowId, covers);
+        if (!Away("Barres d'info")) DrawInfoBars(player, covers);
         if (!Away("Buffs et débuffs")) DrawAuras(player, target, covers);
         DrawMessagePlaces();
 
@@ -1544,30 +1545,33 @@ public sealed partial class Overlay
 
     private int TipSize(bool tall) => (int)MathF.Round(18 * Math.Clamp(tall ? Config.TipAuraSize : Config.TipActionSize, 60, 200) / 100f);
 
+    private TipFonts TipSet(bool tall)
+    {
+        ref var set = ref tipFonts[tall ? 1 : 0];
+        var size = TipSize(tall);
+        if (set?.Size == size) return set;
+        set?.Dispose();
+        return set = new TipFonts(size);
+    }
+
+    // Police choisie : la même pour tout, sinon celles des réglages.
+    private IDisposable TipFace(Dalamud.Interface.ManagedFontAtlas.IFontHandle handle, int points) => Config.TipFont.Length > 0
+        ? fonts.Push(Config.TipFont, GameFontFamily.Axis, points * ImGuiHelpers.GlobalScale, Config.ExpresswayPath)
+        : Fonts.Push(handle, points * ImGuiHelpers.GlobalScale);
+
     // Fenêtre de l'infobulle, la même pour les icônes et pour les buffs et débuffs.
     // tall : un buff ou un débuff, dont l'icône est plus haute que large.
     private void TipCard(uint icon, bool tall, string name, string kind, IReadOnlyList<(string, string)> facts, string description, bool? gcd = null)
     {
-        var size = TipSize(tall);
+        var made = TipSet(tall);
+        var size = made.Size;
         Ui.PushStyle();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(MathF.Round(size * 2 / 3f)) * ImGuiHelpers.GlobalScale);
         ImGui.BeginTooltip();
         Ui.Strip();
-        ref var set = ref tipFonts[tall ? 1 : 0];
-        if (set?.Size != size)
-        {
-            set?.Dispose();
-            set = new TipFonts(size);
-        }
+        var text = TipFace(made.Text, size);
 
-        // Police choisie : la même pour tout, sinon celles des réglages.
-        var made = set;
-        IDisposable Face(Dalamud.Interface.ManagedFontAtlas.IFontHandle handle, int points) => Config.TipFont.Length > 0
-            ? fonts.Push(Config.TipFont, GameFontFamily.Axis, points * ImGuiHelpers.GlobalScale, Config.ExpresswayPath)
-            : Fonts.Push(handle, points * ImGuiHelpers.GlobalScale);
-        var text = Face(made.Text, size);
-
-        TooltipText.Card(icon == 0 ? null : Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, tall, name, kind, () => Face(made.Title, made.Big), () => Face(made.Head, size), facts, description, Config.TipColor,
+        TooltipText.Card(icon == 0 ? null : Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, tall, name, kind, () => TipFace(made.Title, made.Big), () => TipFace(made.Head, size), facts, description, Config.TipColor,
             Config.TipOutlineColor, Config.TipOutline ? Config.TipOutlineWidth : 0, gcd);
         text.Dispose();
         ImGui.EndTooltip();

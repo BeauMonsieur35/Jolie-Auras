@@ -166,6 +166,9 @@ public sealed partial class Overlay
             return new Piece(Whole(box), bar.Position, following ? null : p => bar.Position = p);
         }
 
+        if (id.StartsWith("info:"))
+            return Config.InfoBars.Enabled && Config.InfoBars.Bars.FirstOrDefault(b => IdOf(b) == id) is { Enabled: true, Position: { } low } info ? new Piece(Whole((low, InfoSize(info))), low, p => info.Position = p) : null;
+
         foreach (var (key, _, of) in FramePieces)
             if (key == id) return of(Config) is { Enabled: true } frame ? new Piece(Whole((frame.Position, new Vector2(frame.Width, frame.Height) * scale)), frame.Position, p => frame.Position = p) : null;
 
@@ -240,6 +243,9 @@ public sealed partial class Overlay
         if (Config.LastCast.Enabled) list.Add(("lastcast", "Dernier sort utilisé"));
         if (Config.SpellReady.Enabled) list.Add(("sortpret", "Sort prêt"));
         if (Config.ExpBar.Enabled) list.Add(("experience", "Barre d'expérience"));
+        if (Config.InfoBars.Enabled)
+            for (var i = 0; i < Config.InfoBars.Bars.Count; i++)
+                if (Config.InfoBars.Bars[i].Enabled) list.Add((IdOf(Config.InfoBars.Bars[i]), $"Barre d'info {i + 1}"));
         if (Config.EnemyList.Enabled) list.Add(("inimitie", "Liste d'inimitié"));
         if (Config.Cooldowns is { Enabled: true, Anchored: false }) list.Add(("cooldowns", "Tracker libre"));
         list.Add(("rappels", "Rappels"));

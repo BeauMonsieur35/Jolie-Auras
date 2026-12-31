@@ -276,6 +276,12 @@ public sealed partial class SettingsWindow
         Text("Noms", "Titre", c.People.Title);
         Text("Barre d'expérience", "Texte de gauche", c.ExpBar.Left);
         Text("Barre d'expérience", "Texte de droite", c.ExpBar.Right);
+        for (var i = 0; i < c.InfoBars.Bars.Count; i++)
+        {
+            var info = c.InfoBars.Bars[i];
+            Add("Barres d'info", $"Barre {i + 1}", () => info.Text.Font, v => info.Text.Font = v, id: info.Key.ToString());
+        }
+
         Text("Quêtes", "Liste des ALÉA", c.FateText);
         Add("Journal", "Barres", () => c.MeterFont, v => c.MeterFont = v);
         Add("Journal", "Titre", () => c.MeterTitleFont, v => c.MeterTitleFont = v);
@@ -321,6 +327,12 @@ public sealed partial class SettingsWindow
         Add("Nameplates", "Incantation", () => plates.CastTexture ?? plates.Texture, v => plates.CastTexture = v);
         Add("Noms", "Vie", () => c.People.Texture, v => c.People.Texture = v);
         Add("Barre d'expérience", "Barre", () => c.ExpBar.Texture, v => c.ExpBar.Texture = v);
+        for (var i = 0; i < c.InfoBars.Bars.Count; i++)
+        {
+            var info = c.InfoBars.Bars[i];
+            Add("Barres d'info", $"Barre {i + 1}", () => info.Texture, v => info.Texture = v, id: info.Key.ToString());
+        }
+
         Add("Journal", "Barres", () => c.MeterTexture, v => c.MeterTexture = v);
         Add("Barre de boss", "Vie", () => c.BossLife.Texture, v => c.BossLife.Texture = v);
         Add("Barre de boss", "Incantation", () => c.BossLife.CastTexture, v => c.BossLife.CastTexture = v);
@@ -353,6 +365,12 @@ public sealed partial class SettingsWindow
         Add("Nameplates", "Incantation", () => plates.CastBack ?? plates.BackColor, v => plates.CastBack = v);
         Add("Noms", "Vie", () => c.People.BackColor, v => c.People.BackColor = v);
         Add("Barre d'expérience", "Barre", () => c.ExpBar.BackColor, v => c.ExpBar.BackColor = v);
+        for (var i = 0; i < c.InfoBars.Bars.Count; i++)
+        {
+            var info = c.InfoBars.Bars[i];
+            Add("Barres d'info", $"Barre {i + 1}", () => info.BackColor, v => info.BackColor = v, info.Key.ToString());
+        }
+
         Add("Journal", "Barres", () => c.MeterRowBg, v => c.MeterRowBg = v);
         Add("Barre de boss", "Vie, incantation et puissance", () => c.BossLife.BackColor, v => c.BossLife.BackColor = v);
         Add("Chronologie des boss", "Barres", () => c.BossBars.BackColor, v => c.BossBars.BackColor = v);
