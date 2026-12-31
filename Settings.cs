@@ -589,11 +589,14 @@ public sealed partial class SettingsWindow
             var from = at + (size - ImGui.CalcTextSize(text)) / 2;
             from = new Vector2(MathF.Round(from.X), MathF.Round(from.Y));
             draw.PushClipRect(at, at + size, true);
-            if (look.Outline)
-                for (var dx = -look.OutlineWidth; dx <= look.OutlineWidth; dx++)
-                    for (var dy = -look.OutlineWidth; dy <= look.OutlineWidth; dy++)
-                        if (dx != 0 || dy != 0) draw.AddText(from + new Vector2(dx, dy), ImGui.GetColorU32(look.OutlineColor), text);
-            draw.AddText(from, ImGui.GetColorU32(look.Color), text);
+            TextEdge.Sample(() =>
+            {
+                if (look.Outline)
+                    for (var dx = -look.OutlineWidth; dx <= look.OutlineWidth; dx++)
+                        for (var dy = -look.OutlineWidth; dy <= look.OutlineWidth; dy++)
+                            if (dx != 0 || dy != 0) draw.AddText(from + new Vector2(dx, dy), ImGui.GetColorU32(look.OutlineColor), text);
+                draw.AddText(from, ImGui.GetColorU32(look.Color), text);
+            });
             draw.PopClipRect();
         }
 

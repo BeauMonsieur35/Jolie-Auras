@@ -46,7 +46,8 @@ public sealed partial class SettingsWindow
         var fit = MathF.Min(1, MathF.Min((area.X - 24 * scale) / MathF.Max(1, (c.Width * scale + badges) * own), (area.Y - 12 * scale) / (above + body + below)));
         var foot = new Vector2(MathF.Round(at.X + (area.X + badges * own * fit) / 2), MathF.Round(at.Y + (area.Y - (above + body + below) * fit) / 2 + (above + body) * fit));
         draw.PushClipRect(at, at + area, true);
-        var bar = plugin.PreviewPlate(foot, platePreview == 0, platePreview != 2, fit);
+        (Vector2 Min, Vector2 Max, float Name) bar = default;
+        TextEdge.Sample(() => bar = plugin.PreviewPlate(foot, platePreview == 0, platePreview != 2, fit));
         draw.PopClipRect();
 
         // Un clic sur une partie de la nameplate ouvre l'onglet qui la règle.

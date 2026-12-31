@@ -18,43 +18,6 @@ public sealed partial class SettingsWindow
     // Nom montré dans le menu et le bandeau : cette page range aussi les noms.
     private static string TitleOf(string page) => page == PlatePage ? "Nameplates et noms" : page;
 
-    // Une phrase sous le titre de chaque page.
-    private static string About(string page) => page switch
-    {
-        ScenePage or BarPage => "Tes recharges, tes effets et les jauges de ton job",
-        TimerPage => "Tes sorts, ceux de ta cible et le temps entre deux actions",
-        ReadyPage => "Ce qui revient, et ce que tu viens de lancer",
-        "Potion de combat" => "La meilleure potion de tes sacs, à portée de clic",
-        AllFramesPage => "Ce qui est commun à tous les cadres",
-        "Joueur" => "Ta vie et ta mana",
-        "Cible" => "La vie de ce que tu vises",
-        "Cible de la cible" => "Qui est visé par ta cible",
-        "Groupe" => "La vie de ton groupe",
-        "Alliance 1" or "Alliance 2" => "Un groupe de ton alliance",
-        "Focalisation" => "La cible que tu gardes à l'œil",
-        "Liste d'inimitié" => "Les ennemis en combat avec toi",
-        "Buffs et débuffs" => "Tes effets, rangés comme tu veux",
-        "Cooldown tracker" => "Les recharges de ton groupe",
-        JobPage => "Le job au hasard",
-        "Nameplates" => "La barre de vie au-dessus des ennemis",
-        "Noms" => "Le nom des joueurs et des PNJ",
-        "Barre d'expérience" => "Ton niveau et ton bonus de repos",
-        "Journal" => "Les dégâts et les soins du combat",
-        "Textes flottants" => "Les chiffres au-dessus de tes cibles",
-        "Rappels" => "Ce que tu as oublié avant le combat",
-        "Chronologie des boss" => "Les prochaines capacités du boss",
-        ShamePage => "Un son quand une attaque évitable te touche",
-        FatePage => "Le temps, l'avancement et le bonus de chaque ALÉA",
-        "Barres d'info" => "Heure, gils, sacs, durabilité...",
-        ComfortPage => "Curseur, surbrillance de ton personnage et quêtes",
-        "Messages du jeu" => "La place des annonces, et les textes rouges",
-        "Masquer l'interface" => "Cacher les barres et les noms du jeu",
-        "Frost UI" => "L'interface grise de Sevii",
-        GeneralPage => "Couleurs, textes et textures de tout le plugin",
-        ProfilePage => "Un affichage par personnage, à partager",
-        _ => string.Empty,
-    };
-
     private void MoveWindow(Vector2 size)
     {
         // Sans barre de titre, c'est le haut de la fenêtre qui la déplace.
@@ -177,7 +140,7 @@ public sealed partial class SettingsWindow
         return pressed;
     }
 
-    // --- Bandeau : titre et phrase de la page, interrupteur du module, croix, et le trait lumineux.
+    // --- Bandeau : titre de la page, interrupteur du module, croix, et le trait lumineux.
     private void DrawBanner(float left, float height)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -195,14 +158,8 @@ public sealed partial class SettingsWindow
         var info = Pages[page];
         var title = finding ? "Recherche" : TitleOf(info.Within.Length > 0 ? info.Within : info.Name);
         var x = at.X + MathF.Round(24 * scale);
-        float low;
         using (Fonts.Push(titleFont, TitleSize * scale))
-        {
-            draw.AddText(new Vector2(x, window.Y + MathF.Round(16 * scale)), ImGui.GetColorU32(Ui.Cream), title);
-            low = window.Y + MathF.Round(16 * scale) + ImGui.GetFontSize();
-        }
-
-        draw.AddText(new Vector2(x, low + MathF.Round(3 * scale)), ImGui.GetColorU32(Ui.Muted), finding ? $"« {settingSearch.Trim()} »" : About(info.Name));
+            draw.AddText(new Vector2(x, window.Y + MathF.Round(28 * scale)), ImGui.GetColorU32(Ui.Cream), title);
 
         var frame = ImGui.GetFrameHeight();
         var spot = new Vector2(end - frame - MathF.Round(13 * scale), window.Y + MathF.Round(13 * scale));

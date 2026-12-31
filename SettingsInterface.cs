@@ -128,13 +128,13 @@ public sealed partial class SettingsWindow
         Ui.Card("Quêtes");
         Pick("Quête suivante de l'épopée", ShortBarModes, (int)Config.StoryMode, v => Config.StoryMode = (BarMode)v);
         Ui.EndCard();
+        ImmersionCard();
         Ui.Join();
     }
 
-    private void DrawMounts()
+    private void ImmersionCard()
     {
-        Ui.Split();
-        Ui.Card("Visibles sur une monture", "Éteint : caché tant que tu es dessus.");
+        Ui.Card("Immersion", "Ce qui reste visible sur une monture. Éteint : caché tant que tu es dessus.");
         var away = Mounts.Hidden(Config);
         Tog("Tous", away.Count == 0, v =>
         {
@@ -148,7 +148,6 @@ public sealed partial class SettingsWindow
                 if (!v) away.Add(module);
             });
         Ui.EndCard();
-        Ui.Join();
     }
 
     // Couleurs toutes prêtes du plugin ; la première est celle de départ.
@@ -160,7 +159,7 @@ public sealed partial class SettingsWindow
 
     private static Vector4 Rgb(uint hex) => new((hex >> 16 & 255) / 255f, (hex >> 8 & 255) / 255f, (hex & 255) / 255f, 1);
 
-    private static readonly string[] GeneralTabs = { "Couleurs", "Textes", "Barres", "Infobulle", "Grille et fenêtres", "Mini-carte", "Monture" };
+    private static readonly string[] GeneralTabs = { "Couleurs", "Textes", "Barres", "Infobulle", "Grille et fenêtres", "Mini-carte" };
 
     private void DrawGeneralPage(int tab)
     {
@@ -171,8 +170,7 @@ public sealed partial class SettingsWindow
             case 2: Ui.Split(); DrawGlobalTexture(); DrawGlobalBack(); Ui.Join(); break;
             case 3: DrawTips(); break;
             case PlacementTab: DrawPlacing(); break;
-            case PlacementTab + 1: DrawMapButtons(); break;
-            default: DrawMounts(); break;
+            default: DrawMapButtons(); break;
         }
     }
 
@@ -256,14 +254,12 @@ public sealed partial class SettingsWindow
     private void DrawMapButtons()
     {
         Ui.Split();
-        Ui.Card("Boutons de la mini-carte", "Ils existent aussi dans les barres d'info : là-bas, choisis un bouton pour une case, puis éteins ici ceux que tu ne veux plus.");
+        Ui.Card("Boutons de la mini-carte", "Ils existent aussi dans les barres d'info : là-bas, choisis un bouton pour une case, puis éteins ici celui des réglages.\nCelui des jobs s'allume et se place dans « Panneau de job » ; il prend la taille choisie ici.");
         Tog("Réglages", Config.ShowButton, v => Config.ShowButton = v, "Le bouton Jolie-Auras.");
-        Tog("Jobs", Config.ShowJobButton, v => Config.ShowJobButton = v, "Ouvre le panneau des jobs.");
         Num("Taille", Config.MapButtonSize, 16, 64, v => Config.MapButtonSize = v);
         Num("Décalage X", Config.MapButtonX, -300, 100, v => Config.MapButtonX = v);
         Num("Décalage Y", -Config.MapButtonY, -100, 300, v => Config.MapButtonY = -v);
-        // Le bouton des jobs reste accroché à celui de JolieAuras : seul son côté se choisit.
-        Pick("Côté des jobs", new[] { "À gauche", "À droite", "En haut", "En bas" }, Config.JobButtonSide, v => Config.JobButtonSide = v, "Son côté par rapport au bouton des réglages.");
+        // Le bouton des jobs reste accroché à celui-ci : son côté se choisit dans « Panneau de job ».
         Ui.EndCard();
         Ui.Join();
     }
@@ -285,9 +281,12 @@ public sealed partial class SettingsWindow
         Ui.Join();
     }
 
-    // Ce que le dé magique du panneau des jobs peut tirer.
+    // Le bouton du panneau des jobs, et ce que son dé magique peut tirer.
     private void DrawJobRoll()
     {
+        if (TogCard("Bouton sur la mini-carte", Config.ShowJobButton, v => Config.ShowJobButton = v, "Ouvre le panneau des jobs. Sa taille et sa place suivent celles du bouton des réglages : Général, Placement, Mini-carte."))
+            Pick("Côté", new[] { "À gauche", "À droite", "En haut", "En bas" }, Config.JobButtonSide, v => Config.JobButtonSide = v, "Par rapport au bouton des réglages.");
+        Ui.EndCard();
         if (TogCard("Job au hasard", Config.JobRoll, v => Config.JobRoll = v, "Le dé magique du panneau des jobs : un clic te met un job au hasard. Le job actuel et ceux sans équipement ne sont jamais tirés."))
         {
             Num("Niveau minimum", Config.JobRollMin, 1, 100, v => (Config.JobRollMin, Config.JobRollMax) = (v, Math.Max(v, Config.JobRollMax)));

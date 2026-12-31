@@ -280,6 +280,16 @@ public sealed partial class SettingsWindow
             }
 
             Ui.EndCard();
+            if (TogCard("Icône de cinématique", party.ShowScene, v => party.ShowScene = v, "Sur un membre qui regarde une cinématique. Le jeu ne le dit que des joueurs chargés autour de toi."))
+            {
+                Num("Taille", party.SceneSize, 10, 100, v => party.SceneSize = v);
+                Num("Assombrir la barre", party.SceneDark, 0, 100, v => party.SceneDark = v, format: "%d %%");
+                FramePlacing(party.ScenePlace, v => party.ScenePlace = v, party.SceneAlign, v => party.SceneAlign = v);
+                Num("Décalage X", party.SceneX, -300, 300, v => party.SceneX = v);
+                Num("Décalage Y", -party.SceneY, -300, 300, v => party.SceneY = -v);
+            }
+
+            Ui.EndCard();
         }
     }
 

@@ -367,6 +367,14 @@ public class PartyFrameConfig : UnitFrameConfig
     public Align LeaderAlign { get; set; } = Align.Start;
     public int LeaderX { get; set; }
     public int LeaderY { get; set; }
+    // Icône d'un membre qui regarde une cinématique, et de combien sa barre s'assombrit.
+    public bool ShowScene { get; set; } = true;
+    public int SceneSize { get; set; } = 34;
+    public int SceneDark { get; set; } = 40;
+    public FramePlace ScenePlace { get; set; } = FramePlace.Inside;
+    public Align SceneAlign { get; set; } = Align.Center;
+    public int SceneX { get; set; }
+    public int SceneY { get; set; }
 
     // Déverrouillé : faux groupe de huit, ou de quatre.
     public bool PreviewFour { get; set; }
@@ -429,7 +437,7 @@ public sealed partial class Overlay
         public uint Job;
         public int Level;
         public float Hp, MaxHp, Mp, MaxMp, Shield, MyHeal, OtherHeal;
-        public bool Dead, Raised, Hostile, IsTarget, Far, Player, Away, Leader;
+        public bool Dead, Raised, Hostile, IsTarget, Far, Player, Away, Leader, Scene;
         public Vector4 Color, BorderColor, NameColor;
         public float BorderWidth;
         // Groupe : à qui est ce cadre, pour le cooldown tracker.
@@ -700,6 +708,7 @@ public sealed partial class Overlay
         }
         if (config.ShowJob && unit.Job != 0 && !unit.Hostile) top = MathF.Min(top, Spot(config.JobPlace, config.JobAlign, Vector2.Zero, size, new Vector2(config.JobSize * scale), 3 * scale).Y + config.JobY * scale);
         if (unit.Leader && config is PartyFrameConfig { ShowLeader: true } party) top = MathF.Min(top, Spot(party.LeaderPlace, party.LeaderAlign, Vector2.Zero, size, new Vector2(party.LeaderSize * scale), 3 * scale).Y + party.LeaderY * scale);
+        if (unit.Scene && config is PartyFrameConfig { ShowScene: true } team) top = MathF.Min(top, Spot(team.ScenePlace, team.SceneAlign, Vector2.Zero, size, new Vector2(team.SceneSize * scale), 3 * scale).Y + team.SceneY * scale);
 
         if (unit.Hostile) { Row(config.Debuffs, unit.Debuffs); Row(config.Buffs, unit.Buffs); }
         else { Row(config.Buffs, unit.Buffs); Row(config.Debuffs, unit.Debuffs); }
@@ -943,6 +952,7 @@ public sealed partial class Overlay
         unit.Shield = chara.ShieldPercentage / 100f;
         if (Shared.ShowHeals) (unit.MyHeal, unit.OtherHeal) = comingHeals.GetValueOrDefault(thing.EntityId);
         unit.Dead = chara.IsDead || (unit.MaxHp > 0 && unit.Hp <= 0);
+        unit.Scene = unit.Player && chara.OnlineStatus.RowId == WatchingScene;
         // Attaquable (action 7 : attaque automatique).
         unit.Hostile = config is EnemyListConfig || !unit.Player && ActionManager.CanUseActionOnTarget(7, (GameObjectStruct*)thing.Address);
         if (chara.IsCasting && chara.TotalCastTime > 0)
@@ -1060,8 +1070,8 @@ public sealed partial class Overlay
         unit.Hp = MathF.Round(unit.MaxHp * life);
         // Faux groupe : un mort, relevé une fois sur deux.
         if (!enemy && config is PartyFrameConfig { ShowDead: true } && index == 4) (unit.Hp, unit.Mp, unit.Dead, unit.Raised) = (0, 0, true, ImGui.GetTime() % 6 > 3);
-        // Faux groupe : un chef, un membre ailleurs, et à huit un membre hors de portée.
-        if (!enemy && config is PartyFrameConfig { } party) (unit.Leader, unit.Away, unit.Far) = (index == 0, index == 3, index == 3 || index == 5);
+        // Faux groupe : un chef, un membre en cinématique, un membre ailleurs, et à huit un membre hors de portée.
+        if (!enemy && config is PartyFrameConfig { } party) (unit.Leader, unit.Scene, unit.Away, unit.Far) = (index == 0, index == 1, index == 3, index == 3 || index == 5);
         if (Shared.ShowHeals && config is PartyFrameConfig) (unit.MyHeal, unit.OtherHeal) = (index is 0 or 2 ? unit.MaxHp * 0.14f : 0, index is 2 or 3 ? unit.MaxHp * 0.08f : 0);
         AddEffects(config.Buffs, unit.Buffs, enemy ? new[] { (1202u, 12f) } : index % 3 == 0 ? new[] { (158u, 14f), (297u, 22f) } : new[] { (158u, 4f) });
         AddEffects(config.Debuffs, unit.Debuffs, enemy ? new[] { (1200u, 18f), (1201u, 4f) } : index == 2 ? new[] { (18u, 9f) } : Array.Empty<(uint, float)>());
@@ -1072,6 +1082,8 @@ public sealed partial class Overlay
 
     // Résurrection reçue, pas encore acceptée.
     private static bool Raising(uint status) => status is 148 or 1140;
+
+    private const uint WatchingScene = 15; // statut en ligne « Cinématique » du jeu
 
     private static bool Gone(UnitFrameConfig config, FrameUnit unit) => unit.Away && config is PartyFrameConfig { ShowAway: true };
 
@@ -1104,6 +1116,8 @@ public sealed partial class Overlay
 
         if (mana > 0) PlateFill(config.Texture, new Vector2(min.X, low.Y), max, magic, config.ManaColor);
         if (unit.Far && !gone && config.RangeDark > 0) draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
+        var scene = unit.Scene && !gone && !fallen && config is PartyFrameConfig { ShowScene: true } ? (PartyFrameConfig)config : null;
+        if (scene is { SceneDark: > 0 }) draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(scene.SceneDark, 0, 100) / 100f)));
         if (mana > 0 && config.ManaBorder) PlateBorder(new Vector2(min.X, low.Y), max, config.ManaBorderWidth * scale, config.ManaBorderColor);
         PlateBorder(min, max, unit.BorderWidth * scale, unit.BorderColor);
         var (manaAt, manaSize) = (new Vector2(min.X, low.Y), new Vector2(size.X, mana));
@@ -1151,6 +1165,13 @@ public sealed partial class Overlay
         DrawExtraTexts(config.Texts, source, min, size, origin, box, 0, scale, 1);
 
         if (gone) return;
+        if (scene != null)
+        {
+            var side = MathF.Round(scene.SceneSize * scale);
+            var at = Spot(scene.ScenePlace, scene.SceneAlign, min, size, new Vector2(side), 3 * scale) + new Vector2(scene.SceneX, scene.SceneY) * scale;
+            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(61508)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
+        }
+
         if (fallen) DrawFallen(unit.Raised, min, new Vector2(max.X, low.Y));
         DrawFrameEffects(config, unit, min, size, mana, scale);
         // Barre de la cible affichée à part : pas deux fois.

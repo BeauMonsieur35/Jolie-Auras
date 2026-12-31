@@ -202,13 +202,20 @@ public sealed partial class SettingsWindow
         if (IsOpen)
         {
             using (Fonts.Push(settingsFont, 20 * ImGuiHelpers.GlobalScale))
+            {
+                TextEdge.Learn();
                 DrawSettingsWindow();
+            }
         }
 
-        if (reduced) return;
-        Ui.PushStyle();
-        using (Fonts.Push(pickerFont, 21 * ImGuiHelpers.GlobalScale)) DrawPicker();
-        Ui.PopStyle();
+        if (!reduced)
+        {
+            Ui.PushStyle();
+            using (Fonts.Push(pickerFont, 21 * ImGuiHelpers.GlobalScale)) DrawPicker();
+            Ui.PopStyle();
+        }
+
+        if (IsOpen) TextEdge.Apply("###jolieaurasettings3", "###jolieaurasreduit", "###jolieaurapicker2");
     }
 
     // Liste des jobs rangés par catégorie (tanks, soigneurs, DPS, jobs limités, artisanat, récolte).
