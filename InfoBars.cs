@@ -56,6 +56,8 @@ public sealed class InfoBarsConfig
     // En dessous, la valeur prend la couleur d'alerte.
     public int LowGear { get; set; } = 30;
     public int LowBag { get; set; } = 10;
+    // Écriture des gils : 0 en entier, 1 avec une décimale (12,3 M), 2 sans décimale (12 M).
+    public int GilShort { get; set; }
 }
 
 public sealed partial class Overlay
@@ -245,6 +247,16 @@ public sealed partial class Overlay
 
     private const string Nothing = "-";
     private static string Whole(long value) => value.ToString("#,0", Spaced);
+
+    // Toujours arrondi en dessous : jamais plus que ce qu'on possède.
+    private static string ShortGil(long value, int way)
+    {
+        if (way == 0 || value < 1000) return Whole(value);
+        var (unit, sign) = value >= 1_000_000_000 ? (1_000_000_000L, "Md") : value >= 1_000_000 ? (1_000_000L, "M") : (1000L, "k");
+        var tenths = value / (unit / 10);
+        return way == 1 && tenths % 10 != 0 ? $"{tenths / 10},{tenths % 10} {sign}" : $"{tenths / 10} {sign}";
+    }
+
     private static string HourOf(DateTime time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
 
     private unsafe InfoText ReadInfo(string id, IPlayerCharacter player)
@@ -263,7 +275,7 @@ public sealed partial class Overlay
                 if (items == null) return new("Sac", Nothing);
                 var free = (int)items->GetEmptySlotsInBag();
                 return new("Sac", $"{BagSlots - free} / {BagSlots}", Alert: free <= Config.InfoBars.LowBag);
-            case "gils": return new(string.Empty, items == null ? Nothing : Whole(items->GetGil()), "gils");
+            case "gils": return new(string.Empty, items == null ? Nothing : ShortGil(items->GetGil(), Config.InfoBars.GilShort), "gils");
             case "heure": return new(string.Empty, HourOf(DateTime.Now));
             case "eorzea": return new("HE", HourOf(EorzeaNow()));
             case "poetique": return new("Poétique", Tomes(1));
@@ -310,6 +322,7 @@ public sealed partial class Overlay
                 lines.Add(new("Libre", free.ToString(), free <= Config.InfoBars.LowBag));
                 break;
             case "gils":
+                if (Config.InfoBars.GilShort != 0) lines.Add(new("En tout", Whole(items->GetGil())));
                 var gain = items->GetGil() - gilStart.Gil;
                 lines.Add(new("Depuis la connexion", (gain > 0 ? "+" : string.Empty) + Whole(gain)));
                 break;
@@ -503,6 +516,8 @@ public sealed partial class SettingsWindow
             ImGui.PopID();
         }
 
+        if (c.Slots.Contains("gils") || Ui.Collecting)
+            Pick("Écriture des gils", new[] { "12 345 678", "12,3 M", "12 M" }, all.GilShort, v => all.GilShort = v, "k : milliers, M : millions, Md : milliards.\nVaut pour toutes les barres d'info. Le montant exact reste visible au survol.");
         Tog("Détail au survol", c.Details, v => c.Details = v, "Par exemple la durabilité de chaque pièce. Quand le plugin est verrouillé.");
         Ui.EndCard();
         Ui.Card("Alertes", "La valeur change de couleur. Ces deux seuils servent à toutes les barres d'info.");
