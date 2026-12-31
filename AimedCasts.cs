@@ -18,6 +18,8 @@ public sealed class AimedCastConfig
     public int IconSize { get; set; } = 64;
     public int Alpha { get; set; } = 100;
     public int Max { get; set; } = 3;
+    // Les sorts plus rapides à incanter ne sont pas affichés.
+    public float MinCast { get; set; } = 1.5f;
     public MechanicStyle IconStyle { get; set; }
     public bool Sweep { get; set; } = true;
     public bool Border { get; set; } = true;
@@ -51,13 +53,15 @@ public sealed partial class Overlay
     private static Vector2 AimedSize(AimedCastConfig c) => new(MathF.Round(Math.Clamp(c.IconSize, 16, 200) * ImGuiHelpers.GlobalScale));
     private static Vector2 AimedPlace(AimedCastConfig c) => c.Position ?? ImGui.GetMainViewport().Size * new Vector2(0.5f, 0.32f) - AimedSize(c) / 2;
 
-    private static unsafe List<AimedCast> ReadAimed(IBattleChara player, int most)
+    private static unsafe List<AimedCast> ReadAimed(IBattleChara player, int most, float shortest)
     {
         var found = new Dictionary<uint, AimedCast>();
         var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
         foreach (var thing in Plugin.Objects)
         {
             if (thing is not IBattleNpc { IsCasting: true, TotalCastTime: > 0 } foe || foe.CastTargetObjectId != player.GameObjectId) continue;
+            // Petite marge : 1,5 s peut être lu 1,4999.
+            if (foe.TotalCastTime < shortest - 0.01f) continue;
             // Attaquable (action 7 : attaque automatique), ou aide invisible d'un boss ; jamais un allié.
             if (foe.CastActionType != 1 || Friendly(foe) || !sheet.TryGetRow(foe.CastActionId, out var action)) continue;
             var left = foe.TotalCastTime - foe.CurrentCastTime;
@@ -80,7 +84,7 @@ public sealed partial class Overlay
     {
         var c = Config.AimedCasts;
         if (!c.Enabled || (Config.Locked && Hushed(c.CombatOnly, c.CalmOnly))) return;
-        var casts = ReadAimed(player, c.Max);
+        var casts = ReadAimed(player, c.Max, c.MinCast);
         if (casts.Count == 0)
         {
             if (Config.Locked) return;
@@ -166,6 +170,8 @@ public sealed partial class SettingsWindow
         Ui.SecondColumn();
         Ui.Card("Quand l'afficher", "Quand un ennemi incante un sort directement sur toi.\nUne zone au sol ou un marqueur au-dessus de ta tête ne sont pas toujours reconnus : le jeu ne dit pas qu'ils te visent.");
         VisibleRow(c.CombatOnly, c.CalmOnly, (a, b) => (c.CombatOnly, c.CalmOnly) = (a, b));
+        var shortest = c.MinCast;
+        if (Ui.Number("Incantation minimum", ref shortest, 0f, 10f, "Les sorts plus rapides à incanter ne s'affichent pas.", "%.1f s")) { c.MinCast = shortest; touched = true; }
         Ui.EndCard();
         Ui.Card("Textes");
         AutoRow("Temps", c.ShowTime, v => c.ShowTime = v, c.Time, c.TimeAlign, v => c.TimeAlign = v, Overlay.StackPoints(new CdText(), c.IconSize), Ui.Ink, Align.Center, string.Empty);
