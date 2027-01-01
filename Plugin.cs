@@ -146,6 +146,9 @@ public sealed partial class Plugin : IDalamudPlugin
             }
         }
 
+        // Boutons Métamorphose et Maléfice, retirés avec eux de Jolie-Miroir.
+        foreach (var bar in config.InfoBars.Bars) bar.Slots.RemoveAll(s => s is "b:sorciere" or "b:malefice");
+
         // Une barre se place dans « Position » : celles qui utilisaient « Attacher à » restent où elles sont.
         foreach (var id in config.Links?.Keys.Where(k => k.StartsWith("b:")).ToList() ?? new()) config.Links!.Remove(id);
 
