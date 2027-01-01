@@ -279,6 +279,23 @@ public sealed partial class Overlay
         return (title.Length > 0 ? title + " " : string.Empty, info.Value, info.After.Length > 0 ? " " + info.After : string.Empty);
     }
 
+    // La plus longue valeur de chaque info, tous ses chiffres à zéro : sa place est gardée, pour que rien ne bouge quand la valeur raccourcit.
+    private readonly Dictionary<string, string> widest = new()
+    {
+        ["ips"] = "000", ["chocobo"] = "00:00", ["durabilite"] = "000 %", ["sac"] = "000 / 000", ["coordonnees"] = "X 00.0  Y 00.0",
+    };
+
+    private string Roomy(string id, string value)
+    {
+        var known = widest.GetValueOrDefault(id, string.Empty);
+        if (!value.Any(char.IsAsciiDigit)) return id == "chocobo" ? known : value; // pas de compagnon : la place de son temps reste
+        var zeros = string.Concat(value.Select(l => char.IsAsciiDigit(l) ? '0' : l));
+        // Zone, monde et météo sont des noms : jamais retenus.
+        if (id is "zone" or "serveur" or "meteo") return value;
+        if (zeros.Length > known.Length) widest[id] = known = zeros;
+        return known;
+    }
+
     // Icône, nom et valeur, centrés ensemble. Trop long : le nom s'efface, puis la valeur est raccourcie.
     private void WriteInfo(InfoBar c, string id, InfoText info, Vector2 at, Vector2 box)
     {
@@ -288,6 +305,7 @@ public sealed partial class Overlay
         var shift = icon == 0 ? 0 : side + IconGap;
         var room = MathF.Max(0, box.X - 8 * ImGuiHelpers.GlobalScale - shift);
         var (before, value, after) = InfoWords(c, id, info);
+        var spare = MathF.Max(0, ImGui.CalcTextSize(Roomy(id, value)).X - ImGui.CalcTextSize(value).X);
         if (ImGui.CalcTextSize(before + value + after).X > room)
         {
             (before, after) = (string.Empty, string.Empty);
@@ -296,7 +314,8 @@ public sealed partial class Overlay
 
         var first = ImGui.CalcTextSize(before).X;
         var middle = ImGui.CalcTextSize(value);
-        var wide = shift + first + middle.X + ImGui.CalcTextSize(after).X;
+        // Placé d'après la place gardée : l'icône et le nom ne bougent pas avec la valeur.
+        var wide = MathF.Min(shift + first + middle.X + ImGui.CalcTextSize(after).X + spare, MathF.Max(shift + first + middle.X, box.X - 8 * ImGuiHelpers.GlobalScale));
         var start = at + new Vector2(Snap(c.TextAlign switch { Align.Start => 4 * ImGuiHelpers.GlobalScale, Align.End => box.X - wide - 4 * ImGuiHelpers.GlobalScale, _ => (box.X - wide) / 2 } + c.Text.X), Snap((box.Y - middle.Y) / 2 + c.Text.Y));
         var width = c.Text.Outline ? c.Text.OutlineWidth : 0;
         if (icon != 0) PaintGameIcon(ImGui.GetWindowDrawList(), icon, new Vector2(start.X - Snap(c.Text.X), at.Y + Snap((box.Y - side) / 2)), side, 1);
@@ -318,7 +337,7 @@ public sealed partial class Overlay
             case "amis": return 18;
             case "chocobo": return 49;
             case "gils": return 63;
-            case "heure" or "eorzea": return 47;
+            case "heure" or "eorzea": return HourMark;
             case "poetique": return TomeIcon(1);
             case "tomes": return TomeIcon(2);
             case "tomeslimites": return TomeIcon(3);

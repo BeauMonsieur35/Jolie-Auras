@@ -25,6 +25,7 @@ public sealed partial class Overlay
         new("b:miroir", "Miroir", true, "Ouvrir ou fermer Jolie-Miroir"),
         new("b:skins", "Skins", true, "Ouvrir ou fermer le panneau des skins", "Retirer le skin porté"),
         new("b:surprise", "Surprise", true, "Un look au hasard, tout de suite", "Choisir ce qui est mélangé"),
+        new("b:piece", "Mille facettes", true, "L'apparence d'un PNJ au hasard, pour un temps", "Ses réglages"),
         // Menus du jeu : leur numéro dans son menu principal, et leur icône.
         new("b:menu1", "Dégainer/Rengainer", false, "Dégainer ou rengainer ton arme", Menu: 1, Icon: 16),
         new("b:menu3", "Actions et traits", false, "Ouvrir ou fermer ce menu du jeu", Menu: 3, Icon: 4),
@@ -131,13 +132,12 @@ public sealed partial class Overlay
         if (!button && Plugin.Objects.LocalPlayer is { } player)
         {
             var (before, value, after) = InfoWords(c, id, InfoOf(id, player));
-            words = before + value + after;
+            words = before + Roomy(id, value) + after;
         }
         else if (button && look != ButtonLook.Icon) words = InfoName(id);
 
         using var font = InfoFont(c);
-        // Tous les chiffres comptent comme des zéros : les cases ne bougent pas quand une valeur change.
-        var text = words.Length == 0 ? 0 : MathF.Ceiling(ImGui.CalcTextSize(string.Concat(words.Select(l => char.IsAsciiDigit(l) ? '0' : l))).X);
+        var text = words.Length == 0 ? 0 : MathF.Ceiling(ImGui.CalcTextSize(words).X);
         return side + (side > 0 && text > 0 ? IconGap : 0) + text + 2 * MathF.Round(6 * ImGuiHelpers.GlobalScale);
     }
 
@@ -192,11 +192,55 @@ public sealed partial class Overlay
     }
 
     // Les mêmes images que sur la mini-carte. Journal caché : son symbole pâlit.
+    private const uint HourMark = uint.MaxValue; // pas une icône du jeu : un H dessiné, pour l'heure
+
     private static void PaintGameIcon(ImDrawListPtr draw, uint icon, Vector2 at, float side, float alpha)
     {
+        if (icon == HourMark)
+        {
+            PaintHour(draw, at, side, alpha);
+            return;
+        }
+
         var edge = new Vector2(MathF.Round(side * 0.02f));
         draw.AddImageRounded(Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, at + edge, at + new Vector2(side) - edge, Vector2.Zero, Vector2.One,
             ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)), 3 * ImGuiHelpers.GlobalScale);
+    }
+
+    // Un H blanc au contour sombre, comme les silhouettes de Frost UI.
+    private static void PaintHour(ImDrawListPtr draw, Vector2 at, float side, float alpha)
+    {
+        float Px(float share) => MathF.Round(side * share);
+        var (left, right, top, low, leg) = (Px(0.21f), Px(0.79f), Px(0.15f), Px(0.85f), MathF.Max(2, Px(0.19f)));
+        var bar = MathF.Max(2, Px(0.175f));
+        var middle = MathF.Round((top + low - bar) / 2);
+        var parts = new (Vector2 Min, Vector2 Max)[]
+        {
+            (new(left, top), new(left + leg, low)), (new(right - leg, top), new(right, low)), (new(left + leg, middle), new(right - leg, middle + bar)),
+        };
+        var edge = new Vector2(MathF.Max(1, Px(0.045f)));
+        var (dark, white) = (ImGui.GetColorU32(new Vector4(0.06f, 0.06f, 0.06f, alpha)), ImGui.GetColorU32(new Vector4(0.96f, 0.96f, 0.965f, alpha)));
+        foreach (var (min, max) in parts) draw.AddRectFilled(at + min - edge, at + max + edge, dark, edge.X);
+        foreach (var (min, max) in parts) draw.AddRectFilled(at + min, at + max, white);
+    }
+
+    // Secondes de recharge de la surprise ou de la pièce, demandées à Jolie-Miroir.
+    private static readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<string, float> recharge = Plugin.PluginInterface.GetIpcSubscriber<string, float>("JolieMiroir.Recharge");
+
+    private static float RechargeOf(string id)
+    {
+        if (id is not ("b:surprise" or "b:piece") || !recharge.HasFunction) return 0;
+        try { return recharge.InvokeFunc(id[2..]); }
+        catch { return 0; } // en cours d'arrêt
+    }
+
+    // « 5m », puis « 45 » dans la dernière minute, au milieu de l'icône.
+    private void WriteRecharge(ImDrawListPtr draw, Vector2 at, float side, float left)
+    {
+        var words = left > 60 ? $"{MathF.Ceiling(left / 60):0}m" : $"{MathF.Ceiling(left):0}";
+        using var font = fonts.Push(Fonts.Expressway, GameFontFamily.Axis, MathF.Max(11, MathF.Round(side * 0.5f)), Config.ExpresswayPath);
+        var box = ImGui.CalcTextSize(words);
+        Outlined(new Vector2(MathF.Round(at.X + (side - box.X) / 2), MathF.Round(at.Y + (side - box.Y) / 2)), words, new Vector4(0, 0, 0, 1), 1, Vector4.One);
     }
 
     private void PaintButton(ImDrawListPtr draw, string id, IPlayerCharacter player, Vector2 at, float side)
@@ -230,8 +274,10 @@ public sealed partial class Overlay
 
                 break;
             default:
-                var file = id switch { "b:miroir" => "miroir_fleur", "b:skins" => "miroir_masque", _ => "miroir_de" };
-                if (SettingsWindow.Mog(file) is { } image) draw.AddImage(image, min - grow * 0.12f, max + grow * 0.12f, Vector2.Zero, Vector2.One, white);
+                var file = id switch { "b:miroir" => "miroir_fleur", "b:skins" => "miroir_masque", "b:piece" => "miroir_piece", _ => "miroir_de" };
+                var wait = RechargeOf(id);
+                if (SettingsWindow.Mog(file) is { } image) draw.AddImage(image, min - grow * 0.12f, max + grow * 0.12f, Vector2.Zero, Vector2.One, wait > 0 ? ImGui.GetColorU32(new Vector4(1, 1, 1, 0.4f)) : white);
+                if (wait > 0) WriteRecharge(draw, at, side, wait);
                 break;
         }
     }
@@ -261,6 +307,7 @@ public sealed partial class Overlay
             case "b:miroir" when !right: Plugin.Commands.ProcessCommand(MirrorCommand); break;
             case "b:skins": Plugin.Commands.ProcessCommand(MirrorCommand + (right ? " retirer" : " skins")); break;
             case "b:surprise": Plugin.Commands.ProcessCommand(MirrorCommand + (right ? " melange" : " surprise")); break;
+            case "b:piece": Plugin.Commands.ProcessCommand(MirrorCommand + (right ? " facettes" : " piece")); break;
         }
     }
 
