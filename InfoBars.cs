@@ -41,6 +41,9 @@ public sealed class InfoBar
     // Trait en haut des pastilles. Couleur nulle : celle du plugin.
     public bool Line { get; set; } = true;
     public Vector4? LineColor { get; set; }
+    // Aspect de Frost UI : il remplace le fond, la bordure et les couleurs du texte, sans toucher à ces réglages.
+    public bool Frost { get; set; }
+    public bool FrostLine { get; set; } = true; // trait d'accent : en haut de la barre, à gauche des pastilles
 
     public bool ShowName { get; set; } = true;
     public CdText Text { get; set; } = new() { Font = Fonts.Expressway, Points = 18 };
@@ -244,25 +247,49 @@ public sealed partial class Overlay
             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(c.Alpha, 10, 100) / 100f * c.Shown);
             var draw = ImGui.GetWindowDrawList();
             var pills = c.Style == InfoStyle.Pills;
-            if (!pills) PlateFill(c.Texture, at, at + size, 1, c.BackColor);
+            var frost = c.Frost ? FrostLook() : null;
+            if (!pills) PlateFill(frost == null ? c.Texture : string.Empty, at, at + size, 1, frost?.Window ?? c.BackColor);
+            // Frost UI : bordure et trait prennent leur place, le contenu se centre dans le reste.
+            var rim = frost == null || pills ? 0 : MathF.Max(1, MathF.Round(2 * scale));
+            var line = rim > 0 && c.FrostLine ? MathF.Max(1, MathF.Round(3 * scale)) : 0;
+            if (line > 0) draw.AddRectFilled(at + new Vector2(rim), at + new Vector2(size.X - rim, rim + line), ImGui.GetColorU32(frost!.Accent));
             var cells = InfoCells(c, at, size);
             for (var i = 0; i < cells.Count; i++)
             {
                 var (id, from, box) = cells[i];
-                if (pills)
+                if (pills && frost != null)
+                {
+                    var stripe = FrostStripe(c);
+                    var thin = MathF.Max(1, MathF.Round(scale));
+                    PlateFill(string.Empty, from, from + box, 1, frost.Tab);
+                    if (stripe > 0)
+                    {
+                        draw.AddRectFilled(from, from + new Vector2(stripe - thin, box.Y), ImGui.GetColorU32(frost.Accent));
+                        draw.AddRectFilled(from + new Vector2(stripe - thin, 0), from + new Vector2(stripe, box.Y), ImGui.GetColorU32(frost.TabEdge));
+                    }
+
+                    PlateBorder(from, from + box, thin, frost.TabEdge);
+                    from.X += stripe;
+                    box.X -= stripe;
+                }
+                else if (pills)
                 {
                     PlateFill(c.Texture, from, from + box, 1, c.BackColor);
                     if (c.Border) PlateBorder(from, from + box, c.BorderWidth * scale, c.BorderColor);
                     if (c.Line) draw.AddRectFilled(from, from + new Vector2(box.X, MathF.Max(1, MathF.Round(2 * scale))), ImGui.GetColorU32(c.LineColor ?? Ui.Gold));
                 }
                 else if (c.Style == InfoStyle.Cells && i > 0)
-                    UprightLine(draw, from.X, at.Y, at.Y + size.Y, c.BorderWidth * scale, ImGui.GetColorU32(c.BorderColor));
+                    UprightLine(draw, from.X, at.Y + rim + line, at.Y + size.Y, frost == null ? c.BorderWidth * scale : rim, ImGui.GetColorU32(frost?.WindowEdge ?? c.BorderColor));
+
+                from.Y += rim + line;
+                box.Y = MathF.Max(1, box.Y - rim * 2 - line);
 
                 if (IsButton(id)) DrawInfoButton(c, id, player, from, box);
                 else WriteInfo(c, id, InfoOf(id, player), from, box);
             }
 
-            if (!pills && c.Border) PlateBorder(at, at + size, c.BorderWidth * scale, c.BorderColor);
+            if (rim > 0) PlateBorder(at, at + size, rim, frost!.WindowEdge);
+            else if (!pills && c.Border) PlateBorder(at, at + size, c.BorderWidth * scale, c.BorderColor);
             ImGui.PopStyleVar();
         }
 
@@ -296,6 +323,41 @@ public sealed partial class Overlay
         return known;
     }
 
+    // Couleurs du texte et des valeurs, et épaisseur du contour.
+    private (Vector4 Text, Vector4 Value, int Outline) InfoInk(InfoBar c) =>
+        c.Frost ? (FrostColors.Text, FrostLook().Accent, 0) : (c.Text.Color, c.ValueColor ?? Ui.Gold, c.Text.Outline ? c.Text.OutlineWidth : 0);
+
+    // Place du trait d'accent à gauche d'une pastille.
+    private static float FrostStripe(InfoBar c) => c is { Frost: true, FrostLine: true, Style: InfoStyle.Pills } ? MathF.Max(2, MathF.Round(5 * ImGuiHelpers.GlobalScale)) : 0;
+
+    private FrostColors frostLook = FrostColors.Usual;
+    private string frostFrom = string.Empty;
+    private DateTime frostAt;
+
+    // Relu de temps en temps : le mod peut être chargé après nous, ou changé en cours de jeu.
+    private FrostColors FrostLook()
+    {
+        if ((DateTime.UtcNow - frostAt).TotalSeconds < 3) return frostLook;
+        frostAt = DateTime.UtcNow;
+        var files = FrostColors.Files.Select(GrayIcons.Modded).ToArray();
+        var from = string.Join('|', files);
+        if (from == frostFrom) return frostLook;
+        frostFrom = from;
+        try
+        {
+            // Un autre mod d'interface, ou aucun : les couleurs habituelles de Frost UI.
+            var looks = files.Select(f => f.Contains("frost", StringComparison.OrdinalIgnoreCase) ? GrayIcons.Read(f)?.ImageData : null).ToArray();
+            frostLook = FrostColors.From(looks[0], looks[1], looks[2]);
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Warning(e, "Couleurs de Frost UI non lues");
+            frostLook = FrostColors.Usual;
+        }
+
+        return frostLook;
+    }
+
     // Icône, nom et valeur, centrés ensemble. Trop long : le nom s'efface, puis la valeur est raccourcie.
     private void WriteInfo(InfoBar c, string id, InfoText info, Vector2 at, Vector2 box)
     {
@@ -317,12 +379,12 @@ public sealed partial class Overlay
         // Placé d'après la place gardée : l'icône et le nom ne bougent pas avec la valeur.
         var wide = MathF.Min(shift + first + middle.X + ImGui.CalcTextSize(after).X + spare, MathF.Max(shift + first + middle.X, box.X - 8 * ImGuiHelpers.GlobalScale));
         var start = at + new Vector2(Snap(c.TextAlign switch { Align.Start => 4 * ImGuiHelpers.GlobalScale, Align.End => box.X - wide - 4 * ImGuiHelpers.GlobalScale, _ => (box.X - wide) / 2 } + c.Text.X), Snap((box.Y - middle.Y) / 2 + c.Text.Y));
-        var width = c.Text.Outline ? c.Text.OutlineWidth : 0;
+        var (ink, gold, width) = InfoInk(c);
         if (icon != 0) PaintGameIcon(ImGui.GetWindowDrawList(), icon, new Vector2(start.X - Snap(c.Text.X), at.Y + Snap((box.Y - side) / 2)), side, 1);
         start.X += shift;
-        if (before.Length > 0) Outlined(start, before, c.Text.OutlineColor, width, c.Text.Color);
-        Outlined(start with { X = start.X + Snap(first) }, value, c.Text.OutlineColor, width, info.Alert ? c.AlertColor : c.ValueColor ?? Ui.Gold);
-        if (after.Length > 0) Outlined(start with { X = start.X + Snap(first + middle.X) }, after, c.Text.OutlineColor, width, c.Text.Color);
+        if (before.Length > 0) Outlined(start, before, c.Text.OutlineColor, width, ink);
+        Outlined(start with { X = start.X + Snap(first) }, value, c.Text.OutlineColor, width, info.Alert ? c.AlertColor : gold);
+        if (after.Length > 0) Outlined(start with { X = start.X + Snap(first + middle.X) }, after, c.Text.OutlineColor, width, ink);
     }
 
     // L'icône du jeu qui va avec chaque info : celle d'un de ses menus dès que possible, pour rester dans le style du mod d'interface
@@ -756,19 +818,25 @@ public sealed partial class SettingsWindow
     {
         Ui.Columns();
         Ui.Card("Apparence");
+        Tog("Style Frost UI", c.Frost, v => c.Frost = v, "La barre prend l'aspect des fenêtres de Frost UI, ou de ses onglets en pastilles, avec la couleur d'accent du mod.\nRemplace le fond, la bordure, le contour et les couleurs du texte. Éteint, tes réglages reviennent.");
         Pick("Style", new[] { "D'un bloc", "En cases", "En pastilles" }, (int)c.Style, v => c.Style = (InfoStyle)v);
         // Réglée par l'élément suivi, sinon à la main.
         // Une barre de boutons prend juste leur largeur.
         if (!plugin.Display.WidthFollows(Overlay.IdOf(c)) && !Overlay.OnlyButtons(c)) Num("Largeur", c.Width, 60, 4000, v => c.Width = v);
         Num("Hauteur", c.Height, 10, 80, v => c.Height = v);
         AlphaRow(c.Alpha, v => c.Alpha = v);
-        One("Fond", c.BackColor, v => c.BackColor = v);
-        Texture(c.Texture, v => c.Texture = v);
-        Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
+        if (c.Frost || Ui.Collecting) Tog("Trait de couleur", c.FrostLine, v => c.FrostLine = v, "La couleur d'accent de Frost UI : en haut de la barre, ou à gauche de chaque pastille.");
+        if (!c.Frost || Ui.Collecting)
+        {
+            One("Fond", c.BackColor, v => c.BackColor = v);
+            Texture(c.Texture, v => c.Texture = v);
+            Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
+        }
+
         if (c.Style == InfoStyle.Pills)
         {
             Num("Écart", c.Gap, 0, 60, v => c.Gap = v);
-            TogTint("Liseré", c.Line, v => c.Line = v, c.LineColor ?? Ui.Gold, v => c.LineColor = v);
+            if (!c.Frost || Ui.Collecting) TogTint("Liseré", c.Line, v => c.Line = v, c.LineColor ?? Ui.Gold, v => c.LineColor = v);
         }
 
         Ui.EndCard();
@@ -780,7 +848,7 @@ public sealed partial class SettingsWindow
         Ui.EndCard();
         Ui.Card("Textes");
         TextRow("Texte", null, null, c.Text, c.TextAlign, v => c.TextAlign = v);
-        One("Couleur des valeurs", c.ValueColor ?? Ui.Gold, v => c.ValueColor = v);
+        if (!c.Frost || Ui.Collecting) One("Couleur des valeurs", c.ValueColor ?? Ui.Gold, v => c.ValueColor = v);
         Ui.EndCard();
         Ui.Card("Infos et boutons", "Choisis ce que montre chaque case, de gauche à droite : une info, un bouton de la mini-carte ou un menu du jeu.");
         Num("Nombre de cases", c.Slots.Count, 1, 40, v =>
