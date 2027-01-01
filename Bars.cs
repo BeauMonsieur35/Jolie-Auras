@@ -172,7 +172,6 @@ public sealed class TrackerBar
     public bool DrkSegments { get; set; }
     public int SegmentCount { get; set; } = 5;
     public float SegmentGap { get; set; } = 2;
-    public Vector4 EmptySegmentColor { get; set; } = new(0.12f, 0.12f, 0.14f, 0.9f);
     // Couleur propre à chaque case (la case i prend la couleur i) ; sinon toutes les cases ont la couleur de la barre.
     public bool SegmentColorsOn { get; set; }
     // Dégradé de la jauge (Palette du Pictomancien) au lieu de la couleur unie.
@@ -237,7 +236,7 @@ public sealed class TrackerBar
         ShowTime = b.ShowTime, HideWhenIdle = b.HideWhenIdle, CombatOnly = b.CombatOnly, CalmOnly = b.CalmOnly, Alpha = b.Alpha, Reverse = b.Reverse, ShowReady = b.ShowReady, ReadyText = b.ReadyText, ReadyColor = b.ReadyColor,
         Color = b.Color, AltColor = b.AltColor, CostPreview = b.CostPreview, LucidPreview = b.LucidPreview, PreviewOpacity = b.PreviewOpacity, PolyProgress = b.PolyProgress, PolyProgressOpacity = b.PolyProgressOpacity, HeartsColorOn = b.HeartsColorOn, HeartsColor = b.HeartsColor, DarkArtsColorOn = b.DarkArtsColorOn, DarkArtsBackOn = b.DarkArtsBackOn, DarkArtsBackColor = b.DarkArtsBackColor, DarkArtsColor = b.DarkArtsColor, ManaMark = b.ManaMark, ManaMarkValue = b.ManaMarkValue, ManaMarkWidth = b.ManaMarkWidth, ManaMarkHeight = b.ManaMarkHeight, ManaMarkColor = b.ManaMarkColor, BackColor = b.BackColor, TextColor = b.TextColor, TextSize = b.TextSize, Scale = b.Scale,
         Outline = b.Outline, OutlineWidth = b.OutlineWidth, OutlineColor = b.OutlineColor, OutlineFull = b.OutlineFull,
-        DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, EmptySegmentColor = b.EmptySegmentColor, SegmentColorsOn = b.SegmentColorsOn, Gradient = b.Gradient, CellOrder = b.CellOrder?.ToList(), SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(),
+        DrkSegments = b.DrkSegments, Segmented = b.Segmented, SegmentMerged = b.SegmentMerged, SegmentCount = b.SegmentCount, SegmentGap = b.SegmentGap, SegmentColorsOn = b.SegmentColorsOn, Gradient = b.Gradient, CellOrder = b.CellOrder?.ToList(), SegmentColors = b.SegmentColors.ToList(), SegmentAltColors = b.SegmentAltColors.ToList(),
         Split = b.Split, SplitCount = b.SplitCount, SplitWidth = b.SplitWidth, SplitColor = b.SplitColor, PartialDim = b.PartialDim, PartialColor = b.PartialColor,
         AsShapes = b.AsShapes, Shape = b.Shape, SymbolPicks = b.SymbolPicks?.ToList(), ShapeSize = b.ShapeSize, ShapeGap = b.ShapeGap, ShapeCount = b.ShapeCount, Hidden = b.Hidden == null ? null : b.Hidden with { },
         MaxDuration = b.MaxDuration, TextFormat = b.TextFormat, Texture = b.Texture, FollowGroup = b.FollowGroup, FollowAbove = b.FollowAbove, FollowGap = b.FollowGap, FollowBar = b.FollowBar, BarSide = b.BarSide, FollowOffset = b.FollowOffset, Overflow = b.Overflow, OverflowColor = b.OverflowColor, Smooth = b.Smooth,
@@ -283,23 +282,6 @@ public sealed class BarsOverlay
 
     private Guid? dragBar;
     private Vector2 dragRaw;
-
-    // Grille centrée sur l'écran : le centre de la barre s'aimante aux traits.
-    private Vector2 SnapToGrid(Vector2 pos, Vector2 size)
-    {
-        var screen = ImGui.GetMainViewport().Size;
-        var step = Math.Max(10, Config.GridSize);
-        var threshold = 10 * ImGuiHelpers.GlobalScale;
-
-        float Snap(float center, float middle)
-        {
-            var line = middle + MathF.Round((center - middle) / step) * step;
-            return MathF.Abs(center - line) <= threshold ? line : center;
-        }
-
-        var center = pos + size / 2;
-        return new Vector2(Snap(center.X, screen.X / 2), Snap(center.Y, screen.Y / 2)) - size / 2;
-    }
 
     public static readonly string[] Textures = { "Lisse", "Degrade", "Satin", "Verre", "Brosse", "Raye", "Grain", "Cristal", "Carbone" };
 
@@ -1044,7 +1026,7 @@ public sealed class BarsOverlay
                         // Position libre accumulée, puis le centre de la barre s'aimante aux traits de la grille (comme les groupes).
                         if (dragBar != bar.Key) { dragBar = bar.Key; dragRaw = bar.Position + ImGui.GetMouseDragDelta(ImGuiMouseButton.Left); }
                         else dragRaw += ImGui.GetIO().MouseDelta;
-                        bar.Position = Config.SnapToGrid ? SnapToGrid(dragRaw, size) : dragRaw;
+                        bar.Position = Config.SnapToGrid ? Overlay.SnapToGrid(dragRaw, size, Config.GridSize) : dragRaw;
                     }
                 }
                 if (ImGui.IsItemDeactivated()) { dragBar = null; plugin.Save(); }

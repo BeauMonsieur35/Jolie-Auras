@@ -1,5 +1,3 @@
-using FFXIVClientStructs.FFXIV.Component.GUI;
-
 namespace JolieAuras;
 
 // Mini-carte du jeu : les lettres des points cardinaux et les coordonnées, cachées au choix. Marche avec ou sans Frost UI, qui ne change que ses images.

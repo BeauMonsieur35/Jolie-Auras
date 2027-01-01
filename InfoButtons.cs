@@ -258,7 +258,7 @@ public sealed partial class Overlay
     }
 
     // « 5m », puis « 45 » dans la dernière minute, au milieu de l'icône.
-    private void WriteRecharge(ImDrawListPtr draw, Vector2 at, float side, float left)
+    private void WriteRecharge(Vector2 at, float side, float left)
     {
         var words = left > 60 ? $"{MathF.Ceiling(left / 60):0}m" : $"{MathF.Ceiling(left):0}";
         using var font = fonts.Push(Fonts.Expressway, GameFontFamily.Axis, MathF.Max(11, MathF.Round(side * 0.5f)), Config.ExpresswayPath);
@@ -300,7 +300,7 @@ public sealed partial class Overlay
                 var file = id switch { "b:miroir" => "miroir_fleur", "b:skins" => "miroir_masque", "b:piece" => "miroir_piece", "b:garderobe" => "miroir_cintre", _ => "miroir_de" };
                 var wait = RechargeOf(id);
                 if (SettingsWindow.Mog(file) is { } image) draw.AddImage(image, min - grow * 0.12f, max + grow * 0.12f, Vector2.Zero, Vector2.One, wait > 0 ? ImGui.GetColorU32(new Vector4(1, 1, 1, 0.4f)) : white);
-                if (wait > 0) WriteRecharge(draw, at, side, wait);
+                if (wait > 0) WriteRecharge(at, side, wait);
                 break;
         }
     }

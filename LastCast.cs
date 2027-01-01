@@ -159,7 +159,7 @@ public sealed partial class Overlay
             if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
             {
                 drag = drag == null ? position + ImGui.GetMouseDragDelta(ImGuiMouseButton.Left) : drag + ImGui.GetIO().MouseDelta;
-                var next = Config.SnapToGrid ? SnapToGrid(drag.Value, size) : drag.Value;
+                var next = Config.SnapToGrid ? SnapToGrid(drag.Value, size, Config.GridSize) : drag.Value;
                 // Milieu de l'écran : aimant plus fort que la grille, avec un trait doré quand c'est centré.
                 var screen = ImGui.GetMainViewport();
                 if (MathF.Abs(drag.Value.X + size.X / 2 - screen.Size.X / 2) <= 25 * ImGuiHelpers.GlobalScale)

@@ -302,14 +302,7 @@ public sealed class DamageNumbers : IDisposable
         var shown = hit.Crit && hit.Direct ? Config.FlyShowCritDirect : hit.Crit ? Config.FlyShowCrit : hit.Direct ? Config.FlyShowDirect : Config.FlyShowNormal;
         if (hit.Damage < Config.FlyMinDamage) shown = false;
 
-        var target = Plugin.Objects.SearchByEntityId(hit.TargetId);
-        var icon = 0u;
-        var name = "";
-        if (hit.ActionType == 1 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(hit.ActionId, out var action))
-        {
-            if (Config.FlyIcons && !auto) icon = action.Icon;
-            if (Config.FlyNames && !auto) name = action.Name.ExtractText();
-        }
+        var (icon, name) = auto ? (0u, "") : Source(hit);
 
         lock (sync)
         {
@@ -319,21 +312,7 @@ public sealed class DamageNumbers : IDisposable
                 return;
             }
 
-            numbers.Add(Awaiting(new Number
-            {
-                TargetId = hit.TargetId,
-                Position = target?.Position ?? Vector3.Zero,
-                Text = Format(hit.Damage, hit.Crit, hit.Direct),
-                Name = name,
-                Icon = icon,
-                Crit = hit.Crit,
-                Direct = hit.Direct,
-                Value = (int)hit.Damage,
-                Pending = true,
-                Created = DateTime.UtcNow,
-                Start = DateTime.UtcNow,
-            }));
-            if (numbers.Count > 60) numbers.RemoveAt(0);
+            Queue(hit, Format(hit.Damage, hit.Crit, hit.Direct), icon, name, false);
             // Le chiffre du jeu de même valeur sera caché ; le nôtre apparaît au même moment, ou après le délai choisi.
             if (Config.FlyHideGame) replaced.Add(((int)hit.Damage, DateTime.UtcNow));
         }
@@ -440,14 +419,7 @@ public sealed class DamageNumbers : IDisposable
         var me = Plugin.Objects.LocalPlayer;
         if (me == null) return;
         if (!Config.FlyHealsOnOthers && hit.TargetId != me.EntityId) return;
-        var target = Plugin.Objects.SearchByEntityId(hit.TargetId);
-        var icon = 0u;
-        var name = "";
-        if (hit.ActionType == 1 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(hit.ActionId, out var action))
-        {
-            if (Config.FlyIcons) icon = action.Icon;
-            if (Config.FlyNames) name = action.Name.ExtractText();
-        }
+        var (icon, name) = Source(hit);
 
         lock (sync)
         {
@@ -458,23 +430,35 @@ public sealed class DamageNumbers : IDisposable
                 return;
             }
 
-            numbers.Add(Awaiting(new Number
-            {
-                TargetId = hit.TargetId,
-                Position = target?.Position ?? Vector3.Zero,
-                Text = (Config.FlyHealPlus ? "+" : "") + Format(hit.Damage, false, false), // pas de marque « ! » : seulement l'agrandissement
-                Name = name,
-                Icon = icon,
-                Crit = hit.Crit,
-                Heal = true,
-                Value = (int)hit.Damage,
-                Pending = true,
-                Created = DateTime.UtcNow,
-                Start = DateTime.UtcNow,
-            }));
-            if (numbers.Count > 60) numbers.RemoveAt(0);
+            Queue(hit, (Config.FlyHealPlus ? "+" : "") + Format(hit.Damage, false, false), icon, name, true); // pas de marque « ! » : seulement l'agrandissement
             if (Config.FlyHideGame) replaced.Add(((int)hit.Damage, DateTime.UtcNow));
         }
+    }
+
+    // L'icône et le nom de l'action, selon les réglages.
+    private (uint Icon, string Name) Source(MeterHit hit) =>
+        hit.ActionType == 1 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(hit.ActionId, out var action)
+            ? (Config.FlyIcons ? action.Icon : 0u, Config.FlyNames ? action.Name.ExtractText() : "") : (0, "");
+
+    // Un chiffre de plus, sous le verrou ; il attend son moment.
+    private void Queue(MeterHit hit, string text, uint icon, string name, bool heal)
+    {
+        numbers.Add(Awaiting(new Number
+        {
+            TargetId = hit.TargetId,
+            Position = Plugin.Objects.SearchByEntityId(hit.TargetId)?.Position ?? Vector3.Zero,
+            Text = text,
+            Name = name,
+            Icon = icon,
+            Crit = hit.Crit,
+            Direct = hit.Direct && !heal,
+            Heal = heal,
+            Value = (int)hit.Damage,
+            Pending = true,
+            Created = DateTime.UtcNow,
+            Start = DateTime.UtcNow,
+        }));
+        if (numbers.Count > 60) numbers.RemoveAt(0);
     }
 
     private string Format(uint damage, bool crit, bool direct)
@@ -600,8 +584,8 @@ public sealed class DamageNumbers : IDisposable
         if (Config.FlyIcons && gameIcon != 0) icon = gameIcon;
         // L'effet de soin sur la durée qui tick ; à défaut (langue inconnue), le seul effet que tu as posé.
         var regen = mine.Where(s => IsRegen(s.StatusId)).ToList();
-        var shown = regen.Count > 0 ? regen[0] : mine.Count == 1 ? mine[0] : default;
-        if ((Config.FlyIcons || Config.FlyNames) && shown.StatusId != 0 && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(shown.StatusId, out var status))
+        var shown = regen.Count > 0 ? regen[0] : mine.Count == 1 ? mine[0] : null;
+        if ((Config.FlyIcons || Config.FlyNames) && shown != null && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(shown.StatusId, out var status))
         {
             if (Config.FlyIcons) icon = ActionIcon(status.Name.ExtractText()) is var own && own != 0 ? own : gameIcon != 0 ? gameIcon : status.Icon;
             if (Config.FlyNames) name = status.Name.ExtractText();

@@ -278,7 +278,6 @@ public sealed partial class Overlay
 
         if (dragEntry != null) HandleEntryDrag(shown.Where(g => !plugin.IsPotion(g)).ToList(), slots);
 
-
         // Les suppressions et déplacements sont appliqués après le dessin.
         if (pending != null)
         {
@@ -634,7 +633,7 @@ public sealed partial class Overlay
             }
 
             group.AutoPlace = false;
-            group.Position = Config.SnapToGrid ? SnapToGrid(dragRaw, boxes[group.Key].Size) : dragRaw;
+            group.Position = Config.SnapToGrid ? SnapToGrid(dragRaw, boxes[group.Key].Size, Config.GridSize) : dragRaw;
         }
 
         if (!ImGui.IsItemDeactivated()) return;
@@ -651,11 +650,11 @@ public sealed partial class Overlay
         }
     }
 
-    // Grille centrée sur l'écran : le centre du groupe s'aimante aux traits.
-    private Vector2 SnapToGrid(Vector2 pos, Vector2 size)
+    // Grille centrée sur l'écran : le centre de l'élément s'aimante aux traits.
+    internal static Vector2 SnapToGrid(Vector2 pos, Vector2 size, int grid)
     {
         var screen = ImGui.GetMainViewport().Size;
-        var step = Math.Max(10, Config.GridSize);
+        var step = Math.Max(10, grid);
         var threshold = 10 * ImGuiHelpers.GlobalScale;
 
         float Snap(float center, float middle)
@@ -665,8 +664,7 @@ public sealed partial class Overlay
         }
 
         var center = pos + size / 2;
-        var snapped = new Vector2(Snap(center.X, screen.X / 2), Snap(center.Y, screen.Y / 2));
-        return snapped - size / 2;
+        return new Vector2(Snap(center.X, screen.X / 2), Snap(center.Y, screen.Y / 2)) - size / 2;
     }
 
     private void DrawGrid()
@@ -1375,7 +1373,7 @@ public sealed partial class Overlay
                     roleRaw += ImGui.GetIO().MouseDelta;
                 }
 
-                var placed = Config.SnapToGrid ? SnapToGrid(roleRaw, total) : roleRaw;
+                var placed = Config.SnapToGrid ? SnapToGrid(roleRaw, total, Config.GridSize) : roleRaw;
                 Config.RoleReminderOffset = placed + total / 2 - screen / 2;
             }
 

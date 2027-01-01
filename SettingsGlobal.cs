@@ -320,7 +320,7 @@ public sealed partial class SettingsWindow
             Text(name, "Nom", frame.Name);
             Text(name, "Vie", frame.Health);
             Text(name, "Mana", frame.ManaText);
-            if (frame is not EnemyListConfig) Text(name, "Invulnérable", frame.Safe);
+            Text(name, "Invulnérable", frame.Safe);
             Text(name, "Temps des buffs", frame.Buffs.Time);
             Text(name, "Temps des débuffs", frame.Debuffs.Time);
             Text(name, "Charges des buffs", frame.Buffs.Stacks);

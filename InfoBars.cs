@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Objects.SubKinds;
-using Dalamud.Interface.GameFonts;
 using Dalamud.Interface.Utility;
 using Dalamud.Utility;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -97,7 +96,7 @@ public sealed partial class Overlay
     };
 
     internal static string InfoName(string id) => Infos.FirstOrDefault(i => i.Id == id).Name ?? ButtonOf(id).Name ?? "Vide";
-    internal static string IdOf(InfoBar bar) => "info:" + bar.Key;
+    internal static string IdOf(InfoBar bar) => IdOf("info:", bar.Key);
 
     private static readonly (int Slot, string Name)[] GearSlots =
     {

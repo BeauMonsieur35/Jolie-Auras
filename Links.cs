@@ -31,8 +31,16 @@ public sealed partial class Overlay
     private bool linkChanged;
     private Vector2 roleBox;
 
-    internal static string IdOf(Group group) => "g:" + group.Key;
-    internal static string IdOf(TrackerBar bar) => "b:" + bar.Key;
+    internal static string IdOf(Group group) => IdOf("g:", group.Key);
+    internal static string IdOf(TrackerBar bar) => IdOf("b:", bar.Key);
+
+    // Gardés : demandés des centaines de fois par image, et un texte neuf à chaque fois ralentit le jeu.
+    private static readonly Dictionary<Guid, string> ids = new();
+    private static string IdOf(string mark, Guid key)
+    {
+        if (ids.TryGetValue(key, out var id) && id.StartsWith(mark, StringComparison.Ordinal)) return id;
+        return ids[key] = mark + key;
+    }
 
     private static readonly (string Id, string Name, Func<Config, UnitFrameConfig> Of)[] FramePieces =
     {
@@ -407,8 +415,9 @@ public sealed partial class Overlay
         void Place(string id)
         {
             if (!links.TryGetValue(id, out var link) || !done.Add(id)) return;
-            Place(Real(link.To));
-            if (Real(link.To) == id || PieceOf(id) is not { Move: { } move } mine) return;
+            var onto = Real(link.To);
+            Place(onto);
+            if (onto == id || PieceOf(id) is not { Move: { } move } mine) return;
             // Absent sur ce job : reste où il est.
             if (PieceOf(link.To) is not { } to) { linkPlaces.Remove(id); return; }
             to = to with { Box = BaseOf(link, to) };

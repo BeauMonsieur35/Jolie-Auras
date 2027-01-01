@@ -193,7 +193,7 @@ public class UnitFrameConfig
     public Align CastTimeAlign { get; set; } = Align.End;
     public CdText CastTime { get; set; } = new() { Font = Fonts.Expressway, Points = 16 };
 
-    // Invulnérabilité d'un tank : au milieu de la barre de vie, avec le temps qui reste. Taille 0 : d'après la hauteur du cadre.
+    // Invulnérabilité d'un tank ou d'un ennemi : au milieu de la barre de vie, avec le temps qui reste. Taille 0 : d'après la hauteur du cadre.
     public bool ShowSafe { get; set; } = true;
     public bool SafeBorder { get; set; } = true;
     public Align SafeAlign { get; set; } = Align.Center;
@@ -449,7 +449,7 @@ public sealed partial class Overlay
         public bool Dead, Raised, Hostile, IsTarget, Far, Player, Away, Leader, Scene;
         public Vector4 Color, BorderColor, NameColor;
         public float BorderWidth;
-        // Invulnérabilité de tank : secondes qui restent.
+        // Invulnérabilité : secondes qui restent ; Endless : sans durée connue.
         public float Safe;
         // Groupe : à qui est ce cadre, pour le cooldown tracker.
         public CooldownBook.Member Member;
@@ -673,7 +673,7 @@ public sealed partial class Overlay
     private void SampleEffects(UnitFrameConfig config, FrameUnit unit)
     {
         if (unit.Shield <= 0 && !unit.Dead) unit.Shield = 0.15f;
-        if (unit.Safe <= 0 && !unit.Hostile) unit.Safe = 8;
+        if (unit.Safe <= 0) unit.Safe = 8;
         if (unit.Buffs.Count == 0 && !AuraApart(Config, config, false)) AddEffects(config.Buffs, unit.Buffs, (158u, 14f), (297u, 22f));
         if (unit.Debuffs.Count == 0 && !AuraApart(Config, config, true)) AddEffects(config.Debuffs, unit.Debuffs, (18u, 9f), (1200u, 18f));
     }
@@ -978,7 +978,8 @@ public sealed partial class Overlay
         foreach (var status in chara.StatusList)
         {
             unit.Raised |= Raising(status.StatusId);
-            if (Array.IndexOf(SafeStatuses, status.StatusId) >= 0) unit.Safe = MathF.Max(unit.Safe, MathF.Abs(status.RemainingTime));
+            if (unit.Hostile && FoeIsSafe(status.StatusId)) unit.Safe = MathF.Max(unit.Safe, MathF.Abs(status.RemainingTime) is > 0 and < 600 and var rest ? rest : Endless);
+            else if (Array.IndexOf(SafeStatuses, status.StatusId) >= 0) unit.Safe = MathF.Max(unit.Safe, MathF.Abs(status.RemainingTime));
             if (status.StatusId == 0 || !sheet.TryGetRow(status.StatusId, out var row) || row.Icon == 0) continue;
             var harmful = row.StatusCategory == 2;
             if (harmful && row.CanDispel) dispel = true;
@@ -1171,6 +1172,10 @@ public sealed partial class Overlay
         if (hasMana && config.ShowManaText) PlateText(config.ManaText, Fill(config.ManaTag ?? "[mana]", source), manaAt, manaSize, 4 * scale, config.ManaAlign, 1, config.ManaText.Color);
         // Vie écrite au milieu : elle laisse la place le temps de l'invulnérabilité.
         var hidden = safe && config.HealthAlign == config.SafeAlign && MathF.Abs(config.Health.Y - config.Safe.Y) < config.Health.Points;
+        // Ennemi : nom et vie sur la même ligne gardent chacun leur côté du mot.
+        var beside = safe && unit.Hostile && config.SafeAlign == Align.Center ? (box.X - SafeWide(config, unit.Safe, size.X, scale)) / 2 - pad * 2 : float.MaxValue;
+        if (config.NameAlign != Align.Center && MathF.Abs(config.Name.Y - config.Safe.Y) < config.Name.Points) room = MathF.Min(room, beside);
+        if (beside < float.MaxValue && MathF.Abs(config.Health.Y - config.Safe.Y) < config.Health.Points && TextWidth(config.Health, Fill(config.HealthShown, source), 1) > beside) hidden = true;
         if (config.ShowHealth && !fallen && !hidden && Fill(config.HealthShown, source) is { Length: > 0 } text)
         {
             var wide = PlateText(config.Health, text, origin, box, 0, config.HealthAlign, 1, config.Health.Color).Width;
@@ -1201,18 +1206,38 @@ public sealed partial class Overlay
     // Invincible, Holmgang, Mort-vivant, Marcheur des limbes, Bolide, Sur le fil.
     private static readonly uint[] SafeStatuses = { 82, 409, 810, 811, 1836, 3255 };
 
+    private const float Endless = 9999;
+
+    // Ennemis : tous les effets du jeu qui annoncent une invulnérabilité entière. Lus en anglais, toujours présent et écrit de la même façon.
+    // Pas ceux qui n'arrêtent qu'un côté, un seul coup, ou un seul type d'attaque.
+    private static Task<HashSet<uint>>? foeSafe; // lus à côté : des milliers d'effets à parcourir, sans arrêter le jeu
+    private static bool FoeIsSafe(uint status) => (foeSafe ??= Task.Run(ReadFoeSafe)) is { IsCompletedSuccessfully: true } read && read.Result.Contains(status);
+    private static HashSet<uint> ReadFoeSafe() => Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>(Dalamud.Game.ClientLanguage.English)
+        .Where(s => s.Description.ExtractText() is var told && !told.Contains("minions") && !told.Contains("certain direction") && !told.Contains("for one strike")
+            && (s.Icon == 215024 || System.Text.RegularExpressions.Regex.IsMatch(told, "(Invulnerable|Impervious) to (all|most) (damage|attacks)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+        .Select(s => s.RowId).ToHashSet();
+
     internal static int SafePoints(CdText style, int height) => style.Points > 0 ? style.Points : Math.Clamp((int)MathF.Round(height * 0.6f), 10, 20);
 
     private void DrawSafe(UnitFrameConfig config, float left, Vector2 min, Vector2 box, float scale)
     {
-        const string word = "INVULNÉRABLE  ";
+        var (style, pad) = SafeStyle(config, left, box.X, scale);
+        PlateText(style, left >= Endless ? SafeWord : $"{SafeWord}  {MathF.Ceiling(left):0}", min, box, pad, config.SafeAlign, 1, style.Color);
+    }
+
+    private const string SafeWord = "INVULNÉRABLE";
+    private static string SafeWidest(float left) => left >= Endless ? SafeWord : SafeWord + "  00";
+    private float SafeWide(UnitFrameConfig config, float left, float wide, float scale) => TextWidth(SafeStyle(config, left, wide, scale).Style, SafeWidest(left), 1);
+
+    private (CdText Style, float Pad) SafeStyle(UnitFrameConfig config, float left, float room, float scale)
+    {
         var style = config.Safe.Copy();
         (style.Points, style.X, style.Y) = (SafePoints(config.Safe, config.Height), config.Safe.X, config.Safe.Y);
         var pad = config.SafeAlign == Align.Center ? 0 : 6 * scale;
         // Cadre étroit : le texte rétrécit pour tenir, toujours de la même façon quel que soit le temps.
-        var wide = TextWidth(style, word + "00", 1);
-        if (wide > box.X - pad * 2) style.Points = Math.Max(8, (int)(style.Points * (box.X - pad * 2) / wide));
-        PlateText(style, $"{word}{MathF.Ceiling(left):0}", min, box, pad, config.SafeAlign, 1, style.Color);
+        var wide = TextWidth(style, SafeWidest(left), 1);
+        if (wide > room - pad * 2) style.Points = Math.Max(8, (int)(style.Points * (room - pad * 2) / wide));
+        return (style, pad);
     }
 
     // Au milieu du cadre : tête de mort, ou ange si la résurrection attend.
