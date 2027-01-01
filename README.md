@@ -34,3 +34,5 @@ MIT, voir le fichier `LICENSE`.
 Les chronologies des boss viennent de [cactbot](https://github.com/OverlayPlugin/cactbot) (licence Apache 2.0, copie dans `Timelines/LICENSE-cactbot.txt`). Celles nommées `vus_…` sont tirées de journaux de combat, sans aucun nom de joueur.
 
 Les types de mécaniques viennent de cactbot et de [BossMod](https://github.com/awgil/ffxiv_bossmod) (licence BSD 3-Clause, copie dans `Timelines/LICENSE-bossmod.txt`).
+
+La provenance des objets vient de [FFXIV Teamcraft](https://github.com/ffxiv-teamcraft/ffxiv-teamcraft) (licence MIT, copie dans `Provenance/LICENSE-teamcraft.txt`).

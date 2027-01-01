@@ -311,6 +311,7 @@ public sealed class Config : IPluginConfiguration
     public LastCastConfig LastCast { get; set; } = new();
     public SpellReadyConfig SpellReady { get; set; } = new();
     public AimedCastConfig AimedCasts { get; set; } = new();
+    public ItemSourceConfig ItemSource { get; set; } = new();
     public SelfGlowConfig SelfGlow { get; set; } = new();
     public ProcAuraConfig ProcAuras { get; set; } = new();
     public DodgeSoundConfig DodgeSound { get; set; } = new();

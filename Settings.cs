@@ -65,6 +65,7 @@ public sealed partial class SettingsWindow
         // Nouveaux modules : catégorie « Expérimental », à créer ici, tant qu'ils ne sont pas validés.
         new("Expérimental", ProcPage, NoTabs, _ => DrawProcPage(), () => Config.ProcAuras.Enabled, v => Config.ProcAuras.Enabled = v),
         new("Expérimental", AimedPage, NoTabs, _ => DrawAimedPage(), () => Config.AimedCasts.Enabled, v => Config.AimedCasts.Enabled = v),
+        new("Expérimental", SourcePage, NoTabs, _ => DrawSourcePage(), () => Config.ItemSource.Enabled, v => Config.ItemSource.Enabled = v),
         new("Réglages", ComfortPage, NoTabs, _ => DrawComfortPage(), Within: GeneralPage),
         new("Réglages", "Messages du jeu", NoTabs, _ => DrawMessagesPage(), () => Config.Messages.Enabled, v => Config.Messages.Enabled = v, GeneralPage),
         new("Réglages", "Masquer l'interface", NoTabs, _ => DrawGameBarsPage(), Within: GeneralPage),

@@ -6,6 +6,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Provenance\**" />
+    <EmbeddedResource Include="Provenance\objets.gz" />
+    <None Include="Provenance\LICENSE-teamcraft.txt" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="TexturesBarres\*.png" />
     <EmbeddedResource Include="images\icon.png" />
     <EmbeddedResource Include="images\mog.png" />

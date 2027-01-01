@@ -85,6 +85,7 @@ public sealed partial class Overlay
         HideMapParts();
         DrawAll();
         CutTips();
+        DrawItemSource();
     }
 
     // Textes qui n'apparaissent qu'un instant : leur police est chargée d'avance, sinon les premiers s'écrivent dans une autre.
