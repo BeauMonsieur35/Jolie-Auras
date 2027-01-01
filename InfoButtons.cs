@@ -26,6 +26,7 @@ public sealed partial class Overlay
         new("b:skins", "Skins", true, "Ouvrir ou fermer le panneau des skins", "Retirer le skin porté"),
         new("b:surprise", "Surprise", true, "Un look au hasard, tout de suite", "Choisir ce qui est mélangé"),
         new("b:piece", "Mille facettes", true, "L'apparence d'un PNJ au hasard, pour un temps", "Ses réglages"),
+        new("b:sorciere", "Métamorphose", true, "Le corps d'une créature au hasard, pour un temps", "Ses réglages"),
         // Menus du jeu : leur numéro dans son menu principal, et leur icône.
         new("b:menu1", "Dégainer/Rengainer", false, "Dégainer ou rengainer ton arme", Menu: 1, Icon: 16),
         new("b:menu3", "Actions et traits", false, "Ouvrir ou fermer ce menu du jeu", Menu: 3, Icon: 4),
@@ -229,7 +230,7 @@ public sealed partial class Overlay
 
     private static float RechargeOf(string id)
     {
-        if (id is not ("b:surprise" or "b:piece") || !recharge.HasFunction) return 0;
+        if (id is not ("b:surprise" or "b:piece" or "b:sorciere") || !recharge.HasFunction) return 0;
         try { return recharge.InvokeFunc(id[2..]); }
         catch { return 0; } // en cours d'arrêt
     }
@@ -274,7 +275,7 @@ public sealed partial class Overlay
 
                 break;
             default:
-                var file = id switch { "b:miroir" => "miroir_fleur", "b:skins" => "miroir_masque", "b:piece" => "miroir_piece", _ => "miroir_de" };
+                var file = id switch { "b:miroir" => "miroir_fleur", "b:skins" => "miroir_masque", "b:piece" => "miroir_piece", "b:sorciere" => "miroir_sorciere", _ => "miroir_de" };
                 var wait = RechargeOf(id);
                 if (SettingsWindow.Mog(file) is { } image) draw.AddImage(image, min - grow * 0.12f, max + grow * 0.12f, Vector2.Zero, Vector2.One, wait > 0 ? ImGui.GetColorU32(new Vector4(1, 1, 1, 0.4f)) : white);
                 if (wait > 0) WriteRecharge(draw, at, side, wait);
@@ -308,6 +309,7 @@ public sealed partial class Overlay
             case "b:skins": Plugin.Commands.ProcessCommand(MirrorCommand + (right ? " retirer" : " skins")); break;
             case "b:surprise": Plugin.Commands.ProcessCommand(MirrorCommand + (right ? " melange" : " surprise")); break;
             case "b:piece": Plugin.Commands.ProcessCommand(MirrorCommand + (right ? " facettes" : " piece")); break;
+            case "b:sorciere": Plugin.Commands.ProcessCommand(MirrorCommand + (right ? " creatures" : " metamorphose")); break;
         }
     }
 
