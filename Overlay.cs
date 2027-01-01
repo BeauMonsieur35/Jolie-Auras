@@ -1042,15 +1042,16 @@ public sealed partial class Overlay
         if (costShown) textLayer.Add(() => DrawCost(group, state, at, size));
 
         // Raccourci clavier de l'action : même emplacement que sur la barre d'action du jeu ; police, couleur et contour réglables.
-        if ((slot.Entry.KeyMode == 0 ? Config.ShowKeybinds : slot.Entry.KeyMode == 1) && slot.Entry.Kind == Kind.Cooldown && KeyOf(slot) is { Length: > 0 } key)
+        if ((slot.Entry.KeyMode == 0 ? group.KeysShown(Config) : slot.Entry.KeyMode == 1) && slot.Entry.Kind == Kind.Cooldown && KeyOf(slot) is { Length: > 0 } key)
         {
             var keyLook = Keybinds.Layout;
+            var style = group.KeysStyle(Config);
             textLayer.Add(() =>
             {
-                using var font = fonts.Push(Config.KeybindFont.Length > 0 ? Config.KeybindFont : "Axis", GameFontFamily.Axis, MathF.Max(8, keyLook.FontSize * size.X * Math.Clamp(Config.KeybindSize, 40, 300) / 100f), Config.ExpresswayPath);
+                using var font = fonts.Push(style.Font.Length > 0 ? style.Font : "Axis", GameFontFamily.Axis, MathF.Max(8, keyLook.FontSize * size.X * Math.Clamp(style.Size, 40, 300) / 100f), Config.ExpresswayPath);
                 var text = ImGui.CalcTextSize(key);
-                var pos = at + keyLook.Anchor * size + new Vector2(Config.KeybindX, Config.KeybindY) * (size.X / 44f) - new Vector2(keyLook.Column == 0 ? 0 : keyLook.Column == 1 ? text.X / 2 : text.X, keyLook.Row == 0 ? 0 : keyLook.Row == 1 ? text.Y / 2 : text.Y);
-                Outlined(pos, key, Config.KeybindOutlineColor, Config.KeybindOutline ? Config.KeybindOutlineWidth * MathF.Max(1, MathF.Round(size.X / 44)) : 0, Config.KeybindColor);
+                var pos = at + keyLook.Anchor * size + new Vector2(style.X, style.Y) * (size.X / 44f) - new Vector2(keyLook.Column == 0 ? 0 : keyLook.Column == 1 ? text.X / 2 : text.X, keyLook.Row == 0 ? 0 : keyLook.Row == 1 ? text.Y / 2 : text.Y);
+                Outlined(pos, key, style.OutlineColor, style.Outline ? style.OutlineWidth * MathF.Max(1, MathF.Round(size.X / 44)) : 0, style.Color);
             });
         }
 
@@ -1817,9 +1818,9 @@ public sealed partial class Overlay
 
         if (GameData.OtherFang(entry) != 0 && ImGui.MenuItem("Serpent par terre !", string.Empty, entry.SnakeDown))
             pending = () => entry.SnakeDown = !entry.SnakeDown;
-        var keyShown = entry.KeyMode == 0 ? Config.ShowKeybinds : entry.KeyMode == 1;
+        var keyShown = entry.KeyMode == 0 ? group.KeysShown(Config) : entry.KeyMode == 1;
         if (entry.Kind == Kind.Cooldown && ImGui.MenuItem("Raccourci clavier", string.Empty, keyShown))
-            pending = () => entry.KeyMode = keyShown == Config.ShowKeybinds ? keyShown ? 2 : 1 : 0; // l'inverse du général, ou retour à lui
+            pending = () => entry.KeyMode = keyShown == group.KeysShown(Config) ? keyShown ? 2 : 1 : 0; // l'inverse du groupe, ou retour à lui
         if (GameData.CanDance(entry) && ImGui.MenuItem("Smart Dancing", string.Empty, entry.SmartDance))
             pending = () => entry.SmartDance = !entry.SmartDance;
         if (GameData.CanPaint(entry) && ImGui.MenuItem("Peinture intelligente", string.Empty, entry.AutoPaint))

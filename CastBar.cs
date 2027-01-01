@@ -43,6 +43,8 @@ public abstract class TimerBarConfig
     public Vector4 BorderColor { get; set; } = new(0, 0, 0, 1);
     // La barre se vide au lieu de se remplir.
     public bool Drain { get; set; }
+    // D'où part le remplissage : gauche, centre (des deux côtés à la fois) ou droite.
+    public Align Origin { get; set; } = Align.Start;
     // Trait au bout du remplissage.
     public bool Spark { get; set; }
     public int SparkWidth { get; set; } = 2;
@@ -395,28 +397,49 @@ public sealed partial class Overlay
     }
 
     // Fond, zone colorée en bout de barre (à partir de « zone », en début de barre si elle se vide), remplissage, trait puis bordure.
+    // Tout se compte depuis le départ du remplissage ; au centre, chaque morceau est dessiné des deux côtés.
     private static void TimerFill(TimerBarConfig config, Vector2 min, Vector2 max, float part, Vector4 color, float zone, Vector4 zoneColor, bool spark)
     {
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(min, max, ImGui.GetColorU32(config.BackColor));
         // Quand la barre se vide, le remplissage couvre la zone jusqu'au bout : elle se dessine par-dessus.
-        if (zone < 1 && !config.Drain) draw.AddRectFilled(new Vector2(min.X + (max.X - min.X) * zone, min.Y), max, ImGui.GetColorU32(zoneColor));
-        var end = new Vector2(min.X + (max.X - min.X) * part, max.Y);
+        if (zone < 1 && !config.Drain) Piece(zone, 1, ImGui.GetColorU32(zoneColor));
         var fill = ImGui.GetColorU32(color);
-        if (part > 0)
-        {
-            if (config.Texture.Length > 0 && BarsOverlay.BarTexture(config.Texture) is { } texture) draw.AddImage(texture.Handle, min, end, Vector2.Zero, new Vector2(part, 1), fill);
-            else draw.AddRectFilled(min, end, fill);
-        }
+        if (part > 0) Piece(0, part, fill, config.Texture.Length > 0 ? BarsOverlay.BarTexture(config.Texture)?.Handle : null);
 
-        if (zone < 1 && config.Drain && part > 1 - zone) draw.AddRectFilled(min, new Vector2(min.X + (max.X - min.X) * (1 - zone), max.Y), ImGui.GetColorU32(zoneColor));
+        if (zone < 1 && config.Drain && part > 1 - zone) Piece(0, 1 - zone, ImGui.GetColorU32(zoneColor));
         if (config.Spark && spark && part is > 0 and < 1)
         {
             var half = MathF.Max(1, config.SparkWidth * ImGuiHelpers.GlobalScale) / 2;
-            draw.AddRectFilled(new Vector2(MathF.Max(min.X, end.X - half), min.Y), new Vector2(MathF.Min(max.X, end.X + half), max.Y), ImGui.GetColorU32(config.SparkColor));
+            if (config.Origin != Align.End) Mark(config.Origin == Align.Center ? 0.5f + part / 2 : part);
+            if (config.Origin != Align.Start) Mark(config.Origin == Align.Center ? 0.5f - part / 2 : 1 - part);
+
+            void Mark(float at)
+            {
+                var x = min.X + (max.X - min.X) * at;
+                draw.AddRectFilled(new Vector2(MathF.Max(min.X, x - half), min.Y), new Vector2(MathF.Min(max.X, x + half), max.Y), ImGui.GetColorU32(config.SparkColor));
+            }
         }
 
         if (config.Border) PlateBorder(min, max, config.BorderWidth * ImGuiHelpers.GlobalScale, config.BorderColor, draw);
+
+        void Piece(float from, float to, uint ink, ImTextureID? texture = null)
+        {
+            switch (config.Origin)
+            {
+                case Align.Start: Put(from, to); break;
+                case Align.End: Put(1 - to, 1 - from); break;
+                case Align.Center when from <= 0: Put(0.5f - to / 2, 0.5f + to / 2); break; // d'un seul tenant, sans couture au milieu
+                default: Put(0.5f - to / 2, 0.5f - from / 2); Put(0.5f + from / 2, 0.5f + to / 2); break;
+            }
+
+            void Put(float left, float right)
+            {
+                var (a, b) = (new Vector2(min.X + (max.X - min.X) * left, min.Y), new Vector2(min.X + (max.X - min.X) * right, max.Y));
+                if (texture is { } image) draw.AddImage(image, a, b, new Vector2(left, 0), new Vector2(right, 1), ink);
+                else draw.AddRectFilled(a, b, ink);
+            }
+        }
     }
 
     private static string TimerText(TimerBarConfig config, float now, float total)

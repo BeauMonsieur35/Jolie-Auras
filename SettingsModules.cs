@@ -32,6 +32,7 @@ public sealed partial class SettingsWindow
         Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
         Edge("Trait au bout", c.Spark, v => c.Spark = v, c.SparkWidth, 10, v => c.SparkWidth = v, c.SparkColor, v => c.SparkColor = v);
         Seg("Remplissage", new[] { "Se remplit", "Se vide" }, c.Drain ? 1 : 0, v => c.Drain = v == 1);
+        Seg("Départ", LongAligns, c.Origin switch { Align.Start => 0, Align.Center => 1, _ => 2 }, v => c.Origin = v switch { 0 => Align.Start, 1 => Align.Center, _ => Align.End }, "Le côté d'où la barre se remplit, ou vers lequel elle se vide.\nCentre : des deux côtés à la fois.");
         Ui.EndCard();
         PositionCard(gcd != null ? "gcdbar" : foe != null ? "castcible" : "castbar");
 

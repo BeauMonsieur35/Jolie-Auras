@@ -31,7 +31,7 @@ public sealed class Entry
     public bool SnakeDown { get; set; }
     // Danseur : l'icône de la danse montre le pas à faire, et les autres icônes gardent leur action.
     public bool SmartDance { get; set; }
-    // Raccourci clavier de cette icône : 0 comme le réglage général, 1 affiché, 2 caché.
+    // Raccourci clavier de cette icône : 0 comme son groupe, 1 affiché, 2 caché.
     public int KeyMode { get; set; }
     // Action de remplacement : affichée quand l'action principale n'est pas utilisable (0 = aucune).
     public uint Alternate { get; set; }
@@ -141,6 +141,12 @@ public sealed class Group
     public Side DelvSide { get; set; } = Side.Above;
     public Vector2 DelvOffset { get; set; }
 
+    // Raccourcis clavier de ce groupe seulement. null : pas encore réglés ici, ceux de départ (Config.ShowKeybinds et la suite).
+    public bool? ShowKeys { get; set; }
+    public CdText? KeyText { get; set; } // Size : en % de la taille du jeu
+    public bool KeysShown(Config config) => ShowKeys ?? config.ShowKeybinds;
+    public CdText KeysStyle(Config config) => KeyText ?? config.KeyStyle();
+
     // Nouveau groupe vide ; le premier du job a sa place de départ.
     // Valeurs de départ des nouveaux groupes seulement : celles des groupes déjà créés viennent du fichier.
     // Le premier d'un job : grandes icônes, 7 puis 6 par rangée. Les suivants : même taille, sur une seule rangée.
@@ -183,6 +189,8 @@ public sealed class Group
                 DelvAnchor = g.DelvAnchor,
                 DelvSide = g.DelvSide,
                 DelvOffset = g.DelvOffset,
+                ShowKeys = g.ShowKeys,
+                KeyText = g.KeyText?.Clone(),
                 Entries = g.Entries.Select(e => new Entry { Kind = e.Kind, Id = e.Id, IsItem = e.IsItem, Visibility = e.Visibility, HideLocked = e.HideLocked, FollowCombo = e.FollowCombo, SecondCombo = e.SecondCombo, NoAuto = e.NoAuto, ComboDim = e.ComboDim, AutoPaint = e.AutoPaint, SnakeDown = e.SnakeDown, SmartDance = e.SmartDance, KeyMode = e.KeyMode, Alternate = e.Alternate, Fade = e.Fade, FadeAlpha = e.FadeAlpha, GlowUsable = e.GlowUsable, GlowBuff = e.GlowBuff, GlowBuffOnTarget = e.GlowBuffOnTarget, GlowUsableColor = e.GlowUsableColor, GlowBuffColor = e.GlowBuffColor, TrackBuff = e.TrackBuff, TrackSize = e.TrackSize, HighlightProcs = e.HighlightProcs, HighlightSpeed = e.HighlightSpeed, GlowTracked = e.GlowTracked, GlowActive = e.GlowActive, GlowActiveColor = e.GlowActiveColor, HideInBuffs = e.HideInBuffs, Texts = e.Texts?.Clone(), TrackAfterReplacement = e.TrackAfterReplacement, Blink = e.Blink, Pulse = e.Pulse, BlinkBelow = e.BlinkBelow, BlinkSpeed = e.BlinkSpeed, CustomIcon = e.CustomIcon, TrackBuffOnTarget = e.TrackBuffOnTarget, TrackColor = e.TrackColor, CustomText = e.CustomText, CustomTextPlace = e.CustomTextPlace, CustomTextFont = e.CustomTextFont, CustomTextColor = e.CustomTextColor, CustomTextOutline = e.CustomTextOutline, CustomTextOutlineColor = e.CustomTextOutlineColor, CustomTextOutlineWidth = e.CustomTextOutlineWidth, CustomTextSize = e.CustomTextSize, CustomTextX = e.CustomTextX, CustomTextY = e.CustomTextY, StylishDraw = e.StylishDraw, TrackSweep = e.TrackSweep, ExtraTracks = e.ExtraTracks.Select(t => new TrackedEffect { Id = t.Id, OnTarget = t.OnTarget }).ToList(), TrackShowIcon = e.TrackShowIcon, GlowWhenMissing = e.GlowWhenMissing, GlowMissingColor = e.GlowMissingColor, CostMode = e.CostMode, Rules = e.Rules.Select(r => r.Clone()).ToList(), RulesVersion = e.RulesVersion }).ToList(),
             };
             map[g.Key] = copy.Key;
@@ -559,6 +567,17 @@ public sealed class Config : IPluginConfiguration
     public bool KeybindOutline { get; set; } = true;
     public Vector4 KeybindOutlineColor { get; set; } = new(0, 0, 0, 1);
     public int KeybindOutlineWidth { get; set; } = 1;
+    public CdText KeyStyle() => new() { Font = KeybindFont, Size = KeybindSize, Color = KeybindColor, Outline = KeybindOutline, OutlineColor = KeybindOutlineColor, OutlineWidth = KeybindOutlineWidth, X = KeybindX, Y = KeybindY };
+
+    // Ceux d'un groupe deviennent ceux de tous : plus aucun n'a les siens.
+    public void KeysEverywhere(Group from, IEnumerable<Group> groups)
+    {
+        var style = from.KeysStyle(this);
+        ShowKeybinds = from.KeysShown(this);
+        (KeybindFont, KeybindSize, KeybindColor, KeybindX, KeybindY) = (style.Font, style.Size, style.Color, style.X, style.Y);
+        (KeybindOutline, KeybindOutlineColor, KeybindOutlineWidth) = (style.Outline, style.OutlineColor, style.OutlineWidth);
+        foreach (var group in groups) (group.ShowKeys, group.KeyText) = (null, null);
+    }
 
     public Vector4 StackColor { get; set; } = Ui.Ink;
     // Taille du texte des stacks en % de la taille de base.

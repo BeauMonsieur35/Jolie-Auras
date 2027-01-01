@@ -30,6 +30,8 @@ public sealed class CdText
 
     // Même style, sans décalage : point de départ d'un texte séparé d'un autre.
     public CdText Copy() => new() { Font = Font, Size = Size, Points = Points, Color = Color, Outline = Outline, OutlineColor = OutlineColor, OutlineWidth = OutlineWidth };
+
+    public CdText Clone() => (CdText)MemberwiseClone();
 }
 
 // Sort coché ou non, dans l'ordre choisi.

@@ -8,6 +8,7 @@ namespace JolieAuras;
 // Page « Icônes » : le groupe, l'icône choisie, ses conditions, et ce qui vaut pour toutes les icônes.
 public sealed partial class SettingsWindow
 {
+    private static readonly string[] KeyModes = { "Réglage du groupe", "Toujours", "Jamais" };
     private static readonly string[] CostModes = { "Réglage général", "Toujours", "Jamais" };
     private static readonly string[] ShortCooldown = { "Toujours", "Si prêt", "Si en recharge", "Si utilisable", "Si en surbrillance" };
     private static readonly string[] ShortStatus = { "Toujours", "Si actif", "Si absent", "Si en surbrillance" };
@@ -134,7 +135,8 @@ public sealed partial class SettingsWindow
         Ui.Card("Quand l'afficher");
         VisibleRow(group.CombatOnly, group.CalmOnly, (a, b) => (group.CombatOnly, group.CalmOnly) = (a, b));
         Ui.EndCard();
-        Ui.Card("Textes", "Temps, charges, raccourcis clavier et coût en mana : les mêmes pour toutes les icônes.");
+        Ui.Card("Textes", "Raccourcis clavier : pour ce groupe. Temps, charges et coût en mana : les mêmes pour toutes les icônes.");
+        KeysRow(group);
         IconTexts();
         Ui.EndCard();
 
@@ -202,7 +204,7 @@ public sealed partial class SettingsWindow
         }
 
         if (e.Kind == Kind.Cooldown)
-            Pick("Raccourci clavier", CostModes, Math.Clamp(e.KeyMode, 0, 2), v => e.KeyMode = v, "Pour cette icône seulement. Le style du texte se règle avec les autres raccourcis.");
+            Pick("Raccourci clavier", KeyModes, Math.Clamp(e.KeyMode, 0, 2), v => e.KeyMode = v, "Pour cette icône seulement. Le style du texte se règle avec son groupe.");
         Ui.Row("Transparente", "Quand elle est indisponible.");
         var fade = e.Fade;
         if (Ui.Switch(ref fade)) { e.Fade = fade; touched = true; }
@@ -489,7 +491,33 @@ public sealed partial class SettingsWindow
         }
     }
 
-    // Les quatre textes communs à toutes les icônes.
+    // Raccourcis clavier d'un groupe : rien ne change dans les autres, sauf en les copiant.
+    private void KeysRow(Group group)
+    {
+        TextLook Of(CdText s) => new() { Font = s.Font, Size = s.Size, Color = s.Color, Outline = s.Outline, OutlineColor = s.OutlineColor, OutlineWidth = s.OutlineWidth, X = s.X, Y = s.Y };
+        var look = Of(group.KeysStyle(Config));
+        (look.Min, look.Max, look.Percent) = (40, 300, true);
+        look.Normal = () => Of(new Config().KeyStyle());
+        var copied = false;
+        var changed = TextRow("Raccourcis clavier", group.KeysShown(Config), v => group.ShowKeys = v, look,
+            "Pour ce groupe seulement. À la même place que sur la barre du jeu. Rien ne s'affiche si l'action n'est sur aucune barre. Maj = S, Ctrl = C, Alt = A.", more: () =>
+            {
+                var all = plugin.Placed.ToList();
+                var same = all.All(g => g.ShowKeys == null && g.KeyText == null);
+                Ui.Row("Autres groupes", "Met ces raccourcis, affichage et style, dans tous tes groupes, de tous les jobs, et dans les prochains.");
+                ImGui.BeginDisabled(same);
+                copied = Ui.PlaceButton(same ? "Déjà les mêmes partout" : "Copier à tous les groupes") && !same;
+                ImGui.EndDisabled();
+                Ui.EndRow();
+            });
+        if (changed)
+            group.KeyText = new CdText { Font = look.Font, Size = look.Size, Color = look.Color, Outline = look.Outline, OutlineColor = look.OutlineColor, OutlineWidth = look.OutlineWidth, X = look.X, Y = look.Y };
+        if (!copied) return;
+        Config.KeysEverywhere(group, plugin.Placed);
+        touched = true;
+    }
+
+    // Les trois textes communs à toutes les icônes.
     private void IconTexts()
     {
         var c = Config;
@@ -503,11 +531,6 @@ public sealed partial class SettingsWindow
             (c.StackFont, c.StackSize, c.StackColor, c.StackX, c.StackY) = (l.Font, l.Size, l.Color, l.X, l.Y);
             (c.StackOutline, c.StackOutlineColor, c.StackOutlineWidth) = (l.Outline, l.OutlineColor, l.OutlineWidth);
         });
-        One_("Raccourcis clavier", c.ShowKeybinds, v => c.ShowKeybinds = v, k => new TextLook { Font = k.KeybindFont, Size = k.KeybindSize, Color = k.KeybindColor, Outline = k.KeybindOutline, OutlineColor = k.KeybindOutlineColor, OutlineWidth = k.KeybindOutlineWidth, X = k.KeybindX, Y = k.KeybindY }, l =>
-        {
-            (c.KeybindFont, c.KeybindSize, c.KeybindColor, c.KeybindX, c.KeybindY) = (l.Font, l.Size, l.Color, l.X, l.Y);
-            (c.KeybindOutline, c.KeybindOutlineColor, c.KeybindOutlineWidth) = (l.Outline, l.OutlineColor, l.OutlineWidth);
-        }, "À la même place que sur la barre du jeu. Rien ne s'affiche si l'action n'est sur aucune barre. Maj = S, Ctrl = C, Alt = A.");
         One_("Coût en mana", c.ShowCost, v => c.ShowCost = v, k => new TextLook { Font = k.CostFont, Size = k.CostSize, Color = k.CostColor, Outline = k.CostOutline, OutlineColor = k.CostOutlineColor, OutlineWidth = k.CostOutlineWidth, X = k.CostX, Y = k.CostY }, l =>
         {
             (c.CostFont, c.CostSize, c.CostColor, c.CostX, c.CostY) = (l.Font, l.Size, l.Color, l.X, l.Y);

@@ -170,6 +170,9 @@ public sealed partial class SettingsWindow
             Ui.Card("Quand l'afficher");
             VisibleRow(group.CombatOnly, group.CalmOnly, (a, b) => (group.CombatOnly, group.CalmOnly) = (a, b));
             Ui.EndCard();
+            Ui.Card("Textes");
+            KeysRow(group);
+            Ui.EndCard();
             DrawIconCards(group, entry);
             Ui.Join();
         }

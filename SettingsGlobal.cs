@@ -279,6 +279,13 @@ public sealed partial class SettingsWindow
         Ink("Icônes", "Coût en mana", () => c.CostColor, v => c.CostColor = v, off: true);
         Add("Icônes", "Raccourci clavier", () => c.KeybindFont, v => c.KeybindFont = v, true);
         Ink("Icônes", "Raccourci clavier", () => c.KeybindColor, v => c.KeybindColor = v);
+        foreach (var group in plugin.Placed)
+        {
+            if (group.KeyText is not { } keys) continue;
+            Add("Icônes", $"{group.Name} : raccourcis", () => keys.Font, v => keys.Font = v, true, "touches" + group.Key);
+            Ink("Icônes", $"{group.Name} : raccourcis", () => keys.Color, v => keys.Color = v, "touches" + group.Key);
+        }
+
         var entries = plugin.Profile.Groups.SelectMany(g => g.Entries).ToList();
         if (entries.Count > 0) Add("Icônes", "Textes personnalisés", () => entries[0].CustomTextFont, v => { foreach (var entry in entries) entry.CustomTextFont = v; }, true);
         foreach (var entry in entries.Where(e => e.Kind != Kind.Cooldown && e.Texts != null))
