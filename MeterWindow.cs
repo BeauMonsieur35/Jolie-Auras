@@ -281,13 +281,13 @@ public sealed partial class MeterWindow : IDisposable
         Outlined(draw, new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), text, color ?? look.Color, look.Outline, look.Width, look.Edge);
     }
 
-    // Bouton dont le texte a le contour des barres.
+    // Bouton dont le texte a le contour des barres. gold : le choix en cours, encadré et écrit en jaune.
     private bool MenuButton(string text, string id, bool gold = false, Vector2 size = default)
     {
         var label = ImGui.CalcTextSize(text);
         if (size == default) size = label + ImGui.GetStyle().FramePadding * 2;
         var pressed = gold ? Ui.GoldButton("##" + id, size) : ImGui.Button("##" + id, size);
-        MenuWord(ImGui.GetWindowDrawList(), ImGui.GetItemRectMin() + (size - label) / 2, text);
+        MenuWord(ImGui.GetWindowDrawList(), ImGui.GetItemRectMin() + (size - label) / 2, text, gold ? Ui.TitleInk : null);
         return pressed;
     }
 
@@ -329,7 +329,7 @@ public sealed partial class MeterWindow : IDisposable
 
     private void DrawHeaderButtons(List<MeterEncounter> history)
     {
-        // Deux boutons comme les onglets des réglages : celui choisi a le liseré doré.
+        // Deux boutons comme les onglets des réglages : celui choisi est encadré, son texte en jaune.
         var mode = Math.Clamp(Config.MeterMode, 0, 1);
         for (var i = 0; i < 2; i++)
         {
@@ -362,7 +362,10 @@ public sealed partial class MeterWindow : IDisposable
 
         ImGui.SameLine(historyX);
         // Le texte ramène au combat en cours ; seule la flèche ouvre la liste des combats.
-        var historyClicked = ImGui.Button("##meterhistory", new Vector2(historyWidth, square));
+        // Encadré tant que c'est lui qui est montré, et pas « Total ».
+        var onFight = shown != -2;
+        var historySize = new Vector2(historyWidth, square);
+        var historyClicked = onFight ? Ui.GoldButton("##meterhistory", historySize) : ImGui.Button("##meterhistory", historySize);
         var historyMin = ImGui.GetItemRectMin();
         var historyMax = ImGui.GetItemRectMax();
         var arrowLeft = MathF.Round(historyMax.X - arrow - ImGui.GetStyle().FramePadding.X * 1.6f);
@@ -376,7 +379,7 @@ public sealed partial class MeterWindow : IDisposable
         // Trait fin entre les deux zones du bouton.
         drawList.AddLine(new Vector2(arrowLeft, historyMin.Y + square * 0.2f), new Vector2(arrowLeft, historyMax.Y - square * 0.2f), ImGui.GetColorU32(ImGuiCol.Border));
         var textColor = ImGui.GetColorU32(ImGuiCol.Text);
-        MenuWord(drawList, historyMin + ImGui.GetStyle().FramePadding, historyText);
+        MenuWord(drawList, historyMin + ImGui.GetStyle().FramePadding, historyText, onFight ? Ui.TitleInk : null);
         var tip = new Vector2(historyMax.X - ImGui.GetStyle().FramePadding.X - arrow / 2, MathF.Round((historyMin.Y + historyMax.Y) / 2 + arrow * 0.3f));
         drawList.AddTriangleFilled(tip + new Vector2(-arrow / 2, -arrow * 0.6f), tip + new Vector2(arrow / 2, -arrow * 0.6f), tip, textColor);
         ImGui.SameLine();
