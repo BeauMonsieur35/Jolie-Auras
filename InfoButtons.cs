@@ -107,11 +107,22 @@ public sealed partial class Overlay
     {
         var scale = ImGuiHelpers.GlobalScale;
         var high = MathF.Max(8, MathF.Round(c.Height * scale));
+        if (c.Column)
+        {
+            var count = Math.Max(1, ShownSlots(c).Count);
+            return new(c.Followed > 0 ? c.Followed : c.ColumnWidth > 0 ? MathF.Round(c.ColumnWidth * scale) : ColumnWidest(c, high), FrostHead(c) + high * count + InfoGap(c) * (count - 1));
+        }
+
         if (c.Followed > 0) return new(c.Followed, high);
         if (!OnlyButtons(c)) return new(MathF.Round(c.Width * scale), high);
         var ids = ShownSlots(c);
         return new(MathF.Max(high, ids.Sum(id => CellWidth(c, id, high)) + InfoGap(c) * Math.Max(0, ids.Count - 1)), high);
     }
+
+    private float ColumnWidest(InfoBar c, float high) => MathF.Max(high, ShownSlots(c).Select(id => MathF.Ceiling(CellWidth(c, id, high))).DefaultIfEmpty(0).Max());
+
+    // Sa largeur automatique du moment, dans l'unité des réglages.
+    internal int ColumnWide(InfoBar c) => Math.Clamp((int)MathF.Ceiling(ColumnWidest(c, MathF.Max(8, MathF.Round(c.Height * ImGuiHelpers.GlobalScale))) / ImGuiHelpers.GlobalScale), 10, 1000);
 
     private static float InfoGap(InfoBar c) => c.Style == InfoStyle.Pills ? MathF.Round(c.Gap * ImGuiHelpers.GlobalScale) : 0;
 
@@ -151,6 +162,13 @@ public sealed partial class Overlay
         var cells = new List<(string, Vector2, Vector2)>(ids.Count);
         if (ids.Count == 0) return cells;
         var gap = InfoGap(c);
+        if (c.Column)
+        {
+            var high = MathF.Max(8, MathF.Round(c.Height * ImGuiHelpers.GlobalScale));
+            for (var i = 0; i < ids.Count; i++) cells.Add((ids[i], at with { Y = at.Y + FrostHead(c) + i * (high + gap) }, size with { Y = high }));
+            return cells;
+        }
+
         var room = MathF.Max(1, size.X - gap * (ids.Count - 1));
         var widths = ids.Select(id => CellWidth(c, id, size.Y)).ToArray();
         var taken = widths.Sum();

@@ -27,6 +27,9 @@ public sealed class InfoBar
     public List<string> Slots { get; set; } = new();
     public InfoStyle Style { get; set; } = InfoStyle.Cells;
     public int Width { get; set; } = 760;
+    // Une case sous l'autre. Hauteur : alors celle d'une case.
+    public bool Column { get; set; }
+    public int ColumnWidth { get; set; } // 0 : celle de la case la plus large
     // Attachée au-dessus ou en dessous d'un élément : elle prend sa largeur.
     public bool MatchWidth { get; set; } = true;
     [Newtonsoft.Json.JsonIgnore] public float Followed; // largeur suivie, au pixel près ; 0 : celle des réglages
@@ -128,6 +131,8 @@ public sealed partial class Overlay
             }
 
             if (Config.Locked && Hushed(bar.CombatOnly, bar.HideInCombat)) continue;
+            // Une colonne posée en bas de l'écran remonte, pour rester entière.
+            if (bar.Column && Vector2.Max(Vector2.Zero, Vector2.Min(place, viewport.Size - size)) is var whole && whole != place) bar.Position = place = whole;
             var at = viewport.Pos + new Vector2(Snap(place.X), Snap(place.Y));
             if (covers.Any(o => at.X < o.Max.X && at.X + size.X > o.Min.X && at.Y < o.Max.Y && at.Y + size.Y > o.Min.Y)) continue;
             if (Config.Locked && bar.HoverOnly)
@@ -250,8 +255,8 @@ public sealed partial class Overlay
             var frost = c.Frost ? FrostLook() : null;
             if (!pills) PlateFill(frost == null ? c.Texture : string.Empty, at, at + size, 1, frost?.Window ?? c.BackColor);
             // Frost UI : bordure et trait prennent leur place, le contenu se centre dans le reste.
-            var rim = frost == null || pills ? 0 : MathF.Max(1, MathF.Round(2 * scale));
-            var line = rim > 0 && c.FrostLine ? MathF.Max(1, MathF.Round(3 * scale)) : 0;
+            var rim = FrostRim(c);
+            var line = FrostHead(c);
             if (line > 0) draw.AddRectFilled(at + new Vector2(rim), at + new Vector2(size.X - rim, rim + line), ImGui.GetColorU32(frost!.Accent));
             var cells = InfoCells(c, at, size);
             for (var i = 0; i < cells.Count; i++)
@@ -278,11 +283,19 @@ public sealed partial class Overlay
                     if (c.Border) PlateBorder(from, from + box, c.BorderWidth * scale, c.BorderColor);
                     if (c.Line) draw.AddRectFilled(from, from + new Vector2(box.X, MathF.Max(1, MathF.Round(2 * scale))), ImGui.GetColorU32(c.LineColor ?? Ui.Gold));
                 }
+                else if (c.Style == InfoStyle.Cells && i > 0 && c.Column)
+                {
+                    var thick = MathF.Max(1, MathF.Round(frost == null ? c.BorderWidth * scale : rim));
+                    var top = Snap(from.Y) - MathF.Floor(thick / 2);
+                    draw.AddRectFilled(new Vector2(at.X, top), new Vector2(at.X + size.X, top + thick), ImGui.GetColorU32(frost?.WindowEdge ?? c.BorderColor));
+                }
                 else if (c.Style == InfoStyle.Cells && i > 0)
                     UprightLine(draw, from.X, at.Y + rim + line, at.Y + size.Y, frost == null ? c.BorderWidth * scale : rim, ImGui.GetColorU32(frost?.WindowEdge ?? c.BorderColor));
 
-                from.Y += rim + line;
-                box.Y = MathF.Max(1, box.Y - rim * 2 - line);
+                // En colonne, le trait a sa place au-dessus des cases.
+                var head = c.Column ? 0 : line;
+                from.Y += rim + head;
+                box.Y = MathF.Max(1, box.Y - rim * 2 - head);
 
                 if (IsButton(id)) DrawInfoButton(c, id, player, from, box);
                 else WriteInfo(c, id, InfoOf(id, player), from, box);
@@ -325,6 +338,10 @@ public sealed partial class Overlay
 
     // Place du trait d'accent à gauche d'une pastille.
     private static float FrostStripe(InfoBar c) => c is { Frost: true, FrostLine: true, Style: InfoStyle.Pills } ? MathF.Max(2, MathF.Round(5 * ImGuiHelpers.GlobalScale)) : 0;
+
+    // Frost UI, hors pastilles : épaisseur de la bordure, puis du trait d'accent en haut.
+    private static float FrostRim(InfoBar c) => c.Frost && c.Style != InfoStyle.Pills ? MathF.Max(1, MathF.Round(2 * ImGuiHelpers.GlobalScale)) : 0;
+    private static float FrostHead(InfoBar c) => FrostRim(c) > 0 && c.FrostLine ? MathF.Max(1, MathF.Round(3 * ImGuiHelpers.GlobalScale)) : 0;
 
     private FrostColors frostLook = FrostColors.Usual;
     private string frostFrom = string.Empty;
@@ -796,7 +813,7 @@ public sealed partial class SettingsWindow
             if (Ui.PlaceButton("Dupliquer"))
             {
                 var copy = Newtonsoft.Json.JsonConvert.DeserializeObject<InfoBar>(Newtonsoft.Json.JsonConvert.SerializeObject(bar))!;
-                (copy.Key, copy.Position) = (Guid.NewGuid(), bar.Position - new Vector2(0, (bar.Height + 6) * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale));
+                (copy.Key, copy.Position) = (Guid.NewGuid(), bar.Position - (bar.Column ? new Vector2(40, 0) : new Vector2(0, bar.Height + 6)) * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
                 later = () => all.Bars.Add(copy);
                 selectedInfo = copy.Key;
             }
@@ -816,10 +833,24 @@ public sealed partial class SettingsWindow
         Ui.Card("Apparence");
         Tog("Style Frost UI", c.Frost, v => c.Frost = v, "La barre prend l'aspect des fenêtres de Frost UI, ou de ses onglets en pastilles, avec la couleur d'accent du mod.\nRemplace le fond, la texture et la bordure. Éteint, tes réglages reviennent. Le texte garde toujours les siens.");
         Pick("Style", new[] { "D'un bloc", "En cases", "En pastilles" }, (int)c.Style, v => c.Style = (InfoStyle)v);
+        Pick("Sens", new[] { "En ligne", "En colonne" }, c.Column ? 1 : 0, v =>
+        {
+            // Une colonne garde sa propre largeur, même attachée ; « Même largeur » peut se rallumer.
+            if (v == 1 && !c.Column) c.MatchWidth = false;
+            c.Column = v == 1;
+        }, "En colonne : une case sous l'autre.");
         // Réglée par l'élément suivi, sinon à la main.
         // Une barre de boutons prend juste leur largeur.
-        if (!plugin.Display.WidthFollows(Overlay.IdOf(c)) && !Overlay.OnlyButtons(c)) Num("Largeur", c.Width, 60, 4000, v => c.Width = v);
-        Num("Hauteur", c.Height, 10, 80, v => c.Height = v);
+        if (c.Column)
+        {
+            if (!plugin.Display.WidthFollows(Overlay.IdOf(c)))
+            {
+                Pick("Largeur", new[] { "Automatique", "À la main" }, c.ColumnWidth > 0 ? 1 : 0, v => c.ColumnWidth = v == 0 ? 0 : c.ColumnWidth > 0 ? c.ColumnWidth : plugin.Display.ColumnWide(c), "Automatique : la place de la case la plus large.");
+                if (c.ColumnWidth > 0) Num("Largeur de la colonne", c.ColumnWidth, 10, 1000, v => c.ColumnWidth = v);
+            }
+        }
+        else if (!plugin.Display.WidthFollows(Overlay.IdOf(c)) && !Overlay.OnlyButtons(c)) Num("Largeur", c.Width, 60, 4000, v => c.Width = v);
+        Num(c.Column ? "Hauteur d'une case" : "Hauteur", c.Height, 10, 80, v => c.Height = v);
         AlphaRow(c.Alpha, v => c.Alpha = v);
         if (c.Frost || Ui.Collecting) Tog("Trait de couleur", c.FrostLine, v => c.FrostLine = v, "La couleur d'accent de Frost UI : en haut de la barre, ou à gauche de chaque pastille.");
         if (!c.Frost || Ui.Collecting)
@@ -846,7 +877,7 @@ public sealed partial class SettingsWindow
         TextRow("Texte", null, null, c.Text, c.TextAlign, v => c.TextAlign = v);
         One("Couleur des valeurs", c.ValueColor ?? Ui.Gold, v => c.ValueColor = v);
         Ui.EndCard();
-        Ui.Card("Infos et boutons", "Choisis ce que montre chaque case, de gauche à droite : une info, un bouton de la mini-carte ou un menu du jeu.");
+        Ui.Card("Infos et boutons", "Choisis ce que montre chaque case, de gauche à droite (ou de haut en bas) : une info, un bouton de la mini-carte ou un menu du jeu.");
         Num("Nombre de cases", c.Slots.Count, 1, 40, v =>
         {
             while (c.Slots.Count > v) c.Slots.RemoveAt(c.Slots.Count - 1);
