@@ -195,11 +195,17 @@ public sealed partial class Overlay
     // Les mêmes images que sur la mini-carte. Journal caché : son symbole pâlit.
     private const uint HourMark = uint.MaxValue; // pas une icône du jeu : un H dessiné, pour l'heure
 
-    private static void PaintGameIcon(ImDrawListPtr draw, uint icon, Vector2 at, float side, float alpha)
+    private void PaintGameIcon(ImDrawListPtr draw, uint icon, Vector2 at, float side, float alpha)
     {
         if (icon == HourMark)
         {
             PaintHour(draw, at, side, alpha);
+            return;
+        }
+
+        if (gray.Shape(icon) is { } shape)
+        {
+            draw.AddImage(shape.Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)));
             return;
         }
 
@@ -208,20 +214,18 @@ public sealed partial class Overlay
             ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)), 3 * ImGuiHelpers.GlobalScale);
     }
 
-    // Un H blanc au contour sombre, comme les silhouettes de Frost UI.
+    // Un H blanc, de la taille des dessins de Frost UI.
     private static void PaintHour(ImDrawListPtr draw, Vector2 at, float side, float alpha)
     {
         float Px(float share) => MathF.Round(side * share);
-        var (left, right, top, low, leg) = (Px(0.21f), Px(0.79f), Px(0.15f), Px(0.85f), MathF.Max(2, Px(0.19f)));
-        var bar = MathF.Max(2, Px(0.175f));
+        var (left, right, top, low, leg) = (Px(0.27f), Px(0.73f), Px(0.23f), Px(0.77f), MathF.Max(2, Px(0.15f)));
+        var bar = MathF.Max(2, Px(0.14f));
         var middle = MathF.Round((top + low - bar) / 2);
         var parts = new (Vector2 Min, Vector2 Max)[]
         {
             (new(left, top), new(left + leg, low)), (new(right - leg, top), new(right, low)), (new(left + leg, middle), new(right - leg, middle + bar)),
         };
-        var edge = new Vector2(MathF.Max(1, Px(0.045f)));
-        var (dark, white) = (ImGui.GetColorU32(new Vector4(0.06f, 0.06f, 0.06f, alpha)), ImGui.GetColorU32(new Vector4(0.96f, 0.96f, 0.965f, alpha)));
-        foreach (var (min, max) in parts) draw.AddRectFilled(at + min - edge, at + max + edge, dark, edge.X);
+        var white = ImGui.GetColorU32(new Vector4(0.96f, 0.96f, 0.96f, alpha));
         foreach (var (min, max) in parts) draw.AddRectFilled(at + min, at + max, white);
     }
 
