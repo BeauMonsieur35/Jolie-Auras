@@ -269,6 +269,8 @@ public sealed partial class SettingsWindow
             FramePlacing(c.JobPlace, v => c.JobPlace = v, c.JobAlign, v => c.JobAlign = v);
             Num("Décalage X", c.JobX, -300, 300, v => c.JobX = v);
             Num("Décalage Y", -c.JobY, -300, 300, v => c.JobY = -v);
+            if (c is PartyFrameConfig dance and not AllianceFrameConfig)
+                TogTint("Partenaire de danse", dance.PartnerPulse, v => dance.PartnerPulse = v, dance.PartnerColor, v => dance.PartnerColor = v, "Danseur : l'icône de job de ton partenaire pulse dans cette couleur.");
         }
 
         Ui.EndCard();

@@ -369,6 +369,9 @@ public class PartyFrameConfig : UnitFrameConfig
     // Membre mort : cadre de cette couleur et tête de mort, puis ange quand une résurrection l'attend.
     public bool ShowDead { get; set; } = true;
     public Vector4 DeadColor { get; set; } = new(0.42f, 0.42f, 0.43f, 1f);
+    // Mon partenaire de danse : son icône de job pulse dans cette couleur.
+    public bool PartnerPulse { get; set; } = true;
+    public Vector4 PartnerColor { get; set; } = new(1f, 0.43f, 0.75f, 1f);
     // Icône du chef de groupe.
     public bool ShowLeader { get; set; }
     public int LeaderSize { get; set; } = 24;
@@ -446,7 +449,7 @@ public sealed partial class Overlay
         public uint Job;
         public int Level;
         public float Hp, MaxHp, Mp, MaxMp, Shield, MyHeal, OtherHeal;
-        public bool Dead, Raised, Hostile, IsTarget, Far, Player, Away, Leader, Scene;
+        public bool Dead, Raised, Hostile, IsTarget, Far, Player, Away, Leader, Scene, Partner;
         public Vector4 Color, BorderColor, NameColor;
         public float BorderWidth;
         // Invulnérabilité : secondes qui restent ; Endless : sans durée connue.
@@ -978,6 +981,7 @@ public sealed partial class Overlay
         foreach (var status in chara.StatusList)
         {
             unit.Raised |= Raising(status.StatusId);
+            if (status.StatusId is 1824 or 2027 && status.SourceId == player.EntityId) unit.Partner = true; // « Partenaire de position rapprochée », posé par moi
             if (unit.Hostile && FoeIsSafe(status.StatusId)) unit.Safe = MathF.Max(unit.Safe, MathF.Abs(status.RemainingTime) is > 0 and < 600 and var rest ? rest : Endless);
             else if (Array.IndexOf(SafeStatuses, status.StatusId) >= 0) unit.Safe = MathF.Max(unit.Safe, MathF.Abs(status.RemainingTime));
             if (status.StatusId == 0 || !sheet.TryGetRow(status.StatusId, out var row) || row.Icon == 0) continue;
@@ -1085,13 +1089,34 @@ public sealed partial class Overlay
         // Faux groupe : un mort, relevé une fois sur deux.
         if (!enemy && config is PartyFrameConfig { ShowDead: true } && index == 4) (unit.Hp, unit.Mp, unit.Dead, unit.Raised) = (0, 0, true, ImGui.GetTime() % 6 > 3);
         // Faux groupe : un chef, un membre en cinématique, un membre ailleurs, et à huit un membre hors de portée.
-        if (!enemy && config is PartyFrameConfig { } party) (unit.Leader, unit.Scene, unit.Away, unit.Far) = (index == 0, index == 1, index == 3, index == 3 || index == 5);
+        if (!enemy && config is PartyFrameConfig { } party) (unit.Leader, unit.Scene, unit.Away, unit.Far, unit.Partner) = (index == 0, index == 1, index == 3, index == 3 || index == 5, index == 2 && player.ClassJob.RowId == 38);
         if (Shared.ShowHeals && config is PartyFrameConfig) (unit.MyHeal, unit.OtherHeal) = (index is 0 or 2 ? unit.MaxHp * 0.14f : 0, index is 2 or 3 ? unit.MaxHp * 0.08f : 0);
         AddEffects(config.Buffs, unit.Buffs, enemy ? new[] { (1202u, 12f) } : index % 3 == 0 ? new[] { (158u, 14f), (297u, 22f) } : new[] { (158u, 4f) });
         AddEffects(config.Debuffs, unit.Debuffs, enemy ? new[] { (1200u, 18f), (1201u, 4f) } : index == 2 ? new[] { (18u, 9f) } : Array.Empty<(uint, float)>());
         ColorFrame(config, unit, rule => index == 2 && rule.Type == PlateRuleType.Dispellable);
         if (index == 2 && !enemy) MarkPurge(unit, player);
         return unit;
+    }
+
+    // Icône qui grossit un peu et s'entoure d'une lueur, toutes les 1,5 s.
+    private static void Pulse(ImDrawListPtr draw, ImTextureID picture, Vector2 at, float side, Vector4 color)
+    {
+        var beat = (1 - MathF.Cos((float)(ImGui.GetTime() % 1.5 / 1.5) * MathF.Tau)) / 2;
+        var middle = at + new Vector2(side / 2);
+        // Lueur : des disques de plus en plus petits, qui s'additionnent vers le milieu.
+        for (var i = 0; i < 8; i++) draw.AddCircleFilled(middle, side * (0.78f - i * 0.07f), ImGui.GetColorU32(color with { W = color.W * 0.085f * beat }), 32);
+        var half = new Vector2(side * (1 + 0.1f * beat) / 2);
+        // Contour de la même couleur, qui suit le dessin de l'icône.
+        var edge = side * 0.045f;
+        var ink = ImGui.GetColorU32(color with { W = color.W * 0.7f * beat });
+        for (var i = 0; i < 8; i++)
+        {
+            var (sin, cos) = MathF.SinCos(i * MathF.Tau / 8);
+            var shift = new Vector2(cos, sin) * edge;
+            draw.AddImage(picture, middle - half + shift, middle + half + shift, Vector2.Zero, Vector2.One, ink);
+        }
+
+        draw.AddImage(picture, middle - half, middle + half, Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
     }
 
     // Résurrection reçue, pas encore acceptée.
@@ -1152,7 +1177,9 @@ public sealed partial class Overlay
         {
             var side = MathF.Round(config.JobSize * scale);
             var at = Spot(config.JobPlace, config.JobAlign, min, size, new Vector2(side), 3 * scale) + new Vector2(config.JobX, config.JobY) * scale;
-            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup((config.JobBare ? 62000u : 62100u) + unit.Job)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
+            var picture = Plugin.Textures.GetFromGameIcon(new GameIconLookup((config.JobBare ? 62000u : 62100u) + unit.Job)).GetWrapOrEmpty().Handle;
+            if (unit.Partner && !gone && config is PartyFrameConfig { PartnerPulse: true } dance) Pulse(draw, picture, at, side, dance.PartnerColor);
+            else draw.AddImage(picture, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
             // Icône dans le cadre : les textes commencent après elle.
             if (config.JobPlace == FramePlace.Inside && config.JobAlign == Align.Start) left += side + config.JobX * scale;
             if (config.JobPlace == FramePlace.Inside && config.JobAlign == Align.End) right += side - config.JobX * scale;
