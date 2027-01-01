@@ -182,14 +182,13 @@ public sealed partial class Overlay
 
         using var font = InfoFont(c);
         var icon = c.LookOf(id) == ButtonLook.Both ? side + IconGap : 0;
-        var (ink, _, width) = InfoInk(c);
         var name = InfoName(id);
         var room = MathF.Max(0, box.X - icon - 6 * scale);
         if (ImGui.CalcTextSize(name).X > room) name = Shorten(name, room);
         var text = ImGui.CalcTextSize(name);
         var start = at.X + Snap((box.X - icon - text.X) / 2);
         if (icon > 0) PaintButton(draw, id, player, new Vector2(start, at.Y + Snap((box.Y - side) / 2)), side);
-        Outlined(new Vector2(start + icon, at.Y + Snap((box.Y - text.Y) / 2 + c.Text.Y)), name, c.Text.OutlineColor, width, ink);
+        Outlined(new Vector2(start + icon, at.Y + Snap((box.Y - text.Y) / 2 + c.Text.Y)), name, c.Text.OutlineColor, c.Text.Outline ? c.Text.OutlineWidth : 0, c.Text.Color);
     }
 
     // Les mêmes images que sur la mini-carte. Journal caché : son symbole pâlit.

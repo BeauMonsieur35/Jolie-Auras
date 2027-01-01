@@ -7,7 +7,6 @@ public sealed record FrostColors(Vector4 Window, Vector4 WindowEdge, Vector4 Tab
 {
     // Celles de Frost UI d'origine, quand le mod n'est pas là.
     public static readonly FrostColors Usual = new(Grey(0x20), Grey(0x17), Grey(0x2F), Grey(0x21), new(0xAE / 255f, 0xB7 / 255f, 0x94 / 255f, 1));
-    public static readonly Vector4 Text = Grey(0xE6);
 
     public static readonly string[] Files =
     {
