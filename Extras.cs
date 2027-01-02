@@ -11,7 +11,8 @@ internal static class Extras
     public static bool BossBig { get; private set; } // cible et équipe : la même disposition que mon cadre
     public static bool TeamBig { get; private set; }
     public static bool Mono { get; private set; } // icônes des menus en noir et blanc, dans tous les thèmes
+    public static int Signs { get; private set; } // allure des icônes des menus (MenuArt)
 
     public static void Take((int Font, int Pick, int Tips, int Boss, int Me, int Team, int Mono) told) =>
-        (Pick, Tips, Boss, BossBig, Me, Team, TeamBig, Mono) = (told.Pick > 0, told.Tips > 0, told.Boss == 1, told.Boss == 2, told.Me > 0, told.Team == 1, told.Team == 2, told.Mono > 0);
+        (Pick, Tips, Boss, BossBig, Me, Team, TeamBig, Mono, Signs) = (told.Pick > 0, told.Tips > 0, told.Boss == 1, told.Boss == 2, told.Me > 0, told.Team == 1, told.Team == 2, told.Mono > 0, told.Mono < 0 ? 1 - told.Mono : told.Mono);
 }

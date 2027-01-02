@@ -222,7 +222,7 @@ public sealed partial class Overlay
         }
 
         // Avec Jolie-UI : le dessin seul, sans pastille.
-        if (Theme.Led && Signs.Picture(icon, Theme.LedColor) is { } sign)
+        if (Theme.Led && Signs.Picture(icon, MenuArt.Colors(Extras.Signs, MenuArt.GroupOf(icon), Theme.LedColor, Theme.LedAccent)) is { } sign)
         {
             var room = new Vector2(side * 0.08f); // sans sa plaque, le dessin peut prendre sa place
             draw.AddImage(sign, at - room, at + new Vector2(side) + room, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)));

@@ -23,7 +23,8 @@ internal static partial class Theme
     // À appeler avant de préparer les polices.
     // Jolie-UI est là et décide du thème, même « Classique ».
     public static bool Led { get; private set; }
-    public static Vector4 LedColor => Extras.Mono ? Vector4.One : Ink || Cyber || Steam || World > 0 ? accent with { W = 1 } : Ui.Ink; // « Classique » : crème
+    public static Vector4 LedAccent => accent with { W = 1 };
+    public static Vector4 LedColor => Ink || Cyber || Steam || World > 0 ? accent with { W = 1 } : Ui.Ink; // « Classique » : crème
 
     public static void Start()
     {
