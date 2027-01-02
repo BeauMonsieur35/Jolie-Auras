@@ -123,10 +123,10 @@ public sealed partial class Overlay
     private void DrawAimedCast(AimedCastConfig c, AimedCast cast, Vector2 at, Vector2 size, float scale)
     {
         // Sa vraie icône quand il en a une, sinon le dessin de la mécanique.
-        if (cast.Icon != 0) ImGui.GetWindowDrawList().AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(cast.Icon)).GetWrapOrEmpty().Handle, at, at + size, new Vector2(0.07f), new Vector2(0.93f), ImGui.GetColorU32(Vector4.One));
+        if (cast.Icon != 0) Looks.Icon(ImGui.GetWindowDrawList(), Plugin.Textures.GetFromGameIcon(new GameIconLookup(cast.Icon)).GetWrapOrEmpty().Handle, at, at + size, new Vector2(0.07f), new Vector2(0.93f), ImGui.GetColorU32(Vector4.One));
         else BossIcon(c.IconStyle, new Vector4(0.6f, 0.2f, 0.18f, 1f), cast.Kind, at, at + size, 0);
         if (c.Sweep) DrawSweep(at, size, Math.Clamp(1 - cast.Left / cast.Total, 0, 1), true);
-        if (c.Border) PlateBorder(at, at + size, c.BorderWidth * scale, c.BorderColor);
+        IconRim(c.Border, at, at + size, c.BorderWidth * scale, c.BorderColor);
         if (c.ShowTime)
         {
             var style = c.Time.Copy();

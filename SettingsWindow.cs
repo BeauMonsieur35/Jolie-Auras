@@ -164,6 +164,7 @@ public sealed partial class SettingsWindow
     // chinois, japonais et coréens : 0,7 s par police, pendant lesquelles tout s'écrit dans une autre.
     // Nul (tous) seulement si le jeu est dans une de ces langues.
     internal static ushort[]? Others => Plugin.DataManager.Language is Dalamud.Game.ClientLanguage.English or Dalamud.Game.ClientLanguage.French or Dalamud.Game.ClientLanguage.German ? Signs : null;
+    internal static ushort[] Latin => Letters;
     private static readonly ushort[] Signs = { 0x20, 0x24F, 0x370, 0x52F, 0x2000, 0x22FF, 0x2460, 0x27BF, 0x3000, 0x303F, 0 };
     private const float TitleSize = 26;
 
@@ -173,7 +174,9 @@ public sealed partial class SettingsWindow
             var pixels = size * ImGuiHelpers.GlobalScale;
             var file = title ? "Urbanist-ExtraBold.ttf" : "Barlow-Medium.ttf";
             var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("JolieAuras.Polices." + file)!;
-            var font = tk.AddFontFromStream(stream, new SafeFontConfig { SizePx = pixels, GlyphRanges = Letters }, false, file);
+            var font = Theme.Font(title) is { } other
+                ? tk.AddFontFromFile(other, new SafeFontConfig { SizePx = pixels, GlyphRanges = Letters })
+                : tk.AddFontFromStream(stream, new SafeFontConfig { SizePx = pixels, GlyphRanges = Letters }, false, file);
             tk.AddDalamudAssetFont(Dalamud.DalamudAsset.NotoSansCjkMedium, new SafeFontConfig { SizePx = pixels, MergeFont = font, GlyphRanges = Others });
             tk.Font = font;
         }));
@@ -239,9 +242,8 @@ public sealed partial class SettingsWindow
                 Title(category);
             }
 
-            // Icône de classe du jeu : 62100 + identifiant du job.
-            var icon = Plugin.Textures.GetFromGameIcon(new GameIconLookup(62100 + id)).GetWrapOrEmpty();
-            ImGui.Image(icon.Handle, new Vector2(ImGui.GetTextLineHeight() * 1.4f));
+            var icon = Jobs.Picture(id);
+            ImGui.Image(icon, new Vector2(ImGui.GetTextLineHeight() * 1.4f));
             ImGui.SameLine();
             if (ImGui.Selectable($"{name}##job{id}", selected == id)) pick(id);
         }

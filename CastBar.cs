@@ -349,14 +349,11 @@ public sealed partial class Overlay
                 var picture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(look.Icon)).GetWrapOrEmpty();
                 var iconEnd = iconAt + new Vector2(icon);
                 var tint = new Vector4(1, 1, 1, Math.Clamp(config.IconAlpha, 10, 100) / 100f);
-                var framed = Config.Mask && !config.IconBorder;
-                var crop = framed ? 0.04f : config.IconBorder ? 0.07f : 0;
-                draw.AddImage(picture.Handle, iconAt, iconEnd, new Vector2(crop), new Vector2(1 - crop), ImGui.GetColorU32(tint));
+                var framed = Config.Mask && !config.IconBorder && Looks.Icons == 0;
+                var crop = framed ? 0.04f : config.IconBorder || Looks.Icons > 0 ? 0.07f : 0;
+                Looks.Icon(draw, picture.Handle, iconAt, iconEnd, new Vector2(crop), new Vector2(1 - crop), ImGui.GetColorU32(tint));
                 if (framed) DrawPart(iconAt, new Vector2(icon), 0, 0, tint);
-                if (config.IconBorder)
-                {
-                    PlateBorder(iconAt, iconEnd, config.IconBorderWidth * scale, config.IconBorderColor);
-                }
+                IconRim(config.IconBorder, iconAt, iconEnd, config.IconBorderWidth * scale, config.IconBorderColor);
             }
 
             var pad = 5 * scale;
@@ -401,11 +398,11 @@ public sealed partial class Overlay
     private static void TimerFill(TimerBarConfig config, Vector2 min, Vector2 max, float part, Vector4 color, float zone, Vector4 zoneColor, bool spark)
     {
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(min, max, ImGui.GetColorU32(config.BackColor));
+        Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(config.BackColor));
         // Quand la barre se vide, le remplissage couvre la zone jusqu'au bout : elle se dessine par-dessus.
         if (zone < 1 && !config.Drain) Piece(zone, 1, ImGui.GetColorU32(zoneColor));
         var fill = ImGui.GetColorU32(color);
-        if (part > 0) Piece(0, part, fill, config.Texture.Length > 0 ? BarsOverlay.BarTexture(config.Texture)?.Handle : null);
+        if (part > 0) Piece(0, part, fill, BarsOverlay.BarTexture(config.Texture)?.Handle);
 
         if (zone < 1 && config.Drain && part > 1 - zone) Piece(0, 1 - zone, ImGui.GetColorU32(zoneColor));
         if (config.Spark && spark && part is > 0 and < 1)
@@ -421,7 +418,7 @@ public sealed partial class Overlay
             }
         }
 
-        if (config.Border) PlateBorder(min, max, config.BorderWidth * ImGuiHelpers.GlobalScale, config.BorderColor, draw);
+        FrameEdge(config.Border, min, max, config.BorderWidth * ImGuiHelpers.GlobalScale, config.BorderColor, list: draw);
 
         void Piece(float from, float to, uint ink, ImTextureID? texture = null)
         {

@@ -89,7 +89,7 @@ public sealed partial class Overlay
         // Titre écrit par FateControls, avec la police et le contour choisis.
         if (ImGui.Begin("###jolieaurasfates", ref open, flags))
         {
-            Ui.Strip(Config.FateBare ? 0 : 1);
+            Ui.Strip(Config.FateBare ? 0 : 1, plain: true);
             if (fates.Count == 0) FateHere("Aucun ALÉA dans cette zone", Ui.Muted);
             else if (ImGui.BeginTable("fates", 6, ImGuiTableFlags.SizingFixedFit))
             {
@@ -175,7 +175,7 @@ public sealed partial class Overlay
         var draw = ImGui.GetWindowDrawList();
         var hovered = ImGui.IsWindowHovered();
         draw.PushClipRect(fateBox.Min, fateBox.Max, false);
-        FateWrite(fateBox.Min + ImGui.GetStyle().FramePadding, FateTitle, Config.FateText.Color);
+        FateWrite(fateBox.Min + ImGui.GetStyle().FramePadding, FateTitle, Theme.On ? Ui.Gold : Config.FateText.Color);
 
         var fold = FateSlot(1);
         var overFold = hovered && Over(fold);

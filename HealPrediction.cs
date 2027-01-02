@@ -57,7 +57,7 @@ public sealed partial class Overlay
     }
 
     // À la suite de la vie : mes soins, puis ceux des autres, sans dépasser le cadre. Rend la fin de la partie peinte.
-    private static float DrawHeals(FrameShared config, FrameUnit unit, Vector2 min, Vector2 low, float life)
+    private static float DrawHeals(FrameShared config, FrameUnit unit, Vector2 min, Vector2 low, float life, Vector2 corner)
     {
         if (unit.Dead || unit.MaxHp <= 0) return life;
         var draw = ImGui.GetWindowDrawList();
@@ -66,7 +66,7 @@ public sealed partial class Overlay
         {
             var end = MathF.Min(1, life + amount / unit.MaxHp);
             if (end <= life) continue;
-            draw.AddRectFilled(new Vector2(min.X + wide * life, min.Y), new Vector2(min.X + wide * end, low.Y), ImGui.GetColorU32(color));
+            Looks.Fill(draw, new Vector2(min.X + wide * life, min.Y), new Vector2(min.X + wide * end, low.Y), min, corner, ImGui.GetColorU32(color));
             life = end;
         }
 

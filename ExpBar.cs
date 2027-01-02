@@ -109,12 +109,12 @@ public sealed partial class Overlay
             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(c.Alpha, 10, 100) / 100f);
             var max = at + size;
             var part = Math.Clamp(exp.Now / MathF.Max(1, exp.Most), 0, 1);
-            ImGui.GetWindowDrawList().AddRectFilled(at, max, ImGui.GetColorU32(c.BackColor));
+            Looks.Fill(ImGui.GetWindowDrawList(), at, max, at, max, ImGui.GetColorU32(c.BackColor));
             // Le repos se voit à la suite : l'expérience passe par-dessus.
             var rest = Math.Clamp(exp.Rest / MathF.Max(1, exp.Most), 0, 1 - part);
-            if (c.ShowRest && rest > 0) PlateFill(c.Texture, at with { X = at.X + size.X * part }, max with { X = at.X + size.X * (part + rest) }, 1, c.RestColor);
+            if (c.ShowRest && rest > 0) PlateFill(c.Texture, at with { X = at.X + size.X * part }, max with { X = at.X + size.X * (part + rest) }, 1, c.RestColor, (at, max));
             PlateFill(c.Texture, at, max, part, c.Color);
-            if (c.Border) PlateBorder(at, max, c.BorderWidth * scale, c.BorderColor);
+            FrameEdge(c.Border, at, max, c.BorderWidth * scale, c.BorderColor);
             if (c.ShowLeft) PlateText(c.Left, ExpFill(c.LeftTag, exp), at, size, 5 * scale, c.LeftAlign, 1, c.Left.Color);
             if (c.ShowRight) PlateText(c.Right, ExpFill(c.RightTag, exp), at, size, 5 * scale, c.RightAlign, 1, c.Right.Color);
             ImGui.PopStyleVar();

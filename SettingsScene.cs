@@ -134,6 +134,7 @@ public sealed partial class SettingsWindow
         if (Ui.PlaceButton("+ Jauge")) ImGui.OpenPopup("ajouter");
         if (ImGui.BeginPopup("ajouter"))
         {
+            Ui.Torn();
             BarChoices(null, job, def =>
             {
                 var created = NewBar(job, def);

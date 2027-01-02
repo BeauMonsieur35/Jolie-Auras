@@ -124,6 +124,7 @@ public sealed partial class SettingsWindow
             ImGui.PopStyleColor();
             if (list)
             {
+                Ui.Torn();
                 var kept = Ui.Keep();
                 PartList(wide.Parts, wide.Picks, wide.Start);
                 Ui.Return(kept);
@@ -152,6 +153,7 @@ public sealed partial class SettingsWindow
         ImGui.PopStyleColor();
         if (open)
         {
+            Ui.Torn();
             ImGui.PushTextWrapPos(ImGui.GetFontSize() * 24);
             foreach (var (wide, some) in changes)
                 ImGui.TextUnformatted($"Mettre {wide.What} dans {some.Count} partie{(some.Count > 1 ? "s" : string.Empty)} de {some.Select(p => p.Module).Distinct().Count()} module(s) ?");
@@ -493,7 +495,7 @@ public sealed partial class SettingsWindow
         var draw = ImGui.GetWindowDrawList();
         var end = at + size with { X = size.X * 0.75f };
         draw.AddRectFilled(at, at + size, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.6f)));
-        if (name.Length > 0 && BarsOverlay.BarTexture(name) is { } texture) draw.AddImage(texture.Handle, at, end, Vector2.Zero, new Vector2(0.75f, 1), ImGui.GetColorU32(Config.StripColor));
+        if (name.Length > 0 && BarsOverlay.BarTexture(name, true) is { } texture) draw.AddImage(texture.Handle, at, end, Vector2.Zero, new Vector2(0.75f, 1), ImGui.GetColorU32(Config.StripColor));
         else draw.AddRectFilled(at, end, ImGui.GetColorU32(Config.StripColor));
         ImGui.Dummy(size);
     }

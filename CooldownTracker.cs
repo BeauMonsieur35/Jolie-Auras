@@ -517,8 +517,8 @@ public sealed partial class Overlay
                     var row = new Vector2(MathF.Round(free.X), MathF.Round(top));
                     if (covers.Any(c => row.X < c.Max.X && row.X + names > c.Min.X && row.Y < c.Max.Y && row.Y + icon > c.Min.Y)) { top += height + config.RowGap * scale; continue; }
                     widest = MathF.Max(widest, names);
-                    if (config.ShowJob && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62000 + member.Job), out var badge))
-                        ImGui.GetWindowDrawList().AddImage(badge.GetWrapOrEmpty().Handle, row, row + new Vector2(MathF.Round(icon)), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
+                    if (config.ShowJob && member.Job != 0)
+                        ImGui.GetWindowDrawList().AddImage(Jobs.Picture(member.Job, true), row, row + new Vector2(MathF.Round(icon)), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
                     if (config.ShowNames)
                         using (fonts.Push(config.Names().Font, GameFontFamily.Axis, Math.Clamp(config.Names().Points, 8, 80), Config.ExpresswayPath))
                         {
@@ -599,18 +599,20 @@ public sealed partial class Overlay
         if (cooling && config.GrayCooling && gray.Get(row.Icon) is { } grey) texture = grey;
         var shade = cooling && !config.Sweep && !config.GrayCooling ? 0.35f : 1f;
         var color = ImGui.GetColorU32(new Vector4(shade, shade, shade, cooling ? config.CoolingAlpha / 100f : 1f));
-        if (Config.IconBorder) IconPicture(draw, texture.Handle, at, size, true, color);
+        if (Config.IconBorder || Looks.Icons > 0) IconPicture(draw, texture.Handle, at, size, true, color);
         else if (Config.Mask) draw.AddImage(texture.Handle, at, at + size, new Vector2(0.04f), new Vector2(0.96f), color);
         else draw.AddImage(texture.Handle, at, at + size, Vector2.Zero, Vector2.One, color);
 
         // Pendant l'effet, l'icône reste claire : c'est la durée qui compte.
         if (config.Sweep && !active && read.Left > 0 && read.Total > 0) DrawSweep(at, size, Math.Clamp(1 - read.Left / read.Total, 0, 1));
-        if (Config.IconBorder) IconEdge(at, size, cooling ? config.CoolingAlpha / 100f : 1f);
+        if (Config.IconBorder || Looks.Icons > 0) IconEdge(at, size, cooling ? config.CoolingAlpha / 100f : 1f);
         else if (Config.Mask) DrawPart(at, size, 0, 0);
         if (active && config.Glow)
         {
             var step = (int)(ImGui.GetTime() * Config.HighlightSpeed) % 8;
-            DrawPart(at, size, 2 + step % 3, step / 3, kind switch { CdKind.Defense => config.GlowDefense, CdKind.Offense => config.GlowOffense, _ => config.GlowColor }, null, gray.WhiteFrame());
+            var tint = kind switch { CdKind.Defense => config.GlowDefense, CdKind.Offense => config.GlowOffense, _ => config.GlowColor };
+            if (Looks.Icons > 0) Looks.Glow(draw, at, at + size, tint);
+            else DrawPart(at, size, 2 + step % 3, step / 3, tint, null, gray.WhiteFrame());
         }
 
         if (active && config.ShowDuration) Write(read.Active, config.Effect(Config));

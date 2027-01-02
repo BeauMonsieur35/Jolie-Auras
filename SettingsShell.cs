@@ -404,6 +404,7 @@ public sealed partial class SettingsWindow
         var open = ImGui.BeginPopup("defaut");
         ImGui.PopStyleColor();
         if (!open) return;
+        Ui.Torn();
         var tab = info.Name is TimerPage or ReadyPage ? $", onglet {info.Tabs[TabOf(info)]}" : string.Empty;
         ImGui.TextUnformatted($"Remettre la page « {info.Name}{tab} » comme au départ ?");
         ImGui.PushStyleColor(ImGuiCol.Text, Ui.Muted);

@@ -149,7 +149,7 @@ public sealed partial class SettingsWindow
             foreach (var (job, id) in jobs.Reverse())
             {
                 var on = !c.HiddenJobs.Contains(id);
-                if (!Ui.PictureToggle(Plugin.Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(62100 + id)).GetWrapOrEmpty().Handle, job, $"{plugin.Data.JobName(id)} : {(on ? "affiché" : "masqué")}", on)) continue;
+                if (!Ui.PictureToggle(Jobs.Picture(id), job, $"{plugin.Data.JobName(id)} : {(on ? "affiché" : "masqué")}", on)) continue;
                 if (on) c.HiddenJobs.Add(id);
                 else c.HiddenJobs.Remove(id);
                 touched = true;

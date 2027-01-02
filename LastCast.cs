@@ -98,10 +98,10 @@ public sealed partial class Overlay
     {
         var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty();
         var white = ImGui.GetColorU32(Vector4.One);
-        if (Config.IconBorder) IconPicture(ImGui.GetWindowDrawList(), texture.Handle, at, size, true, white);
+        if (Config.IconBorder || Looks.Icons > 0) IconPicture(ImGui.GetWindowDrawList(), texture.Handle, at, size, true, white);
         else if (Config.Mask) ImGui.GetWindowDrawList().AddImage(texture.Handle, at, at + size, new Vector2(0.04f), new Vector2(0.96f), white);
         else ImGui.GetWindowDrawList().AddImage(texture.Handle, at, at + size, Vector2.Zero, Vector2.One, white);
-        if (Config.IconBorder) IconEdge(at, size);
+        if (Config.IconBorder || Looks.Icons > 0) IconEdge(at, size);
         else if (Config.Mask) DrawPart(at, size, 0, 0);
     }
 

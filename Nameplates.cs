@@ -851,11 +851,11 @@ public sealed partial class Overlay
         // Vie, puis bouclier par-dessus.
         var life = Math.Clamp(plate.Hp / plate.MaxHp, 0, 1);
         if (config.Smooth) life = Glide(config, plate.Id, 0, life);
-        draw.AddRectFilled(min, max, ImGui.GetColorU32(config.BackColor));
+        Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(config.BackColor));
         PlateFill(config.Texture, min, max, life, plate.Color);
         DrawShield(config.Shield, config.ShieldColor, plate.Shield, life, min, max, global);
 
-        PlateBorder(min, max, plate.BorderWidth * global, plate.BorderColor);
+        FrameEdge(true, min, max, plate.BorderWidth * global, plate.BorderColor, plate.BorderWidth > 0 && plate.BorderColor != config.BorderColor);
 
         var source = Source(plate);
         if (config.ShowPercent && config.Percent is { } percent)
@@ -908,15 +908,15 @@ public sealed partial class Overlay
         var castMin = new Vector2(min.X, max.Y + MathF.Round(config.CastGap * scale));
         var castSize = new Vector2(size.X, MathF.Max(2, MathF.Round(config.CastHeight * scale)));
         var castMax = castMin + castSize;
-        draw.AddRectFilled(castMin, castMax, ImGui.GetColorU32(config.CastBack ?? config.BackColor));
+        Looks.Fill(draw, castMin, castMax, castMin, castMax, ImGui.GetColorU32(config.CastBack ?? config.BackColor));
         PlateFill(config.CastTexture ?? config.Texture, castMin, castMax, Math.Clamp(cast.Now / cast.Total, 0, 1), cast.Interruptible ? config.InterruptColor : config.CastColor);
-        if (config.Border) PlateBorder(castMin, castMax, config.BorderWidth * global, config.BorderColor);
+        FrameEdge(config.Border, castMin, castMax, config.BorderWidth * global, config.BorderColor);
         if (config.ShowCastIcon && cast.Icon != 0)
         {
             var side = Snap(config.CastIconSize * scale);
             var at = new Vector2(config.CastIconRight ? max.X + Snap(3 * scale) : min.X - side - Snap(3 * scale), min.Y) + new Vector2(Snap(config.CastIconX * global), Snap(config.CastIconY * global));
-            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(cast.Icon)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), new Vector2(0.07f), new Vector2(0.93f), ImGui.GetColorU32(Vector4.One));
-            if (config.Border) PlateBorder(at, at + new Vector2(side), config.BorderWidth * global, config.BorderColor);
+            Looks.Icon(draw, Plugin.Textures.GetFromGameIcon(new GameIconLookup(cast.Icon)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), new Vector2(0.07f), new Vector2(0.93f), ImGui.GetColorU32(Vector4.One));
+            IconRim(config.Border, at, at + new Vector2(side), config.BorderWidth * global, config.BorderColor);
         }
 
         CastTexts(source, config.CastTag ?? "[sort]", config.CastTimeTag ?? "[temps]", castMin, castSize, pad, plate.Scale, config.ShowCastName ? config.Cast : null, config.CastNameAlign, config.ShowCastTime ? config.CastTime : null, config.CastTimeAlign);
@@ -953,14 +953,14 @@ public sealed partial class Overlay
         var scale = global * zoom;
         var gap = Snap(wanted.Gap * scale);
         var icon = EffectIcon(wanted, scale);
-        var framed = Config.Mask && !wanted.Border;
+        var framed = Config.Mask && !wanted.Border && Looks.Icons == 0;
         var inside = spot ?? Spot(wanted.Place, wanted.Align, Vector2.Zero, size, EffectRow(wanted, list.Count, scale), 3 * scale) + new Vector2(wanted.X, wanted.Y) * global;
         var at = min + new Vector2(Snap(inside.X), Snap(inside.Y));
         foreach (var effect in list)
         {
-            draw.AddImage(EffectPicture(effect.Icon, effect.Count, effect.Most, out var write), at, at + icon, Config.Mask ? new Vector2(0.12f, 0.21f) : Vector2.Zero, Config.Mask ? new Vector2(0.88f, 0.79f) : Vector2.One, ImGui.GetColorU32(Vector4.One));
+            Looks.Icon(draw, EffectPicture(effect.Icon, effect.Count, effect.Most, out var write), at, at + icon, Config.Mask || Looks.Icons > 0 ? new Vector2(0.12f, 0.21f) : Vector2.Zero, Config.Mask || Looks.Icons > 0 ? new Vector2(0.88f, 0.79f) : Vector2.One, ImGui.GetColorU32(Vector4.One));
             if (framed) DrawPart(at, icon, 0, 0);
-            if (wanted.Border) PlateBorder(at, at + icon, wanted.BorderWidth * global, wanted.BorderColor);
+            IconRim(wanted.Border, at, at + icon, wanted.BorderWidth * global, wanted.BorderColor);
             if (wanted.ShowTime && effect.Left > 0)
                 PlateText(wanted.Time, effect.Left >= 60 ? $"{MathF.Floor(effect.Left / 60):0}m" : $"{MathF.Ceiling(effect.Left):0}", at, icon, 0, Align.Center, zoom, effect.Left <= wanted.Low ? wanted.LowColor : wanted.Time.Color);
             if (wanted.ShowStacks && write) StackText(wanted.Stacks, wanted.StacksAlign, wanted.Size, effect.Count, at, icon, scale);
@@ -983,12 +983,28 @@ public sealed partial class Overlay
     // Pixel gardé tant que la place voulue n'en est pas vraiment sortie : le léger balancement de l'ennemi ne fait pas trembler la nameplate.
     private static float Steady(float before, float wanted) => MathF.Abs(wanted - before) < 0.8f ? before : Snap(wanted);
 
-    private static void PlateFill(string name, Vector2 min, Vector2 max, float part, Vector4 color)
+    // box : l'élément entier, quand ceci n'en est qu'un morceau.
+    private static void PlateFill(string name, Vector2 min, Vector2 max, float part, Vector4 color, (Vector2 Min, Vector2 Max)? box = null, bool textured = true)
     {
         if (part <= 0) return;
         var end = new Vector2(min.X + (max.X - min.X) * part, max.Y);
-        if (name.Length > 0 && BarsOverlay.BarTexture(name) is { } texture) ImGui.GetWindowDrawList().AddImage(texture.Handle, min, end, Vector2.Zero, new Vector2(part, 1), ImGui.GetColorU32(color));
-        else ImGui.GetWindowDrawList().AddRectFilled(min, end, ImGui.GetColorU32(color));
+        var whole = box ?? (min, max);
+        if (BarsOverlay.BarTexture(name, !textured) is { } texture) Looks.Fill(ImGui.GetWindowDrawList(), min, end, whole.Min, whole.Max, ImGui.GetColorU32(color), texture.Handle, Vector2.Zero, new Vector2(part, 1));
+        else Looks.Fill(ImGui.GetWindowDrawList(), min, end, whole.Min, whole.Max, ImGui.GetColorU32(color));
+    }
+
+    // Bordure d'un cadre ou d'une barre : celle du thème s'il y en a un, sinon la sienne. mark : sa couleur a un sens, le thème la garde.
+    public static void FrameEdge(bool own, Vector2 min, Vector2 max, float width, Vector4 color, bool mark = false, ImDrawListPtr? list = null)
+    {
+        if (Looks.Frames > 0) Looks.Frame(list ?? ImGui.GetWindowDrawList(), min, max, mark ? color : null);
+        else if (own) PlateBorder(min, max, width, color, list);
+    }
+
+    // La même chose pour une icône.
+    public static void IconRim(bool own, Vector2 min, Vector2 max, float width, Vector4 color, bool mark = false)
+    {
+        if (Looks.Icons > 0) Looks.Rim(ImGui.GetWindowDrawList(), min, max, 1, mark ? color : null);
+        else if (own) PlateBorder(min, max, width, color);
     }
 
     // La bordure de tous les modules. Le trait tombe sur des pixels entiers, du côté intérieur : à cheval sur deux pixels, il serait gris et flou.

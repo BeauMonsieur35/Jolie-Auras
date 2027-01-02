@@ -59,6 +59,7 @@ public sealed partial class Plugin : IDalamudPlugin
     public Plugin()
     {
         Config = LoadConfig();
+        Theme.Start(); // avant les polices
         foreach (var bar in Config.Profiles.SelectMany(p => p.Bars)) { Gauges.SortCanvases(bar); Gauges.PaintSens(bar); }
         messages = new GameMessages(() => Config);
         selfGlow = new SelfGlow(() => Config.SelfGlow);
@@ -319,6 +320,7 @@ public sealed partial class Plugin : IDalamudPlugin
         Ui.Cream = Config.WindowTextColor;
         Ui.TitleColor = Config.WindowTitleColor;
         Ui.BackColor = Config.WindowColor;
+        Theme.Apply(); // celui de Jolie-UI, s'il est là
         Addons.Read();
         try
         {
@@ -346,6 +348,8 @@ public sealed partial class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi -= Open;
         Commands.RemoveHandler(Command);
         Commands.RemoveHandler(ShortCommand);
+        Theme.Stop();
+        Jobs.Stop();
         warmup.Dispose();
         FrostInstaller.Stop();
         overlay.Dispose();

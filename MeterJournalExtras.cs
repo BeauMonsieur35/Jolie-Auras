@@ -199,6 +199,7 @@ public sealed partial class MeterWindow
 
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 10) * scale);
         ImGui.BeginTooltip();
+        Ui.Strip();
         var left = ImGui.GetCursorPosX();
         Say(color, c.Name);
         ImGui.SameLine(left + width - ImGui.CalcTextSize(c.Job).X);

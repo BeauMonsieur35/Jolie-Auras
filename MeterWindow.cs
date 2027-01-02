@@ -100,7 +100,7 @@ public sealed partial class MeterWindow : IDisposable
 
         if (ImGui.Begin("Journal de combat###jolieaurasmeter", flags))
         {
-            Ui.Strip(Config.MeterOpacity / 100f);
+            Ui.Strip(Config.MeterOpacity / 100f, plain: true);
             DrawHeader(encounter, history);
             DrawRows(encounter);
 
@@ -286,8 +286,17 @@ public sealed partial class MeterWindow : IDisposable
     {
         var label = ImGui.CalcTextSize(text);
         if (size == default) size = label + ImGui.GetStyle().FramePadding * 2;
-        var pressed = gold ? Ui.GoldButton("##" + id, size) : ImGui.Button("##" + id, size);
+        var pressed = gold ? Chosen("##" + id, size) : ImGui.Button("##" + id, size);
         MenuWord(ImGui.GetWindowDrawList(), ImGui.GetItemRectMin() + (size - label) / 2, text, gold ? Ui.TitleInk : null);
+        return pressed;
+    }
+
+    // Le choix en cours : encadré, ou sous un coup de pinceau dans « Belle Époque ».
+    private static bool Chosen(string id, Vector2 size)
+    {
+        if (!Theme.On) return Ui.GoldButton(id, size);
+        var pressed = ImGui.Button(id, size);
+        Theme.Pick(ImGui.GetWindowDrawList(), ImGui.GetItemRectMin(), size);
         return pressed;
     }
 
@@ -313,7 +322,7 @@ public sealed partial class MeterWindow : IDisposable
         if (Config.MeterShowTitle)
             using (PushText(Config.MeterTitleFont, Config.MeterTitleSize))
             {
-                OutlinedHere(encounter.Title.ToUpperInvariant(), Config.MeterTitleColor, Config.MeterTitleOutline, Config.MeterTitleOutlineWidth, Config.MeterTitleOutlineColor);
+                OutlinedHere(encounter.Title.ToUpperInvariant(), Theme.On ? Ui.Gold : Config.MeterTitleColor, Config.MeterTitleOutline, Config.MeterTitleOutlineWidth, Config.MeterTitleOutlineColor);
                 afterTitle = ImGui.GetCursorPosY();
             }
 
@@ -365,7 +374,7 @@ public sealed partial class MeterWindow : IDisposable
         // Encadré tant que c'est lui qui est montré, et pas « Total ».
         var onFight = shown != -2;
         var historySize = new Vector2(historyWidth, square);
-        var historyClicked = onFight ? Ui.GoldButton("##meterhistory", historySize) : ImGui.Button("##meterhistory", historySize);
+        var historyClicked = onFight ? Chosen("##meterhistory", historySize) : ImGui.Button("##meterhistory", historySize);
         var historyMin = ImGui.GetItemRectMin();
         var historyMax = ImGui.GetItemRectMax();
         var arrowLeft = MathF.Round(historyMax.X - arrow - ImGui.GetStyle().FramePadding.X * 1.6f);
@@ -403,6 +412,7 @@ public sealed partial class MeterWindow : IDisposable
 
         if (ImGui.BeginPopup("##meterhistorypopup"))
         {
+            Ui.Torn();
             if (ImGui.Selectable("Combat en cours", shown == -1)) shown = -1;
             for (var i = 0; i < history.Count; i++)
                 if (ImGui.Selectable($"{history[i].Title}  {history[i].Duration}  ({Short(client.Complete(history[i]).Dps)} DPS)##h{i}", shown == i)) shown = i;
@@ -494,18 +504,18 @@ public sealed partial class MeterWindow : IDisposable
             var color = JobTints.Of(c.Job) ?? new Vector4(0.6f, 0.6f, 0.6f, 1);
             var value = Value(c);
             var alpha = Math.Clamp(Config.MeterBarOpacity, 10, 100) / 100f;
-            draw.AddRectFilled(at, at + new Vector2(width, height), ImGui.GetColorU32(Config.MeterRowBg));
+            Looks.Fill(draw, at, at + new Vector2(width, height), at, at + new Vector2(width, height), ImGui.GetColorU32(Config.MeterRowBg));
             var fillEnd = at + new Vector2(MathF.Round(width * (top > 0 ? value / top : 0)), height);
             // Ton personnage un peu plus vif que les autres.
             var fill = ImGui.GetColorU32(color with { W = c.Name == me ? MathF.Min(1, alpha + 0.25f) : alpha });
-            var texture = Config.MeterTexture.Length > 0 ? BarsOverlay.BarTexture(Config.MeterTexture) : null;
-            if (texture != null) draw.AddImage(texture.Handle, at, fillEnd, Vector2.Zero, new Vector2(top > 0 ? value / top : 0, 1), fill);
-            else draw.AddRectFilled(at, fillEnd, fill);
+            var texture = BarsOverlay.BarTexture(Config.MeterTexture);
+            if (texture != null) Looks.Fill(draw, at, fillEnd, at, at + new Vector2(width, height), fill, texture.Handle, Vector2.Zero, new Vector2(top > 0 ? value / top : 0, 1));
+            else Looks.Fill(draw, at, fillEnd, at, at + new Vector2(width, height), fill);
             // Contour à l'intérieur de la ligne, sur des pixels entiers (comme les barres de JolieAuras).
-            if (Config.MeterBorder)
+            if (Config.MeterBorder || Looks.Frames > 0)
             {
                 var edge = Math.Clamp(Config.MeterBorderWidth, 1, 4) * MathF.Max(1, MathF.Round(scale));
-                Overlay.PlateBorder(at, at + new Vector2(width, height), edge, Config.MeterBorderColor, draw);
+                Overlay.FrameEdge(Config.MeterBorder, at, at + new Vector2(width, height), edge, Config.MeterBorderColor, list: draw);
             }
 
             var left = Config.MeterShowRank ? $"{i + 1}. {c.Name}" : c.Name;
@@ -520,7 +530,7 @@ public sealed partial class MeterWindow : IDisposable
                 {
                     var side = height - 2 * scale;
                     var iconAt = new Vector2(at.X + 2 * scale, at.Y + scale);
-                    draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(jobIcon)).GetWrapOrEmpty().Handle, iconAt, iconAt + new Vector2(side));
+                    draw.AddImage(Jobs.Picture(jobIcon), iconAt, iconAt + new Vector2(side));
                     nameX = iconAt.X + side + 3 * scale;
                 }
 
@@ -563,7 +573,7 @@ public sealed partial class MeterWindow : IDisposable
     // Première ligne affichée (molette).
     private int scrollRow;
 
-    // Icône de job du jeu (62100 + numéro du job), d'après l'abréviation anglaise donnée par IINACT.
+    // Numéro du job, d'après l'abréviation anglaise donnée par IINACT.
     private static Dictionary<string, uint>? jobIds;
 
     private static uint JobIcon(string abbreviation)
@@ -578,7 +588,7 @@ public sealed partial class MeterWindow : IDisposable
             }
         }
 
-        return jobIds.TryGetValue(abbreviation, out var id) ? 62100 + id : 0;
+        return jobIds.TryGetValue(abbreviation, out var id) ? id : 0;
     }
 
     // Barre d'une ligne (module et journal détaillé) : fond, remplissage texturé ou plein à la couleur donnée, contour intérieur.
@@ -586,16 +596,16 @@ public sealed partial class MeterWindow : IDisposable
     {
         share = Math.Clamp(share, 0, 1);
         alpha = Math.Clamp(alpha, 0.1f, 1);
-        draw.AddRectFilled(at, at + new Vector2(width, height), ImGui.GetColorU32(Config.MeterRowBg));
+        Looks.Fill(draw, at, at + new Vector2(width, height), at, at + new Vector2(width, height), ImGui.GetColorU32(Config.MeterRowBg));
         var fillEnd = at + new Vector2(MathF.Round(width * share), height);
         var fill = ImGui.GetColorU32(color with { W = alpha });
-        var texture = Config.MeterTexture.Length > 0 ? BarsOverlay.BarTexture(Config.MeterTexture) : null;
-        if (texture != null) draw.AddImage(texture.Handle, at, fillEnd, Vector2.Zero, new Vector2(share, 1), fill);
-        else draw.AddRectFilled(at, fillEnd, fill);
-        if (Config.MeterBorder)
+        var texture = BarsOverlay.BarTexture(Config.MeterTexture);
+        if (texture != null) Looks.Fill(draw, at, fillEnd, at, at + new Vector2(width, height), fill, texture.Handle, Vector2.Zero, new Vector2(share, 1));
+        else Looks.Fill(draw, at, fillEnd, at, at + new Vector2(width, height), fill);
+        if (Config.MeterBorder || Looks.Frames > 0)
         {
             var edge = Math.Clamp(Config.MeterBorderWidth, 1, 4) * MathF.Max(1, MathF.Round(ImGuiHelpers.GlobalScale));
-            Overlay.PlateBorder(at, at + new Vector2(width, height), edge, Config.MeterBorderColor, draw);
+            Overlay.FrameEdge(Config.MeterBorder, at, at + new Vector2(width, height), edge, Config.MeterBorderColor, list: draw);
         }
     }
 

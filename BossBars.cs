@@ -239,6 +239,7 @@ public sealed partial class Overlay
 
     private void DrawBossRows(BossBarConfig c, Vector2 at, List<(string Name, float Left, Mechanic Kind, int Key)> rows)
     {
+        using var plain = Looks.Aside(); // la chronologie garde son allure, quel que soit le thème
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
         ImGuiHelpers.ForceNextWindowMainViewport();
@@ -261,14 +262,14 @@ public sealed partial class Overlay
                     // Prise dans la largeur : la barre garde sa taille et sa place.
                     var side = min + new Vector2(size.Y);
                     BossIcon(c.IconStyle, c.Color, kind, min, side, 0);
-                    if (c.Border) PlateBorder(min, side, c.BorderWidth * scale, c.BorderColor);
+                    IconRim(c.Border, min, side, c.BorderWidth * scale, c.BorderColor);
                     min.X = side.X + MathF.Round(2 * scale);
                 }
 
                 var box = max - min;
-                ImGui.GetWindowDrawList().AddRectFilled(min, max, ImGui.GetColorU32(c.BackColor));
+                Looks.Fill(ImGui.GetWindowDrawList(), min, max, min, max, ImGui.GetColorU32(c.BackColor));
                 PlateFill(c.Texture, min, max, c.Drain ? part : 1 - part, left <= c.Soon ? c.SoonColor : c.Color);
-                if (c.Border) PlateBorder(min, max, c.BorderWidth * scale, c.BorderColor);
+                FrameEdge(c.Border, min, max, c.BorderWidth * scale, c.BorderColor);
                 var pad = 6 * scale;
                 var room = box.X - 2 * pad;
                 if (c.ShowTime)

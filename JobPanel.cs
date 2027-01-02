@@ -355,7 +355,7 @@ public sealed unsafe class JobPanel : IDisposable
         var open = true;
         if (ImGui.Begin("###jolieaurasjobs", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar))
         {
-            Ui.Strip();
+            Ui.Strip(first: 1);
             Ui.PanelTitle("Jobs", "mog_grand");
             DrawRows(current);
         }
@@ -396,8 +396,8 @@ public sealed unsafe class JobPanel : IDisposable
 
                 var level = LevelOf(job);
                 var ready = current == job.Id || Gearset(job) >= 0 || Armed(job);
-                var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(62100 + job.Id)).GetWrapOrEmpty();
-                draw.AddImage(texture.Handle, at, at + icon, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, ready ? 1f : 0.25f)));
+                var texture = Jobs.Picture(job.Id);
+                draw.AddImage(texture, at, at + icon, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, ready ? 1f : 0.25f)));
                 if (current == job.Id || (over && ready && step == Step.None))
                     Overlay.PlateBorder(at - new Vector2(3 * scale), at + icon + new Vector2(3 * scale), 2 * scale, current == job.Id ? Ui.Gold : Ui.Muted, draw);
 

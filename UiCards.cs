@@ -174,7 +174,7 @@ internal static partial class Ui
     private static void Frame(Vector2 min, Vector2 max, float head)
     {
         var draw = ImGui.GetWindowDrawList();
-        var round = Round(8);
+        var round = Curve(8);
         draw.AddRectFilled(min, max, ImGui.GetColorU32(CardBack), round);
         if (head > 0)
         {
@@ -654,6 +654,7 @@ internal static partial class Ui
         Take(width, ImGui.GetFrameHeight());
         ImGui.SetNextItemWidth(width);
         if (!ImGui.BeginCombo("##" + id, preview, ImGuiComboFlags.HeightLarge)) return;
+        Torn();
         list();
         ImGui.EndCombo();
     }

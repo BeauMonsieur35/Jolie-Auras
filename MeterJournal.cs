@@ -105,7 +105,7 @@ public sealed partial class MeterWindow
         Escape.Watch("###jolieaurasjournal", () => journalOpen = false);
         if (visible)
         {
-            Ui.Strip();
+            Ui.Strip(plain: true); // le titre et les listes touchent le bord
             var menu = PushMenu();
             for (var i = 0; i < Modes.Length; i++)
             {
@@ -133,6 +133,7 @@ public sealed partial class MeterWindow
             comboDraw.PopClipRect();
             if (listOpen)
             {
+                Ui.Torn();
                 // Croix à droite de chaque combat : vrai quand on clique dessus. La liste reste ouverte.
                 // Largeur tirée du texte le plus long, jamais de celle de la liste : sinon la liste s'agrandit à chaque image.
                 var rowWidth = Math.Max(360 * scale, ImGui.CalcTextSize(fightLabel).X);
@@ -378,7 +379,8 @@ public sealed partial class MeterWindow
                 {
                     var side = height - 2 * scale;
                     var iconAt = new Vector2(at.X + 2 * scale, at.Y + scale);
-                    draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, iconAt, iconAt + new Vector2(side));
+                    Looks.Icon(draw, Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, iconAt, iconAt + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
+                    Looks.Rim(draw, iconAt, iconAt + new Vector2(side));
                     nameX = iconAt.X + side + 3 * scale;
                 }
 

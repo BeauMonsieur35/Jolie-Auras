@@ -284,8 +284,8 @@ public sealed partial class Overlay
                 Ui.Neon(draw, "mog", min - grow * 0.09f, max + grow * 0.09f, Vector4.One);
                 break;
             case "b:jobs":
-                var job = Plugin.Textures.GetFromGameIcon(new GameIconLookup(62100 + player.ClassJob.RowId)).GetWrapOrEmpty();
-                draw.AddImage(job.Handle, min - grow * 0.2f, max + grow * 0.2f, Vector2.Zero, Vector2.One, white);
+                var job = Jobs.Picture(player.ClassJob.RowId);
+                draw.AddImage(job, min - grow * 0.2f, max + grow * 0.2f, Vector2.Zero, Vector2.One, white);
                 break;
             case "b:journal":
                 var ink = ImGui.GetColorU32(Ui.Ink with { W = Config.MeterHidden ? 0.4f : 1 });

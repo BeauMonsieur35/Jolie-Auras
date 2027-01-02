@@ -953,7 +953,7 @@ public sealed partial class Overlay
         var color = ImGui.GetColorU32(tint);
 
         var cooldown = slot.Entry.Kind == Kind.Cooldown && !tracking;
-        var bordered = Config.IconBorder && !stylish;
+        var bordered = (Config.IconBorder || Looks.Icons > 0) && !stylish;
         if (bordered) IconPicture(draw, texture.Handle, at, size, cooldown, color);
         else if (Config.Mask)
         {
@@ -1014,7 +1014,8 @@ public sealed partial class Overlay
         if (highlighted)
         {
             var step = (int)(ImGui.GetTime() * slot.Entry.HighlightSpeed) % 8;
-            DrawPart(at, size, 2 + step % 3, step / 3, slot.Glow);
+            if (Looks.Icons > 0 && !stylish) Looks.Glow(draw, at, at + size, slot.Glow);
+            else DrawPart(at, size, 2 + step % 3, step / 3, slot.Glow);
         }
 
         var shownTime = slot.BuffLeft > 0 ? slot.BuffLeft : state.Remaining;
@@ -1129,7 +1130,7 @@ public sealed partial class Overlay
 
         // Panneau des jobs : l'icône du job actuel. Placé par rapport au bouton des réglages, il le suit donc.
         if (!Config.ShowJobButton || Plugin.Objects.LocalPlayer is not { } player) return;
-        var jobIcon = Plugin.Textures.GetFromGameIcon(new GameIconLookup(62100 + player.ClassJob.RowId)).GetWrapOrEmpty();
+        var jobIcon = Jobs.Picture(player.ClassJob.RowId);
         var step = size.X + 2 * scale;
         var beside = rectMin + Config.JobButtonSide switch
         {
@@ -1140,7 +1141,7 @@ public sealed partial class Overlay
         };
         if (MapSquare("##jolieaurasjobbutton", beside, size, scale, covers, "Jolie-Auras : clic pour ouvrir ou fermer le panneau des jobs",
                 // Le symbole du job n'occupe qu'une partie de son image : agrandie pour l'accorder aux autres boutons.
-                (draw, min, max, tint) => draw.AddImage(jobIcon.Handle, min - (max - min) * 0.2f, max + (max - min) * 0.2f, Vector2.Zero, Vector2.One, tint)).Left)
+                (draw, min, max, tint) => draw.AddImage(jobIcon, min - (max - min) * 0.2f, max + (max - min) * 0.2f, Vector2.Zero, Vector2.One, tint)).Left)
             plugin.ToggleJobPanel();
     }
 
@@ -1321,7 +1322,14 @@ public sealed partial class Overlay
                 : plugin.Data.IconOf(new Entry { Kind = Kind.Buff, Id = missing[i] });
             var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty();
             // Couleurs pleines, jamais assombries.
-            draw.AddImage(texture.Handle, at, at + size, new Vector2(0.12f, 0.21f), new Vector2(0.88f, 0.79f), ImGui.GetColorU32(Vector4.One));
+            Looks.Icon(draw, texture.Handle, at, at + size, new Vector2(0.12f, 0.21f), new Vector2(0.88f, 0.79f), ImGui.GetColorU32(Vector4.One));
+            if (Looks.Icons > 0)
+            {
+                Looks.Rim(draw, at, at + size);
+                Looks.Glow(draw, at, at + size);
+                continue;
+            }
+
             DrawPart(at, size, 0, 0, null, draw);
             var step = (int)(ImGui.GetTime() * Config.HighlightSpeed) % 8;
             DrawPart(at, size, 2 + step % 3, step / 3, null, draw);
@@ -1682,11 +1690,14 @@ public sealed partial class Overlay
     private static void IconPicture(ImDrawListPtr draw, ImTextureID texture, Vector2 at, Vector2 size, bool action, uint color)
     {
         var (from, to) = (new Vector2(Snap(at.X), Snap(at.Y)), new Vector2(Snap(at.X + size.X), Snap(at.Y + size.Y)));
-        draw.AddImage(texture, from, to, action ? new Vector2(0.07f) : new Vector2(0.12f, 0.21f), action ? new Vector2(0.93f) : new Vector2(0.88f, 0.79f), color);
+        Looks.Icon(draw, texture, from, to, action ? new Vector2(0.07f) : new Vector2(0.12f, 0.21f), action ? new Vector2(0.93f) : new Vector2(0.88f, 0.79f), color);
     }
 
-    private void IconEdge(Vector2 at, Vector2 size, float alpha = 1) =>
-        PlateBorder(at, at + size, Config.IconBorderWidth * ImGuiHelpers.GlobalScale, Config.IconBorderColor with { W = Config.IconBorderColor.W * alpha });
+    private void IconEdge(Vector2 at, Vector2 size, float alpha = 1)
+    {
+        if (Looks.Icons > 0) Looks.Rim(ImGui.GetWindowDrawList(), at, at + size, alpha);
+        else PlateBorder(at, at + size, Config.IconBorderWidth * ImGuiHelpers.GlobalScale, Config.IconBorderColor with { W = Config.IconBorderColor.W * alpha });
+    }
 
     // Balayage en horloge : la partie sombre est ce qu'il reste à attendre.
     // « passed » : assombrit ce qui est déjà passé, au lieu de ce qui reste.
@@ -1705,7 +1716,7 @@ public sealed partial class Overlay
             var reach = MathF.Min(
                 size.X / 2 / MathF.Max(MathF.Abs(way.X), 0.0001f),
                 size.Y / 2 / MathF.Max(MathF.Abs(way.Y), 0.0001f));
-            return center + way * reach;
+            return center + way * Looks.Reach(size / 2, way, reach);
         }
 
         // Deux morceaux d'un demi-tour au plus, pour que chaque forme reste convexe.
@@ -1717,9 +1728,8 @@ public sealed partial class Overlay
 
             draw.PathLineTo(center);
             draw.PathLineTo(Edge(from));
-            for (var corner = 0; corner < 4; corner++)
+            foreach (var angle in Looks.Angles(size / 2))
             {
-                var angle = MathF.PI / 4 + corner * MathF.PI / 2;
                 if (angle > from && angle < to) draw.PathLineTo(Edge(angle));
             }
 
@@ -1776,6 +1786,7 @@ public sealed partial class Overlay
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8));
         if (ImGui.BeginPopupContextItem($"menu{entry.Key}"))
         {
+            Ui.Torn();
             MenuItems(group, slot);
             ImGui.EndPopup();
         }

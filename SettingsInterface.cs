@@ -209,7 +209,7 @@ public sealed partial class SettingsWindow
             foreach (var (job, id) in jobs.Reverse())
             {
                 Tint(JobTints.Of(job) ?? Ui.Muted, v => (Config.JobColors ??= new Dictionary<string, Vector4>())[job] = v, job);
-                Ui.Picture(Plugin.Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(62100 + id)).GetWrapOrEmpty().Handle);
+                Ui.Picture(Jobs.Picture(id));
             }
 
             Ui.EndRow();
@@ -306,7 +306,7 @@ public sealed partial class SettingsWindow
                 {
                     if (job == "BLU") continue; // job limité : absent du panneau
                     var on = !Config.JobRollSkip.Contains(id);
-                    var icon = Plugin.Textures.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(62100 + id)).GetWrapOrEmpty().Handle;
+                    var icon = Jobs.Picture(id);
                     if (!Ui.PictureToggle(icon, job, $"{names.GetValueOrDefault(id, job)} : {(on ? "peut être tiré" : "exclu")}", on)) continue;
                     if (on) Config.JobRollSkip.Add(id);
                     else Config.JobRollSkip.Remove(id);

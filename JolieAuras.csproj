@@ -12,6 +12,7 @@
     <EmbeddedResource Include="TexturesBarres\*.png" />
     <EmbeddedResource Include="images\icon.png" />
     <EmbeddedResource Include="images\mog.png" />
+    <EmbeddedResource Include="images\encre\*.*" LogicalName="Encre.%(Filename)%(Extension)" />
     <EmbeddedResource Include="images\de.png" />
     <EmbeddedResource Include="images\mog_grand.png" />
     <EmbeddedResource Include="images\miroir_*.png" />

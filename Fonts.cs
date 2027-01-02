@@ -68,7 +68,7 @@ public sealed class Fonts
             var list = Newtonsoft.Json.JsonConvert.DeserializeObject<List<Served>>(File.ReadAllText(UsedFile)) ?? new();
             foreach (var one in list.Where(o => today - o.Day <= KeptDays && o.Size is >= 8 and <= 400).OrderByDescending(o => o.Day).Take(Kept))
             {
-                var (font, file) = one.Font is Default or Symbols ? (one.Font, null) : Key(one.Font, GameFontFamily.Axis, customPath);
+                var (font, file) = one.Font is Default ? (Worn(Default), null) : one.Font == Symbols ? (one.Font, null) : Key(one.Font, GameFontFamily.Axis, customPath);
                 used[(one.Font, one.Size)] = one.Day;
                 if (!handles.ContainsKey((font, one.Size))) early.Add(Load(font, file, GameFontFamily.Axis, one.Size));
             }
@@ -156,6 +156,7 @@ public sealed class Fonts
     private static IFontHandle Fixed(string font, int size)
     {
         Serve(font, size);
+        if (font == Default) font = Worn(font);
         return handles.TryGetValue((font, size), out var handle) ? handle : Load(font, null, GameFontFamily.Axis, size);
     }
 
@@ -282,7 +283,17 @@ public sealed class Fonts
         return loading.Count > 0 && loadingFrame != ImGui.GetFrameCount();
     }
 
+    // Avec la police du thème, le nom dit laquelle elle habille : tout (impair) ou tout sauf les chiffres (pair) ; 3 et 4 : celle de « Cyber », 5 et 6 : celle de « Vapeur ».
+    private static string Worn(string font) => Looks.Text > 0 && Theme.HasFont((Looks.Text + 1) / 2) ? $"{Dressed}{Looks.Text}|{font}" : font;
+    private const string Dressed = "Palatino";
+
     private static (string Font, string? File) Key(string name, GameFontFamily fallback, string customPath)
+    {
+        var (font, file) = Own(name, fallback, customPath);
+        return (Worn(font), file);
+    }
+
+    private static (string Font, string? File) Own(string name, GameFontFamily fallback, string customPath)
     {
         if (Bundled.ContainsKey(name)) return (name, null);
         if (name != Expressway) return ((Family(name) ?? fallback).ToString(), null);
@@ -296,7 +307,7 @@ public sealed class Fonts
     {
         var pixels = Pixels(size);
         var (font, file) = Key(name, fallback, customPath);
-        var known = file != null ? Expressway : font;
+        var known = file != null ? Expressway : Own(name, fallback, customPath).Font;
         if (handles.TryGetValue((font, pixels), out var handle))
         {
             Serve(known, pixels);
@@ -313,11 +324,35 @@ public sealed class Fonts
         return handle;
     }
 
+    private static readonly ushort[] Digits = { 0x30, 0x39, 0 };
+
+    // La police du thème, complétée par celle choisie dans les réglages : ses signes manquants, et ses chiffres si on les garde.
+    private static ImFontPtr Dress(IFontAtlasBuildToolkitPreBuild tk, string font, string? file, GameFontFamily fallback, int pixels, bool keepDigits, int family)
+    {
+        var size = font == Default ? pixels * ImGuiHelpers.GlobalScale : pixels;
+        // Le premier dessin d'un signe l'emporte ; la ligne d'écriture est celle de la première police.
+        var made = keepDigits ? Own(default, Digits) : default;
+        if (Theme.Find(false, family) is { } letters) made = tk.AddFontFromFile(letters, new SafeFontConfig { SizePx = size, GlyphRanges = SettingsWindow.Latin, MergeFont = made });
+        return Own(made, null);
+
+        ImFontPtr Own(ImFontPtr into, ushort[]? signs)
+        {
+            var config = new SafeFontConfig { SizePx = size, MergeFont = into, GlyphRanges = signs };
+            if (font == Default) return tk.AddDalamudAssetFont(Dalamud.DalamudAsset.NotoSansCjkMedium, config with { GlyphRanges = signs ?? SettingsWindow.Others });
+            if (file != null) return tk.AddFontFromFile(file, config);
+            if (Bundled.TryGetValue(font, out var own))
+                return tk.AddFontFromStream(typeof(Fonts).Assembly.GetManifestResourceStream("JolieAuras.Polices." + own.File)!, config with { GlyphOffset = new System.Numerics.Vector2(0, MathF.Round(pixels * own.Drop)) }, false, own.File);
+            return tk.AddGameGlyphs(new GameFontStyle(Family(font) ?? fallback, pixels), signs, into);
+        }
+    }
+
     private static IFontHandle Load(string font, string? file, GameFontFamily fallback, int pixels)
     {
         var atlas = Plugin.PluginInterface.UiBuilder.FontAtlas;
         IFontHandle handle;
-        if (font == Default)
+        if (font.StartsWith(Dressed))
+            handle = atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.Font = Dress(tk, font[(Dressed.Length + 2)..], file, fallback, pixels, (font[Dressed.Length] - '0') % 2 == 0, (font[Dressed.Length] - '0' + 1) / 2)));
+        else if (font == Default)
             handle = atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(pixels * ImGuiHelpers.GlobalScale, SettingsWindow.Others)));
         else if (font == Symbols)
             handle = atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddFontAwesomeIconFont(new SafeFontConfig { SizePx = pixels })));

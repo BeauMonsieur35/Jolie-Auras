@@ -1148,28 +1148,28 @@ public sealed partial class Overlay
             if (hasMana) magic = Glide(config, who, 1, magic);
         }
 
-        draw.AddRectFilled(min, max, ImGui.GetColorU32(gone ? ((PartyFrameConfig)config).AwayColor : fallen ? ((PartyFrameConfig)config).DeadColor : config.Back));
-        if (!gone) PlateFill(config.Texture, min, low, life, unit.Color);
-        if (!gone) life = DrawHeals(Shared, unit, min, low, life);
-        if (!unit.Dead && !gone) DrawShield(Shared.Shield, Shared.ShieldColor, unit.Shield, life, min, low, scale);
+        Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(gone ? ((PartyFrameConfig)config).AwayColor : fallen ? ((PartyFrameConfig)config).DeadColor : config.Back));
+        if (!gone) PlateFill(config.Texture, min, low, life, unit.Color, (min, max));
+        if (!gone) life = DrawHeals(Shared, unit, min, low, life, max);
+        if (!unit.Dead && !gone) DrawShield(Shared.Shield, Shared.ShieldColor, unit.Shield, life, min, low, scale, max);
 
-        if (mana > 0) PlateFill(config.Texture, new Vector2(min.X, low.Y), max, magic, config.ManaColor);
-        if (unit.Far && !gone && config.RangeDark > 0) draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
+        if (mana > 0) PlateFill(config.Texture, new Vector2(min.X, low.Y), max, magic, config.ManaColor, (min, max));
+        if (unit.Far && !gone && config.RangeDark > 0) Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
         var scene = unit.Scene && !gone && !fallen && config is PartyFrameConfig { ShowScene: true } ? (PartyFrameConfig)config : null;
-        if (scene is { SceneDark: > 0 }) draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(scene.SceneDark, 0, 100) / 100f)));
-        if (mana > 0 && config.ManaBorder) PlateBorder(new Vector2(min.X, low.Y), max, config.ManaBorderWidth * scale, config.ManaBorderColor);
+        if (scene is { SceneDark: > 0 }) Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(scene.SceneDark, 0, 100) / 100f)));
+        if (mana > 0 && config.ManaBorder && Looks.Frames == 0) PlateBorder(new Vector2(min.X, low.Y), max, config.ManaBorderWidth * scale, config.ManaBorderColor);
         var safe = config.ShowSafe && unit.Safe > 0 && !fallen && !gone;
-        if (safe && config.SafeBorder) PlateBorder(min, max, MathF.Max(2, unit.BorderWidth) * scale, config.Safe.Color);
-        else PlateBorder(min, max, unit.BorderWidth * scale, unit.BorderColor);
+        if (safe && config.SafeBorder) FrameEdge(true, min, max, MathF.Max(2, unit.BorderWidth) * scale, config.Safe.Color, true);
+        else FrameEdge(true, min, max, unit.BorderWidth * scale, unit.BorderColor, unit.BorderWidth > 0 && unit.BorderColor != config.BorderColor);
         var (manaAt, manaSize) = (new Vector2(min.X, low.Y), new Vector2(size.X, mana));
         if (hasMana && config.ManaApart)
         {
             manaSize = new Vector2(MathF.Round(config.ManaWidth * scale), MathF.Max(2, MathF.Round(config.ManaHeight * scale)));
             manaAt = new Vector2(min.X + Snap((size.X - manaSize.X) / 2 + config.ManaX * scale), max.Y + Snap(config.ManaY * scale));
-            draw.AddRectFilled(manaAt, manaAt + manaSize, ImGui.GetColorU32(config.Back));
+            Looks.Fill(draw, manaAt, manaAt + manaSize, manaAt, manaAt + manaSize, ImGui.GetColorU32(config.Back));
             PlateFill(config.Texture, manaAt, manaAt + manaSize, magic, config.ManaColor);
-            if (unit.Far && config.RangeDark > 0) draw.AddRectFilled(manaAt, manaAt + manaSize, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
-            if (config.ManaBorder) PlateBorder(manaAt, manaAt + manaSize, config.ManaBorderWidth * scale, config.ManaBorderColor);
+            if (unit.Far && config.RangeDark > 0) Looks.Fill(draw, manaAt, manaAt + manaSize, manaAt, manaAt + manaSize, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
+            FrameEdge(config.ManaBorder, manaAt, manaAt + manaSize, config.ManaBorderWidth * scale, config.ManaBorderColor);
         }
 
         float left = pad, right = pad;
@@ -1177,7 +1177,7 @@ public sealed partial class Overlay
         {
             var side = MathF.Round(config.JobSize * scale);
             var at = Spot(config.JobPlace, config.JobAlign, min, size, new Vector2(side), 3 * scale) + new Vector2(config.JobX, config.JobY) * scale;
-            var picture = Plugin.Textures.GetFromGameIcon(new GameIconLookup((config.JobBare ? 62000u : 62100u) + unit.Job)).GetWrapOrEmpty().Handle;
+            var picture = Jobs.Picture(unit.Job, config.JobBare);
             if (unit.Partner && !gone && config is PartyFrameConfig { PartnerPulse: true } dance) Pulse(draw, picture, at, side, dance.PartnerColor);
             else draw.AddImage(picture, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
             // Icône dans le cadre : les textes commencent après elle.
@@ -1280,7 +1280,7 @@ public sealed partial class Overlay
     }
 
     // Bouclier sur la barre de vie. À la suite de la vie, il recule quand il n'a plus la place.
-    private static void DrawShield(ShieldLook look, Vector4 color, float shield, float life, Vector2 min, Vector2 max, float scale)
+    private static void DrawShield(ShieldLook look, Vector4 color, float shield, float life, Vector2 min, Vector2 max, float scale, Vector2? corner = null)
     {
         if (!look.Show || shield <= 0) return;
         shield = MathF.Min(1, shield);
@@ -1306,8 +1306,8 @@ public sealed partial class Overlay
         {
             if (right <= left) return;
             Vector2 low = new(min.X + wide * left, top), end = new(min.X + wide * right, top + high);
-            if (look.Texture.Length > 0 && BarsOverlay.BarTexture(look.Texture) is { } texture) draw.AddImage(texture.Handle, low, end, new Vector2(left, 0), new Vector2(right, 1), ImGui.GetColorU32(tint));
-            else draw.AddRectFilled(low, end, ImGui.GetColorU32(tint));
+            if (BarsOverlay.BarTexture(look.Texture) is { } texture) Looks.Fill(draw, low, end, min, corner ?? max, ImGui.GetColorU32(tint), texture.Handle, new Vector2(left, 0), new Vector2(right, 1));
+            else Looks.Fill(draw, low, end, min, corner ?? max, ImGui.GetColorU32(tint));
         }
     }
 
@@ -1350,16 +1350,16 @@ public sealed partial class Overlay
         if (config.ShowCastIcon && cast.Icon != 0)
         {
             var side = new Vector2(size.Y);
-            draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(cast.Icon)).GetWrapOrEmpty().Handle, from, from + side, new Vector2(0.07f), new Vector2(0.93f), ImGui.GetColorU32(Vector4.One));
-            if (config.Border) PlateBorder(from, from + side, config.BorderWidth * scale, config.BorderColor);
+            Looks.Icon(draw, Plugin.Textures.GetFromGameIcon(new GameIconLookup(cast.Icon)).GetWrapOrEmpty().Handle, from, from + side, new Vector2(0.07f), new Vector2(0.93f), ImGui.GetColorU32(Vector4.One));
+            IconRim(config.Border, from, from + side, config.BorderWidth * scale, config.BorderColor);
             from.X += side.X + 3 * scale;
             size.X -= side.X + 3 * scale;
         }
 
         var to = from + size;
-        draw.AddRectFilled(from, to, ImGui.GetColorU32(config.Back));
+        Looks.Fill(draw, from, to, from, to, ImGui.GetColorU32(config.Back));
         PlateFill(config.Texture, from, to, Math.Clamp(cast.Now / cast.Total, 0, 1), cast.Interruptible ? config.InterruptColor : config.CastColor);
-        if (config.Border) PlateBorder(from, to, config.BorderWidth * scale, config.BorderColor);
+        FrameEdge(config.Border, from, to, config.BorderWidth * scale, config.BorderColor);
         CastTexts(source, config.CastTag ?? "[sort]", config.CastTimeTag ?? "[temps]", from, size, pad, 1, config.ShowCastName ? config.Cast : null, config.CastNameAlign, config.ShowCastTime ? config.CastTime : null, config.CastTimeAlign);
     }
 }

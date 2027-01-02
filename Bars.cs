@@ -303,8 +303,9 @@ public sealed class BarsOverlay
     }
 
     // Texture intégrée au plugin (images blanches/grises, teintées par la couleur de la barre).
-    public static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? BarTexture(string name)
+    public static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? BarTexture(string name, bool own = false)
     {
+        if (!own && Looks.Texture > 0) return Looks.BarTexture(Looks.Texture); // le thème passe par-dessus
         if (name.StartsWith("perso:"))
         {
             try { return Plugin.Textures.GetFromFile(Path.Combine(CustomFolder, name[6..] + ".png")).GetWrapOrDefault(); }
@@ -727,7 +728,7 @@ public sealed class BarsOverlay
                 {
                     var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
                     var (low, high) = texture.Height > texture.Width * 1.1f ? Ui.Cut(texture) : (new Vector2(0.04f), new Vector2(0.96f));
-                    draw.AddImage(texture.Handle, origin, origin + new Vector2(height), low, high, ImGui.GetColorU32(Vector4.One));
+                    Looks.Fill(draw, origin, origin + new Vector2(height), origin, origin + size, ImGui.GetColorU32(Vector4.One), texture.Handle, low, high);
                 }
                 else
                 {
@@ -739,6 +740,12 @@ public sealed class BarsOverlay
 
             var end = origin + size;
             var inner = end.X - left.X;
+
+            // Avec une bordure du thème : elle est posée à la fin, et rien ne dépasse de ses angles. box : la barre, ou la case en cours.
+            var rims = new List<(Vector2 Min, Vector2 Max)>();
+            var box = (Min: new Vector2(MathF.Round(origin.X), MathF.Round(origin.Y)), Max: new Vector2(MathF.Round(end.X), MathF.Round(end.Y)));
+            void Solid(Vector2 min, Vector2 max, uint color) => Looks.Fill(draw, min, max, box.Min, box.Max, color);
+            void Painted(ImTextureID texture, Vector2 min, Vector2 max, Vector2 from, Vector2 to, uint color) => Looks.Fill(draw, min, max, box.Min, box.Max, color, texture, from, to);
 
             var drk = bar.DrkSegments && bar.Source == BarSource.Mana && player.ClassJob.RowId == 32;
             // Les 1000 PM au-delà de 9000 ne permettent aucun sort de plus : à 9000, la barre est pleine.
@@ -755,6 +762,7 @@ public sealed class BarsOverlay
             var around = EdgeOf(bar, scale);
             void Around(Vector2 min, Vector2 max, bool full)
             {
+                if (Looks.Frames > 0) { rims.Add((min, max)); return; }
                 if (around <= 0 || bar.OutlineFull && !full) return;
                 draw.PushClipRect(min - new Vector2(around + 1), max + new Vector2(around + 1), false);
                 Overlay.PlateBorder(min - new Vector2(around), max + new Vector2(around), around, bar.OutlineColor, draw); // collé à la jauge
@@ -779,7 +787,7 @@ public sealed class BarsOverlay
                 float Start(int i) => segLeft + (i * 2 <= count ? MathF.Round(span * i / count) : span - MathF.Round(span * (count - i) / count));
                 var full = ImGui.GetColorU32(fillColor);
                 var empty = ImGui.GetColorU32(backColor);
-                var cellTexture = bar.Texture.Length > 0 ? BarTexture(bar.Texture) : null;
+                var cellTexture = BarTexture(bar.Texture);
                 float PartOf(int i) => painted != null && i < painted.Length ? painted[i] != bar.Reverse ? 1 : 0 : Math.Clamp(fraction * count - i, 0, 1);
                 if (!bar.SegmentMerged)
                     for (var i = 0; i < count; i++)
@@ -788,7 +796,8 @@ public sealed class BarsOverlay
                 {
                     var x = Start(i);
                     var cell = MathF.Max(1, Start(i + 1) - gap - x);
-                    draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell, end.Y), empty);
+                    if (!bar.SegmentMerged) box = (new Vector2(x, left.Y), new Vector2(x + cell, end.Y));
+                    Solid(new Vector2(x, left.Y), new Vector2(x + cell, end.Y), empty);
                     var part = PartOf(i);
                     if (part > 0)
                     {
@@ -798,19 +807,19 @@ public sealed class BarsOverlay
                         {
                             cellColor = ImGui.GetColorU32(i < bar.SegmentColors.Count ? bar.SegmentColors[i] : bar.Color);
                         }
-                        if (blend != null && !bar.SegmentColorsOn && !(bar.PartialDim && part < 0.999f)) Blend(draw, blend, cellTexture, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), left.X, inner);
-                        else if (cellTexture != null) draw.AddImage(cellTexture.Handle, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), Vector2.Zero, new Vector2(part, 1), cellColor);
-                        else draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), cellColor);
+                        if (blend != null && !bar.SegmentColorsOn && !(bar.PartialDim && part < 0.999f)) Blend(draw, blend, cellTexture, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), left.X, inner, box);
+                        else if (cellTexture != null) Painted(cellTexture.Handle, new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), Vector2.Zero, new Vector2(part, 1), cellColor);
+                        else Solid(new Vector2(x, left.Y), new Vector2(x + cell * part, end.Y), cellColor);
                     }
                     if (i == progSegment && progPart > 0)
                     {
                         var ghostColor = ImGui.GetColorU32(fillColor with { W = fillColor.W * Math.Clamp(bar.PolyProgressOpacity, 5, 90) / 100f });
                         var ghostEnd = new Vector2(x + cell * progPart, end.Y);
-                        if (cellTexture != null) draw.AddImage(cellTexture.Handle, new Vector2(x, left.Y), ghostEnd, Vector2.Zero, new Vector2(progPart, 1), ghostColor);
-                        else draw.AddRectFilled(new Vector2(x, left.Y), ghostEnd, ghostColor);
+                        if (cellTexture != null) Painted(cellTexture.Handle, new Vector2(x, left.Y), ghostEnd, Vector2.Zero, new Vector2(progPart, 1), ghostColor);
+                        else Solid(new Vector2(x, left.Y), ghostEnd, ghostColor);
                     }
                     var overPart = Math.Clamp(overFraction * count - i, 0, 1);
-                    if (overPart > 0) draw.AddRectFilled(new Vector2(x, left.Y), new Vector2(x + cell * overPart, end.Y), ImGui.GetColorU32(bar.OverflowColor));
+                    if (overPart > 0) Solid(new Vector2(x, left.Y), new Vector2(x + cell * overPart, end.Y), ImGui.GetColorU32(bar.OverflowColor));
                 }
 
                 // Cases fusionnées : un trait entre chaque case, noir par défaut.
@@ -827,19 +836,19 @@ public sealed class BarsOverlay
             }
             else
             {
-                draw.AddRectFilled(left, end, ImGui.GetColorU32(backColor));
+                Solid(left, end, ImGui.GetColorU32(backColor));
                 if (fraction > 0)
                 {
                     // Avec les traits : les parts entières restent pleines, la part en cours est plus transparente.
                     var solid = bar.PartialDim && bar.Split && bar.SplitCount > 1 && fraction < 0.999f
                         ? MathF.Floor(fraction * bar.SplitCount + 0.0001f) / bar.SplitCount : fraction;
-                    var wrap = bar.Texture.Length > 0 ? BarTexture(bar.Texture) : null;
+                    var wrap = BarTexture(bar.Texture);
                     var solidEnd = new Vector2(left.X + inner * solid, end.Y);
                     if (solid > 0)
                     {
-                        if (blend != null) Blend(draw, blend, wrap, left, solidEnd, left.X, inner);
-                        else if (wrap != null) draw.AddImage(wrap.Handle, left, solidEnd, Vector2.Zero, new Vector2(solid, 1), ImGui.GetColorU32(fillColor));
-                        else draw.AddRectFilled(left, solidEnd, ImGui.GetColorU32(fillColor));
+                        if (blend != null) Blend(draw, blend, wrap, left, solidEnd, left.X, inner, box);
+                        else if (wrap != null) Painted(wrap.Handle, left, solidEnd, Vector2.Zero, new Vector2(solid, 1), ImGui.GetColorU32(fillColor));
+                        else Solid(left, solidEnd, ImGui.GetColorU32(fillColor));
                     }
 
                     if (fraction > solid)
@@ -847,17 +856,17 @@ public sealed class BarsOverlay
                         var dim = ImGui.GetColorU32(darkArts ? fillColor : bar.PartialColor);
                         var fillEnd = new Vector2(left.X + inner * fraction, end.Y);
                         var dimStart = new Vector2(solidEnd.X, left.Y);
-                        if (wrap != null) draw.AddImage(wrap.Handle, dimStart, fillEnd, new Vector2(solid, 0), new Vector2(fraction, 1), dim);
-                        else draw.AddRectFilled(dimStart, fillEnd, dim);
+                        if (wrap != null) Painted(wrap.Handle, dimStart, fillEnd, new Vector2(solid, 0), new Vector2(fraction, 1), dim);
+                        else Solid(dimStart, fillEnd, dim);
                     }
                 }
                 if (progSegment >= 0 && progPart > 0 && gaugeMax > 0)
                 {
                     var from = left.X + inner * fraction;
-                    draw.AddRectFilled(new Vector2(from, left.Y), new Vector2(from + inner / gaugeMax * progPart, end.Y), ImGui.GetColorU32(fillColor with { W = fillColor.W * Math.Clamp(bar.PolyProgressOpacity, 5, 90) / 100f }));
+                    Solid(new Vector2(from, left.Y), new Vector2(from + inner / gaugeMax * progPart, end.Y), ImGui.GetColorU32(fillColor with { W = fillColor.W * Math.Clamp(bar.PolyProgressOpacity, 5, 90) / 100f }));
                 }
                 // Excédent : au-delà du maximum de base, la barre se repeint de la couleur d'excédent, par-dessus.
-                if (overFraction > 0) draw.AddRectFilled(left, new Vector2(left.X + inner * overFraction, end.Y), ImGui.GetColorU32(bar.OverflowColor));
+                if (overFraction > 0) Solid(left, new Vector2(left.X + inner * overFraction, end.Y), ImGui.GetColorU32(bar.OverflowColor));
 
                 // Traits de séparation : espacés à égale distance, sans couper le remplissage.
                 if (bar.Split && bar.SplitCount > 1)
@@ -881,15 +890,15 @@ public sealed class BarsOverlay
                 {
                     var from = MathF.Round(left.X + inner * (fraction - costFraction));
                     var to = MathF.Round(left.X + inner * fraction);
-                    draw.AddRectFilled(new Vector2(from, left.Y), new Vector2(to, end.Y), ImGui.GetColorU32(backColor));
-                    draw.AddRectFilled(new Vector2(from, left.Y), new Vector2(to, end.Y), ghost);
+                    Solid(new Vector2(from, left.Y), new Vector2(to, end.Y), ImGui.GetColorU32(backColor));
+                    Solid(new Vector2(from, left.Y), new Vector2(to, end.Y), ghost);
                 }
 
                 if (gainFraction > 0)
                 {
                     var from = MathF.Round(left.X + inner * fraction);
                     var to = MathF.Round(left.X + inner * (fraction + gainFraction));
-                    draw.AddRectFilled(new Vector2(from, left.Y), new Vector2(to, end.Y), ghost);
+                    Solid(new Vector2(from, left.Y), new Vector2(to, end.Y), ghost);
                 }
             }
 
@@ -900,8 +909,10 @@ public sealed class BarsOverlay
                 var markWidth = MathF.Max(1, MathF.Round(bar.ManaMarkWidth * scale));
                 var markHeight = (end.Y - left.Y) * Math.Clamp(bar.ManaMarkHeight, 10, 100) / 100f;
                 var top = left.Y + (end.Y - left.Y - markHeight) / 2;
-                draw.AddRectFilled(new Vector2(markX - markWidth / 2, top), new Vector2(markX - markWidth / 2 + markWidth, top + markHeight), ImGui.GetColorU32(bar.ManaMarkColor));
+                Solid(new Vector2(markX - markWidth / 2, top), new Vector2(markX - markWidth / 2 + markWidth, top + markHeight), ImGui.GetColorU32(bar.ManaMarkColor));
             }
+
+            foreach (var (min, max) in rims) Looks.Frame(draw, min, max);
 
             // Une forme par part : elle se remplit de bas en haut, avec les mêmes couleurs que les cases.
             void DrawShapes()
@@ -912,7 +923,7 @@ public sealed class BarsOverlay
                 const float inset = 0.5f;
                 var side = height - inset * 2;
                 if (side < 1) return;
-                var wrap = bar.Texture.Length > 0 ? BarTexture(bar.Texture) : null;
+                var wrap = BarTexture(bar.Texture);
                 float PartOf(int i) => painted != null && i < painted.Length ? painted[i] != bar.Reverse ? 1 : 0 : Math.Clamp(fraction * count - i, 0, 1);
                 var gauge = bar.Source == BarSource.Gauge ? Gauges.Find(bar.GaugeId) : null;
                 int Figure(int i) => Shapes.Of(bar, gauge, i < paintedCells.Count ? paintedCells[i] : -1);
@@ -1046,18 +1057,20 @@ public sealed class BarsOverlay
     }
 
     // Remplissage en dégradé entre deux coins ; « start » et « width » : la barre entière, pour que chaque couleur garde sa place.
-    private static void Blend(ImDrawListPtr draw, Vector4[] colors, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? texture, Vector2 min, Vector2 max, float start, float width)
+    private static void Blend(ImDrawListPtr draw, Vector4[] colors, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? texture, Vector2 min, Vector2 max, float start, float width, (Vector2 Min, Vector2 Max) box)
     {
         if (width <= 0) return;
         Vector4 At(float x) => BlendAt(colors, (x - start) / width);
 
-        if (texture != null)
+        if (texture != null || Looks.Frames > 0)
         {
-            // Avec une texture : de fines bandes, chacune de sa couleur.
+            // Avec une texture ou les angles du thème : de fines bandes, chacune de sa couleur.
             for (var x = min.X; x < max.X; x += 2)
             {
                 var to = Math.Min(x + 2, max.X);
-                draw.AddImage(texture.Handle, new Vector2(x, min.Y), new Vector2(to, max.Y), new Vector2((x - start) / width, 0), new Vector2((to - start) / width, 1), ImGui.GetColorU32(At((x + to) / 2)));
+                var (low, high, tint) = (new Vector2(x, min.Y), new Vector2(to, max.Y), ImGui.GetColorU32(At((x + to) / 2)));
+                if (texture != null) Looks.Fill(draw, low, high, box.Min, box.Max, tint, texture.Handle, new Vector2((x - start) / width, 0), new Vector2((to - start) / width, 1));
+                else Looks.Fill(draw, low, high, box.Min, box.Max, tint);
             }
 
             return;

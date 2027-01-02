@@ -439,7 +439,7 @@ public sealed partial class Overlay
     {
         // Celle d'une action remplit toute son image ; celle d'un effet est entourée de vide.
         var (from, to) = aura.Id == EsteemId ? (new Vector2(0.05f), new Vector2(0.95f)) : (new Vector2(0.12f, 0.21f), new Vector2(0.88f, 0.79f));
-        ImGui.GetWindowDrawList().AddImage(EffectPicture(aura.Icon, aura.Count, aura.Most, out var write), at, at + size, from, to, ImGui.GetColorU32(Vector4.One));
+        Looks.Icon(ImGui.GetWindowDrawList(), EffectPicture(aura.Icon, aura.Count, aura.Most, out var write), at, at + size, from, to, ImGui.GetColorU32(Vector4.One));
         return write;
     }
 
@@ -448,7 +448,7 @@ public sealed partial class Overlay
     private void DrawAuraIcon(AuraBlock c, Aura aura, Vector2 at, Vector2 size, float scale)
     {
         var write = AuraPicture(aura, at, size);
-        if (c.Border) PlateBorder(at, at + size, c.BorderWidth * scale, aura.Color);
+        IconRim(c.Border, at, at + size, c.BorderWidth * scale, aura.Color, c.Border);
         // Le texte suit la taille de l'icône : plus petit sur les effets des autres.
         if (c.ShowTime && aura.Left > 0) PlateText(c.Time, AuraTime(aura.Left), at, size, c.IconTimeAlign == Align.Center ? 0 : 3 * scale, c.IconTimeAlign, size.X / MathF.Max(1, c.Size), aura.Left <= c.Low ? c.LowColor : c.Time.Color);
         if (c.ShowStacks && write) StackText(c.Stacks, c.StacksAlign, c.Size, aura.Count, at, size, size.X / MathF.Max(1, c.Size));
@@ -459,9 +459,9 @@ public sealed partial class Overlay
         var icon = new Vector2(size.Y);
         var write = AuraPicture(aura, at, icon);
         var from = at with { X = at.X + icon.X };
-        ImGui.GetWindowDrawList().AddRectFilled(from, at + size, ImGui.GetColorU32(c.BackColor));
-        PlateFill(c.Texture, from, at + size, aura.Left > 0 && aura.Total > 0 ? Math.Clamp(aura.Left / aura.Total, 0, 1) : 1, aura.Color);
-        if (c.Border) PlateBorder(at, at + size, c.BorderWidth * scale, c.EdgeColor);
+        Looks.Fill(ImGui.GetWindowDrawList(), from, at + size, at, at + size, ImGui.GetColorU32(c.BackColor));
+        PlateFill(c.Texture, from, at + size, aura.Left > 0 && aura.Total > 0 ? Math.Clamp(aura.Left / aura.Total, 0, 1) : 1, aura.Color, (at, at + size));
+        FrameEdge(c.Border, at, at + size, c.BorderWidth * scale, c.EdgeColor);
         var (pad, box) = (6 * scale, new Vector2(size.X - icon.X, size.Y));
         var wide = 0f;
         if (c.ShowTime && aura.Left > 0) wide = PlateText(c.Time, AuraTime(aura.Left), from, box, pad, c.TimeAlign, scale, aura.Left <= c.Low ? c.LowColor : c.Time.Color).Width + pad;

@@ -168,6 +168,7 @@ public sealed partial class SettingsWindow
             ImGui.EndChild();
             DrawFoot(side, bottom, foot);
             ImGui.PopStyleColor();
+            Theme.Frame(logo: true); // par-dessus la colonne et le bandeau
         }
 
         ImGui.End();
@@ -238,12 +239,7 @@ public sealed partial class SettingsWindow
             // Module désactivé : son nom est grisé.
             var off = info.On != null && !(info.Any ?? info.On)();
             if (hot && !on) draw.AddRectFilled(at, at + new Vector2(width, high), ImGui.GetColorU32(Ui.Night(0.1f)));
-            if (on)
-            {
-                var (strong, pale) = (ImGui.GetColorU32(Ui.Gold with { W = 0.32f }), ImGui.GetColorU32(Ui.Gold with { W = 0.03f }));
-                draw.AddRectFilledMultiColor(at, at + new Vector2(width, high), strong, pale, pale, strong);
-                draw.AddRectFilled(at, at + new Vector2(MathF.Round(3 * scale), high), ImGui.GetColorU32(Ui.Gold));
-            }
+            if (on) Theme.Pick(draw, at, new Vector2(width, high));
 
             draw.AddText(at + new Vector2(24 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(off ? Ui.Dim : Ui.Cream), TitleOf(info.Name));
         }
@@ -415,7 +411,7 @@ public sealed partial class SettingsWindow
     // Bordure ou trait : épaisseur, couleur et interrupteur sur la même ligne.
     private void Edge(string label, bool? on, Action<bool>? set, int width, int max, Action<int> setWidth, Vector4 color, Action<Vector4> setColor, string help = "")
     {
-        Ui.Row(label, help);
+        Ui.Row(label, Themed(help, label.StartsWith("Bordure") && Looks.Icons + Looks.Frames > 0));
         if (on is { } active && Ui.Switch(ref active)) { set!(active); touched = true; }
         Tint(color, setColor);
         if (Ui.Box(ref width, 1, max)) { setWidth(width); touched = true; }
@@ -431,9 +427,12 @@ public sealed partial class SettingsWindow
         Ui.EndRow();
     }
 
+    // Prévient quand le thème de Jolie-UI cache ce réglage.
+    private static string Themed(string help, bool hidden) => !hidden ? help : (help.Length > 0 ? help + "\n" : string.Empty) + "Le thème de Jolie-UI passe par-dessus en ce moment. Ton choix reste gardé et revient dès que tu le retires.";
+
     private void Texture(string current, Action<string> set, string label = "Texture")
     {
-        Ui.Row(label);
+        Ui.Row(label, Themed(string.Empty, Looks.Texture > 0));
         Ui.List(current.Length == 0 ? "Unie" : current.Replace("perso:", string.Empty), () =>
         {
             void One(string shown, string value)

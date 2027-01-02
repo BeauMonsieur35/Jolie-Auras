@@ -306,11 +306,11 @@ public sealed partial class Overlay
         {
             var life = Math.Clamp(person.Hp / person.MaxHp, 0, 1);
             if (Shared.Smooth) life = Glide(config, person.Id, 0, life);
-            draw.AddRectFilled(min, max, ImGui.GetColorU32(config.BackColor));
+            Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(config.BackColor));
             PlateFill(config.Texture, min, max, life, person.Color);
             DrawShield(Shared.Shield, Shared.ShieldColor, person.Shield, life, min, max, scale);
             var marked = person.IsTarget && config.TargetBorder;
-            if (marked || config.Border) PlateBorder(min, max, (marked ? config.TargetBorderWidth : config.BorderWidth) * scale, marked ? config.TargetBorderColor : config.BorderColor);
+            FrameEdge(marked || config.Border, min, max, (marked ? config.TargetBorderWidth : config.BorderWidth) * scale, marked ? config.TargetBorderColor : config.BorderColor, marked);
             (person.ClickMin, person.ClickMax) = (min, max);
         }
 
@@ -338,7 +338,7 @@ public sealed partial class Overlay
             if (name.Length == 0) return;
             var (left, right, middle) = Line(config.Name, name);
             // Le job devant le nom, le statut derrière. Le nom reste centré.
-            if (config.ShowJob && person.Job != 0) Beside(62000 + person.Job, config.JobSize, false);
+            if (config.ShowJob && person.Job != 0) Beside(0, config.JobSize, false);
             if (config.ShowStatus && person.Status != 0) Beside(person.Status, config.StatusSize, true);
 
             void Beside(uint icon, int points, bool after)
@@ -346,7 +346,9 @@ public sealed partial class Overlay
                 var side = Snap(points * scale);
                 var gap = Snap(2 * scale);
                 var x = after ? Snap(right) + gap : left - side - gap;
-                Icon(icon, new Vector2(x, Snap(middle - side / 2)), side);
+                var at = new Vector2(x, Snap(middle - side / 2));
+                if (icon == 0) draw.AddImage(Jobs.Picture(person.Job, true), at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One)); // son job
+                else Icon(icon, at, side);
                 person.ClickMin.X = MathF.Min(person.ClickMin.X, x);
                 person.ClickMax.X = MathF.Max(person.ClickMax.X, x + side);
             }

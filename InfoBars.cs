@@ -252,7 +252,7 @@ public sealed partial class Overlay
             var draw = ImGui.GetWindowDrawList();
             var pills = c.Style == InfoStyle.Pills;
             var frost = c.Frost ? FrostLook() : null;
-            if (!pills) PlateFill(frost == null ? c.Texture : string.Empty, at, at + size, 1, frost?.Window ?? c.BackColor);
+            if (!pills) PlateFill(frost == null ? c.Texture : string.Empty, at, at + size, 1, frost?.Window ?? c.BackColor, textured: false);
             // Frost UI : bordure et trait prennent leur place, le contenu se centre dans le reste.
             var rim = FrostRim(c);
             var line = FrostHead(c);
@@ -265,7 +265,7 @@ public sealed partial class Overlay
                 {
                     var stripe = FrostStripe(c);
                     var thin = MathF.Max(1, MathF.Round(scale));
-                    PlateFill(string.Empty, from, from + box, 1, frost.Tab);
+                    PlateFill(string.Empty, from, from + box, 1, frost.Tab, textured: false);
                     if (stripe > 0)
                     {
                         draw.AddRectFilled(from, from + new Vector2(stripe - thin, box.Y), ImGui.GetColorU32(frost.Accent));
@@ -278,8 +278,8 @@ public sealed partial class Overlay
                 }
                 else if (pills)
                 {
-                    PlateFill(c.Texture, from, from + box, 1, c.BackColor);
-                    if (c.Border) PlateBorder(from, from + box, c.BorderWidth * scale, c.BorderColor);
+                    PlateFill(c.Texture, from, from + box, 1, c.BackColor, textured: false);
+                    FrameEdge(c.Border, from, from + box, c.BorderWidth * scale, c.BorderColor);
                     if (c.Line) draw.AddRectFilled(from, from + new Vector2(box.X, MathF.Max(1, MathF.Round(2 * scale))), ImGui.GetColorU32(c.LineColor ?? Ui.Gold));
                 }
                 else if (c.Style == InfoStyle.Cells && i > 0 && c.Column)
@@ -301,7 +301,7 @@ public sealed partial class Overlay
             }
 
             if (rim > 0) PlateBorder(at, at + size, rim, frost!.WindowEdge);
-            else if (!pills && c.Border) PlateBorder(at, at + size, c.BorderWidth * scale, c.BorderColor);
+            else if (!pills) FrameEdge(c.Border, at, at + size, c.BorderWidth * scale, c.BorderColor);
             ImGui.PopStyleVar();
         }
 

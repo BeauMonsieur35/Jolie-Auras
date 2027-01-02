@@ -1,0 +1,670 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
+
+namespace JolieAuras;
+
+// Les icônes, les cadres et les barres vus par le thème. Il passe par-dessus les réglages du plugin au moment de dessiner, sans jamais les changer :
+// sans thème, tout redevient comme choisi. Le dessin est commun à Jolie-UI et à Jolie-Auras.
+internal static class Looks
+{
+    // 0 : les réglages du plugin.
+    public static readonly string[] Styles = { "Filet", "Pans coupés", "Petits coins", "Encre" };
+    public static readonly string[] Textures = { "Encre lisse", "Pinceau", "Aquarelle", "Laiton", "Craie" };
+    public static readonly string[] Letters = { "Palatino partout", "Palatino sauf les chiffres" };
+    // « Cyber » : à la suite des précédents.
+    public static readonly string[] Chips = { "Coupe", "Viseur", "Puce", "Trait" };
+    public static readonly string[] Signals = { "Rayée", "Segments", "Lisse, lumineuse", "Données" };
+    public static readonly string[] Codes = { "Bahnschrift partout", "Bahnschrift sauf les chiffres" };
+    // « Vapeur » : à la suite encore.
+    public static readonly string[] Plates = { "Rivets", "Hublot", "Rouages", "Cuir cousu" };
+    public static readonly string[] Pipes = { "Tube de verre", "Manomètre", "Cuivre martelé", "Vapeur" };
+    public static readonly string[] Serifs = { "Cambria partout", "Cambria sauf les chiffres" };
+    // Les thèmes « voyage » : deux bordures et une texture chacun, à la suite.
+    public static readonly string[] Estates = { "Ornée", "Filet" };
+    public static readonly string[] Weaves = { "Celle du thème", "Lisse, lumineuse" };
+    private const int Estate = 13, LastEdge = 26, Woven = 14, LastCloth = 20;
+    private static Realm Home(int style) => Realm.All[(style - Estate) / 2];
+    private const int Bolts = 9, Porthole = 10, Cogs = 11, Hide = 12, Glass = 10, Cloud = 13;
+    private const int Cut = 2, Corners = 3, Torn = 4, Slit = 5, Aim = 6, Chip = 7, Line = 8, Striped = 6, Data = 9;
+
+    public static int Icons { get; private set; }
+    public static int Frames { get; private set; }
+    public static int Texture { get; private set; }
+    public static int Text { get; private set; }
+    private static Vector4 accent = Vector4.One, second = Vector4.One;
+
+    public static void Take((int Icons, int Frames, int Texture, int Text, int Jobs, Vector4 Accent, Vector4 Second) told) =>
+        (Icons, Frames, Texture, Text, accent, second) = (Math.Clamp(told.Icons, 0, LastEdge), Math.Clamp(told.Frames, 0, LastEdge), Math.Clamp(told.Texture, 0, LastCloth), Math.Clamp(told.Text, 0, 6), told.Accent, told.Second);
+
+    // Sans le thème, le temps d'un module qui garde son allure : « using var plain = Looks.Aside(); ».
+    public static IDisposable Aside()
+    {
+        var back = new Back(Icons, Frames, Texture, Text);
+        (Icons, Frames, Texture, Text) = (0, 0, 0, 0);
+        return back;
+    }
+
+    private sealed class Back(int icons, int frames, int texture, int text) : IDisposable
+    {
+        public void Dispose() => (Icons, Frames, Texture, Text) = (icons, frames, texture, text);
+    }
+
+    private static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Picture(string name) => Plugin.Textures.GetFromManifestResource(typeof(Looks).Assembly, $"Encre.{name}.png").GetWrapOrDefault();
+    // Celles de « Cyber », de « Vapeur » et des thèmes « voyage » sont tracées au pas de l'écran, et non étirées : on les reconnaît à leur image.
+    private static readonly ImTextureID[] signals = new ImTextureID[LastCloth + 1];
+    public static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? BarTexture(int texture)
+    {
+        var image = texture > 0 ? Picture("texture" + texture) : null;
+        if (image != null && texture >= Striped) signals[texture] = image.Handle;
+        return image;
+    }
+
+    private static float Whole(float value) => MathF.Floor(value + 0.5f);
+    private static Vector2 Whole(Vector2 at) => new(Whole(at.X), Whole(at.Y));
+    private static uint Black(float alpha) => ImGui.GetColorU32(new Vector4(0, 0, 0, alpha));
+    private static uint Soot(float alpha) => ImGui.GetColorU32(new Vector4(12 / 255f, 11 / 255f, 14 / 255f, alpha));
+
+    // Ce que les pans coupés enlèvent à chaque angle : haut gauche, haut droite, bas gauche, bas droite. En largeur et en hauteur : une barre est penchée.
+    private static (Vector2 A, Vector2 B, Vector2 C, Vector2 D) Slices(int style, Vector2 size, bool icon)
+    {
+        var least = MathF.Min(size.X, size.Y);
+        var scale = ImGuiHelpers.GlobalScale;
+        switch (style)
+        {
+            case Cut:
+                var all = new Vector2(icon ? least * 0.156f : MathF.Min(11 * scale, least * 0.3f));
+                return (all, all, all, all);
+            case Chip:
+                var some = new Vector2(icon ? least * 0.11f : MathF.Min(7 * scale, least * 0.25f));
+                return (some, some, some, some);
+            case Porthole:
+                var ring = new Vector2(icon ? least * 0.255f : MathF.Min(9 * scale, least * 0.3f)); // un peu plus que l'arrondi, caché sous le métal
+                return (ring, ring, ring, ring);
+            case Slit when !icon && size.X > size.Y * 4:
+                var lean = new Vector2(MathF.Min(size.Y * 0.45f, 14 * scale), size.Y);
+                return (lean, default, default, lean);
+            case Slit:
+                var two = new Vector2(icon ? least * 0.18f : MathF.Min(13 * scale, least * 0.3f));
+                return (two, default, default, two);
+            case Estate + (Realm.Stars - 1) * 2:
+                var soft = new Vector2(icon ? least * 0.09f : MathF.Min(5 * scale, least * 0.2f));
+                return (soft, soft, soft, soft);
+            default:
+                return default;
+        }
+    }
+
+    // --- Remplissages : un rectangle, privé de ce qui dépasse des pans coupés de sa boîte.
+    public static void Fill(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector2 boxMin, Vector2 boxMax, uint color) => Piece(draw, min, max, boxMin, boxMax, color, null, default, default, Frames, false);
+    public static void Fill(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector2 boxMin, Vector2 boxMax, uint color, ImTextureID texture, Vector2 from, Vector2 to) => Piece(draw, min, max, boxMin, boxMax, color, texture, from, to, Frames, false);
+    public static void Icon(ImDrawListPtr draw, ImTextureID texture, Vector2 min, Vector2 max, Vector2 from, Vector2 to, uint color, int? style = null) => Piece(draw, min, max, min, max, color, texture, from, to, style ?? Icons, true);
+
+    public static void Piece(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector2 boxMin, Vector2 boxMax, uint color, ImTextureID? texture, Vector2 from, Vector2 to, int style, bool icon)
+    {
+        if (max.X <= min.X || max.Y <= min.Y) return;
+        if (!icon && texture is { } drawn && from.X == 0 && max.X - min.X > (max.Y - min.Y) * 0.4f && Array.IndexOf(signals, drawn, Striped) is var signal and > 0) { Signal(draw, min, max, boxMin, boxMax, color, signal, style); return; }
+        var cuts = Slices(style, boxMax - boxMin, icon);
+        var (left, right) = (MathF.Max(cuts.A.X, cuts.C.X), MathF.Max(cuts.B.X, cuts.D.X));
+        if (left + right < 1 || min.X >= boxMin.X + left && max.X <= boxMax.X - right)
+        {
+            if (texture is { } whole) draw.AddImage(whole, min, max, from, to, color);
+            else draw.AddRectFilled(min, max, color);
+            return;
+        }
+
+        Span<Vector2> shape = stackalloc Vector2[12];
+        Span<Vector2> next = stackalloc Vector2[12];
+        (shape[0], shape[1], shape[2], shape[3]) = (min, new Vector2(max.X, min.Y), max, new Vector2(min.X, max.Y));
+        var count = 4;
+        for (var corner = 0; corner < 4; corner++)
+        {
+            var slice = corner switch { 0 => cuts.A, 1 => cuts.B, 2 => cuts.C, _ => cuts.D };
+            if (slice.X < 0.5f) continue;
+            // Distance au pan coupé : positive à l'intérieur.
+            var way = new Vector2(corner % 2 == 0 ? 1 : -1, corner < 2 ? 1 : -1) / slice;
+            var tip = new Vector2(corner % 2 == 0 ? boxMin.X : boxMax.X, corner < 2 ? boxMin.Y : boxMax.Y);
+            var kept = 0;
+            for (var i = 0; i < count; i++)
+            {
+                var (a, b) = (shape[i], shape[(i + 1) % count]);
+                var (da, db) = (Vector2.Dot(a - tip, way) - 1, Vector2.Dot(b - tip, way) - 1);
+                if (da >= 0) next[kept++] = a;
+                if (da >= 0 != db >= 0) next[kept++] = Vector2.Lerp(a, b, da / (da - db));
+            }
+
+            next[..kept].CopyTo(shape);
+            count = kept;
+            if (count < 3) return;
+        }
+
+        if (texture is { } picture) draw.PushTextureID(picture);
+        var white = ImGui.GetFontTexUvWhitePixel();
+        draw.PrimReserve((count - 2) * 3, count);
+        var first = draw.VtxCurrentIdx;
+        for (var i = 0; i < count; i++) draw.PrimWriteVtx(shape[i], texture != null ? from + (shape[i] - min) / (max - min) * (to - from) : white, color);
+        for (var i = 2; i < count; i++)
+        {
+            draw.PrimWriteIdx((ushort)first);
+            draw.PrimWriteIdx((ushort)(first + i - 1));
+            draw.PrimWriteIdx((ushort)(first + i));
+        }
+
+        if (texture != null) draw.PopTextureID();
+    }
+
+    // Une barre de « Cyber », du début jusqu'à sa valeur : rayures penchées, segments, bout blanc, ou pixels qui s'envolent.
+    // Une barre de « Vapeur » : bulles dans un tube, graduations et aiguille, métal martelé, ou volutes.
+    private static void Signal(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector2 boxMin, Vector2 boxMax, uint color, int texture, int style)
+    {
+        var (high, scale) = (max.Y - min.Y, ImGuiHelpers.GlobalScale);
+        var shine = Picture(texture == Striped + 2 ? "texture8" : "texture9")?.Handle; // du clair en haut, sans motif
+        void Part(float x, float x2, float y, float y2, uint tint, bool plain = false, string? fine = null)
+        {
+            if ((fine != null ? Picture(fine)?.Handle : shine) is { } image) Piece(draw, new(x, y), new(x2, y2), boxMin, boxMax, tint, plain ? null : image, new Vector2(0.01f, (y - min.Y) / high), new Vector2(0.99f, (y2 - min.Y) / high), style, false);
+        }
+
+        uint White(float strong) => ImGui.GetColorU32(new Vector4(1, 1, 1, strong * (color >> 24) / 255f));
+
+        // Un dessin huit fois plus long que haut, répété sans s'étirer.
+        void Tiled(string name, uint tint)
+        {
+            if (Picture(name)?.Handle is not { } image) return;
+            for (var x = min.X; x < max.X; x += high * 8)
+            {
+                var end = MathF.Min(max.X, x + high * 8);
+                Piece(draw, new(x, min.Y), new(end, max.Y), boxMin, boxMax, tint, image, new Vector2(0.001f, 0), new Vector2((end - x) / (high * 8), 1), style, false);
+            }
+        }
+
+        switch (texture)
+        {
+            case Striped:
+                Part(min.X, max.X, min.Y, max.Y, color);
+                var (lean, dark) = (MathF.Min(high * 0.45f, 14 * scale), ImGui.GetColorU32(new Vector4(0.02f, 0.016f, 0.043f, 0.3f * (color >> 24) / 255f)));
+                for (var x = min.X + 12 * scale; x + lean < max.X; x += 13 * scale) draw.AddLine(new(x + lean, min.Y), new(x, max.Y), dark, MathF.Max(1, 1.7f * scale));
+                break;
+
+            case Striped + 1:
+                for (var x = min.X; x < max.X; x += MathF.Round(14 * scale)) Part(x, MathF.Min(max.X, x + MathF.Round(11 * scale)), min.Y, max.Y, color);
+                break;
+
+            case Striped + 2:
+                Part(min.X, max.X, min.Y, max.Y, color);
+                if (max.X < boxMax.X - 1) Part(max.X - MathF.Max(1, MathF.Round(MathF.Min(high * 0.14f, 4 * scale))), max.X, min.Y, max.Y, (color & 0xFF000000) | 0x00FFFFFF, true);
+                break;
+
+            case Glass:
+                Part(min.X, max.X, min.Y, max.Y, color, fine: "texture10");
+                for (var n = 0; n < (max.X - min.X) / (22 * scale); n++)
+                {
+                    // Toujours les mêmes bulles : rien ne bouge.
+                    var mix = (uint)((n + 1) * 73856093);
+                    mix = (mix ^ mix >> 13) * 1274126177;
+                    var bubble = new Vector2(min.X + (n * 22 + 4 + mix % 15) * scale, min.Y + high * (0.4f + (mix >> 8) % 40 / 100f));
+                    var size = MathF.Min(high * (0.045f + (mix >> 16) % 50 / 1000f), 3 * scale);
+                    if (size > 0.6f && bubble.X + size < max.X - 2 * scale) draw.AddCircleFilled(bubble, size, White(0.16f + (mix >> 24) % 20 / 100f));
+                }
+
+                // Le bord du liquide.
+                if (max.X < boxMax.X - 1 && max.X - min.X > 4 * scale) draw.AddRectFilledMultiColor(new(max.X - MathF.Min(5 * scale, high * 0.3f), min.Y), max, White(0), White(0.5f), White(0.5f), White(0));
+                break;
+
+            case Glass + 1:
+                Part(min.X, max.X, min.Y, max.Y, color, fine: "texture11");
+                var mark = 0;
+                for (var x = min.X + 7 * scale; x < max.X - 1; x += 7 * scale)
+                    draw.AddRectFilled(new(MathF.Round(x), max.Y - high * (++mark % 5 == 0 ? 0.42f : 0.22f)), new(MathF.Round(x) + MathF.Max(1, MathF.Round(scale * (mark % 5 == 0 ? 1.4f : 1))), max.Y), White(mark % 5 == 0 ? 0.7f : 0.4f));
+                if (max.X < boxMax.X - 1 && max.X - min.X > 4 * scale)
+                {
+                    draw.AddRectFilled(new(max.X - MathF.Round(3 * scale), min.Y), max, ImGui.GetColorU32(new Vector4(0.15f, 0.06f, 0.01f, (color >> 24) / 255f)));
+                    draw.AddRectFilled(new(max.X - MathF.Round(2 * scale), min.Y), max, ImGui.GetColorU32(new Vector4(1, 0.86f, 0.63f, (color >> 24) / 255f)));
+                }
+
+                break;
+
+            case Glass + 2:
+                Tiled("texture12", color);
+                break;
+
+            case Cloud:
+                Part(min.X, max.X, min.Y, max.Y, color, fine: "texture11");
+                Tiled("nuage", White(0.5f));
+                break;
+
+            case >= Woven:
+                Tiled("texture" + texture, color);
+                // La fin de la barre reste nette : un éclat, franc dans « Shadowbringers ».
+                if (max.X >= boxMax.X - 1 || max.X - min.X < 4 * scale) break;
+                var burst = texture == Woven + Realm.Eclipse - 1;
+                draw.AddRectFilledMultiColor(new(max.X - MathF.Min((burst ? 16 : 6) * scale, high * 0.6f), min.Y), max, White(0), White(burst ? 0.9f : 0.5f), White(burst ? 0.9f : 0.5f), White(0));
+                break;
+
+            default:
+                var dot = high / 5;
+                // Pleine, elle reste entière.
+                var columns = max.X >= boxMax.X - 1 ? 0 : (int)MathF.Min(12, (max.X - min.X) / dot * 0.7f);
+                Part(min.X, max.X - columns * dot, min.Y, max.Y, color);
+                for (var column = 0; column < columns; column++)
+                    for (var row = 0; row < 5; row++)
+                    {
+                        // Toujours les mêmes trous : rien ne clignote.
+                        var mix = (uint)(column * 73856093 ^ (row + 1) * 19349663);
+                        mix = (mix ^ mix >> 13) * 1274126177;
+                        if ((mix ^ mix >> 16) % 1000 / 1000f < (column + 1f) / (columns + 2)) continue;
+                        var x = max.X - (columns - column) * dot;
+                        Part(x, x + dot, min.Y + row * dot, min.Y + (row + 1) * dot, color);
+                    }
+
+                break;
+        }
+    }
+
+    // Jusqu'où va le voile de recharge dans une direction, pour ne pas dépasser des pans coupés. half : la moitié de l'icône.
+    public static float Reach(Vector2 half, Vector2 way, float reach)
+    {
+        var cuts = Slices(Icons, half * 2, true);
+        var slice = (way.X < 0, way.Y < 0) switch { (true, true) => cuts.A, (false, true) => cuts.B, (true, false) => cuts.C, _ => cuts.D };
+        return slice.X < 0.5f ? reach : MathF.Min(reach, (half.X + half.Y - slice.X) / MathF.Max(MathF.Abs(way.X) + MathF.Abs(way.Y), 0.0001f));
+    }
+
+    // Les sommets de l'icône, en angles depuis le haut, dans le sens des aiguilles : un par coin, ou deux s'il est coupé.
+    public static float[] Angles(Vector2 half)
+    {
+        var cuts = Slices(Icons, half * 2, true);
+        var made = new List<float>(8);
+        float Flat(float slice) => MathF.Atan2(half.X - slice, half.Y);
+        float Tall(float slice) => MathF.Atan2(half.X, half.Y - slice);
+        Two(Flat(cuts.B.X), Tall(cuts.B.X));
+        Two(MathF.PI - Tall(cuts.D.X), MathF.PI - Flat(cuts.D.X));
+        Two(MathF.PI + Flat(cuts.C.X), MathF.PI + Tall(cuts.C.X));
+        Two(MathF.Tau - Tall(cuts.A.X), MathF.Tau - Flat(cuts.A.X));
+        return made.ToArray();
+
+        void Two(float a, float b)
+        {
+            made.Add(a);
+            if (b - a > 0.001f) made.Add(b);
+        }
+    }
+
+    // --- Bordures
+    // mark : une couleur qui veut dire quelque chose (ma cible, à purger, effet néfaste) ; elle remplace l'or.
+    public static void Rim(ImDrawListPtr draw, Vector2 min, Vector2 max, float alpha = 1, Vector4? mark = null, int? style = null) => Around(draw, min, max, style ?? Icons, true, alpha, mark, false);
+    public static void Frame(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector4? mark = null, int? style = null) => Around(draw, min, max, style ?? Frames, false, 1, mark, false);
+
+    // Action à faire : bord épais et halo, qui respirent.
+    public static void Glow(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector4? color = null, int? style = null)
+    {
+        var look = style ?? Icons;
+        var chip = look >= Slit; // « Cyber » et « Vapeur » : la seconde couleur, sans battement
+        var tint = color ?? (look >= Estate ? Home(look).Fire : chip ? second : accent);
+        var wave = chip ? 0.7f : 0.5f + 0.5f * MathF.Sin((float)ImGui.GetTime() * 4);
+        var unit = MathF.Min(max.X - min.X, max.Y - min.Y) / 64;
+        Widen(draw, min, max, 9 * unit);
+        for (var i = 1; i <= 7 && (look < Estate || (look - Estate) % 2 == 1); i++) // le halo d'une bordure ornée est dans son image
+        {
+            var out_ = new Vector2(i * 1.2f * unit);
+            if (look is Slit or Chip) Outline(draw, min, max, look, true, -out_.X, ImGui.GetColorU32(tint with { W = tint.W * 0.33f * (1 - i / 8f) }), 1.7f * unit);
+            else draw.AddRect(min - out_, max + out_, ImGui.GetColorU32(tint with { W = tint.W * (0.16f + 0.24f * wave) * (1 - i / 8f) }), (look == Cut ? 11 : look == Porthole ? 19 : 2) * unit + out_.X, ImDrawFlags.RoundCornersAll, 1.7f * unit);
+        }
+
+        draw.PopClipRect();
+        Around(draw, min, max, look, true, 0.8f + 0.2f * wave, tint, true);
+    }
+
+    // Le contour déborde un peu de l'élément, donc de sa fenêtre ; dans une liste qui défile, de quelques points seulement.
+    private static void Widen(ImDrawListPtr draw, Vector2 min, Vector2 max, float by)
+    {
+        var more = new Vector2(by + 1);
+        draw.PushClipRect(Vector2.Max(min - more, draw.GetClipRectMin() - more), Vector2.Min(max + more, draw.GetClipRectMax() + more), false);
+    }
+
+    // Le contour d'un élément coupé. inset : rentré de tant, ou sorti s'il est négatif.
+    private static void Outline(ImDrawListPtr draw, Vector2 min, Vector2 max, int style, bool icon, float inset, uint color, float thick)
+    {
+        Span<Vector2> path = stackalloc Vector2[8];
+        var count = 0;
+        var (a, b, cuts) = Inside(min, max, style, icon, inset);
+        Turn(cuts.A, new(a.X, a.Y + cuts.A.Y), new(a.X + cuts.A.X, a.Y), a, path);
+        Turn(cuts.B, new(b.X - cuts.B.X, a.Y), new(b.X, a.Y + cuts.B.Y), new(b.X, a.Y), path);
+        Turn(cuts.D, new(b.X, b.Y - cuts.D.Y), new(b.X - cuts.D.X, b.Y), b, path);
+        Turn(cuts.C, new(a.X + cuts.C.X, b.Y), new(a.X, b.Y - cuts.C.Y), new(a.X, b.Y), path);
+        draw.AddPolyline(ref path[0], count, color, ImDrawFlags.Closed, thick);
+
+        void Turn(Vector2 cut, Vector2 from, Vector2 to, Vector2 tip, Span<Vector2> into)
+        {
+            if (cut.X < 0.5f) { into[count++] = tip; return; }
+            into[count++] = from;
+            into[count++] = to;
+        }
+    }
+
+    private static (Vector2 A, Vector2 B, (Vector2 A, Vector2 B, Vector2 C, Vector2 D) Cuts) Inside(Vector2 min, Vector2 max, int style, bool icon, float inset)
+    {
+        var size = max - min;
+        var cuts = Slices(style, size, icon);
+        // En rentrant, un pan coupé à 45° garde le même angle : il ne perd que 0,59 de la marge. Penché, il suit la hauteur.
+        Vector2 Less(Vector2 cut) => cut.X < 0.5f ? default : cut.Y >= size.Y ? cut * ((size.Y - inset * 2) / size.Y) : Vector2.Max(cut - new Vector2(inset * 0.586f), new Vector2(0.5f));
+        return (min + new Vector2(inset), max - new Vector2(inset), (Less(cuts.A), Less(cuts.B), Less(cuts.C), Less(cuts.D)));
+    }
+
+    private static void Around(ImDrawListPtr draw, Vector2 min, Vector2 max, int style, bool icon, float alpha, Vector4? mark, bool strong)
+    {
+        if (style == 0 || alpha <= 0) return;
+        (min, max) = (Whole(min), Whole(max));
+        var size = max - min;
+        var least = MathF.Min(size.X, size.Y);
+        if (least < 3) return;
+        var scale = ImGuiHelpers.GlobalScale;
+        var unit = icon ? least / 64 : scale;
+        // Le noir puis le trait, vers l'intérieur : la place de l'élément ne change pas. Plus fins sur une petite barre.
+        var ink = MathF.Max(1, Whole(icon ? 3 * unit : MathF.Min(2 * scale, least / 9)));
+        var line = MathF.Max(1, Whole(strong ? 2.8f * unit : mark != null && !icon ? MathF.Min(2 * scale, least / 9) : unit));
+        var tint = mark ?? accent;
+        uint Gold(float strength) => ImGui.GetColorU32(tint with { W = tint.W * alpha * (mark != null ? 1 : strength) });
+
+        Widen(draw, min, max, (style >= Estate ? 17 : style == Cogs ? 13 : style == Chip ? 7 : 4) * unit);
+        switch (style)
+        {
+            case Cut:
+                var slice = Slices(style, size, icon).A.X;
+                Octagon(ink / 2, Black(alpha), ink);
+                Octagon(ink + line / 2, Gold(0.75f), line);
+
+                void Octagon(float inset, uint color, float thick)
+                {
+                    // En rentrant, un pan coupé garde le même angle : il ne perd que 0,59 de la marge.
+                    var (a, b, c) = (min + new Vector2(inset), max - new Vector2(inset), MathF.Max(0.5f, slice - inset * 0.586f));
+                    Span<Vector2> path = stackalloc Vector2[] { new(a.X + c, a.Y), new(b.X - c, a.Y), new(b.X, a.Y + c), new(b.X, b.Y - c), new(b.X - c, b.Y), new(a.X + c, b.Y), new(a.X, b.Y - c), new(a.X, a.Y + c) };
+                    draw.AddPolyline(ref path[0], path.Length, color, ImDrawFlags.Closed, thick);
+                }
+
+                break;
+
+            case Corners:
+                Square(0, ink, Black(alpha));
+                if (strong || mark != null) Square(ink, strong ? line : 1, Gold(0.8f));
+                // Un angle doré : deux bras, un pan coupé et un losange.
+                var arm = icon ? 16 * unit : MathF.Min(24 * scale, least * 0.42f);
+                if (arm < 8) break;
+                var thin = MathF.Max(1, (icon ? 1.5f : 1.2f) * (icon ? unit : scale));
+                for (var i = 0; i < 4; i++)
+                {
+                    var (right, low) = (i % 2 == 1, i > 1);
+                    var inset = ink + thin / 2;
+                    Vector2 P(float x, float y) => new(right ? max.X - inset - x : min.X + inset + x, low ? max.Y - inset - y : min.Y + inset + y);
+                    var bend = arm * 0.3f;
+                    draw.AddLine(P(0, arm), P(0, bend), Gold(0.95f), thin);
+                    draw.AddLine(P(0, bend), P(bend, 0), Gold(0.95f), thin);
+                    draw.AddLine(P(bend, 0), P(arm, 0), Gold(0.95f), thin);
+                    var (at, gem) = (bend * 1.05f, MathF.Max(1.5f, arm * 0.17f));
+                    draw.AddQuadFilled(P(at, at - gem), P(at + gem, at), P(at, at + gem), P(at - gem, at), Gold(1));
+                }
+
+                break;
+
+            case Torn when icon:
+                if (Picture("anneau") is not { } ring || Picture("trait") is not { } stroke) break;
+                // L'image déborde d'un seizième ; retournée selon la place, pour que deux voisines ne se ressemblent pas.
+                var room = size / 16;
+                var (u, v) = (((int)(min.X / size.X) & 1) != 0 ? new Vector2(1, 0) : new Vector2(0, 1), ((int)(min.Y / size.Y) & 1) != 0 ? new Vector2(1, 0) : new Vector2(0, 1));
+                draw.AddImage(ring.Handle, min - room, max + room, new Vector2(u.X, v.X), new Vector2(u.Y, v.Y), Soot(alpha));
+                if (strong || mark != null) draw.AddImage(stroke.Handle, min - room, max + room, new Vector2(u.X, v.X), new Vector2(u.Y, v.Y), Gold(1));
+                break;
+
+            case Torn:
+                // L'encre déborde, et mord un peu sur la barre : sa fin, elle, reste nette.
+                var bite = MathF.Min(3 * scale, least * 0.12f);
+                Theme.Edges(draw, min, max, scale * 0.5f, new Vector4(12 / 255f, 11 / 255f, 14 / 255f, alpha));
+                Theme.Edges(draw, min, max, -bite / 6.5f, new Vector4(12 / 255f, 11 / 255f, 14 / 255f, alpha), pace: scale * 0.5f);
+                if (mark != null) Square(bite, line, Gold(1));
+                break;
+
+            case >= Estate:
+                Wall();
+                break;
+
+            case >= Bolts:
+                Brass();
+                break;
+
+            case >= Slit:
+                Neon();
+                break;
+
+            default:
+                Square(0, ink, Black(alpha));
+                Square(ink, line, Gold(0.65f));
+                break;
+        }
+
+        draw.PopClipRect();
+
+        // Les thèmes « voyage » : la case de leur image, ou un filet aux angles marqués.
+        void Wall()
+        {
+            var home = Home(style);
+            var warm = mark is { } given && given == home.Fire;
+            var drawn = (style - Estate) % 2 == 0 && !(home.Id == Realm.Banner && !icon && mark == null); // la laque près d'une vie basse se lirait mal
+            if (drawn && Picture("conte" + home.Id) is { } art)
+            {
+                // Trois cases de 120 : normale, prête, et blanche pour prendre une couleur.
+                var cell = warm ? 120 : mark != null ? 240 : 0;
+                var shade = ImGui.GetColorU32((mark != null && !warm ? tint : Vector4.One) with { W = alpha });
+                Vector2 Uv(float x, float y) => new((cell + x) / 960, (420 + y) / 540);
+                if (icon) { draw.AddImage(art.Handle, min - size / 4, max + size / 4, Uv(0.5f, 0.5f), Uv(119.5f, 119.5f), shade); return; }
+                // Une barre : les quatre angles gardent leur forme, le reste s'étire.
+                var k = MathF.Min(0.45f * scale, least / 52);
+                Span<float> xs = stackalloc float[] { Whole(min.X - 20 * k), Whole(min.X + 26 * k), Whole(max.X - 26 * k), Whole(max.X + 20 * k) };
+                Span<float> ys = stackalloc float[] { Whole(min.Y - 20 * k), Whole(min.Y + 26 * k), Whole(max.Y - 26 * k), Whole(max.Y + 20 * k) };
+                Span<float> from = stackalloc float[] { 0.5f, 47, 74 };
+                Span<float> to = stackalloc float[] { 46, 51, 119.5f };
+                for (var i = 0; i < 3; i++)
+                    for (var j = 0; j < 3; j++)
+                        if ((i != 1 || j != 1) && xs[i + 1] > xs[i] && ys[j + 1] > ys[j]) draw.AddImage(art.Handle, new(xs[i], ys[j]), new(xs[i + 1], ys[j + 1]), Uv(from[i], from[j]), Uv(to[i], to[j]), shade);
+                return;
+            }
+
+            var color = ImGui.GetColorU32((mark ?? home.Accent) with { W = alpha * (mark != null ? 1 : 0.85f) });
+            Square(0, ink, ImGui.GetColorU32(home.Dark with { W = alpha }));
+            Square(ink, line, color);
+            var gem = MathF.Max(1.5f, icon ? 3.4f * unit : MathF.Min(3 * scale, least * 0.13f));
+            for (var i = 0; i < 4; i++)
+            {
+                var at = new Vector2(i % 2 == 1 ? max.X - ink : min.X + ink, i > 1 ? max.Y - ink : min.Y + ink);
+                if (home.Id == Realm.Steps) draw.AddRectFilled(at - new Vector2(gem * 0.8f), at + new Vector2(gem * 0.8f), mark != null ? color : ImGui.GetColorU32(home.Second with { W = alpha }));
+                else draw.AddQuadFilled(at - new Vector2(0, gem), at + new Vector2(gem, 0), at + new Vector2(0, gem), at - new Vector2(gem, 0), color);
+            }
+        }
+
+        // « Vapeur » : du métal, à la couleur de la lampe quand il faut agir, ou de ce qu'il signale.
+        void Brass()
+        {
+            var metal = tint with { W = 1 };
+            var thick = MathF.Max(2, Whole(icon ? (strong ? 4.4f : 3.6f) * unit : MathF.Min((mark != null ? 2.6f : 2.2f) * scale, least / 7)));
+            var inset = new Vector2(MathF.Max(1, Whole(icon ? unit : 0)));
+            switch (style)
+            {
+                case Porthole:
+                    var round = icon ? least * 0.3f : MathF.Min(12 * scale, least * 0.4f);
+                    void Ring(float from, float wide, uint color)
+                    {
+                        var half = new Vector2(from + wide / 2);
+                        draw.AddRect(min + half, max - half, color, MathF.Max(1, round - half.X), ImDrawFlags.RoundCornersAll, wide);
+                    }
+
+                    var bold = thick * (icon ? 1.3f : 1);
+                    Ring(0, bold + 2 * inset.X, Black(alpha));
+                    Ring(inset.X, bold, ImGui.GetColorU32(Theme.Metal(metal, 0.3f) with { W = alpha }));
+                    Ring(inset.X, bold * 0.66f, ImGui.GetColorU32(Theme.Metal(metal, 0.56f) with { W = alpha }));
+                    Ring(inset.X + bold * 0.16f, bold * 0.28f, ImGui.GetColorU32(Theme.Metal(metal, 0.92f) with { W = alpha }));
+                    if (!icon) break;
+                    foreach (var at in new[] { new Vector2(0.5f, 0), new(0.5f, 1), new(0, 0.5f), new(1, 0.5f) })
+                        Theme.Rivet(draw, min + size * at - (at * 2 - Vector2.One) * new Vector2(at.X == 0.5f ? 0 : 1, at.Y == 0.5f ? 0 : 1) * (inset.X + bold / 2), 2.3f * unit, metal, alpha);
+                    break;
+
+                case Hide:
+                    var wide = icon ? (strong ? 7.2f : 6.4f) * unit : MathF.Max(2, MathF.Min(4 * scale, least * 0.17f));
+                    var (skin, thread) = (new Vector4(0.37f, 0.23f, 0.125f, 1), Theme.Metal(metal, 0.85f));
+                    if (strong) (skin, thread) = (metal, new Vector4(0.28f, 0.15f, 0.07f, 1));
+                    Square(0, MathF.Max(2, Whole(wide + 2 * inset.X)), Black(alpha));
+                    Square(1, MathF.Max(1, Whole(wide)), ImGui.GetColorU32(skin with { W = alpha }));
+                    Stitch(1 + wide / 2, ImGui.GetColorU32(thread with { W = alpha }), MathF.Max(1, icon ? 1.4f * unit : scale), icon ? 5 * unit : 6 * scale);
+                    break;
+
+                case Cogs:
+                    // Les engrenages ne montrent que ce qui dépasse.
+                    if (icon) for (var i = 0; i < 4; i++)
+                    {
+                        var corner = new Vector2(i % 2 == 1 ? max.X - 4 * unit : min.X + 4 * unit, i > 1 ? max.Y - 4 * unit : min.Y + 4 * unit);
+                        Outside(corner, 13 * unit, true);
+                        Outside(corner, 13 * unit, false);
+                    }
+                    else foreach (var x in new[] { min.X + 2 * scale, max.X - 2 * scale }) Outside(new(x, (min.Y + max.Y) / 2), MathF.Min(least * 0.42f, 11 * scale), false);
+                    Plate();
+                    break;
+
+                default:
+                    Plate();
+                    if (icon)
+                    {
+                        for (var i = 0; i < 4; i++)
+                        {
+                            var in_ = inset.X + thick / 2 + 0.6f * unit;
+                            Theme.Rivet(draw, new(i % 2 == 1 ? max.X - in_ : min.X + in_, i > 1 ? max.Y - in_ : min.Y + in_), 2.9f * unit, metal, alpha);
+                        }
+
+                        break;
+                    }
+
+                    // Des embouts aux deux extrémités d'une barre.
+                    if (least < 9 * scale || size.X < size.Y * 2.2f) break;
+                    var cap = MathF.Round(MathF.Min(7 * scale, least * 0.36f));
+                    foreach (var x in new[] { min.X - MathF.Round(cap * 0.45f), max.X - cap + MathF.Round(cap * 0.45f) })
+                    {
+                        var (a, b) = (new Vector2(x, min.Y - MathF.Round(scale)), new Vector2(x + cap, max.Y + MathF.Round(scale)));
+                        Theme.Round(draw, a, b, metal, scale * 0.9f, alpha);
+                        if (cap >= 5) foreach (var groove in new[] { 0.34f, 0.67f }) draw.AddRectFilled(new(MathF.Round(a.X + cap * groove), a.Y), new(MathF.Round(a.X + cap * groove) + 1, b.Y), Black(0.45f * alpha));
+                    }
+
+                    break;
+            }
+
+            void Plate()
+            {
+                if (icon) Square(0, MathF.Max(1, inset.X), Black(alpha));
+                Theme.Plating(draw, min + (icon ? inset : Vector2.Zero), max - (icon ? inset : Vector2.Zero), thick, metal, alpha);
+            }
+
+            void Outside(Vector2 at, float big, bool flat)
+            {
+                var up = at.Y < (min.Y + max.Y) / 2;
+                var left = at.X < (min.X + max.X) / 2;
+                var reach = new Vector2(big + 2);
+                var (a, b) = (at - reach, at + reach);
+                if (flat) { if (up) b.Y = min.Y; else a.Y = max.Y; }
+                else
+                {
+                    if (left) b.X = min.X; else a.X = max.X;
+                    if (icon) (a.Y, b.Y) = (MathF.Max(a.Y, min.Y), MathF.Min(b.Y, max.Y)); // le reste est déjà dessiné
+                }
+
+                draw.PushClipRect(a, b, true);
+                Theme.Cog(draw, at, big, metal, alpha);
+                draw.PopClipRect();
+            }
+
+            void Stitch(float in_, uint color, float pen, float run)
+            {
+                foreach (var flat in new[] { true, false })
+                {
+                    var (from, length) = (flat ? min.X + in_ : min.Y + in_, (flat ? size.X : size.Y) - in_ * 2);
+                    var count = Math.Max(1, (int)(length / (run * 1.7f)));
+                    var step = length / count;
+                    for (var i = 0; i < count; i++)
+                    {
+                        var (s, e) = (from + step * (i + 0.21f), from + step * (i + 0.79f));
+                        foreach (var far in new[] { false, true })
+                        {
+                            var line = flat ? (far ? max.Y - in_ : min.Y + in_) : far ? max.X - in_ : min.X + in_;
+                            draw.AddLine(flat ? new(s, line) : new(line, s), flat ? new(e, line) : new(line, e), color, pen);
+                        }
+                    }
+                }
+            }
+        }
+
+        // « Cyber » : les deux néons, sauf quand la couleur veut dire quelque chose.
+        void Neon()
+        {
+            uint Main(float strength = 1) => Gold(strength);
+            var other = ImGui.GetColorU32((mark ?? second) with { W = alpha });
+            var bold = MathF.Max(1, Whole(icon ? 2.7f * unit : MathF.Min(2.4f * scale, MathF.Max(1, least / 9))));
+            var thin = MathF.Max(1, Whole(1.3f * (icon ? unit : scale)));
+            var dark = MathF.Max(1, Whole(icon ? 2.6f * unit : thin));
+            var arm = icon ? least * 0.42f : MathF.Min(50 * scale, size.X * 0.22f);
+            switch (style)
+            {
+                case Slit:
+                    Outline(draw, min, max, style, icon, dark / 2, Black(alpha), dark);
+                    if (strong || mark != null) Outline(draw, min, max, style, icon, dark + bold / 2, Main(), bold);
+                    else Outline(draw, min, max, style, icon, dark + thin / 2, ImGui.GetColorU32(Theme.Wire(accent) with { W = alpha }), thin);
+                    if (mark != null && !strong) break;
+                    var (a, b, cuts) = Inside(min, max, style, icon, dark + bold / 2);
+                    var tall = cuts.A.Y >= b.Y - a.Y ? 0 : icon ? least * 0.42f : MathF.Min(26 * scale, size.Y * 0.45f);
+                    var head = strong ? ImGui.GetColorU32(Vector4.One with { W = alpha }) : Main();
+                    Elbow(new(a.X, a.Y + MathF.Max(tall, cuts.A.Y)), new(a.X, a.Y + cuts.A.Y), new(a.X + cuts.A.X, a.Y), new(a.X + MathF.Max(arm, cuts.A.X), a.Y), head);
+                    if (!icon) Elbow(new(b.X, b.Y - MathF.Max(tall, cuts.D.Y)), new(b.X, b.Y - cuts.D.Y), new(b.X - cuts.D.X, b.Y), new(b.X - MathF.Max(arm, cuts.D.X), b.Y), other);
+                    break;
+
+                case Aim:
+                    Square(0, dark, Black(alpha));
+                    if (strong || mark != null) Square(dark, thin, Main());
+                    var reach = icon ? least * 0.28f : MathF.Min(22 * scale, least * 0.45f);
+                    var out_ = icon ? bold / 2 : -bold / 2; // autour d'une icône, sur le bord d'une barre
+                    for (var i = 0; i < 4; i++)
+                    {
+                        var (right, low) = (i % 2 == 1, i > 1);
+                        Vector2 P(float x, float y) => new(right ? max.X + out_ - x : min.X - out_ + x, low ? max.Y + out_ - y : min.Y - out_ + y);
+                        var (color, thick) = right == low ? (Main(), bold) : (other, MathF.Max(1, bold * 0.6f));
+                        draw.AddLine(P(0, reach), P(0, -thick / 2), color, thick);
+                        draw.AddLine(P(-thick / 2, 0), P(reach, 0), color, thick);
+                    }
+
+                    break;
+
+                case Chip:
+                    Outline(draw, min, max, style, icon, dark / 2, Black(alpha), dark);
+                    Outline(draw, min, max, style, icon, dark + (strong ? bold : thin) / 2, Main(), strong ? bold : thin);
+                    if (!icon) break;
+                    for (var i = 0; i < 3; i++)
+                    {
+                        var (x, y) = (min.X + size.X * (0.3f + i * 0.2f), min.Y + size.Y * (0.3f + i * 0.2f));
+                        foreach (var (p, q) in new[] { (new Vector2(x, min.Y - 5.5f * unit), new Vector2(x, min.Y - 1.5f * unit)), (new(x, max.Y + 1.5f * unit), new(x, max.Y + 5.5f * unit)), (new(min.X - 5.5f * unit, y), new(min.X - 1.5f * unit, y)), (new(max.X + 1.5f * unit, y), new(max.X + 5.5f * unit, y)) })
+                            draw.AddLine(p, q, other, MathF.Max(1, 2.3f * unit));
+                    }
+
+                    break;
+
+                default:
+                    Square(0, dark, Black(alpha));
+                    Square(dark, strong ? bold : thin, Main());
+                    draw.AddRectFilled(new(min.X, max.Y - MathF.Max(2, bold)), max, other);
+                    break;
+            }
+
+            void Elbow(Vector2 p, Vector2 q, Vector2 r, Vector2 s, uint color)
+            {
+                Span<Vector2> path = stackalloc Vector2[] { p, q, r, s };
+                draw.AddPolyline(ref path[0], 4, color, ImDrawFlags.None, bold);
+            }
+        }
+
+        void Square(float inset, float thick, uint color)
+        {
+            var half = new Vector2(Whole(inset) + (thick - 1) / 2);
+            draw.AddRect(min + half, max - half, color, 0, ImDrawFlags.None, thick);
+        }
+    }
+}
