@@ -105,7 +105,7 @@ public sealed partial class MeterWindow
         Escape.Watch("###jolieaurasjournal", () => journalOpen = false);
         if (visible)
         {
-            Ui.Strip(plain: true, corners: Trim("angles", true), motif: Trim("motif", true), torn: Trim("bords", true)); // le titre et les listes touchent le bord
+            Ui.Strip(plain: true, corners: Trim("angles", true), motif: Trim("motif", true), torn: Trim("bords", true), grand: Looks.Told(detailed ? "journaldetail" : "journal", "motif", 1)); // le titre et les listes touchent le bord
             var menu = PushMenu();
             for (var i = 0; i < Modes.Length; i++)
             {

@@ -67,7 +67,7 @@ public sealed partial class Overlay
         var asked = wide ? Math.Clamp(box.Size.X / MenuSides.X, 0.4f, 5) : move.OwnScale;
         if (MathF.Abs(asked - move.Asked) > 0.0005f)
         {
-            menu->SetScale(asked, true);
+            Resize(menu, asked);
             move = move with { Asked = asked, Scale = menu->Scale };
         }
 
@@ -78,13 +78,20 @@ public sealed partial class Overlay
         menuMove = move with { Set = at };
     }
 
+    // Le jeu multiplie parfois la taille demandée par celle de toute l'interface : on vérifie ce qu'il a fait, et on corrige.
+    private static unsafe void Resize(FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase* menu, float wanted)
+    {
+        menu->SetScale(wanted, true);
+        if (menu->Scale > 0.01f && MathF.Abs(menu->Scale - wanted) > 0.001f) menu->SetScale(wanted * wanted / menu->Scale, true);
+    }
+
     internal unsafe void RestoreMenu()
     {
         if (menuMove is not { } move) return;
         menuMove = null;
         var menu = Addons.Find(MenuAddon);
         if (menu == null || (nint)menu != move.Addon || menu->RootNode == null) return;
-        if (MathF.Abs(menu->Scale - move.Scale) < 0.001f && MathF.Abs(move.Scale - move.OwnScale) > 0.0005f) menu->SetScale(move.OwnScale, true);
+        if (MathF.Abs(menu->Scale - move.Scale) < 0.001f && MathF.Abs(move.Scale - move.OwnScale) > 0.0005f) Resize(menu, move.OwnScale);
         if (Vector2.Distance(new Vector2(menu->X, menu->Y), move.Set) <= 1) menu->SetPosition((short)move.Own.X, (short)move.Own.Y);
     }
 }

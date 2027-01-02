@@ -167,7 +167,7 @@ public sealed partial class MeterWindow : IDisposable
 
         if (ImGui.Begin("Journal de combat###jolieaurasmeter", flags))
         {
-            Ui.Strip(BackOpacity / 100f, plain: true, corners: Trim("angles", false), motif: Trim("motif", true), torn: Trim("bords", true)); // ses boutons sont dans les angles
+            Ui.Strip(BackOpacity / 100f, plain: true, corners: Trim("angles", false), motif: Trim("motif", true), torn: Trim("bords", true), grand: Looks.Told(detailed ? "journaldetail" : "journal", "motif", 1)); // ses boutons sont dans les angles
             DrawHeader(encounter, history);
             DrawRows(encounter);
 

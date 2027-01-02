@@ -76,10 +76,10 @@ internal static partial class Ui
 
     // Fin liseré tout en haut de la fenêtre courante, coins arrondis compris. À appeler juste après Begin.
     // Une fenêtre transparente (alpha) a un liseré aussi transparent qu'elle.
-    public static void Strip(float alpha = 1, bool plain = false, int first = 0, bool corners = true, bool motif = true, bool torn = true)
+    public static void Strip(float alpha = 1, bool plain = false, int first = 0, bool corners = true, bool motif = true, bool torn = true, int grand = 0)
     {
         if (alpha <= 0) return;
-        if (Theme.On) { Theme.Frame(alpha, plain: plain, first: first, corners: corners, motif: motif, torn: torn); return; }
+        if (Theme.On) { Theme.Frame(alpha, plain: plain, first: first, corners: corners, motif: motif, torn: torn, grand_: grand); return; }
         var draw = ImGui.GetWindowDrawList();
         var min = ImGui.GetWindowPos();
         var max = min + ImGui.GetWindowSize();

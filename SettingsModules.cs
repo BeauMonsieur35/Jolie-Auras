@@ -678,7 +678,7 @@ public sealed partial class SettingsWindow
                 Pick("Soins", Splash.Names, Config.FlySplashHeal, v => Config.FlySplashHeal = v);
                 if (Splash.Colored(Config.FlySplashHeal)) One("Couleur des soins", Config.FlySplashHealColor, v => Config.FlySplashHealColor = v);
                 Num("Intensité", Config.FlySplashStrength, 20, 100, v => Config.FlySplashStrength = v, format: "%d %%");
-                Num("Largeur", Config.FlySplashWide, 50, 250, v => Config.FlySplashWide = v, "De la peinture, par rapport au chiffre.", "%d %%");
+                Num("Largeur", Config.FlySplashWide, 50, 250, v => Config.FlySplashWide = v, "De la peinture. Le chiffre s'étire aussi, plus légèrement.", "%d %%");
                 Ui.EndCard();
                 if (!Splash.Carved(Config.FlySplash) && !Splash.Carved(Config.FlySplashCrit) && !Splash.Carved(Config.FlySplashHeal)) break;
                 Ui.Card("Encre obscure", "Pour les deux styles « Encre obscure ». Les soins gardent leur couleur.");

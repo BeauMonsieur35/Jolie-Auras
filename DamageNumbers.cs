@@ -923,6 +923,12 @@ public sealed class DamageNumbers : IDisposable
             if (Splash.Stamp(time) <= 0) return; // la peinture d'abord
         }
 
+        // « Largeur » élargit la peinture ; le chiffre la suit d'un tiers, autour de son milieu.
+        var stretch = 1 + (Math.Clamp(Config.FlySplashWide, 50, 250) / 100f - 1) * 0.35f;
+        var straight = pos;
+        textSize.X *= stretch;
+        pos.X = at.X - textSize.X / 2;
+
         void Write(string value, Vector2 where, float px, Vector4 col)
         {
             if (Config.FlyOutline)
@@ -959,7 +965,14 @@ public sealed class DamageNumbers : IDisposable
                 Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)));
         }
 
-        Number(text, pos, height, color);
+        var first = draw.VtxBuffer.Size;
+        Number(text, straight, height, color);
+        for (var i = first; stretch != 1 && i < draw.VtxBuffer.Size; i++)
+        {
+            ref var vertex = ref draw.VtxBuffer.Ref(i);
+            vertex.Pos.X = at.X + (vertex.Pos.X - at.X) * stretch;
+        }
+
         if (name.Length > 0)
         {
             var small = size * 0.6f;

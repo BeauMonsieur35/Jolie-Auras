@@ -216,7 +216,7 @@ internal static class Looks
         var (low, end) = (min - more, max + more);
         if (Melt && look is Paint or > 41)
         {
-            var longer = Reach(min, max) * (look == Paint ? 0.45f : 0.1f);
+            var longer = Reach(min, max) * (look == Paint ? 0.25f : 0.1f);
             if (tall) low.Y -= longer;
             else end.X += longer;
         }
@@ -254,32 +254,38 @@ internal static class Looks
         var thin = length < 3; // une tranche d'un dégradé : le corps seul
         var fit = MathF.Min(1, length / (reach * 2));
         var (head, tip) = (starts && !thin ? reach * fit : 0, thin ? 0 : reach * 2 * fit);
-        // À sec : un bout plus long, surtout avant la valeur ; un morceau qui en suit un autre commence par ses poils, sur la fin du précédent.
-        if (melts && !thin)
+        // Une couleur dit une valeur : son bout est court, et la moitié de la peinture tombe pile dessus (mesuré dans les images). L'encre, elle, garde son long bout.
+        var past = 0.5f; // part du bout qui dépasse de la valeur
+        if (layer != "i" && !thin)
         {
-            if (!starts && length > reach) (from, head) = (MathF.Max(first, from - reach * 0.7f), reach * 1.5f);
-            tip = MathF.Min(reach * 3, (to - from - head) / 0.64f);
-            if (tip < reach * 0.5f) tip = reach * 2 * fit;
+            // Un morceau qui en suit un autre commence par ses poils, sur la fin du précédent.
+            if (melts && !starts && length > reach) (from, head) = (MathF.Max(first, from - reach * 0.3f), reach * 0.8f);
+            (tip, past) = melts ? (reach * 0.6f, 0.5f) : (reach * 1.2f, 0.62f);
+            tip = MathF.Min(tip, (to - from) * 0.8f);
+            head = MathF.Min(head, to - from - tip * (1 - past));
         }
 
-        var over = tip * (melts ? 0.36f : 0.5f); // ce qui dépasse de la valeur
-        // Près de la fin de la barre, les poils raccourcissent peu à peu : pleine, elle finit dans l'encre.
-        if (melts && !thin && Math.Clamp((last - to) / (reach * 3), 0, 1) is var left and < 1)
-        {
-            tip *= 0.4f + 0.6f * left;
-            over = over * left + reach * 0.3f * (1 - left);
-        }
+        var over = tip * past;
         // Le corps, à l'aller puis au retour : son dessin est attaché à la boîte, il ne glisse pas quand la barre change.
         var stop = to + over - tip * 0.8f; // le bout apparaît en fondu par-dessus
         var (blend, strong) = (to + over - tip, (color >> 24) / 255f * 0.99f);
-        if (head > 0) Quad(from, from + head, 0, 1);
-        if (head > 0 && from > first + 1)
+        if (head > 0 && from <= first + 1) Quad(from, from + head, 0, 1);
+        else if (head > 0)
         {
             // Un morceau au milieu de la barre : le corps apparaît peu à peu sur la fin de l'attaque, sans raccord visible.
             var (rise, join) = (from + head * 0.45f, from + head);
             var lap = MathF.Floor(MathF.Max(0, (join - first) / reach - 1) / 8 + 0.0001f);
             float Spot(float x) => Math.Clamp((x - first) / reach - 1 - lap * 8, 0.06f, 7.94f) is var u && (int)lap % 2 == 0 ? 1 + u : 9 - u;
-            Quad(rise, join, Spot(rise), Spot(join), 0, 1);
+            Quad(from, rise, 0, 0.45f);
+            // L'attaque s'efface d'autant que le corps apparaît : une couleur transparente garde partout la même force.
+            const int steps = 6;
+            for (var k = 0; k < steps; k++)
+            {
+                var (p, q) = (k / (float)steps, (k + 1) / (float)steps);
+                var (a, b, pale, full) = (rise + (join - rise) * p, rise + (join - rise) * q, p * p * (3 - 2 * p), q * q * (3 - 2 * q));
+                Quad(a, b, 0.45f + 0.55f * p, 0.45f + 0.55f * q, Rest(pale), Rest(full));
+                Quad(a, b, Spot(a), Spot(b), pale, full);
+            }
         }
 
         for (var at = from + head; at < stop - 0.01f;)
@@ -303,8 +309,10 @@ internal static class Looks
             if (tip <= 0 || x <= blend || strong <= 0) return 1;
             var r = Math.Clamp((x - blend) / (stop - blend), 0, 1);
             r = r * r * (3 - 2 * r);
-            return Math.Clamp((1 - (1 - strong) / (1 - strong * r)) / strong, 0, 1);
+            return Rest(r);
         }
+
+        float Rest(float r) => strong <= 0 ? 1 : Math.Clamp((1 - (1 - strong) / (1 - strong * r)) / strong, 0, 1);
 
         void Quad(float a, float b, float u, float v, float near_ = 1, float far_ = 1)
         {
