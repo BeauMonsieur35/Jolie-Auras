@@ -398,7 +398,7 @@ public sealed partial class Overlay
     private static void TimerFill(TimerBarConfig config, Vector2 min, Vector2 max, float part, Vector4 color, float zone, Vector4 zoneColor, bool spark)
     {
         var draw = ImGui.GetWindowDrawList();
-        Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(config.BackColor));
+        Looks.Ground(draw, min, max, ImGui.GetColorU32(config.BackColor));
         // Quand la barre se vide, le remplissage couvre la zone jusqu'au bout : elle se dessine par-dessus.
         if (zone < 1 && !config.Drain) Piece(zone, 1, ImGui.GetColorU32(zoneColor));
         var fill = ImGui.GetColorU32(color);

@@ -1155,7 +1155,7 @@ public sealed partial class Overlay
             var apart = hasMana && config.ManaApart && trial == Trial.Team; // posée où l'on veut : elle y reste
             var bars = TrialBars(trial, min, size, hasMana && !apart, scale);
             TrialBack(trial, min, size, unit.Color, scale);
-            Looks.Fill(draw, bars.Min, bars.Max, bars.Min, bars.Max, ImGui.GetColorU32(config.Back));
+            Looks.Ground(draw, bars.Min, bars.Max, ImGui.GetColorU32(config.Back));
             PlateFill(config.Texture, bars.Min, bars.Max, life, unit.Color);
             life = DrawHeals(Shared, unit, bars.Min, bars.Max, life, bars.Max);
             if (!unit.Dead) DrawShield(Shared.Shield, Shared.ShieldColor, unit.Shield, life, bars.Min, bars.Max, scale, bars.Max);
@@ -1176,7 +1176,7 @@ public sealed partial class Overlay
             mana = 0;
             low = max;
         }
-        else Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(gone ? ((PartyFrameConfig)config).AwayColor : fallen ? ((PartyFrameConfig)config).DeadColor : config.Back));
+        else Looks.Ground(draw, min, max, ImGui.GetColorU32(gone ? ((PartyFrameConfig)config).AwayColor : fallen ? ((PartyFrameConfig)config).DeadColor : config.Back));
         var usual = trial == Trial.None;
         if (!gone && usual) PlateFill(config.Texture, min, low, life, unit.Color, (min, max));
         if (!gone && usual) life = DrawHeals(Shared, unit, min, low, life, max);
@@ -1196,7 +1196,7 @@ public sealed partial class Overlay
         {
             manaSize = new Vector2(MathF.Round(config.ManaWidth * scale), MathF.Max(2, MathF.Round(config.ManaHeight * scale)));
             manaAt = new Vector2(min.X + Snap((size.X - manaSize.X) / 2 + config.ManaX * scale), max.Y + Snap(config.ManaY * scale));
-            Looks.Fill(draw, manaAt, manaAt + manaSize, manaAt, manaAt + manaSize, ImGui.GetColorU32(config.Back));
+            Looks.Ground(draw, manaAt, manaAt + manaSize, ImGui.GetColorU32(config.Back));
             PlateFill(config.Texture, manaAt, manaAt + manaSize, magic, config.ManaColor);
             if (unit.Far && config.RangeDark > 0) Looks.Fill(draw, manaAt, manaAt + manaSize, manaAt, manaAt + manaSize, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
             FrameEdge(config.ManaBorder, manaAt, manaAt + manaSize, config.ManaBorderWidth * scale, config.ManaBorderColor);
@@ -1408,7 +1408,7 @@ public sealed partial class Overlay
         }
 
         var to = from + size;
-        Looks.Fill(draw, from, to, from, to, ImGui.GetColorU32(config.Back));
+        Looks.Ground(draw, from, to, ImGui.GetColorU32(config.Back));
         PlateFill(config.Texture, from, to, Math.Clamp(cast.Now / cast.Total, 0, 1), cast.Interruptible ? config.InterruptColor : config.CastColor);
         FrameEdge(config.Border, from, to, config.BorderWidth * scale, config.BorderColor);
         CastTexts(source, config.CastTag ?? "[sort]", config.CastTimeTag ?? "[temps]", from, size, pad, 1, config.ShowCastName ? config.Cast : null, config.CastNameAlign, config.ShowCastTime ? config.CastTime : null, config.CastTimeAlign);

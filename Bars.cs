@@ -728,7 +728,8 @@ public sealed class BarsOverlay
                 {
                     var texture = Plugin.Textures.GetFromGameIcon(new GameIconLookup(iconId)).GetWrapOrEmpty();
                     var (low, high) = texture.Height > texture.Width * 1.1f ? Ui.Cut(texture) : (new Vector2(0.04f), new Vector2(0.96f));
-                    Looks.Fill(draw, origin, origin + new Vector2(height), origin, origin + size, ImGui.GetColorU32(Vector4.One), texture.Handle, low, high);
+                    if (Looks.Painting) draw.AddImage(texture.Handle, origin, origin + new Vector2(height), low, high);
+                    else Looks.Fill(draw, origin, origin + new Vector2(height), origin, origin + size, ImGui.GetColorU32(Vector4.One), texture.Handle, low, high);
                 }
                 else
                 {
@@ -792,12 +793,16 @@ public sealed class BarsOverlay
                 if (!bar.SegmentMerged)
                     for (var i = 0; i < count; i++)
                         Around(new Vector2(Start(i), left.Y), new Vector2(Start(i) + MathF.Max(1, Start(i + 1) - gap - Start(i)), end.Y), PartOf(i) >= 0.999f);
+                // En peinture, l'encre de toutes les cases d'abord : elle déborde, et couvrirait la couleur de la voisine.
+                if (Looks.Painting && bar.SegmentMerged) Looks.Ground(draw, box.Min, box.Max, empty);
+                else if (Looks.Painting)
+                    for (var i = 0; i < count; i++) Looks.Ground(draw, new Vector2(Start(i), left.Y), new Vector2(Start(i) + MathF.Max(1, Start(i + 1) - gap - Start(i)), end.Y), empty);
                 for (var i = 0; i < count; i++)
                 {
                     var x = Start(i);
                     var cell = MathF.Max(1, Start(i + 1) - gap - x);
                     if (!bar.SegmentMerged) box = (new Vector2(x, left.Y), new Vector2(x + cell, end.Y));
-                    Solid(new Vector2(x, left.Y), new Vector2(x + cell, end.Y), empty);
+                    if (!Looks.Painting) Solid(new Vector2(x, left.Y), new Vector2(x + cell, end.Y), empty);
                     var part = PartOf(i);
                     if (part > 0)
                     {
@@ -836,7 +841,12 @@ public sealed class BarsOverlay
             }
             else
             {
-                Solid(left, end, ImGui.GetColorU32(backColor));
+                if (Looks.Painting)
+                {
+                    box = (left, end);
+                    Looks.Ground(draw, left, end, ImGui.GetColorU32(backColor));
+                }
+                else Solid(left, end, ImGui.GetColorU32(backColor));
                 if (fraction > 0)
                 {
                     // Avec les traits : les parts entières restent pleines, la part en cours est plus transparente.
@@ -1061,6 +1071,19 @@ public sealed class BarsOverlay
     {
         if (width <= 0) return;
         Vector4 At(float x) => BlendAt(colors, (x - start) / width);
+
+        if (Looks.Painting)
+        {
+            // Un seul coup de pinceau, puis chaque sommet prend la couleur de sa place.
+            var first = draw.VtxBuffer.Size;
+            Looks.Fill(draw, min, max, box.Min, box.Max, uint.MaxValue);
+            unsafe
+            {
+                for (var i = first; i < draw.VtxBuffer.Size; i++) draw.VtxBuffer.Data[i].Col = ImGui.GetColorU32(At(draw.VtxBuffer.Data[i].Pos.X));
+            }
+
+            return;
+        }
 
         if (texture != null || Looks.Frames > 0)
         {

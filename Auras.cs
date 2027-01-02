@@ -459,7 +459,8 @@ public sealed partial class Overlay
         var icon = new Vector2(size.Y);
         var write = AuraPicture(aura, at, icon);
         var from = at with { X = at.X + icon.X };
-        Looks.Fill(ImGui.GetWindowDrawList(), from, at + size, at, at + size, ImGui.GetColorU32(c.BackColor));
+        if (Looks.Painting) Looks.Ground(ImGui.GetWindowDrawList(), at, at + size, ImGui.GetColorU32(c.BackColor));
+        else Looks.Fill(ImGui.GetWindowDrawList(), from, at + size, at, at + size, ImGui.GetColorU32(c.BackColor));
         PlateFill(c.Texture, from, at + size, aura.Left > 0 && aura.Total > 0 ? Math.Clamp(aura.Left / aura.Total, 0, 1) : 1, aura.Color, (at, at + size));
         FrameEdge(c.Border, at, at + size, c.BorderWidth * scale, c.EdgeColor);
         var (pad, box) = (6 * scale, new Vector2(size.X - icon.X, size.Y));

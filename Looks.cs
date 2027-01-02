@@ -24,8 +24,9 @@ internal static class Looks
     public static readonly string[] Estates = { "Ornée", "Filet" };
     public static readonly string[] Weaves = { "Celle du thème", "Lisse, lumineuse" };
     // « Belle Époque » : quatre contours de barres en plus, à la suite de tout le reste.
-    public static readonly string[] Lines = { "Encre aux deux bouts", "Coup de pinceau derrière", "Filet et losanges", "Trait fin" };
-    public const int Ends = 27, Stroke = 28, Jewels = 29, Fine = 30;
+    public static readonly string[] Lines = { "Encre aux deux bouts", "Coup de pinceau derrière", "Filet et losanges", "Trait fin", "Peinture discrète", "Peinture et filet doré", "Peinture sauvage", "Aquarelle sur encre", "Aplat net sur encre", "Papier déchiré" };
+    public const int Ends = 27, Stroke = 28, Jewels = 29, Fine = 30, Paint = 31, Gilded = 32, LastLine = 36;
+    private static readonly string[] Paints = { "doux", "brosse", "sauvage", "aqua", "aplat", "papier" };
     private const int Estate = 13, LastEdge = 26, Woven = 14, LastCloth = 20;
     private static Realm Home(int style) => Realm.All[(style - Estate) / 2];
     private const int Bolts = 9, Porthole = 10, Cogs = 11, Hide = 12, Glass = 10, Cloud = 13;
@@ -38,7 +39,7 @@ internal static class Looks
     private static Vector4 accent = Vector4.One, second = Vector4.One;
 
     public static void Take((int Icons, int Frames, int Texture, int Text, int Jobs, Vector4 Accent, Vector4 Second) told) =>
-        (Icons, Frames, Texture, Text, accent, second) = (Math.Clamp(told.Icons, 0, LastEdge), Math.Clamp(told.Frames, 0, Fine), Math.Clamp(told.Texture, 0, LastCloth), Math.Clamp(told.Text, 0, 6), told.Accent, told.Second);
+        (Icons, Frames, Texture, Text, accent, second) = (Math.Clamp(told.Icons, 0, LastEdge), Math.Clamp(told.Frames, 0, LastLine), Math.Clamp(told.Texture, 0, LastCloth), Math.Clamp(told.Text, 0, 6), told.Accent, told.Second);
 
     // Sans le thème, le temps d'un module qui garde son allure : « using var plain = Looks.Aside(); ».
     public static IDisposable Aside()
@@ -103,9 +104,85 @@ internal static class Looks
     public static void Fill(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector2 boxMin, Vector2 boxMax, uint color, ImTextureID texture, Vector2 from, Vector2 to) => Piece(draw, min, max, boxMin, boxMax, color, texture, from, to, Frames, false);
     public static void Icon(ImDrawListPtr draw, ImTextureID texture, Vector2 min, Vector2 max, Vector2 from, Vector2 to, uint color, int? style = null) => Piece(draw, min, max, min, max, color, texture, from, to, style ?? Icons, true);
 
+    // --- Peinture : un coup de pinceau de couleur sur un coup de pinceau d'encre, à la place du fond et du cadre.
+    public static bool Painting => Frames >= Paint;
+
+    // Le fond d'une barre ou d'un cadre. En peinture, l'encre : elle déborde de la boîte. Un fond rendu invisible le reste.
+    public static void Ground(ImDrawListPtr draw, Vector2 min, Vector2 max, uint color, int? style = null)
+    {
+        var look = style ?? Frames;
+        if (look < Paint) { Piece(draw, min, max, min, max, color, null, default, default, look, false); return; }
+        if (color >> 24 == 0 || max.X <= min.X || max.Y <= min.Y) return;
+        var tall = max.Y - min.Y > (max.X - min.X) * 1.3f;
+        var high = tall ? max.X - min.X : max.Y - min.Y;
+        var (side, along) = (MathF.Min(high * 0.22f, 9 * ImGuiHelpers.GlobalScale), MathF.Min(Reach(min, max) * 0.3f, 12 * ImGuiHelpers.GlobalScale));
+        var more = tall ? new Vector2(side, along) : new Vector2(along, side);
+        Widen(draw, min, max, MathF.Max(side, along * 4));
+        Brush(draw, min - more, max + more, min - more, max + more, Soot(1), look, "i");
+        draw.PopClipRect();
+    }
+
+    // L'unité de longueur des bouts : la hauteur de la barre, moins si elle est grande ou courte.
+    private static float Reach(Vector2 min, Vector2 max)
+    {
+        var size = max - min;
+        return MathF.Max(1, MathF.Min(MathF.Min(MathF.Min(size.X, size.Y), 46 * ImGuiHelpers.GlobalScale), MathF.Max(size.X, size.Y) * 0.35f));
+    }
+
+    // Un morceau de coup de pinceau : l'attaque au début de la boîte, le corps qui se répète sans s'étirer, et le bout irrégulier centré sur la fin du morceau.
+    // L'image compte onze parts : une d'attaque, huit de corps, deux de bout.
+    private static void Brush(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector2 boxMin, Vector2 boxMax, uint color, int style, string layer)
+    {
+        const float parts = 11, half = 0.5f / 352;
+        var tall = boxMax.Y - boxMin.Y > (boxMax.X - boxMin.X) * 1.3f; // debout : du bas vers le haut
+        var name = $"peint-{Paints[Math.Clamp(style - Paint, 0, Paints.Length - 1)]}-{layer}";
+        if (Picture((tall ? max.X - min.X : max.Y - min.Y) < 36 ? name + "-petit" : name)?.Handle is not { } image) return;
+        var (from, to, first, last) = tall ? (-max.Y, -min.Y, -boxMax.Y, -boxMin.Y) : (min.X, max.X, boxMin.X, boxMax.X);
+        // Une barre qui se remplit par la fin : tout est retourné.
+        var back = to > last - 1 && from > first + 1;
+        if (back) (from, to, first, last) = (-to, -from, -last, -first);
+        var (near, far) = tall ? ((min.X - boxMin.X) / (boxMax.X - boxMin.X), (max.X - boxMin.X) / (boxMax.X - boxMin.X)) : ((min.Y - boxMin.Y) / (boxMax.Y - boxMin.Y), (max.Y - boxMin.Y) / (boxMax.Y - boxMin.Y));
+        var (length, reach) = (to - from, Reach(boxMin, boxMax));
+        var starts = from <= first + 1;
+        var thin = length < 3; // une tranche d'un dégradé : le corps seul
+        var fit = MathF.Min(1, length / (reach * 2));
+        var (head, tip) = (starts && !thin ? reach * fit : 0, thin ? 0 : reach * 2 * fit);
+        if (head > 0) Quad(from, from + head, 0, 1);
+        // Le corps, à l'aller puis au retour : son dessin est attaché à la boîte, il ne glisse pas quand la barre change.
+        var stop = to - tip * 0.3f; // le bout apparaît en fondu par-dessus
+        for (var at = from + head; at < stop - 0.01f;)
+        {
+            var place = MathF.Max(0, (at - first) / reach - 1);
+            var turn = MathF.Floor(place / 8 + 0.0001f);
+            var end = MathF.Min(stop, MathF.Min(at + reach * 2, first + reach * (1 + (turn + 1) * 8)));
+            if (end <= at + 0.01f) break;
+            float Fold(float x) => Math.Clamp(((x - first) / reach - 1) - turn * 8, 0, 7.95f) is var u && (int)turn % 2 == 0 ? 1 + u : 9 - u;
+            Quad(at, end, Fold(at), Fold(end));
+            at = end;
+        }
+
+        if (tip > 0) Quad(to - tip / 2, to + tip / 2, 9, 11);
+
+        void Quad(float a, float b, float u, float v)
+        {
+            var (ua, ub) = (Math.Clamp(u / parts, half, 1 - half), Math.Clamp(v / parts, half, 1 - half));
+            if (back) (a, b) = (-a, -b);
+            if (tall) draw.AddImageQuad(image, new(min.X, -a), new(min.X, -b), new(max.X, -b), new(max.X, -a), new(ua, near), new(ub, near), new(ub, far), new(ua, far), color);
+            else draw.AddImageQuad(image, new(a, min.Y), new(b, min.Y), new(b, max.Y), new(a, max.Y), new(ua, near), new(ub, near), new(ub, far), new(ua, far), color);
+        }
+    }
+
     public static void Piece(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector2 boxMin, Vector2 boxMax, uint color, ImTextureID? texture, Vector2 from, Vector2 to, int style, bool icon)
     {
         if (max.X <= min.X || max.Y <= min.Y) return;
+        if (!icon && style >= Paint)
+        {
+            Widen(draw, boxMin, boxMax, Reach(boxMin, boxMax));
+            Brush(draw, min, max, boxMin, boxMax, color, style, "c");
+            draw.PopClipRect();
+            return;
+        }
+
         if (!icon && texture is { } drawn && from.X == 0 && max.X - min.X > (max.Y - min.Y) * 0.4f && Array.IndexOf(signals, drawn, Striped) is var signal and > 0) { Signal(draw, min, max, boxMin, boxMax, color, signal, style); return; }
         var cuts = Slices(style, boxMax - boxMin, icon);
         var (left, right) = (MathF.Max(cuts.A.X, cuts.C.X), MathF.Max(cuts.B.X, cuts.D.X));
@@ -451,7 +528,7 @@ internal static class Looks
         var tint = mark ?? accent;
         uint Gold(float strength) => ImGui.GetColorU32(tint with { W = tint.W * alpha * (mark != null ? 1 : strength) });
 
-        Widen(draw, min, max, (style >= Estate ? 17 : style == Cogs ? 13 : style == Chip ? 7 : 4) * unit);
+        Widen(draw, min, max, (style >= Paint ? 46 : style >= Estate ? 17 : style == Cogs ? 13 : style == Chip ? 7 : 4) * unit);
         switch (style)
         {
             case Cut:
@@ -508,6 +585,10 @@ internal static class Looks
                 if (mark != null) Square(fine, line, Gold(1));
                 break;
 
+            case >= Paint:
+                Painted();
+                break;
+
             case >= Ends:
                 Inked();
                 break;
@@ -531,6 +612,32 @@ internal static class Looks
         }
 
         draw.PopClipRect();
+
+        // La peinture a déjà son fond : rien qu'un filet doré dessous, s'il est choisi, ou un trait de la couleur qui veut dire quelque chose.
+        void Painted()
+        {
+            var flat = size.X >= size.Y * 1.5f;
+            if (mark != null)
+            {
+                if (flat)
+                {
+                    var high = MathF.Max(3, Whole(MathF.Min(least * 0.2f, 6 * scale)));
+                    Vector2 low = new(min.X, max.Y - high * 0.35f), end = new(max.X, max.Y + high * 0.65f);
+                    Brush(draw, low, end, low, end, Gold(1), style, "c");
+                }
+                else Square(0, line, Gold(1));
+                return;
+            }
+
+            if (style != Gilded || !flat) return;
+            var (fine, gem) = (MathF.Max(1, Whole(scale)), Math.Clamp(least * 0.16f, 2.5f * scale, 5 * scale));
+            var y = max.Y + MathF.Max(1, Whole(MathF.Min(least * 0.1f, 4 * scale)));
+            var left = min.X - gem;
+            draw.AddRectFilled(new(left, y), new(max.X, y + fine), Gold(0.85f));
+            var at = new Vector2(left, y + fine / 2);
+            draw.AddQuadFilled(at - new Vector2(0, gem + 1), at + new Vector2(gem + 1, 0), at + new Vector2(0, gem + 1), at - new Vector2(gem + 1, 0), Soot(alpha));
+            draw.AddQuadFilled(at - new Vector2(0, gem), at + new Vector2(gem, 0), at + new Vector2(0, gem), at - new Vector2(gem, 0), Gold(1));
+        }
 
         // Un trait noir net, et de l'encre seulement autour de la barre : rien ne mord dessus.
         void Inked()

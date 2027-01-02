@@ -109,7 +109,7 @@ public sealed partial class Overlay
             ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(c.Alpha, 10, 100) / 100f);
             var max = at + size;
             var part = Math.Clamp(exp.Now / MathF.Max(1, exp.Most), 0, 1);
-            Looks.Fill(ImGui.GetWindowDrawList(), at, max, at, max, ImGui.GetColorU32(c.BackColor));
+            Looks.Ground(ImGui.GetWindowDrawList(), at, max, ImGui.GetColorU32(c.BackColor));
             // Le repos se voit à la suite : l'expérience passe par-dessus.
             var rest = Math.Clamp(exp.Rest / MathF.Max(1, exp.Most), 0, 1 - part);
             if (c.ShowRest && rest > 0) PlateFill(c.Texture, at with { X = at.X + size.X * part }, max with { X = at.X + size.X * (part + rest) }, 1, c.RestColor, (at, max));

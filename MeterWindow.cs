@@ -504,7 +504,7 @@ public sealed partial class MeterWindow : IDisposable
             var color = JobTints.Of(c.Job) ?? new Vector4(0.6f, 0.6f, 0.6f, 1);
             var value = Value(c);
             var alpha = Math.Clamp(Config.MeterBarOpacity, 10, 100) / 100f;
-            Looks.Fill(draw, at, at + new Vector2(width, height), at, at + new Vector2(width, height), ImGui.GetColorU32(Config.MeterRowBg));
+            Looks.Ground(draw, at, at + new Vector2(width, height), ImGui.GetColorU32(Config.MeterRowBg));
             var fillEnd = at + new Vector2(MathF.Round(width * (top > 0 ? value / top : 0)), height);
             // Ton personnage un peu plus vif que les autres.
             var fill = ImGui.GetColorU32(color with { W = c.Name == me ? MathF.Min(1, alpha + 0.25f) : alpha });
@@ -596,7 +596,7 @@ public sealed partial class MeterWindow : IDisposable
     {
         share = Math.Clamp(share, 0, 1);
         alpha = Math.Clamp(alpha, 0.1f, 1);
-        Looks.Fill(draw, at, at + new Vector2(width, height), at, at + new Vector2(width, height), ImGui.GetColorU32(Config.MeterRowBg));
+        Looks.Ground(draw, at, at + new Vector2(width, height), ImGui.GetColorU32(Config.MeterRowBg));
         var fillEnd = at + new Vector2(MathF.Round(width * share), height);
         var fill = ImGui.GetColorU32(color with { W = alpha });
         var texture = BarsOverlay.BarTexture(Config.MeterTexture);

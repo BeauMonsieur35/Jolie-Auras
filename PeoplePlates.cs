@@ -306,7 +306,7 @@ public sealed partial class Overlay
         {
             var life = Math.Clamp(person.Hp / person.MaxHp, 0, 1);
             if (Shared.Smooth) life = Glide(config, person.Id, 0, life);
-            Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(config.BackColor));
+            Looks.Ground(draw, min, max, ImGui.GetColorU32(config.BackColor));
             PlateFill(config.Texture, min, max, life, person.Color);
             DrawShield(Shared.Shield, Shared.ShieldColor, person.Shield, life, min, max, scale);
             var marked = person.IsTarget && config.TargetBorder;

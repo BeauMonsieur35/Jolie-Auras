@@ -851,7 +851,7 @@ public sealed partial class Overlay
         // Vie, puis bouclier par-dessus.
         var life = Math.Clamp(plate.Hp / plate.MaxHp, 0, 1);
         if (config.Smooth) life = Glide(config, plate.Id, 0, life);
-        Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(config.BackColor));
+        Looks.Ground(draw, min, max, ImGui.GetColorU32(config.BackColor));
         PlateFill(config.Texture, min, max, life, plate.Color);
         DrawShield(config.Shield, config.ShieldColor, plate.Shield, life, min, max, global);
 
@@ -908,7 +908,7 @@ public sealed partial class Overlay
         var castMin = new Vector2(min.X, max.Y + MathF.Round(config.CastGap * scale));
         var castSize = new Vector2(size.X, MathF.Max(2, MathF.Round(config.CastHeight * scale)));
         var castMax = castMin + castSize;
-        Looks.Fill(draw, castMin, castMax, castMin, castMax, ImGui.GetColorU32(config.CastBack ?? config.BackColor));
+        Looks.Ground(draw, castMin, castMax, ImGui.GetColorU32(config.CastBack ?? config.BackColor));
         PlateFill(config.CastTexture ?? config.Texture, castMin, castMax, Math.Clamp(cast.Now / cast.Total, 0, 1), cast.Interruptible ? config.InterruptColor : config.CastColor);
         FrameEdge(config.Border, castMin, castMax, config.BorderWidth * global, config.BorderColor);
         if (config.ShowCastIcon && cast.Icon != 0)
@@ -989,6 +989,8 @@ public sealed partial class Overlay
         if (part <= 0) return;
         var end = new Vector2(min.X + (max.X - min.X) * part, max.Y);
         var whole = box ?? (min, max);
+        // Une barre sans texture n'est qu'un fond.
+        if (!textured && Looks.Painting) { Looks.Ground(ImGui.GetWindowDrawList(), min, end, ImGui.GetColorU32(color)); return; }
         if (BarsOverlay.BarTexture(name, !textured) is { } texture) Looks.Fill(ImGui.GetWindowDrawList(), min, end, whole.Min, whole.Max, ImGui.GetColorU32(color), texture.Handle, Vector2.Zero, new Vector2(part, 1));
         else Looks.Fill(ImGui.GetWindowDrawList(), min, end, whole.Min, whole.Max, ImGui.GetColorU32(color));
     }

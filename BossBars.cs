@@ -267,7 +267,7 @@ public sealed partial class Overlay
                 }
 
                 var box = max - min;
-                Looks.Fill(ImGui.GetWindowDrawList(), min, max, min, max, ImGui.GetColorU32(c.BackColor));
+                Looks.Ground(ImGui.GetWindowDrawList(), min, max, ImGui.GetColorU32(c.BackColor));
                 PlateFill(c.Texture, min, max, c.Drain ? part : 1 - part, left <= c.Soon ? c.SoonColor : c.Color);
                 FrameEdge(c.Border, min, max, c.BorderWidth * scale, c.BorderColor);
                 var pad = 6 * scale;
