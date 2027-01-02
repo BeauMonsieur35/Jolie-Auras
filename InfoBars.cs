@@ -279,7 +279,7 @@ public sealed partial class Overlay
                 else if (pills)
                 {
                     PlateFill(c.Texture, from, from + box, 1, c.BackColor, textured: false);
-                    FrameEdge(c.Border, from, from + box, c.BorderWidth * scale, c.BorderColor);
+                    if (c.Border) FrameEdge(true, from, from + box, c.BorderWidth * scale, c.BorderColor);
                     if (c.Line) draw.AddRectFilled(from, from + new Vector2(box.X, MathF.Max(1, MathF.Round(2 * scale))), ImGui.GetColorU32(c.LineColor ?? Ui.Gold));
                 }
                 else if (c.Style == InfoStyle.Cells && i > 0 && c.Column)
@@ -301,7 +301,7 @@ public sealed partial class Overlay
             }
 
             if (rim > 0) PlateBorder(at, at + size, rim, frost!.WindowEdge);
-            else if (!pills) FrameEdge(c.Border, at, at + size, c.BorderWidth * scale, c.BorderColor);
+            else if (!pills && c.Border) FrameEdge(true, at, at + size, c.BorderWidth * scale, c.BorderColor);
             ImGui.PopStyleVar();
         }
 

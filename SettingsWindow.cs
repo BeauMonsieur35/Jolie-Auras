@@ -175,7 +175,7 @@ public sealed partial class SettingsWindow
             var file = title ? "Urbanist-ExtraBold.ttf" : "Barlow-Medium.ttf";
             var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("JolieAuras.Polices." + file)!;
             var font = Theme.Face > 0 ? Faces.Make(tk, Theme.Face, title, pixels, Letters) : Theme.Font(title) is { } other
-                ? tk.AddFontFromFile(other, new SafeFontConfig { SizePx = pixels, GlyphRanges = Letters })
+                ? Faces.FromFile(tk, other, title, pixels, Letters)
                 : tk.AddFontFromStream(stream, new SafeFontConfig { SizePx = pixels, GlyphRanges = Letters }, false, file);
             tk.AddDalamudAssetFont(Dalamud.DalamudAsset.NotoSansCjkMedium, new SafeFontConfig { SizePx = pixels, MergeFont = font, GlyphRanges = Others });
             tk.Font = font;

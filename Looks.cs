@@ -317,34 +317,33 @@ internal static class Looks
         Around(draw, min, max, look, true, 0.8f + 0.2f * wave, tint, true);
     }
 
-    // « Encre » : le bord noir mange la lueur, et le trait de pinceau seul est trop mince. Halo franc autour de l'encre, trait fin
-    // à l'intérieur, et une lumière qui entre dans l'icône. Le noir reste entre les deux : c'est lui qui fait ressortir la lumière.
+    // « Encre » : un halo étroit qui bat nettement derrière l'encre, et un trait de lumière qui en fait le tour. L'icône garde ses couleurs.
     private static void Blaze(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector4 tint, float wave, float unit)
     {
         // L'or du thème est mat : plus vif quand il faut agir.
         if (tint == accent) tint = Vector4.Lerp(tint, new Vector4(1, 0.8f, 0.3f, 1), 0.7f);
         uint Shade(float strong) => ImGui.GetColorU32(tint with { W = tint.W * strong });
-        Widen(draw, min, max, 14 * unit);
-        for (var i = 0; i < 9; i++)
+        Widen(draw, min, max, 10 * unit);
+        for (var i = 0; i < 6; i++)
         {
-            var out_ = new Vector2((2 + i * 1.4f) * unit);
-            draw.AddRect(min - out_, max + out_, Shade((0.6f + 0.3f * wave) * MathF.Pow(1 - i / 9f, 1.3f)), 2 * unit + out_.X, ImDrawFlags.RoundCornersAll, 2 * unit);
+            var out_ = new Vector2((1.5f + i * 1.3f) * unit);
+            draw.AddRect(min - out_, max + out_, Shade((0.05f + 0.4f * wave) * MathF.Pow(1 - i / 6f, 1.5f)), 2 * unit + out_.X, ImDrawFlags.RoundCornersAll, 2 * unit);
         }
 
         draw.PopClipRect();
         Around(draw, min, max, Torn, true, 1, null, false);
 
-        // La lumière entre par les quatre côtés.
+        // À peine de lumière sur les bords de l'icône.
         var into = new Vector2(Whole(4 * unit));
         var (a, b) = (min + into, max - into);
-        var (deep, lit, none) = (13 * unit, Shade(0.3f + 0.2f * wave), Shade(0));
+        var (deep, lit, none) = (8 * unit, Shade(0.12f * wave), Shade(0));
         draw.AddRectFilledMultiColor(a, new(b.X, a.Y + deep), lit, lit, none, none);
         draw.AddRectFilledMultiColor(new(a.X, b.Y - deep), b, none, none, lit, lit);
         draw.AddRectFilledMultiColor(a, new(a.X + deep, b.Y), lit, none, none, lit);
         draw.AddRectFilledMultiColor(new(b.X - deep, a.Y), b, none, lit, lit, none);
 
-        // Le trait, fin : c'est le halo qui appelle l'œil.
-        draw.AddRect(a, b, Shade(0.75f), 0, ImDrawFlags.None, MathF.Max(1, Whole(1.3f * unit)));
+        // Un filet discret : c'est le trait qui tourne qui appelle l'œil.
+        draw.AddRect(a, b, Shade(0.22f), 0, ImDrawFlags.None, MathF.Max(1, Whole(1.3f * unit)));
         Chase(draw, min + new Vector2(1.2f * unit), max - new Vector2(1.2f * unit), tint, MathF.Max(1, 1.3f * unit), unit);
     }
 
@@ -363,7 +362,7 @@ internal static class Looks
             var near = 1 - (i + 0.5f) / steps; // 1 à la tête
             var to = (start - i * piece + 2 * around) % around;
             var from = to - piece;
-            var color = Vector4.Lerp(tint, Vector4.One, 0.5f * near * near) with { W = tint.W * 0.7f * near };
+            var color = Vector4.Lerp(tint, Vector4.One, 0.5f * near * near) with { W = tint.W * 0.95f * near };
             // À cheval sur un angle : en deux morceaux.
             if (from < 0) { Part(from + around, around); from = 0; }
             for (var k = 1; k < 4; k++) if (from < bends[k] && to > bends[k]) { Part(from, bends[k]); from = bends[k]; }
@@ -376,6 +375,29 @@ internal static class Looks
 
         Vector2 At(float way) => way < size.X ? new(min.X + way, min.Y) : way < size.X + size.Y ? new(max.X, min.Y + way - size.X)
             : way < 2 * size.X + size.Y ? new(max.X - (way - size.X - size.Y), max.Y) : new(min.X, max.Y - (way - 2 * size.X - size.Y));
+    }
+
+    // Les segments d'une même jauge, pendant qu'on les dessine.
+    private static IReadOnlyList<(Vector2 Min, Vector2 Max)> row = Array.Empty<(Vector2, Vector2)>();
+
+    // Les contours d'une jauge en segments : les losanges trop proches n'en font qu'un.
+    public static void Row(ImDrawListPtr draw, IReadOnlyList<(Vector2 Min, Vector2 Max)> all)
+    {
+        row = all;
+        foreach (var (min, max) in all) Frame(draw, min, max);
+        row = Array.Empty<(Vector2, Vector2)>();
+    }
+
+    // Le losange du segment voisin est tout près, sur la même ligne : les deux se dessinent au milieu. right : le bord droit, face au bord gauche du suivant.
+    private static Vector2 Joined(Vector2 at, bool right, float thin, float near)
+    {
+        foreach (var (min, max) in row)
+        {
+            var next = right ? Whole(min).X - thin : Whole(max).X + thin;
+            if (MathF.Abs((Whole(min).Y + Whole(max).Y) / 2 - at.Y) < 1.5f && MathF.Abs(next - at.X) <= near) return at with { X = (next + at.X) / 2 };
+        }
+
+        return at;
     }
 
     // Le contour déborde un peu de l'élément, donc de sa fenêtre ; dans une liste qui défile, de quelques points seulement.
@@ -536,7 +558,7 @@ internal static class Looks
             var gem = Math.Clamp(least * 0.2f, 2.5f * scale, 5 * scale);
             foreach (var x in new[] { min.X - thin, max.X + thin })
             {
-                var at = new Vector2(x, (min.Y + max.Y) / 2);
+                var at = Joined(new Vector2(x, (min.Y + max.Y) / 2), x > min.X, thin, gem * 3);
                 draw.AddQuadFilled(at - new Vector2(0, gem + thin), at + new Vector2(gem + thin, 0), at + new Vector2(0, gem + thin), at - new Vector2(gem + thin, 0), Soot(alpha));
                 draw.AddQuadFilled(at - new Vector2(0, gem), at + new Vector2(gem, 0), at + new Vector2(0, gem), at - new Vector2(gem, 0), Gold(1));
             }

@@ -912,7 +912,7 @@ public sealed class BarsOverlay
                 Solid(new Vector2(markX - markWidth / 2, top), new Vector2(markX - markWidth / 2 + markWidth, top + markHeight), ImGui.GetColorU32(bar.ManaMarkColor));
             }
 
-            foreach (var (min, max) in rims) Looks.Frame(draw, min, max);
+            Looks.Row(draw, rims);
 
             // Une forme par part : elle se remplit de bas en haut, avec les mêmes couleurs que les cases.
             void DrawShapes()

@@ -17,7 +17,7 @@ public sealed class Fonts
     private static readonly Dictionary<string, (string File, float Drop)> Bundled = new()
     {
         [Spare] = ("Overpass-Bold.ttf", 0.11f), ["Barlow"] = ("Barlow-Medium.ttf", -0.01f), ["Urbanist"] = ("Urbanist-ExtraBold.ttf", 0.03f),
-        [Carved] = ("Cinzel-Medium.ttf", 0), [Narrow] = ("BebasNeue-Regular.ttf", 0),
+        [Carved] = ("Cinzel-Medium.ttf", 0.067f), [Narrow] = ("BebasNeue-Regular.ttf", 0.073f),
     };
 
     // Choix proposés dans les réglages (nom enregistré, nom affiché).
@@ -337,8 +337,9 @@ public sealed class Fonts
         var size = font == Default ? pixels * ImGuiHelpers.GlobalScale : pixels;
         // Le premier dessin d'un signe l'emporte ; la ligne d'écriture est celle de la première police.
         var made = keepDigits ? Own(default, Digits) : default;
-        if (face > 0) made = Faces.Make(tk, face, false, size, SettingsWindow.Latin, made);
-        else if (Theme.Find(false, family) is { } letters) made = tk.AddFontFromFile(letters, new SafeFontConfig { SizePx = size, GlyphRanges = SettingsWindow.Latin, MergeFont = made });
+        var line = Faces.Measure(file ?? (Bundled.TryGetValue(font, out var known) ? known.File : "Barlow-Medium.ttf")).Line;
+        if (face > 0) made = Faces.Make(tk, face, false, size, SettingsWindow.Latin, made, line);
+        else if (Theme.Find(false, family) is { } letters) made = Faces.FromFile(tk, letters, false, size, SettingsWindow.Latin, made, line);
         return Own(made, null);
 
         ImFontPtr Own(ImFontPtr into, ushort[]? signs)

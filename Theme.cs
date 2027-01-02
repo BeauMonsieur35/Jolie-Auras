@@ -436,7 +436,7 @@ internal static partial class Theme
             return;
         }
 
-        Motif(draw, min, max, scale, 0.34f * alpha, !logo);
+        Motif(draw, min, max, scale, 0.34f * alpha, !logo, key: logo || grand ? 0 : ImGui.GetID("motif"));
         draw.PushClipRectFullScreen();
         Edges(draw, min, max, scale, Ui.BackColor with { W = Ui.BackColor.W * alpha });
         // Dans une petite fenêtre, le titre et la croix touchent le bord : coins plus petits.
@@ -444,20 +444,34 @@ internal static partial class Theme
         draw.PopClipRect();
     }
 
-    // « Belle Époque » : des losanges qui naissent dans l'angle du bas à droite et, plus petits, en haut à gauche, puis s'effacent.
+    // « Belle Époque » : un motif Art déco qui naît dans un ou deux angles, puis s'efface.
     // both : faux si quelque chose occupe déjà le haut. clear : faux là où il ne faut rien dessiner.
-    public static void Motif(ImDrawListPtr draw, Vector2 min, Vector2 max, float scale, float strong, bool both = true, Func<Vector2, bool>? clear = null)
+    // key : propre à chaque fenêtre, il choisit le dessin et ses angles ; 0 : les losanges, en bas à droite et en haut à gauche.
+    public static void Motif(ImDrawListPtr draw, Vector2 min, Vector2 max, float scale, float strong, bool both = true, Func<Vector2, bool>? clear = null, uint key = 0)
     {
+        key ^= key >> 15;
+        var (kind, place) = (key % 6, key / 6 % 4);
         var least = MathF.Min(max.X - min.X, max.Y - min.Y);
-        if (least < 110 * scale || Picture("motif") is not { } image) return;
+        if (least < 110 * scale || Picture(kind == 0 ? "motif" : "motif" + (kind + 1)) is not { } image) return;
         var color = ImGui.GetColorU32(Ui.Gold with { W = strong });
-        From(max, -1, MathF.Min(300 * scale, least * 0.9f));
-        if (both && least > 220 * scale) From(min, 1, MathF.Min(200 * scale, least * 0.5f));
-
-        // Seize carreaux, pour s'arrêter net sous une fenêtre posée par-dessus.
-        void From(Vector2 corner, int way, float side)
+        var (large, small) = (MathF.Min(300 * scale, least * 0.9f), least > 220 * scale ? MathF.Min(200 * scale, least * 0.5f) : 0);
+        var (low, left) = (new Vector2(min.X, max.Y), new Vector2(-1, 1));
+        switch (place)
         {
-            for (var i = 0; i < 16; i++)
+            case 0: From(max, -Vector2.One, large); if (both) From(min, Vector2.One, small); break;
+            case 1: From(low, -left, large); if (both) From(new(max.X, min.Y), left, small); break;
+            case 2: // les deux angles du bas, sans se toucher
+                var half = MathF.Min(large * 0.85f, (max.X - min.X) * 0.5f);
+                From(max, -Vector2.One, half);
+                From(low, -left, half);
+                break;
+            default: From(max, -Vector2.One, MathF.Min(380 * scale, least)); break; // un seul, plus grand
+        }
+
+        // Seize carreaux, pour s'arrêter net sous une fenêtre posée par-dessus. way : vers l'intérieur de la fenêtre.
+        void From(Vector2 corner, Vector2 way, float side)
+        {
+            for (var i = 0; i < 16 && side > 0; i++)
             {
                 var (u, v) = (new Vector2(i % 4, i / 4) / 4, new Vector2(i % 4 + 1, i / 4 + 1) / 4);
                 var (a, b) = (corner + u * side * way, corner + v * side * way);
@@ -467,12 +481,15 @@ internal static partial class Theme
         }
     }
 
+    // Un nombre propre à un nom, le même à chaque lancement.
+    public static uint Key(string name) => name.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u);
+
     // Le papier d'encre déchiré des info-bulles : de grands bords irréguliers, sans coin doré.
     public static void Scrap()
     {
         var (draw, min, scale) = (ImGui.GetWindowDrawList(), ImGui.GetWindowPos(), ImGuiHelpers.GlobalScale);
         var max = min + ImGui.GetWindowSize();
-        Motif(draw, min, max, scale, 0.22f);
+        Motif(draw, min, max, scale, 0.22f, key: 3);
         draw.PushClipRectFullScreen();
         Edges(draw, min, max, 2.3f * scale, Ui.BackColor, pace: 1.1f * scale);
         draw.PopClipRect();

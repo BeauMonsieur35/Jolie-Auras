@@ -1077,7 +1077,12 @@ public sealed partial class Overlay
         }
 
         // La croix rouge de portée est toujours au premier plan, par-dessus la surbrillance et les textes.
-        if (state.OutOfRange && !costShown) DrawPart(at, size, 1, 1);
+        if (state.OutOfRange && !costShown)
+        {
+            // L'image du jeu porte aussi un cadre en verre : seulement avec le cadre du jeu.
+            if (stylish || bordered || !Config.Mask) Cross(at, size, alpha);
+            else DrawPart(at, size, 1, 1);
+        }
     }
 
     // Tous les textes en une seule fenêtre créée après les groupes et les barres : ils passent devant les autres icônes et barres.
@@ -1667,6 +1672,19 @@ public sealed partial class Overlay
 
     // Un morceau de la texture de cadre du jeu, telle que les mods d'interface la remplacent.
     // Elle mesure 852 x 288, en cases de 96 px dont l'icône occupe les 80 px du centre.
+    // Hors de portée : une croix rouge en bas à gauche, à la place de celle du jeu.
+    private static void Cross(Vector2 at, Vector2 size, float alpha)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var side = MathF.Min(size.X, size.Y);
+        var (middle, arm) = (new Vector2(at.X + side * 0.13f, at.Y + size.Y - side * 0.11f), side * 0.105f);
+        var (one, two) = (new Vector2(arm), new Vector2(arm, -arm));
+        draw.PushClipRect(at - new Vector2(side * 0.2f), at + size + new Vector2(side * 0.2f), false);
+        foreach (var (color, more, thick) in new[] { (new Vector4(0, 0, 0, alpha), 1.25f, 0.13f), (new Vector4(0.86f, 0.2f, 0.18f, alpha), 1, 0.07f) })
+            foreach (var way in new[] { one, two }) draw.AddLine(middle - way * more, middle + way * more, ImGui.GetColorU32(color), side * thick);
+        draw.PopClipRect();
+    }
+
     private static void DrawPart(Vector2 at, Vector2 size, int column, int row, Vector4? tint = null, ImDrawListPtr? list = null, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? frame = null)
     {
         var draw = list ?? ImGui.GetWindowDrawList();
