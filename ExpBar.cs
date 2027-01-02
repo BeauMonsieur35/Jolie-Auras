@@ -98,6 +98,7 @@ public sealed partial class Overlay
 
     private void DrawExp(ExpBarConfig c, ExpState exp, Vector2 at, Vector2 size)
     {
+        using var own = Looks.Of("experience");
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
         ImGuiHelpers.ForceNextWindowMainViewport();

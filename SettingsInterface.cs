@@ -266,9 +266,12 @@ public sealed partial class SettingsWindow
         Tog("Cacher W, E et S", Config.HideMapLetters, v => Config.HideMapLetters = v, "Les lettres de l'ouest, de l'est et du sud.");
         Tog("Cacher N", Config.HideMapNorth, v => Config.HideMapNorth = v, "La lettre du nord.");
         Tog("Cacher les coordonnées", Config.HideMapSpot, v => Config.HideMapSpot = v, "X et Y, sous la carte. Elles existent aussi dans les barres d'infos.");
+        Seg("Météo", MapWeathers, Config.MapWeather, v => Config.MapWeather = v, "L'image du temps qu'il fait, au coin de la carte. Elle existe aussi dans les barres d'infos.");
         Ui.EndCard();
         Ui.Join();
     }
+
+    private static readonly string[] MapWeathers = { "Comme le jeu", "Petite", "Cachée" };
 
     private void DrawPlacing()
     {

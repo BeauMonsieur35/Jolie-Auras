@@ -299,6 +299,7 @@ public sealed class Config : IPluginConfiguration
     public bool HideMapLetters { get; set; } // ouest, sud, est
     public bool HideMapNorth { get; set; }
     public bool HideMapSpot { get; set; } // coordonnées
+    public int MapWeather { get; set; } = 1; // météo : 0 comme le jeu, 1 petite, 2 cachée
     // Bouton du panneau des jobs : même taille, accroché au bouton des réglages (0 gauche, 1 droite, 2 haut, 3 bas).
     public bool ShowJobButton { get; set; } = true;
     public int JobButtonSide { get; set; }
@@ -425,6 +426,14 @@ public sealed class Config : IPluginConfiguration
     public Vector4 FlyCritColor { get; set; } = new(1f, 0.78f, 0.25f, 1f);
     public Vector4 FlyDirectColor { get; set; } = new(0.55f, 0.85f, 1f, 1f);
     public Vector4 FlyCritDirectColor { get; set; } = new(1f, 0.45f, 0.25f, 1f);
+    // Peinture derrière les chiffres (voir Splash.Names), par type de coup.
+    public int FlySplash { get; set; } = 4;
+    public int FlySplashCrit { get; set; } = 2;
+    public int FlySplashHeal { get; set; } = 4;
+    public int FlySplashStrength { get; set; } = 90;
+    public Vector4 FlySplashColor { get; set; } = new(0.25f, 0.46f, 0.57f, 1f);
+    public Vector4 FlySplashCritColor { get; set; } = new(0.69f, 0.13f, 0.11f, 1f);
+    public Vector4 FlySplashHealColor { get; set; } = new(0.16f, 0.43f, 0.23f, 1f);
     public bool FlyOutline { get; set; } = true;
     public int FlyOutlineWidth { get; set; } = 2;
     public Vector4 FlyOutlineColor { get; set; } = new(0f, 0f, 0f, 1f);

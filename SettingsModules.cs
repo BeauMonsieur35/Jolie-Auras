@@ -661,6 +661,15 @@ public sealed partial class SettingsWindow
                 Num("Durée", Config.FlyDuration, 3, 40, v => Config.FlyDuration = v, "En dixièmes de seconde.");
                 Num("Montée", Config.FlyRise, 0, 200, v => Config.FlyRise = v);
                 Ui.EndCard();
+                Ui.Card("Peinture (expérimental)", "Une tache ou des gouttes de peinture giclent derrière le chiffre. Allume « Aperçu », dans la page des dégâts, pour comparer.");
+                Pick("Coups normaux", Splash.Names, Config.FlySplash, v => Config.FlySplash = v, "Aussi les coups directs.");
+                if (Config.FlySplash > 0) One("Couleur des normaux", Config.FlySplashColor, v => Config.FlySplashColor = v);
+                Pick("Coups critiques", Splash.Names, Config.FlySplashCrit, v => Config.FlySplashCrit = v, "Aussi les critiques directs.");
+                if (Config.FlySplashCrit > 0) One("Couleur des critiques", Config.FlySplashCritColor, v => Config.FlySplashCritColor = v);
+                Pick("Soins", Splash.Names, Config.FlySplashHeal, v => Config.FlySplashHeal = v);
+                if (Config.FlySplashHeal > 0) One("Couleur des soins", Config.FlySplashHealColor, v => Config.FlySplashHealColor = v);
+                Num("Intensité", Config.FlySplashStrength, 20, 100, v => Config.FlySplashStrength = v, format: "%d %%");
+                Ui.EndCard();
                 break;
             default:
                 Ui.Card("Dégâts et soins", "Textes du jeu à cacher.");

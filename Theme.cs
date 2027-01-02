@@ -16,6 +16,7 @@ internal static partial class Theme
     private static readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<(int Style, Vector4 Accent, Vector4 Back, Vector4 Second), object?> Changed = Plugin.PluginInterface.GetIpcSubscriber<(int Style, Vector4 Accent, Vector4 Back, Vector4 Second), object?>("JolieUI.Theme.Change");
     private static readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<(int Icons, int Frames, int Texture, int Text, int Jobs, Vector4 Accent, Vector4 Second), object?> Dressed = Plugin.PluginInterface.GetIpcSubscriber<(int Icons, int Frames, int Texture, int Text, int Jobs, Vector4 Accent, Vector4 Second), object?>("JolieUI.Looks.Change");
     private static readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<(int Font, int Pick, int Tips, int Boss, int Me, int Team, int Mono), object?> Lettered = Plugin.PluginInterface.GetIpcSubscriber<(int Font, int Pick, int Tips, int Boss, int Me, int Team, int Mono), object?>("JolieUI.Extras.Change");
+    private static readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<string, object?> Divided = Plugin.PluginInterface.GetIpcSubscriber<string, object?>("JolieUI.Modules.Change");
     private static Vector4 accent, back;
     private static bool started;
 
@@ -32,7 +33,10 @@ internal static partial class Theme
         catch (Dalamud.Plugin.Ipc.Exceptions.IpcError) { } // Jolie-UI absent : il préviendra en arrivant
         try { Wear(Plugin.PluginInterface.GetIpcSubscriber<(int Icons, int Frames, int Texture, int Text, int Jobs, Vector4 Accent, Vector4 Second)>("JolieUI.Looks").InvokeFunc()); }
         catch (Dalamud.Plugin.Ipc.Exceptions.IpcError) { }
+        try { Looks.Divide(Plugin.PluginInterface.GetIpcSubscriber<string>("JolieUI.Modules").InvokeFunc()); }
+        catch (Dalamud.Plugin.Ipc.Exceptions.IpcError) { } // absent, ou d'une version sans ce choix : le même style partout
         started = true;
+        Divided.Subscribe(Looks.Divide);
         Lettered.Subscribe(Letter);
         Changed.Subscribe(Take);
         Dressed.Subscribe(Wear);
@@ -40,6 +44,7 @@ internal static partial class Theme
 
     public static void Stop()
     {
+        Divided.Unsubscribe(Looks.Divide);
         Lettered.Unsubscribe(Letter);
         Changed.Unsubscribe(Take);
         Dressed.Unsubscribe(Wear);

@@ -11,7 +11,6 @@ namespace JolieAuras;
 // À côté de chaque quête suivie à l'écran : un bouton qui téléporte à l'éthérite la plus proche de son objectif.
 public sealed partial class Overlay
 {
-    private const uint AetheryteIcon = 60453; // éthérite, telle que sur la carte
     private const uint TeleportAction = 5;
 
     private readonly record struct QuestStop(uint Quest, string Name, string Plain, uint Aetheryte, string Place, uint Cost);
@@ -44,7 +43,6 @@ public sealed partial class Overlay
         var viewport = ImGui.GetMainViewport();
         var scale = addon->Scale;
         var size = new Vector2(MathF.Round(Math.Clamp(Config.QuestTeleportSize, 12, 48) * scale));
-        var icon = Plugin.Textures.GetFromGameIcon(new GameIconLookup(AetheryteIcon)).GetWrapOrEmpty();
         var ready = ActionManager.Instance()->GetActionStatus(ActionType.Action, TeleportAction) == 0;
         foreach (var stop in questStops)
         {
@@ -59,7 +57,7 @@ public sealed partial class Overlay
             var at = viewport.Pos + new Vector2(x, (line.Min.Y + line.Max.Y - size.Y) / 2) + new Vector2(Config.QuestTeleportX, Config.QuestTeleportY) * scale;
             var tip = $"Téléportation : {stop.Place}" + (stop.Cost > 0 ? $" ({stop.Cost} gils)" : string.Empty) + (ready ? string.Empty : "\nImpossible pour le moment");
             if (MapSquare($"##jolieaurasquest{stop.Quest}", at, size, scale, covers, tip,
-                    (draw, min, max, tint) => draw.AddImage(icon.Handle, min, max, Vector2.Zero, Vector2.One, ready ? tint : ImGui.GetColorU32(new Vector4(0.45f, 0.45f, 0.45f, 0.8f)))).Left && ready)
+                    (draw, min, max, tint) => Crystal(draw, min, max, ready ? Ui.Gold with { W = (tint >> 24) / 255f } : new Vector4(0.45f, 0.45f, 0.45f, 0.8f))).Left && ready)
             {
                 var telepo = Telepo.Instance();
                 if (telepo == null) continue;
@@ -67,6 +65,18 @@ public sealed partial class Overlay
                 if (!telepo->Teleport(stop.Aetheryte, 0)) Plugin.Log.Warning($"Téléportation refusée par le jeu : {stop.Place}");
             }
         }
+    }
+
+    // Un cristal d'éthérite, à la couleur du thème : la grande pierre taillée, et deux éclats qui flottent autour.
+    private static void Crystal(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector4 color)
+    {
+        var size = max - min;
+        Vector2 At(float x, float y) => min + size * new Vector2(x, y);
+        uint Shade(float light) => ImGui.GetColorU32(new Vector4(color.X * light, color.Y * light, color.Z * light, color.W));
+        draw.AddQuadFilled(At(0.5f, 0), At(0.5f, 0.42f), At(0.5f, 1), At(0.24f, 0.36f), Shade(1));
+        draw.AddQuadFilled(At(0.5f, 0), At(0.76f, 0.36f), At(0.5f, 1), At(0.5f, 0.42f), Shade(0.62f));
+        draw.AddQuadFilled(At(0.1f, 0.5f), At(0.19f, 0.66f), At(0.1f, 0.88f), At(0.01f, 0.66f), Shade(0.8f));
+        draw.AddQuadFilled(At(0.9f, 0.5f), At(0.99f, 0.66f), At(0.9f, 0.88f), At(0.81f, 0.66f), Shade(0.8f));
     }
 
     // Quêtes acceptées dont l'objectif a une éthérite débloquée à proximité.

@@ -12,7 +12,7 @@ public sealed partial class Overlay
 
     private Trial TrialOf(UnitFrameConfig config) => !Theme.Ink ? Trial.None
         : Extras.Boss && config == Config.TargetFrame ? Trial.Boss
-        : Extras.Me && config == Config.PlayerFrame ? Trial.Me
+        : Extras.Me && config == Config.PlayerFrame || Extras.BossBig && config == Config.TargetFrame || Extras.TeamBig && config is PartyFrameConfig and not AllianceFrameConfig ? Trial.Me
         : Extras.Team && config is PartyFrameConfig ? Trial.Team : Trial.None;
 
     // Largeur de la tache d'encre, à gauche d'un cadre d'équipe.
@@ -101,8 +101,31 @@ public sealed partial class Overlay
         }
     }
 
+    private static bool Within(FramePlace place) => place is FramePlace.Inside or FramePlace.InsideTop or FramePlace.InsideBottom;
+
+    // Le niveau, écrit à part dans « Mes textes » : il rejoint la ligne du nom.
+    private static bool IsLevel(FrameText text) => text.Show && Within(text.Place) && text.Tag.Contains("[niveau]");
+
+    // L'icône de job en grands chiffres : au début de la ligne, à la hauteur des textes.
+    private static (Vector2 At, float Side) TrialIcon(UnitFrameConfig config, Vector2 min, Vector2 size, bool mana, float scale)
+    {
+        var zone = TrialBars(Trial.Me, min, size, mana, scale).Min.Y - min.Y;
+        var side = MathF.Round(MathF.Min(config.JobSize * scale, zone));
+        return (new Vector2(min.X + MathF.Round(2 * scale), min.Y + MathF.Round((zone - side) / 2)), side);
+    }
+
+    // Où s'arrêtent les textes à droite : avant les effets posés dans le cadre, le temps qu'il y en a.
+    private static float TrialEnd(UnitFrameConfig config, FrameUnit unit, Vector2 size, float scale)
+    {
+        var end = size.X;
+        foreach (var (effects, count) in new[] { (config.Buffs, unit.Buffs.Count), (config.Debuffs, unit.Debuffs.Count) })
+            if (effects.Show && effects.Apart && count > 0 && Within(effects.Place) && effects.Align == Align.Start && effects.X * scale > size.X / 2 && MathF.Abs(effects.Y * scale) < size.Y / 2)
+                end = MathF.Min(end, (effects.X - 5) * scale);
+        return end;
+    }
+
     // Les textes de la cible et de mon cadre, à leur place dans ces deux dispositions. Faux : ceux des réglages conviennent.
-    private bool TrialTexts(Trial trial, UnitFrameConfig config, FrameUnit unit, string name, string health, Vector2 min, Vector2 size, Vector2 barMin, Vector2 barMax, bool hideHealth, float scale)
+    private bool TrialTexts(Trial trial, UnitFrameConfig config, FrameUnit unit, string name, string health, string level, float left, Vector2 min, Vector2 size, Vector2 barMin, Vector2 barMax, bool hideHealth, float scale)
     {
         if (trial == Trial.Boss)
         {
@@ -116,21 +139,35 @@ public sealed partial class Overlay
         }
 
         if (trial != Trial.Me) return false;
-        var zone = new Vector2(size.X, barMin.Y - min.Y);
-        var right = 0f;
-        if (config.ShowHealth && !hideHealth && unit.MaxHp > 1)
-        {
-            var (big, small) = (config.Health.Copy(), config.Health.Copy());
-            (big.Font, big.Points) = (Fonts.Narrow, (int)Math.Clamp(zone.Y * 1.05f, 12, 60));
-            (small.Font, small.Points) = (Fonts.Narrow, (int)Math.Clamp(big.Points * 0.6f, 9, 40));
-            small.Y = (int)MathF.Round(big.Points * 0.13f); // les deux posés sur la même ligne
-            right = PlateText(small, " / " + Spaced(unit.MaxHp), min, zone, 0, Align.End, 1, config.Health.Color with { W = config.Health.Color.W * 0.75f }).Width;
-            right += PlateText(big, Spaced(unit.Hp), min, zone with { X = size.X - right }, 0, Align.End, 1, config.Health.Color).Width;
-        }
+        // Une seule ligne : icône, niveau, nom, puis la vie à droite. Les décalages réglés pour la disposition habituelle ne comptent pas ici.
+        var zone = new Vector2(TrialEnd(config, unit, size, scale), barMin.Y - min.Y);
+        var (title, rank, big, small) = (config.Name.Copy(), config.Name.Copy(), config.Health.Copy(), config.Health.Copy());
+        var fits = (int)MathF.Max(8, zone.Y * 0.95f);
+        (title.X, title.Y, title.Points) = (0, 0, Math.Min(title.Points, fits));
+        (rank.X, rank.Points) = (0, Math.Max(9, (int)MathF.Round(title.Points * 0.72f)));
+        rank.Y = Under(title, rank);
+        (big.X, big.Y, big.Font, big.Points) = (0, 0, Fonts.Narrow, (int)Math.Clamp(zone.Y * 1.05f, 12, 60));
+        (small.X, small.Font, small.Points) = (0, Fonts.Narrow, (int)Math.Clamp(big.Points * 0.6f, 9, 40));
+        small.Y = Under(big, small);
 
-        if (config.ShowName) PlateText(config.Name.Copy(), name, min, zone, 2 * scale, Align.Start, 1, unit.NameColor, size.X - right - 8 * scale);
+        var (now, most) = config.ShowHealth && !hideHealth && unit.MaxHp > 1 ? (Spaced(unit.Hp), " / " + Spaced(unit.MaxHp)) : (string.Empty, string.Empty);
+        if (!config.ShowName) name = string.Empty;
+        var (gap, between) = (5 * scale, 8 * scale);
+        // Trop long : le maximum part d'abord, puis le niveau, et le nom n'est coupé qu'en dernier.
+        var room = zone.X - left - between;
+        var (nameWide, rankWide, nowWide) = (TextWidth(title, name, 1), level.Length > 0 ? TextWidth(rank, level, 1) + gap : 0, TextWidth(big, now, 1));
+        if (most.Length > 0 && nameWide + rankWide + nowWide + TextWidth(small, most, 1) > room) most = string.Empty;
+        if (rankWide > 0 && nameWide + rankWide + nowWide > room) (level, rankWide) = (string.Empty, 0);
+
+        var right = 0f;
+        if (most.Length > 0) right = PlateText(small, most, min, zone, 0, Align.End, 1, config.Health.Color with { W = config.Health.Color.W * 0.75f }).Width;
+        if (now.Length > 0) right += PlateText(big, now, min, zone with { X = zone.X - right }, 0, Align.End, 1, config.Health.Color).Width;
+        if (level.Length > 0) PlateText(rank, level, min, zone, left, Align.Start, 1, unit.NameColor with { W = unit.NameColor.W * 0.75f });
+        if (name.Length > 0) PlateText(title, name, min, zone, left + rankWide, Align.Start, 1, unit.NameColor, zone.X - right - left - rankWide - between);
         return true;
 
+        // Le petit texte posé sur la même ligne que le grand.
+        static int Under(CdText large, CdText little) => (int)MathF.Round((large.Points - little.Points) * 0.33f);
         static string Spaced(float value) => value.ToString("#,0", new NumberFormatInfo { NumberGroupSeparator = " " });
     }
 }

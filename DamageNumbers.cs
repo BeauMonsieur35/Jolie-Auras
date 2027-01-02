@@ -34,6 +34,7 @@ public sealed class DamageNumbers : IDisposable
         public bool Shield;
         public string ShieldText = ""; // pourcentage de bouclier posé par ce soin, affiché à la suite
         public DateTime Created;
+        public int Seed; // le dessin de sa peinture ; 0 : sans peinture
         // Tick de HoT : joueur qui le reçoit, et attente de la réponse d'ACT quand Asile est actif (voir OnZoneTick).
         public uint TickTarget;
         public DateTime HoldUntil;
@@ -756,6 +757,8 @@ public sealed class DamageNumbers : IDisposable
         number.Offset = number.Heal ? Vector2.Zero : new Vector2((float)(Math.Cos(angle) * radius), (float)(Math.Sin(angle) * radius * 0.5));
         number.Pending = false;
         number.Start = DateTime.UtcNow;
+        var wet = numbers.Count(n => !n.Pending && n != number && n.Seed != 0 && (DateTime.UtcNow - n.Start).TotalSeconds < life * 0.8f);
+        number.Seed = wet < (number.Crit ? Splash.MostCrits : Splash.Most) ? random.Next(1, int.MaxValue) : 0;
     }
 
     // Police des chiffres et sa plus grande taille (critiques).
@@ -807,50 +810,72 @@ public sealed class DamageNumbers : IDisposable
         // Police chargée à la plus grande taille (critiques) : les autres chiffres sont réduits, donc restent nets.
         using var font = fonts.Push(face, GameFontFamily.Axis, largest, Config.ExpresswayPath);
 
-        // Aperçu : quelques chiffres au-dessus de ta cible (ou de toi) tant que les réglages sont ouverts.
-        if (Config.FlyPreview && plugin.Settings.IsOpen)
+        // Deux couches : la peinture d'un chiffre ne recouvre jamais un autre chiffre.
+        draw.ChannelsSplit(2);
+        draw.ChannelsSetCurrent(1);
+        try
         {
-            var anchor = Plugin.Targets.Target ?? Plugin.Objects.LocalPlayer;
-            if (anchor != null && Plugin.GameGui.WorldToScreen(anchor.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at))
+            // Aperçu : quelques chiffres au-dessus de ta cible (ou de toi) tant que les réglages sont ouverts.
+            if (Config.FlyPreview && plugin.Settings.IsOpen)
             {
-                at += new Vector2(Config.FlyOffsetX * scale, Config.FlyOffsetY * scale);
-                var t = (float)(DateTime.UtcNow.TimeOfDay.TotalSeconds % 2.0) / 2f;
-                DrawNumber(draw, at + new Vector2(-90 * scale, 0), Format(12_345, false, false), 0, false, false, t, size, critSize);
-                DrawNumber(draw, at, Format(48_210, true, false), 0, true, false, (t + 0.33f) % 1, size, critSize, Config.FlyNames ? "Compétence" : "");
-                DrawNumber(draw, at + new Vector2(90 * scale, 0), Format(31_400, false, true), 0, false, true, (t + 0.66f) % 1, size, critSize);
-                DrawNumber(draw, at + new Vector2(0, 45 * scale), "+" + Format(9_800, false, false), 0, false, false, (t + 0.5f) % 1, healSize, healCritSize, heal: true);
+                var anchor = Plugin.Targets.Target ?? Plugin.Objects.LocalPlayer;
+                if (anchor != null && Plugin.GameGui.WorldToScreen(anchor.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at))
+                {
+                    at += new Vector2(Config.FlyOffsetX * scale, Config.FlyOffsetY * scale);
+                    var t = (float)(DateTime.UtcNow.TimeOfDay.TotalSeconds % 2.0) / 2f;
+                    int Seed(float shift) => 1 + (int)((DateTime.UtcNow.TimeOfDay.TotalSeconds / 2 + shift) % 9999) * 7 + (int)(shift * 100);
+                    DrawNumber(draw, at + new Vector2(-90 * scale, 0), Format(12_345, false, false), 0, false, false, t, size, critSize, seed: Seed(0));
+                    DrawNumber(draw, at, Format(48_210, true, false), 0, true, false, (t + 0.33f) % 1, size, critSize, Config.FlyNames ? "Compétence" : "", seed: Seed(0.33f));
+                    DrawNumber(draw, at + new Vector2(90 * scale, 0), Format(31_400, false, true), 0, false, true, (t + 0.66f) % 1, size, critSize, seed: Seed(0.66f));
+                    DrawNumber(draw, at + new Vector2(0, 45 * scale), "+" + Format(9_800, false, false), 0, false, false, (t + 0.5f) % 1, healSize, healCritSize, heal: true, seed: Seed(0.5f));
+                }
+            }
+
+            foreach (var n in shown)
+            {
+                // L'ennemi bouge : on suit sa position tant qu'il existe.
+                var target = Plugin.Objects.SearchByEntityId(n.TargetId);
+                if (target != null) n.Position = target.Position;
+                if (n.Position == Vector3.Zero) continue;
+                if (!Plugin.GameGui.WorldToScreen(n.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at)) continue;
+                var progress = (float)((DateTime.UtcNow - n.Start).TotalSeconds / duration);
+                // Caché sous une fenêtre du jeu.
+                var half = (n.Crit ? n.Heal || n.Shield ? healCritSize : critSize : n.Heal || n.Shield ? healSize : size) * new Vector2(1.5f, 1);
+                var center = at + new Vector2(Config.FlyOffsetX * scale, Config.FlyOffsetY * scale) + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale;
+                if (covers.Any(c => center.X - half.X < c.Max.X && center.X + half.X > c.Min.X && center.Y - half.Y < c.Max.Y && center.Y + half.Y > c.Min.Y)) continue;
+                DrawNumber(draw, at + new Vector2(Config.FlyOffsetX * scale, Config.FlyOffsetY * scale) + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, n.Heal || n.Shield ? healSize : size, n.Heal || n.Shield ? healCritSize : critSize, n.Name, n.Heal, n.Shield, n.ShieldText, n.Seed);
             }
         }
-
-        foreach (var n in shown)
+        finally
         {
-            // L'ennemi bouge : on suit sa position tant qu'il existe.
-            var target = Plugin.Objects.SearchByEntityId(n.TargetId);
-            if (target != null) n.Position = target.Position;
-            if (n.Position == Vector3.Zero) continue;
-            if (!Plugin.GameGui.WorldToScreen(n.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at)) continue;
-            var progress = (float)((DateTime.UtcNow - n.Start).TotalSeconds / duration);
-            // Caché sous une fenêtre du jeu.
-            var half = (n.Crit ? n.Heal || n.Shield ? healCritSize : critSize : n.Heal || n.Shield ? healSize : size) * new Vector2(1.5f, 1);
-            var center = at + new Vector2(Config.FlyOffsetX * scale, Config.FlyOffsetY * scale) + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale;
-            if (covers.Any(c => center.X - half.X < c.Max.X && center.X + half.X > c.Min.X && center.Y - half.Y < c.Max.Y && center.Y + half.Y > c.Min.Y)) continue;
-            DrawNumber(draw, at + new Vector2(Config.FlyOffsetX * scale, Config.FlyOffsetY * scale) + new Vector2(n.Lane * Config.FlyLaneGap * scale, 0) + n.Offset * Config.FlyRandom * scale, n.Text, n.Icon, n.Crit, n.Direct, progress, n.Heal || n.Shield ? healSize : size, n.Heal || n.Shield ? healCritSize : critSize, n.Name, n.Heal, n.Shield, n.ShieldText);
+            draw.ChannelsMerge();
         }
     }
 
     // Un chiffre : il monte, grossit un instant au départ (critique), puis s'efface. Nom de la compétence à droite (option).
-    private void DrawNumber(ImDrawListPtr draw, Vector2 at, string text, uint icon, bool crit, bool direct, float progress, float size, float critSize, string name = "", bool heal = false, bool shield = false, string shieldText = "")
+    private void DrawNumber(ImDrawListPtr draw, Vector2 at, string text, uint icon, bool crit, bool direct, float progress, float size, float critSize, string name = "", bool heal = false, bool shield = false, string shieldText = "", int seed = 0)
     {
         var scale = ImGuiHelpers.GlobalScale;
         progress = Math.Clamp(progress, 0, 1);
         var color = shield ? Config.FlyShieldColor : heal ? Config.FlyHealColor : crit && direct ? Config.FlyCritDirectColor : crit ? Config.FlyCritColor : direct ? Config.FlyDirectColor : Config.FlyColor;
         var alpha = progress < 0.65f ? 1f : 1f - (progress - 0.65f) / 0.35f;
         var pop = crit ? 1f + 0.35f * MathF.Max(0, 1 - progress / 0.12f) : 1f;
+        var (paint, tint) = heal || shield ? (Config.FlySplashHeal, Config.FlySplashHealColor) : crit ? (Config.FlySplashCrit, Config.FlySplashCritColor) : (Config.FlySplash, Config.FlySplashColor);
+        var painted = seed != 0 && paint > 0;
+        var time = progress * Math.Clamp(Config.FlyDuration, 3, 40) / 10f;
+        if (painted) pop = MathF.Max(pop, Splash.Stamp(time));
         var height = (crit ? critSize : size) * pop;
         var font = ImGui.GetFont();
         var textSize = ImGui.CalcTextSize(text) * (height / ImGui.GetFontSize());
         var rise = Config.FlyRise * scale * EaseOut(progress);
         var pos = new Vector2(at.X - textSize.X / 2, at.Y - textSize.Y / 2 - rise);
+        if (painted)
+        {
+            draw.ChannelsSetCurrent(0);
+            Splash.Draw(draw, paint, seed, at - new Vector2(0, rise), at, textSize / pop, tint, crit, time, progress, Config.FlySplashStrength / 100f);
+            draw.ChannelsSetCurrent(1);
+            if (Splash.Stamp(time) <= 0) return; // la peinture d'abord
+        }
 
         void Write(string value, Vector2 where, float px, Vector4 col)
         {

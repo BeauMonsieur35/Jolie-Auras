@@ -839,6 +839,7 @@ public sealed partial class Overlay
 
     private void DrawPlate(NameplateConfig config, Plate plate, float global)
     {
+        using var own = Looks.Of("nameplates");
         var draw = ImGui.GetWindowDrawList();
         var scale = global * plate.Scale;
         var size = new Vector2(MathF.Round(config.Width * scale), MathF.Max(2, MathF.Round(config.Height * scale)));

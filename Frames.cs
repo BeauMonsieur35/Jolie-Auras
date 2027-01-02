@@ -1126,8 +1126,18 @@ public sealed partial class Overlay
 
     private static bool Gone(UnitFrameConfig config, FrameUnit unit) => unit.Away && config is PartyFrameConfig { ShowAway: true };
 
+    // Son nom dans les styles module par module de Jolie-UI.
+    private string ModuleOf(UnitFrameConfig config) => config switch
+    {
+        EnemyListConfig => "inimitie",
+        AllianceFrameConfig => "alliance",
+        PartyFrameConfig => "groupe",
+        _ => config == Config.TargetFrame ? "cible" : config == Config.TargetTargetFrame ? "ciblecible" : config == Config.FocusFrame ? "focalisation" : "joueur",
+    };
+
     private void DrawFrame(UnitFrameConfig config, FrameUnit unit, Vector2 min, Vector2 size)
     {
+        using var own = Looks.Of(ModuleOf(config));
         var gone = Gone(config, unit);
         var fallen = unit.Dead && !gone && config is PartyFrameConfig { ShowDead: true };
         var draw = ImGui.GetWindowDrawList();
@@ -1207,18 +1217,22 @@ public sealed partial class Overlay
         {
             var side = MathF.Round(config.JobSize * scale);
             var at = Spot(config.JobPlace, config.JobAlign, min, size, new Vector2(side), 3 * scale) + new Vector2(config.JobX, config.JobY) * scale;
+            var line = trial == Trial.Me && Within(config.JobPlace);
+            if (line) (at, side) = TrialIcon(config, min, size, hasMana, scale);
             var picture = Jobs.Picture(unit.Job, config.JobBare);
             if (unit.Partner && !gone && config is PartyFrameConfig { PartnerPulse: true } dance) Pulse(draw, picture, at, side, dance.PartnerColor);
             else draw.AddImage(picture, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
             // Icône dans le cadre : les textes commencent après elle.
-            if (config.JobPlace == FramePlace.Inside && config.JobAlign == Align.Start) left += side + config.JobX * scale;
-            if (config.JobPlace == FramePlace.Inside && config.JobAlign == Align.End) right += side - config.JobX * scale;
+            if (line) left = at.X - min.X + side + 5 * scale;
+            else if (config.JobPlace == FramePlace.Inside && config.JobAlign == Align.Start) left += side + config.JobX * scale;
+            if (!line && config.JobPlace == FramePlace.Inside && config.JobAlign == Align.End) right += side - config.JobX * scale;
         }
 
         if (unit.Leader && config is PartyFrameConfig { ShowLeader: true } leads)
         {
             var side = MathF.Round(leads.LeaderSize * scale);
             var at = Spot(leads.LeaderPlace, leads.LeaderAlign, min, size, new Vector2(side), 3 * scale) + new Vector2(leads.LeaderX, leads.LeaderY) * scale;
+            if (trial == Trial.Me && Within(leads.LeaderPlace)) at.Y = MathF.Min(at.Y, min.Y - side * 0.85f); // au-dessus de la ligne
             draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(61521)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
         }
 
@@ -1240,7 +1254,7 @@ public sealed partial class Overlay
         var origin = new Vector2(min.X + left, min.Y);
         var room = box.X;
         var source = gone ? Source(unit) with { Hp = 0, MaxHp = 0, Mp = 0, MaxMp = 0, Shield = 0, Dead = false } : Source(unit);
-        if (hasMana && config.ShowManaText) PlateText(config.ManaText, Fill(config.ManaTag ?? "[mana]", source), manaAt, manaSize, 4 * scale, config.ManaAlign, 1, config.ManaText.Color);
+        if (hasMana && config.ShowManaText && trial != Trial.Me) PlateText(config.ManaText, Fill(config.ManaTag ?? "[mana]", source), manaAt, manaSize, 4 * scale, config.ManaAlign, 1, config.ManaText.Color);
         // Vie écrite au milieu : elle laisse la place le temps de l'invulnérabilité.
         var hidden = safe && config.HealthAlign == config.SafeAlign && MathF.Abs(config.Health.Y - config.Safe.Y) < config.Health.Points;
         // Ennemi : nom et vie sur la même ligne gardent chacun leur côté du mot.
@@ -1251,7 +1265,8 @@ public sealed partial class Overlay
         if (trial is Trial.Boss or Trial.Me)
         {
             var bars = TrialBars(trial, min, size, hasMana, scale);
-            placed = TrialTexts(trial, config, unit, Fill(config.NameShown, source), Fill(config.HealthShown, source), min, size, bars.Min, bars.Max, hidden, scale);
+            var level = trial == Trial.Me && config.Texts?.Find(IsLevel) is { } rank ? Fill(rank.Tag, source) : string.Empty;
+            placed = TrialTexts(trial, config, unit, Fill(config.NameShown, source), Fill(config.HealthShown, source), level, left, min, size, bars.Min, bars.Max, hidden, scale);
         }
 
         if (!placed && config.ShowHealth && !fallen && !hidden && Fill(config.HealthShown, source) is { Length: > 0 } text)
@@ -1262,7 +1277,7 @@ public sealed partial class Overlay
         }
 
         if (!placed && config.ShowName) PlateText(config.Name, Fill(config.NameShown, source), origin, box, 0, config.NameAlign, 1, unit.NameColor, room);
-        DrawExtraTexts(config.Texts, source, min, size, origin, box, 0, scale, 1);
+        DrawExtraTexts(trial == Trial.Me ? config.Texts?.FindAll(t => !IsLevel(t)) : config.Texts, source, min, size, origin, box, 0, scale, 1);
 
         if (gone) return;
         if (scene != null)

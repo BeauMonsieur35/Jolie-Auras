@@ -1175,10 +1175,12 @@ public sealed partial class Overlay
             var draw = ImGui.GetWindowDrawList();
             var rounding = Math.Max(2f, size.X * 0.1f);
             var line = Math.Max(1f, scale);
-            // Fond gris foncé, liseré clair à l'intérieur et contour noir.
-            var shade = hovered ? 0.24f : 0.15f;
-            draw.AddRectFilled(pos, pos + size, ImGui.GetColorU32(new Vector4(shade, shade, shade, 1)), rounding);
-            draw.AddRect(pos + new Vector2(line), pos + size - new Vector2(line), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.14f)), rounding, ImDrawFlags.None, line);
+            // Les couleurs du thème : son fond, son filet, et le contour noir. Angles droits là où ses cadres le sont.
+            if (Theme.On) rounding = 0;
+            var back = Theme.On ? Ui.BackColor : new Vector4(0.15f, 0.15f, 0.15f, 1);
+            if (hovered) back = Vector4.Lerp(back, Ui.Gold, 0.16f);
+            draw.AddRectFilled(pos, pos + size, ImGui.GetColorU32(back with { W = Theme.On ? 0.9f : 1 }), rounding);
+            draw.AddRect(pos + new Vector2(line), pos + size - new Vector2(line), ImGui.GetColorU32(Ui.Gold with { W = hovered ? 1 : 0.6f }), rounding, ImDrawFlags.None, line);
             draw.AddRect(pos, pos + size, ImGui.GetColorU32(new Vector4(0, 0, 0, 1)), rounding, ImDrawFlags.None, line);
             var pad = new Vector2(MathF.Round(size.X * 0.14f));
             paint(draw, pos + pad, pos + size - pad, ImGui.GetColorU32(new Vector4(1, 1, 1, hovered ? 1f : 0.9f)));

@@ -240,6 +240,7 @@ public sealed partial class Overlay
 
     private void DrawInfoBar(InfoBar c, IPlayerCharacter player, Vector2 at, Vector2 size)
     {
+        using var own = Looks.Of("infos");
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
         ImGuiHelpers.ForceNextWindowMainViewport();
@@ -272,7 +273,7 @@ public sealed partial class Overlay
                         draw.AddRectFilled(from + new Vector2(stripe - thin, 0), from + new Vector2(stripe, box.Y), ImGui.GetColorU32(frost.TabEdge));
                     }
 
-                    PlateBorder(from, from + box, thin, frost.TabEdge);
+                    if (!Looks.Painting) PlateBorder(from, from + box, thin, frost.TabEdge);
                     from.X += stripe;
                     box.X -= stripe;
                 }
@@ -300,7 +301,11 @@ public sealed partial class Overlay
                 else WriteInfo(c, id, InfoOf(id, player), from, box);
             }
 
-            if (rim > 0) PlateBorder(at, at + size, rim, frost!.WindowEdge);
+            // En peinture, le coup de pinceau fait office de bord : pas de trait droit par-dessus.
+            if (rim > 0)
+            {
+                if (!Looks.Painting) PlateBorder(at, at + size, rim, frost!.WindowEdge);
+            }
             else if (!pills && c.Border) FrameEdge(true, at, at + size, c.BorderWidth * scale, c.BorderColor);
             ImGui.PopStyleVar();
         }

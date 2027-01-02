@@ -47,6 +47,7 @@ public sealed partial class MeterWindow : IDisposable
 
     public void Draw(List<(Vector2 Min, Vector2 Max)> covers, bool away)
     {
+        using var own = Looks.Of("journal");
         if (!Config.MeterEnabled) return;
         DrawJournal();
         WatchZone();

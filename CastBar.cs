@@ -316,6 +316,7 @@ public sealed partial class Overlay
 
     private void DrawTimerBar(string id, TimerBarConfig config, TimerLook look, List<(Vector2 Min, Vector2 Max)> covers, ref Vector2? barDrag)
     {
+        using var own = Looks.Of(id switch { "castbar" => "incantation", "castcible" => "incantationcible", _ => "gcd" });
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
         var bar = new Vector2(MathF.Round(Math.Clamp(config.Width, 50, 1000) * scale), MathF.Round(Math.Clamp(config.Height, 2, 100) * scale));
@@ -433,8 +434,8 @@ public sealed partial class Overlay
             void Put(float left, float right)
             {
                 var (a, b) = (new Vector2(min.X + (max.X - min.X) * left, min.Y), new Vector2(min.X + (max.X - min.X) * right, max.Y));
-                if (texture is { } image) draw.AddImage(image, a, b, new Vector2(left, 0), new Vector2(right, 1), ink);
-                else draw.AddRectFilled(a, b, ink);
+                if (texture is { } image) Looks.Fill(draw, a, b, min, max, ink, image, new Vector2(left, 0), new Vector2(right, 1));
+                else Looks.Fill(draw, a, b, min, max, ink);
             }
         }
     }

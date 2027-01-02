@@ -287,6 +287,7 @@ public sealed partial class Overlay
     // De bas en haut : barre de vie, titre et nom (ou nom et titre). L'icône de quête est celle du jeu.
     private void DrawPerson(PeopleConfig config, Person person, float scale)
     {
+        using var own = Looks.Of("noms");
         var draw = ImGui.GetWindowDrawList();
         var size = new Vector2(MathF.Round(config.Width * scale), MathF.Max(2, MathF.Round(config.Height * scale)));
         var min = new Vector2(person.Foot.X - size.X / 2, person.Foot.Y - size.Y);

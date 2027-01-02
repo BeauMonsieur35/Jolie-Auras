@@ -418,6 +418,7 @@ public sealed class BarsOverlay
 
     private void DrawBar(TrackerBar bar, IBattleChara player, IBattleChara? target, Func<Guid, (Vector2 Pos, Vector2 Size)?> groupBox, Func<Vector2, Vector2, bool> covered)
     {
+        using var own = Looks.Of("jauges");
         // Ce que la barre montre : part restante (0 à 1), texte à droite, icône et nom.
         float fraction;
         string time = string.Empty;
@@ -1072,7 +1073,7 @@ public sealed class BarsOverlay
         if (width <= 0) return;
         Vector4 At(float x) => BlendAt(colors, (x - start) / width);
 
-        if (Looks.Painting)
+        if (Looks.Painting && !Looks.Soft)
         {
             // Un seul coup de pinceau, puis chaque sommet prend la couleur de sa place.
             var first = draw.VtxBuffer.Size;

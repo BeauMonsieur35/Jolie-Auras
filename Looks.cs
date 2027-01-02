@@ -41,6 +41,33 @@ internal static class Looks
     public static void Take((int Icons, int Frames, int Texture, int Text, int Jobs, Vector4 Accent, Vector4 Second) told) =>
         (Icons, Frames, Texture, Text, accent, second) = (Math.Clamp(told.Icons, 0, LastEdge), Math.Clamp(told.Frames, 0, LastLine), Math.Clamp(told.Texture, 0, LastCloth), Math.Clamp(told.Text, 0, 6), told.Accent, told.Second);
 
+    // Les modules de Jolie-Auras qui peuvent avoir leur propre style de cadres et de barres, réglés dans Jolie-UI.
+    public static readonly (string Key, string Name)[] Modules =
+    {
+        ("joueur", "Mon cadre"), ("cible", "Cible"), ("ciblecible", "Cible de la cible"), ("focalisation", "Focalisation"), ("groupe", "Groupe"), ("alliance", "Alliance"), ("inimitie", "Liste d'inimitié"),
+        ("nameplates", "Nameplates"), ("noms", "Noms des joueurs"), ("incantation", "Mon incantation"), ("incantationcible", "Incantation de la cible"), ("gcd", "GCD"),
+        ("jauges", "Jauges et barres de suivi"), ("auras", "Buffs et débuffs en barres"), ("journal", "Journal"), ("experience", "Barre d'expérience"), ("infos", "Barres d'info"),
+    };
+
+    private static readonly Dictionary<string, int> apart = new();
+
+    // « cible=32;groupe=0 » : les modules absents suivent le style commun.
+    public static void Divide(string told)
+    {
+        apart.Clear();
+        foreach (var one in told.Split(';', StringSplitOptions.RemoveEmptyEntries))
+            if (one.Split('=') is [var key, var style] && int.TryParse(style, out var number)) apart[key] = Math.Clamp(number, 0, LastLine);
+    }
+
+    // Le style d'un module, le temps de le dessiner : « using var own = Looks.Of("cible"); ».
+    public static IDisposable? Of(string module)
+    {
+        if (!apart.TryGetValue(module, out var style) || style == Frames) return null;
+        var back = new Back(Icons, Frames, Texture, Text);
+        Frames = style;
+        return back;
+    }
+
     // Sans le thème, le temps d'un module qui garde son allure : « using var plain = Looks.Aside(); ».
     public static IDisposable Aside()
     {
@@ -105,12 +132,27 @@ internal static class Looks
     public static void Icon(ImDrawListPtr draw, ImTextureID texture, Vector2 min, Vector2 max, Vector2 from, Vector2 to, uint color, int? style = null) => Piece(draw, min, max, min, max, color, texture, from, to, style ?? Icons, true);
 
     // --- Peinture : un coup de pinceau de couleur sur un coup de pinceau d'encre, à la place du fond et du cadre.
-    public static bool Painting => Frames >= Paint;
+    public static bool Painting => Frames >= Paint || Soft;
+
+    // « Coup de pinceau derrière » : l'encre dessous, et la couleur moins haute qu'elle, fondue aux deux bouts.
+    public static bool Soft => Frames == Stroke;
+    private static bool Long(Vector2 min, Vector2 max) => max.X - min.X >= (max.Y - min.Y) * 1.5f;
 
     // Le fond d'une barre ou d'un cadre. En peinture, l'encre : elle déborde de la boîte. Un fond rendu invisible le reste.
     public static void Ground(ImDrawListPtr draw, Vector2 min, Vector2 max, uint color, int? style = null)
     {
         var look = style ?? Frames;
+        if (look == Stroke && Long(min, max) && Picture("encre1")?.Handle is { } ink)
+        {
+            if (color >> 24 == 0) return;
+            var size = max - min;
+            var over = new Vector2(MathF.Min(MathF.Min(22 * ImGuiHelpers.GlobalScale, size.X * 0.08f), size.Y * 0.9f), MathF.Min(size.Y * 0.26f, 12 * ImGuiHelpers.GlobalScale));
+            Widen(draw, min, max, MathF.Max(over.X, over.Y));
+            draw.AddImage(ink, min - over, max + over, Vector2.Zero, Vector2.One, Soot(0.96f));
+            draw.PopClipRect();
+            return;
+        }
+
         if (look < Paint) { Piece(draw, min, max, min, max, color, null, default, default, look, false); return; }
         if (color >> 24 == 0 || max.X <= min.X || max.Y <= min.Y) return;
         var tall = max.Y - min.Y > (max.X - min.X) * 1.3f;
@@ -172,6 +214,36 @@ internal static class Looks
         }
     }
 
+    // Un morceau de couleur posé sur le coup de pinceau : rentré en haut et en bas, et qui s'efface vers les deux bouts de la boîte.
+    private static void Wash(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector2 boxMin, Vector2 boxMax, uint color, ImTextureID? texture, Vector2 from, Vector2 to)
+    {
+        var (high, scale) = (boxMax.Y - boxMin.Y, ImGuiHelpers.GlobalScale);
+        var inset = high < 5 ? 0 : Whole(Math.Clamp(high * 0.2f, 1, 9 * scale));
+        float Down(float y) => boxMin.Y + inset + (y - boxMin.Y) / high * (high - inset * 2);
+        var (top, low) = (Whole(Down(min.Y)), MathF.Max(Whole(Down(min.Y)) + 1, Whole(Down(max.Y))));
+        var fade = MathF.Min(MathF.Min(high * 0.6f, 20 * scale), (boxMax.X - boxMin.X) * 0.12f);
+        // Le fondu commence un peu hors de la boîte, sur l'encre : pas de bord net, et une vie presque vide se voit encore.
+        var more = MathF.Min(MathF.Min(high * 0.35f, 10 * scale), (boxMax.X - boxMin.X) * 0.05f);
+        fade += more;
+        var (left, right) = (min.X <= boxMin.X + 0.5f ? boxMin.X - more : min.X, max.X >= boxMax.X - 0.5f ? boxMax.X + more : max.X);
+        float Strong(float x) => Math.Clamp(MathF.Min(x - boxMin.X + more, boxMax.X + more - x) / fade, 0, 1);
+        Span<float> cuts = stackalloc float[] { left, Math.Clamp(boxMin.X - more + fade, left, right), Math.Clamp(boxMax.X + more - fade, left, right), right };
+        if (texture is { } picture) draw.PushTextureID(picture);
+        var (white, alpha) = (ImGui.GetFontTexUvWhitePixel(), color >> 24);
+        for (var i = 0; i < 3; i++)
+        {
+            var (a, b) = (cuts[i], cuts[i + 1]);
+            if (b - a < 0.01f) continue;
+            draw.PrimReserve(6, 4);
+            var first = draw.VtxCurrentIdx;
+            foreach (var (x, y) in stackalloc[] { (a, top), (b, top), (b, low), (a, low) })
+                draw.PrimWriteVtx(new Vector2(x, y), texture != null ? new Vector2(from.X + Math.Clamp((x - min.X) / (max.X - min.X), 0, 1) * (to.X - from.X), y == top ? from.Y : to.Y) : white, color & 0xFFFFFF | (uint)(alpha * Strong(x)) << 24);
+            foreach (var corner in stackalloc[] { 0, 1, 2, 0, 2, 3 }) draw.PrimWriteIdx((ushort)(first + corner));
+        }
+
+        if (texture != null) draw.PopTextureID();
+    }
+
     public static void Piece(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector2 boxMin, Vector2 boxMax, uint color, ImTextureID? texture, Vector2 from, Vector2 to, int style, bool icon)
     {
         if (max.X <= min.X || max.Y <= min.Y) return;
@@ -183,6 +255,7 @@ internal static class Looks
             return;
         }
 
+        if (!icon && style == Stroke && Long(boxMin, boxMax)) { Wash(draw, min, max, boxMin, boxMax, color, texture, from, to); return; }
         if (!icon && texture is { } drawn && from.X == 0 && max.X - min.X > (max.Y - min.Y) * 0.4f && Array.IndexOf(signals, drawn, Striped) is var signal and > 0) { Signal(draw, min, max, boxMin, boxMax, color, signal, style); return; }
         var cuts = Slices(style, boxMax - boxMin, icon);
         var (left, right) = (MathF.Max(cuts.A.X, cuts.C.X), MathF.Max(cuts.B.X, cuts.D.X));
@@ -643,17 +716,13 @@ internal static class Looks
         void Inked()
         {
             var flat = size.X >= size.Y * 1.5f;
-            if (style is Ends or Stroke && flat && Picture("bout")?.Handle is { } end)
+            // Le coup de pinceau est déjà dessous (Ground).
+            if (style == Ends && Picture("bout")?.Handle is { } end)
             {
-                var (out_, tall) = (MathF.Min(least * (style == Stroke ? 0.75f : 0.6f), 18 * scale), MathF.Min(least * 0.14f, 4 * scale));
+                var (out_, tall) = (MathF.Min(least * 0.6f, 18 * scale), MathF.Min(least * 0.14f, 4 * scale));
                 Vector2 low = new(0.1f, 0.02f), high = new(0.72f, 0.98f);
                 draw.AddImage(end, new(min.X - out_, min.Y - tall), new(min.X, max.Y + tall), low, high, Soot(alpha));
                 draw.AddImage(end, new(max.X, min.Y - tall), new(max.X + out_, max.Y + tall), new(high.X, high.Y), new(low.X, low.Y), Soot(alpha)); // retourné
-                if (style == Stroke && Picture("encre1")?.Handle is { } brush)
-                {
-                    draw.AddImage(brush, new(min.X, min.Y - tall * 1.2f), new(max.X, min.Y), new(0.06f, 0.1f), new(0.94f, 0.34f), Soot(alpha));
-                    draw.AddImage(brush, new(min.X, max.Y), new(max.X, max.Y + tall * 2), new(0.06f, 0.78f), new(0.94f, 1), Soot(alpha));
-                }
             }
 
             var thin = MathF.Max(1, Whole(scale));

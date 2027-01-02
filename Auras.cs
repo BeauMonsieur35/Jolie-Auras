@@ -456,6 +456,7 @@ public sealed partial class Overlay
 
     private void DrawAuraBar(AuraBlock c, Aura aura, Vector2 at, Vector2 size, float scale)
     {
+        using var own = Looks.Of("auras");
         var icon = new Vector2(size.Y);
         var write = AuraPicture(aura, at, icon);
         var from = at with { X = at.X + icon.X };
