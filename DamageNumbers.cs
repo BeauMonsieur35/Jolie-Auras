@@ -797,7 +797,7 @@ public sealed class DamageNumbers : IDisposable
             shown = numbers.Where(n => !n.Pending).ToList();
         }
 
-        if (shown.Count == 0 && !(Config.FlyPreview && plugin.Settings.IsOpen)) return;
+        if (shown.Count == 0 && !(Config.FlyPreview && (plugin.Settings.IsOpen || plugin.FlyLink.Watched))) return;
         var scale = ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetBackgroundDrawList();
         var size = Math.Clamp(Config.FlyDamageSize > 0 ? Config.FlyDamageSize : Config.FlySize, 10, 80) * scale;
@@ -816,7 +816,7 @@ public sealed class DamageNumbers : IDisposable
         try
         {
             // Aperçu : quelques chiffres au-dessus de ta cible (ou de toi) tant que les réglages sont ouverts.
-            if (Config.FlyPreview && plugin.Settings.IsOpen)
+            if (Config.FlyPreview && (plugin.Settings.IsOpen || plugin.FlyLink.Watched))
             {
                 var anchor = Plugin.Targets.Target ?? Plugin.Objects.LocalPlayer;
                 if (anchor != null && Plugin.GameGui.WorldToScreen(anchor.Position + new Vector3(0, Config.FlyHeight / 10f, 0), out var at))

@@ -53,6 +53,7 @@ public sealed partial class Plugin : IDalamudPlugin
     // Profil du personnage connecté, et identifiant de ce personnage (0 = personne).
     public Profile Profile { get; private set; } = null!;
     public ulong CharacterId { get; private set; }
+    internal FlyLink FlyLink { get; }
     public List<Group> Groups => Profile.Groups;
     public List<TrackerBar> Bars => Profile.Bars;
 
@@ -60,6 +61,7 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         Config = LoadConfig();
         Theme.Start(); // avant les polices
+        FlyLink = new FlyLink(() => Config, SaveSoon);
         foreach (var bar in Config.Profiles.SelectMany(p => p.Bars)) { Gauges.SortCanvases(bar); Gauges.PaintSens(bar); }
         messages = new GameMessages(() => Config);
         selfGlow = new SelfGlow(() => Config.SelfGlow);
@@ -350,6 +352,7 @@ public sealed partial class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi -= Open;
         Commands.RemoveHandler(Command);
         Commands.RemoveHandler(ShortCommand);
+        FlyLink.Dispose();
         Theme.Stop();
         Jobs.Stop();
         Weave.Stop();

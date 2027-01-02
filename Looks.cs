@@ -24,9 +24,9 @@ internal static class Looks
     public static readonly string[] Estates = { "Ornée", "Filet" };
     public static readonly string[] Weaves = { "Celle du thème", "Lisse, lumineuse" };
     // « Belle Époque » : quatre contours de barres en plus, à la suite de tout le reste.
-    public static readonly string[] Lines = { "Encre aux deux bouts", "Coup de pinceau derrière", "Filet et losanges", "Trait fin", "Peinture discrète", "Peinture et filet doré", "Peinture sauvage", "Aquarelle sur encre", "Aplat net sur encre", "Papier déchiré" };
-    public const int Ends = 27, Stroke = 28, Jewels = 29, Fine = 30, Paint = 31, Gilded = 32, LastLine = 36;
-    private static readonly string[] Paints = { "doux", "brosse", "sauvage", "aqua", "aplat", "papier" };
+    public static readonly string[] Lines = { "Encre aux deux bouts", "Coup de pinceau derrière", "Filet et losanges", "Trait fin", "Peinture discrète", "Peinture et filet doré", "Peinture sauvage", "Aquarelle sur encre", "Aplat net sur encre", "Papier déchiré", "Peinture fondue", "Peinture en biseau", "Peinture en relief", "Peinture fine (petites barres)", "Tache d'encre" };
+    public const int Ends = 27, Stroke = 28, Jewels = 29, Fine = 30, Paint = 31, Gilded = 32, Slim = 40, LastLine = 41;
+    private static readonly string[] Paints = { "doux", "brosse", "sauvage", "aqua", "aplat", "papier", "fondu", "biais", "relief", "fin", "tache" };
     private const int Estate = 13, LastEdge = 26, Woven = 14, LastCloth = 20;
     private static Realm Home(int style) => Realm.All[(style - Estate) / 2];
     private const int Bolts = 9, Porthole = 10, Cogs = 11, Hide = 12, Glass = 10, Cloud = 13;
@@ -94,6 +94,15 @@ internal static class Looks
     private static float Whole(float value) => MathF.Floor(value + 0.5f);
     private static Vector2 Whole(Vector2 at) => new(Whole(at.X), Whole(at.Y));
     private static uint Black(float alpha) => ImGui.GetColorU32(new Vector4(0, 0, 0, alpha));
+    // L'encre d'un fond peint prend la couleur « Fond » du module. Un gris sombre, celui de départ, reste l'encre noire ; sous la moitié d'opacité, elle s'efface.
+    private static uint Dye(uint color, float alpha)
+    {
+        var c = ImGui.ColorConvertU32ToFloat4(color);
+        var (high, low) = (MathF.Max(c.X, MathF.Max(c.Y, c.Z)), MathF.Min(c.X, MathF.Min(c.Y, c.Z)));
+        var own = Math.Clamp(MathF.Max((high - low - 0.02f) / 0.06f, (high - 0.4f) / 0.1f), 0, 1);
+        return ImGui.GetColorU32(Vector4.Lerp(new Vector4(12 / 255f, 11 / 255f, 14 / 255f, 1), c, own) with { W = alpha * Math.Clamp(c.W * 2, 0, 1) });
+    }
+
     private static uint Soot(float alpha) => ImGui.GetColorU32(new Vector4(12 / 255f, 11 / 255f, 14 / 255f, alpha));
 
     // Ce que les pans coupés enlèvent à chaque angle : haut gauche, haut droite, bas gauche, bas droite. En largeur et en hauteur : une barre est penchée.
@@ -148,7 +157,7 @@ internal static class Looks
             var size = max - min;
             var over = new Vector2(MathF.Min(MathF.Min(22 * ImGuiHelpers.GlobalScale, size.X * 0.08f), size.Y * 0.9f), MathF.Min(size.Y * 0.26f, 12 * ImGuiHelpers.GlobalScale));
             Widen(draw, min, max, MathF.Max(over.X, over.Y));
-            draw.AddImage(ink, min - over, max + over, Vector2.Zero, Vector2.One, Soot(0.96f));
+            draw.AddImage(ink, min - over, max + over, Vector2.Zero, Vector2.One, Dye(color, 0.96f));
             draw.PopClipRect();
             return;
         }
@@ -158,9 +167,11 @@ internal static class Looks
         var tall = max.Y - min.Y > (max.X - min.X) * 1.3f;
         var high = tall ? max.X - min.X : max.Y - min.Y;
         var (side, along) = (MathF.Min(high * 0.22f, 9 * ImGuiHelpers.GlobalScale), MathF.Min(Reach(min, max) * 0.3f, 12 * ImGuiHelpers.GlobalScale));
+        // Les petites barres : un contour mince et régulier, qui ne bouche pas l'espace entre deux segments.
+        if (look == Slim) (side, along) = (Math.Clamp(high * 0.16f, 1.2f, 2.5f) * ImGuiHelpers.GlobalScale, 2 * ImGuiHelpers.GlobalScale);
         var more = tall ? new Vector2(side, along) : new Vector2(along, side);
         Widen(draw, min, max, MathF.Max(side, along * 4));
-        Brush(draw, min - more, max + more, min - more, max + more, Soot(1), look, "i");
+        Brush(draw, min - more, max + more, min - more, max + more, Dye(color, 1), look, "i");
         draw.PopClipRect();
     }
 
@@ -186,7 +197,7 @@ internal static class Looks
         var back = to > last - 1 && from > first + 1;
         if (back) (from, to, first, last) = (-to, -from, -last, -first);
         var (near, far) = tall ? ((min.X - boxMin.X) / (boxMax.X - boxMin.X), (max.X - boxMin.X) / (boxMax.X - boxMin.X)) : ((min.Y - boxMin.Y) / (boxMax.Y - boxMin.Y), (max.Y - boxMin.Y) / (boxMax.Y - boxMin.Y));
-        var (length, reach) = (to - from, Reach(boxMin, boxMax));
+        var (length, reach) = (to - from, Reach(boxMin, boxMax) * (style == Slim ? 0.7f : 1));
         var starts = from <= first + 1;
         var thin = length < 3; // une tranche d'un dégradé : le corps seul
         var fit = MathF.Min(1, length / (reach * 2));
@@ -203,12 +214,12 @@ internal static class Looks
             // Sous le bout qui apparaît, le corps s'efface d'autant : sinon une couleur transparente s'y voit en double.
             if (tip > 0) end = at < blend - 0.01f ? MathF.Min(end, blend) : MathF.Min(end, at + (stop - blend) / 6 + 0.01f);
             if (end <= at + 0.01f) break;
-            float Fold(float x) => Math.Clamp(((x - first) / reach - 1) - turn * 8, 0, 7.95f) is var u && (int)turn % 2 == 0 ? 1 + u : 9 - u;
+            float Fold(float x) => Math.Clamp(((x - first) / reach - 1) - turn * 8, 0.06f, 7.94f) is var u && (int)turn % 2 == 0 ? 1 + u : 9 - u;
             Quad(at, end, Fold(at), Fold(end), Left(at), Left(end));
             at = end;
         }
 
-        if (tip > 0) Quad(to - tip / 2, to + tip / 2, 9, 11);
+        if (tip > 0) Quad(to - tip / 2, to + tip / 2, 9.04f, 11);
 
         // Ce qu'il faut garder du corps pour que le mélange ait partout la même force.
         float Left(float x)

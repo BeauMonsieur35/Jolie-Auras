@@ -639,6 +639,13 @@ public sealed partial class SettingsWindow
                 TogTint("Bouclier posé", Config.FlyShields, v => Config.FlyShields = v, Config.FlyShieldColor, v => Config.FlyShieldColor = v, "En pourcentage des PV maximum, entre parenthèses. Demande que les soins soient affichés.");
                 Ui.EndCard();
                 break;
+            case 2 when plugin.FlyLink.Here:
+                Ui.Card("Apparence", "Contenu, position, animation et peinture. Tes réglages sont les mêmes, seule leur page a changé de place.");
+                Ui.Row("Réglée dans Jolie-UI");
+                if (Ui.PlaceButton("Ouvrir")) plugin.FlyLink.Open();
+                Ui.EndRow();
+                Ui.EndCard();
+                break;
             case 2:
                 Ui.Card("Contenu");
                 Num("Taille des critiques", Config.FlyCritSize, 100, 250, v => Config.FlyCritSize = v, format: "%d %%");
