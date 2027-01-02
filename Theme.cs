@@ -433,6 +433,7 @@ internal static partial class Theme
         void Side(Vector2 from, Vector2 along, Vector2 outward, float length, float start)
         {
             const float long_ = 1024, high = 6.5f, step = 64; // l'image, en unités du croquis
+            const float top = 0.5f / 13, low = 1 - top; // à un demi-point de ses bords, sinon le bas de l'image revient en haut : un trait fin au-dessus du cadre
             for (var at = 0f; at < length; at += step * run)
             {
                 var end = MathF.Min(length, at + step * run);
@@ -440,7 +441,7 @@ internal static partial class Theme
                 // Un aller, puis un retour : le dessin se répète sans couture.
                 var (u0, u1) = (Fold((start + at / run) / long_), Fold((start + end / run) / long_));
                 var (a, b) = (from + along * at, from + along * end);
-                draw.AddImageQuad(image, a + outward * high * unit, b + outward * high * unit, b - outward * 0.5f * MathF.Sign(unit), a - outward * 0.5f * MathF.Sign(unit), new Vector2(u0, 0), new Vector2(u1, 0), new Vector2(u1, 1), new Vector2(u0, 1), color);
+                draw.AddImageQuad(image, a + outward * high * unit, b + outward * high * unit, b - outward * 0.5f * MathF.Sign(unit), a - outward * 0.5f * MathF.Sign(unit), new Vector2(u0, top), new Vector2(u1, top), new Vector2(u1, low), new Vector2(u0, low), color);
             }
         }
 

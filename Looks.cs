@@ -301,6 +301,7 @@ internal static class Looks
         var tint = color ?? (look >= Estate ? Home(look).Fire : chip ? second : accent);
         var wave = chip ? 0.7f : 0.5f + 0.5f * MathF.Sin((float)ImGui.GetTime() * 4);
         var unit = MathF.Min(max.X - min.X, max.Y - min.Y) / 64;
+        if (look == Torn) { Blaze(draw, min, max, tint, wave, unit); return; }
         Widen(draw, min, max, 9 * unit);
         for (var i = 1; i <= 7 && (look < Estate || (look - Estate) % 2 == 1); i++) // le halo d'une bordure ornée est dans son image
         {
@@ -311,6 +312,71 @@ internal static class Looks
 
         draw.PopClipRect();
         Around(draw, min, max, look, true, 0.8f + 0.2f * wave, tint, true);
+    }
+
+    // « Encre » : le bord noir mange la lueur, et le trait de pinceau seul est trop mince. Halo franc autour de l'encre, trait plein
+    // à l'intérieur, et une lumière qui entre dans l'icône. Le noir reste entre les deux : c'est lui qui fait ressortir la lumière.
+    private static void Blaze(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector4 tint, float wave, float unit)
+    {
+        // L'or du thème est mat : plus vif quand il faut agir.
+        if (tint == accent) tint = Vector4.Lerp(tint, new Vector4(1, 0.8f, 0.3f, 1), 0.7f);
+        uint Shade(float strong) => ImGui.GetColorU32(tint with { W = tint.W * strong });
+        Widen(draw, min, max, 14 * unit);
+        for (var i = 0; i < 9; i++)
+        {
+            var out_ = new Vector2((2 + i * 1.4f) * unit);
+            draw.AddRect(min - out_, max + out_, Shade((0.6f + 0.3f * wave) * MathF.Pow(1 - i / 9f, 1.3f)), 2 * unit + out_.X, ImDrawFlags.RoundCornersAll, 2 * unit);
+        }
+
+        draw.PopClipRect();
+        Around(draw, min, max, Torn, true, 1, null, false);
+
+        // La lumière entre par les quatre côtés.
+        var into = new Vector2(Whole(4 * unit));
+        var (a, b) = (min + into, max - into);
+        var (deep, lit, none) = (13 * unit, Shade(0.4f + 0.25f * wave), Shade(0));
+        draw.AddRectFilledMultiColor(a, new(b.X, a.Y + deep), lit, lit, none, none);
+        draw.AddRectFilledMultiColor(new(a.X, b.Y - deep), b, none, none, lit, lit);
+        draw.AddRectFilledMultiColor(a, new(a.X + deep, b.Y), lit, none, none, lit);
+        draw.AddRectFilledMultiColor(new(b.X - deep, a.Y), b, none, lit, lit, none);
+
+        // Le trait : plein, avec un cœur plus clair qui bat.
+        var line = MathF.Max(2, Whole(3.2f * unit));
+        draw.AddRect(a, b, Shade(1), 0, ImDrawFlags.None, line);
+        draw.AddRect(a, b, ImGui.GetColorU32(Vector4.Lerp(tint, Vector4.One, 0.65f) with { W = tint.W * (0.4f + 0.6f * wave) }), 0, ImDrawFlags.None, MathF.Max(1, line * 0.4f));
+        Chase(draw, min + new Vector2(1.2f * unit), max - new Vector2(1.2f * unit), tint, MathF.Max(2, 3 * unit), unit);
+    }
+
+    // Deux traits de lumière qui font le tour de la bordure, face à face : tête claire, traîne qui s'éteint.
+    private static void Chase(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector4 tint, float thick, float unit)
+    {
+        const float turn = 1.8f; // secondes par tour
+        const int steps = 16;
+        var size = max - min;
+        var around = 2 * (size.X + size.Y);
+        Span<float> bends = stackalloc float[] { 0, size.X, size.X + size.Y, 2 * size.X + size.Y, around };
+        var (piece, start) = (around * 0.3f / steps, (float)(ImGui.GetTime() % turn) / turn * around);
+        Widen(draw, min, max, 5 * unit);
+        for (var half = 0; half < 2; half++)
+            for (var i = 0; i < steps; i++)
+            {
+                var near = 1 - (i + 0.5f) / steps; // 1 à la tête
+                var to = (start + half * around / 2 - i * piece + 2 * around) % around;
+                var from = to - piece;
+                var color = Vector4.Lerp(tint, Vector4.One, near * near) with { W = tint.W * MathF.Pow(near, 0.7f) };
+                // À cheval sur un angle : en deux morceaux.
+                if (from < 0) { Part(from + around, around); from = 0; }
+                for (var k = 1; k < 4; k++) if (from < bends[k] && to > bends[k]) { Part(from, bends[k]); from = bends[k]; }
+                Part(from, to);
+                if (i == 0) draw.AddCircleFilled(At(to), thick * 0.8f, ImGui.GetColorU32(Vector4.Lerp(tint, Vector4.One, 0.8f) with { W = tint.W }));
+
+                void Part(float a, float b) => draw.AddLine(At(a), At(b), ImGui.GetColorU32(color), thick);
+            }
+
+        draw.PopClipRect();
+
+        Vector2 At(float way) => way < size.X ? new(min.X + way, min.Y) : way < size.X + size.Y ? new(max.X, min.Y + way - size.X)
+            : way < 2 * size.X + size.Y ? new(max.X - (way - size.X - size.Y), max.Y) : new(min.X, max.Y - (way - 2 * size.X - size.Y));
     }
 
     // Le contour déborde un peu de l'élément, donc de sa fenêtre ; dans une liste qui défile, de quelques points seulement.
@@ -414,11 +480,11 @@ internal static class Looks
                 break;
 
             case Torn:
-                // L'encre déborde, et mord un peu sur la barre : sa fin, elle, reste nette.
-                var bite = MathF.Min(3 * scale, least * 0.12f);
-                Theme.Edges(draw, min, max, scale * 0.5f, new Vector4(12 / 255f, 11 / 255f, 14 / 255f, alpha));
-                Theme.Edges(draw, min, max, -bite / 6.5f, new Vector4(12 / 255f, 11 / 255f, 14 / 255f, alpha), pace: scale * 0.5f);
-                if (mark != null) Square(bite, line, Gold(1));
+                // Discret : un filet noir net, et un bord à peine irrégulier qui dépasse de moins de deux points. Rien ne mord sur la barre.
+                var fine = MathF.Max(1, Whole(scale));
+                Theme.Edges(draw, min, max, MathF.Min(0.28f * scale, least * 0.016f), new Vector4(12 / 255f, 11 / 255f, 11 / 255f, 0.75f * alpha), pace: scale * 0.5f);
+                Square(0, fine, Black(0.85f * alpha));
+                if (mark != null) Square(fine, line, Gold(1));
                 break;
 
             case >= Estate:

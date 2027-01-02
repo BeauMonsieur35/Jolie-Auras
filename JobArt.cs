@@ -8,6 +8,7 @@ internal static class JobArt
 {
     public static readonly string[] Styles = { "Néon", "Dorées", "Décalées", "En laiton" };
     public const int Side = 64;
+    public const int Neon = 1;
     public const int Gilt = 2;
     public const int Split = 3; // « Cyber » : blanches, décalées dans les deux néons
     public const int Brass = 4; // « Vapeur » : en relief, éclairées d'en haut à gauche
@@ -29,15 +30,16 @@ internal static class JobArt
     public static byte[] Paint(byte[] from, int wide, int high, int style, Vector4 role, Vector4 gold, Vector4 second)
     {
         var gilt = style is Gilt or Brass;
-        var shape = Shape(from, wide, high, gilt ? 62 : 60);
+        var shape = Shape(from, wide, high, gilt ? 62 : 60, style == Neon ? 0.86f : 0.72f);
         var halo = Blur(shape, gilt ? 3.2f : 3);
         var dark = gilt ? Blur(shape, 1.2f) : null; // le doré est moins clair que le blanc : une ombre le détache du décor
         var relief = style == Brass ? Blur(shape, 1.1f) : null;
+        var round = style == Neon ? Blur(shape, 1.6f) : null; // le néon : un blanc doux, à peine bombé, sur une lueur foncée ; blanc pur sur lueur claire, il éblouit
         var made = new byte[Side * Side * 4];
         for (var at = 0; at < shape.Length; at++)
         {
             var c = dark == null ? default : new Vector4(0, 0, 0, MathF.Min(1, dark[at] * 2.6f));
-            c = Over(c, role with { W = MathF.Min(1, halo[at] * (relief != null ? 2.1f : gilt ? 1.7f : style == Split ? 2.8f : 1.9f)) });
+            c = Over(c, (round != null ? role * 0.8f : role) with { W = MathF.Min(1, halo[at] * (relief != null ? 2.1f : gilt ? 1.7f : style == Split ? 2.8f : 2.4f)) });
             if (dark != null) c = Over(c, new Vector4(0, 0, 0, MathF.Min(1, dark[at] * 1.3f) * 0.6f));
             if (style == Split)
             {
@@ -54,6 +56,13 @@ internal static class JobArt
                 pen = light < 0.5f ? Vector4.Lerp(gold * 0.3f, gold * 0.85f, light * 2) : Vector4.Lerp(gold * 0.85f, Vector4.Lerp(gold, Vector4.One, 0.7f), light * 2 - 1);
             }
 
+            if (round != null)
+            {
+                float Near(int x, int y) => at % Side + x is >= 0 and < Side && at / Side + y is >= 0 and < Side ? round[at + y * Side + x] : 0;
+                var light = Math.Clamp(0.62f + (Near(1, 0) - Near(-1, 0) + Near(0, 1) - Near(0, -1)) * 0.9f, 0, 1);
+                pen = Vector4.Lerp(Vector4.Lerp(role, new Vector4(0.8f, 0.79f, 0.8f, 1), 0.85f), new Vector4(0.97f, 0.96f, 0.94f, 1), light);
+            }
+
             c = Over(c, pen with { W = shape[at] });
             (made[at * 4], made[at * 4 + 1], made[at * 4 + 2], made[at * 4 + 3]) = (Byte(c.Z), Byte(c.Y), Byte(c.X), Byte(c.W));
         }
@@ -62,13 +71,13 @@ internal static class JobArt
     }
 
     // Le symbole seul, en opacité : ce qui est plein dans l'image du jeu, sans son ombre. Recentré.
-    private static float[] Shape(byte[] from, int wide, int high, float size)
+    private static float[] Shape(byte[] from, int wide, int high, float size, float full)
     {
         var solid = new float[wide * high];
         var (left, top, right, low) = (wide, high, 0, 0);
         for (var i = 0; i < solid.Length; i++)
         {
-            solid[i] = Math.Clamp((from[i * 4 + 3] / 255f - 0.72f) * 4, 0, 1);
+            solid[i] = Math.Clamp((from[i * 4 + 3] / 255f - full) * (full > 0.8f ? 8 : 4), 0, 1);
             if (solid[i] < 0.5f) continue;
             (left, top, right, low) = (Math.Min(left, i % wide), Math.Min(top, i / wide), Math.Max(right, i % wide + 1), Math.Max(low, i / wide + 1));
         }
