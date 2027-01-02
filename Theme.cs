@@ -53,7 +53,7 @@ internal static partial class Theme
     private static void Wear((int Icons, int Frames, int Texture, int Text, int Jobs, Vector4 Accent, Vector4 Second) told)
     {
         Looks.Take(told);
-        Jobs.Take(told.Jobs, told.Accent, told.Second);
+        Jobs.Take(told.Jobs > 0);
     }
 
     private static void Letter((int Font, int Pick, int Tips, int Boss, int Me, int Team, int Mono) told)

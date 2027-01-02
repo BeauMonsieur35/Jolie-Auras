@@ -12,6 +12,7 @@ namespace JolieAuras;
 public sealed partial class Overlay
 {
     private const uint TeleportAction = 5;
+    private static readonly Vector4 CrystalBlue = new(0.5f, 0.84f, 1, 1), CrystalRing = new(0.95f, 0.77f, 0.38f, 1);
 
     private readonly record struct QuestStop(uint Quest, string Name, string Plain, uint Aetheryte, string Place, uint Cost);
     // Titre d'une ligne de la liste : le texte et l'icône de la quête qui l'accompagne.
@@ -50,14 +51,15 @@ public sealed partial class Overlay
             if (line.Plain == null) continue;
 
             var gap = 4 * scale;
-            var left = line.Min.X - gap - size.X;
+            // Jolie-UI récrit la liste un peu plus grand, vers la gauche.
+            var left = line.Min.X - gap - size.X - (Theme.Led ? (line.Max.X - line.Min.X) * 0.1f : 0);
             var right = line.Max.X + gap;
             // Du côté choisi, sauf si le bouton sortait de l'écran.
             var x = Config.QuestTeleportRight ? right + size.X > viewport.Size.X ? left : right : left < 0 ? right : left;
             var at = viewport.Pos + new Vector2(x, (line.Min.Y + line.Max.Y - size.Y) / 2) + new Vector2(Config.QuestTeleportX, Config.QuestTeleportY) * scale;
             var tip = $"Téléportation : {stop.Place}" + (stop.Cost > 0 ? $" ({stop.Cost} gils)" : string.Empty) + (ready ? string.Empty : "\nImpossible pour le moment");
             if (MapSquare($"##jolieaurasquest{stop.Quest}", at, size, scale, covers, tip,
-                    (draw, min, max, tint) => Crystal(draw, min, max, ready ? Ui.Gold with { W = (tint >> 24) / 255f } : new Vector4(0.45f, 0.45f, 0.45f, 0.8f))).Left && ready)
+                    (draw, min, max, tint) => Crystal(draw, min, max, ready ? (Config.QuestTeleportThemed ? Ui.Gold : CrystalBlue) with { W = (tint >> 24) / 255f } : new Vector4(0.45f, 0.45f, 0.45f, 0.8f), ready && !Config.QuestTeleportThemed)).Left && ready)
             {
                 var telepo = Telepo.Instance();
                 if (telepo == null) continue;
@@ -67,8 +69,8 @@ public sealed partial class Overlay
         }
     }
 
-    // Un cristal d'éthérite, à la couleur du thème : la grande pierre taillée, et deux éclats qui flottent autour.
-    private static void Crystal(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector4 color)
+    // Un cristal d'éthérite, bleu ciel ou à la couleur du thème : la grande pierre taillée, et deux éclats qui flottent autour. Le bleu a un reflet et une bague dorée.
+    private static void Crystal(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector4 color, bool ring)
     {
         var size = max - min;
         Vector2 At(float x, float y) => min + size * new Vector2(x, y);
@@ -77,6 +79,10 @@ public sealed partial class Overlay
         draw.AddQuadFilled(At(0.5f, 0), At(0.76f, 0.36f), At(0.5f, 1), At(0.5f, 0.42f), Shade(0.62f));
         draw.AddQuadFilled(At(0.1f, 0.5f), At(0.19f, 0.66f), At(0.1f, 0.88f), At(0.01f, 0.66f), Shade(0.8f));
         draw.AddQuadFilled(At(0.9f, 0.5f), At(0.99f, 0.66f), At(0.9f, 0.88f), At(0.81f, 0.66f), Shade(0.8f));
+        if (!ring) return;
+        draw.AddTriangleFilled(At(0.5f, 0), At(0.5f, 0.42f), At(0.24f, 0.36f), ImGui.GetColorU32(new Vector4(0.78f, 0.94f, 1, color.W)));
+        draw.AddQuadFilled(At(0.27f, 0.45f), At(0.5f, 0.53f), At(0.5f, 0.66f), At(0.325f, 0.58f), ImGui.GetColorU32(CrystalRing with { W = color.W }));
+        draw.AddQuadFilled(At(0.5f, 0.53f), At(0.73f, 0.45f), At(0.675f, 0.58f), At(0.5f, 0.66f), ImGui.GetColorU32(new Vector4(0.68f, 0.55f, 0.27f, color.W)));
     }
 
     // Quêtes acceptées dont l'objectif a une éthérite débloquée à proximité.

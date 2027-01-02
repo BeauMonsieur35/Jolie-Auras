@@ -36,3 +36,5 @@ Les chronologies des boss viennent de [cactbot](https://github.com/OverlayPlugin
 Les types de mécaniques viennent de cactbot et de [BossMod](https://github.com/awgil/ffxiv_bossmod) (licence BSD 3-Clause, copie dans `Timelines/LICENSE-bossmod.txt`).
 
 La provenance des objets vient de [FFXIV Teamcraft](https://github.com/ffxiv-teamcraft/ffxiv-teamcraft) (licence MIT, copie dans `Provenance/LICENSE-teamcraft.txt`).
+
+Les icônes de job viennent de [Frost UI](https://github.com/Sevii77/frost_ui), de Sevii (licence CC-BY 4.0, copie dans `images/frost/LICENCE-frost-ui.txt`), sans retouche. Les symboles des jobs appartiennent à Square Enix.

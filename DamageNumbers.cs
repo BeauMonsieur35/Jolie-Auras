@@ -761,6 +761,8 @@ public sealed class DamageNumbers : IDisposable
         number.Seed = wet < (number.Crit ? Splash.MostCrits : Splash.Most) ? random.Next(1, int.MaxValue) : 0;
     }
 
+    private float biggest; // la plus grande taille de l'image en cours
+
     // Police des chiffres et sa plus grande taille (critiques).
     private (string Face, float Size) Lettering()
     {
@@ -775,6 +777,9 @@ public sealed class DamageNumbers : IDisposable
         // Chargée d'avance : les premiers chiffres ont tout de suite la bonne police.
         var (face, largest) = Lettering();
         fonts.Prepare(face, GameFontFamily.Axis, largest, Config.ExpresswayPath);
+        biggest = largest;
+        if (Config.FlyDarkFont != Obscure.Name && (Splash.Carved(Config.FlySplash) || Splash.Carved(Config.FlySplashCrit) || Splash.Carved(Config.FlySplashHeal)))
+            fonts.Prepare(Config.FlyDarkFont, GameFontFamily.Axis, largest, Config.ExpresswayPath);
         WatchShields();
         List<Number> shown;
         lock (sync)
@@ -862,17 +867,28 @@ public sealed class DamageNumbers : IDisposable
         var pop = crit ? 1f + 0.35f * MathF.Max(0, 1 - progress / 0.12f) : 1f;
         var (paint, tint) = heal || shield ? (Config.FlySplashHeal, Config.FlySplashHealColor) : crit ? (Config.FlySplashCrit, Config.FlySplashCritColor) : (Config.FlySplash, Config.FlySplashColor);
         var painted = seed != 0 && paint > 0;
+        // « Encre obscure » : sa police, sa couleur et sa taille tiennent même quand il y a trop de chiffres pour peindre derrière.
+        var carved = Splash.Carved(paint);
+        if (crit && paint == Splash.DarkCrit)
+        {
+            text = text.TrimEnd('!', '*') + "!"; // c'est le rouge qui dit le critique
+            if (!Config.FlyDarkBig) (critSize, pop) = (size, 1);
+        }
+
         var time = progress * Math.Clamp(Config.FlyDuration, 3, 40) / 10f;
         if (painted) pop = MathF.Max(pop, Splash.Stamp(time));
         var height = (crit ? critSize : size) * pop;
+        var obscure = carved ? Config.FlyDarkFont == Obscure.Name : Config.FlyFace > 0;
+        using var own = carved && !obscure ? fonts.Push(Config.FlyDarkFont, GameFontFamily.Axis, biggest, Config.ExpresswayPath) : null;
         var font = ImGui.GetFont();
-        var textSize = ImGui.CalcTextSize(text) * (height / ImGui.GetFontSize());
+        if (carved && !heal && !shield) color = crit ? Config.FlyDarkCritColor : Config.FlyDarkColor;
+        var textSize = obscure ? Obscure.Measure(text, height) : ImGui.CalcTextSize(text) * (height / ImGui.GetFontSize());
         var rise = Config.FlyRise * scale * EaseOut(progress);
         var pos = new Vector2(at.X - textSize.X / 2, at.Y - textSize.Y / 2 - rise);
         if (painted)
         {
             draw.ChannelsSetCurrent(0);
-            Splash.Draw(draw, paint, seed, at - new Vector2(0, rise), at, textSize / pop, tint, crit, time, progress, Config.FlySplashStrength / 100f);
+            Splash.Draw(draw, paint, seed, at - new Vector2(0, rise), at, textSize / pop, tint, crit, time, progress, Config.FlySplashStrength / 100f, Config.FlyDarkBlack / 100f, Config.FlyDarkRed / 100f);
             draw.ChannelsSetCurrent(1);
             if (Splash.Stamp(time) <= 0) return; // la peinture d'abord
         }
@@ -891,6 +907,20 @@ public sealed class DamageNumbers : IDisposable
             draw.AddText(font, px, where, ImGui.GetColorU32(col with { W = col.W * alpha }), value);
         }
 
+        // Le contour choisi s'ajoute au liseré sombre du dessin.
+        void Number(string value, Vector2 where, float px, Vector4 col)
+        {
+            if (!obscure) { Write(value, where, px, col); return; }
+            if (Config.FlyOutline)
+            {
+                var w = Math.Clamp(Config.FlyOutlineWidth, 1, 4) * MathF.Max(1, MathF.Round(scale));
+                for (var k = 0; k < 8; k++)
+                    Obscure.Draw(draw, where + new Vector2(MathF.Cos(k * MathF.PI / 4), MathF.Sin(k * MathF.PI / 4)) * w, value, px, Vector4.UnitW with { W = Config.FlyOutlineColor.W * alpha });
+            }
+
+            if (!Obscure.Draw(draw, where, value, px, col with { W = col.W * alpha })) Write(value, where, px, col);
+        }
+
         if (icon != 0 && icon <= 1_000_000 && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(icon), out var iconTexture))
         {
             var side = height * 0.9f;
@@ -899,7 +929,7 @@ public sealed class DamageNumbers : IDisposable
                 Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, alpha)));
         }
 
-        Write(text, pos, height, color);
+        Number(text, pos, height, color);
         if (name.Length > 0)
         {
             var small = size * 0.6f;
@@ -911,7 +941,7 @@ public sealed class DamageNumbers : IDisposable
         {
             var after = pos.X + textSize.X + 6 * scale;
             if (name.Length > 0) after += ImGui.CalcTextSize(name).X * (size * 0.6f / ImGui.GetFontSize()) + 6 * scale;
-            Write(shieldText, new Vector2(after, pos.Y), height, Config.FlyShieldColor);
+            Number(shieldText, new Vector2(after, pos.Y), height, Config.FlyShieldColor);
         }
     }
 

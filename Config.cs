@@ -307,6 +307,7 @@ public sealed class Config : IPluginConfiguration
     public bool QuestTeleport { get; set; }
     public bool QuestTeleportRight { get; set; }
     public int QuestTeleportSize { get; set; } = 22;
+    public bool QuestTeleportThemed { get; set; } // éteint : cristal bleu ciel, bague dorée
     public int QuestTeleportX { get; set; }
     public int QuestTeleportY { get; set; }
     // Phrases à écrire pour une quête (« En mode de discussion Dire, saisir… »).
@@ -427,6 +428,14 @@ public sealed class Config : IPluginConfiguration
     public Vector4 FlyDirectColor { get; set; } = new(0.55f, 0.85f, 1f, 1f);
     public Vector4 FlyCritDirectColor { get; set; } = new(1f, 0.45f, 0.25f, 1f);
     // Peinture derrière les chiffres (voir Splash.Names), par type de coup.
+    public int FlyFace { get; set; } // chiffres : 0 la police choisie, 1 « Obscure »
+    // « Encre obscure » et son critique : leur police, leurs couleurs et l'opacité de chaque peinture.
+    public string FlyDarkFont { get; set; } = Obscure.Name;
+    public Vector4 FlyDarkColor { get; set; } = Obscure.Gold;
+    public Vector4 FlyDarkCritColor { get; set; } = Obscure.Gold;
+    public int FlyDarkBlack { get; set; } = 100;
+    public int FlyDarkRed { get; set; } = 100;
+    public bool FlyDarkBig { get; set; } // critiques agrandis ; sinon à la taille d'un coup normal
     public int FlySplash { get; set; } = 4;
     public int FlySplashCrit { get; set; } = 2;
     public int FlySplashHeal { get; set; } = 4;

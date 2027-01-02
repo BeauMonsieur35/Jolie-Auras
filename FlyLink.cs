@@ -15,7 +15,7 @@ internal sealed class FlyLink : IDisposable
         nameof(Config.FlyCritSize), nameof(Config.FlyShort), nameof(Config.FlyMarks), nameof(Config.FlyIcons), nameof(Config.FlyNames), nameof(Config.FlyNameColor),
         nameof(Config.FlyHeight), nameof(Config.FlyLaneGap), nameof(Config.FlyOffsetX), nameof(Config.FlyOffsetY), nameof(Config.FlyRandom),
         nameof(Config.FlyOnImpact), nameof(Config.FlyDelay), nameof(Config.FlyDuration), nameof(Config.FlyRise), nameof(Config.FlyPreview),
-        nameof(Config.FlySplash), nameof(Config.FlySplashCrit), nameof(Config.FlySplashHeal), nameof(Config.FlySplashStrength),
+        nameof(Config.FlyFace), nameof(Config.FlyDarkFont), nameof(Config.FlyDarkColor), nameof(Config.FlyDarkCritColor), nameof(Config.FlyDarkBlack), nameof(Config.FlyDarkRed), nameof(Config.FlyDarkBig), nameof(Config.FlySplash), nameof(Config.FlySplashCrit), nameof(Config.FlySplashHeal), nameof(Config.FlySplashStrength),
         nameof(Config.FlySplashColor), nameof(Config.FlySplashCritColor), nameof(Config.FlySplashHealColor),
     }.Select(name => typeof(Config).GetProperty(name)!).ToArray();
 
@@ -58,7 +58,7 @@ internal sealed class FlyLink : IDisposable
     private string Say()
     {
         seen = Environment.TickCount64;
-        return string.Join(';', Shared.Select(p => $"{p.Name}={Write(p.GetValue(config()))}").Append("Styles=" + string.Join('|', Splash.Names)).Append("On=" + Write(config().FlyEnabled)));
+        return string.Join(';', Shared.Select(p => $"{p.Name}={Write(p.GetValue(config()))}").Append("Styles=" + string.Join('|', Splash.Names)).Append("Faces=" + string.Join('|', Obscure.Names)).Append("Fonts=" + string.Join('|', Obscure.Fonts.Select(f => $"{f.Name}:{f.Label}"))).Append("On=" + Write(config().FlyEnabled)));
     }
 
     private bool Set(string name, string value)
@@ -79,6 +79,7 @@ internal sealed class FlyLink : IDisposable
     private static object? Read(Type type, string value)
     {
         if (type == typeof(bool)) return value == "1";
+        if (type == typeof(string)) return Obscure.Fonts.Any(f => f.Name == value) ? value : null;
         if (type == typeof(int)) return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
         var parts = value.Split(',').Select(p => float.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? Math.Clamp(f, 0, 1) : float.NaN).ToArray();
         return parts.Length == 4 && !parts.Any(float.IsNaN) ? new Vector4(parts[0], parts[1], parts[2], parts[3]) : null;

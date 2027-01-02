@@ -7,8 +7,14 @@ namespace JolieAuras;
 // La peinture derrière les textes flottants : la tache s'écrase, les gouttes giclent, puis tout sèche avant que le chiffre s'efface.
 internal static class Splash
 {
-    public static readonly string[] Names = { "Aucun", "Éclaboussure", "Encre et couleur", "Coup de pinceau", "Gouttes" };
-    private const int Blot = 1, Inked = 2, Stroke = 3, Drops = 4;
+    public static readonly string[] Names = { "Aucun", "Éclaboussure", "Encre et couleur", "Coup de pinceau", "Gouttes", "Coup de pinceau, encre seule", "Encre obscure", "Encre obscure, critique" };
+    private const int Blot = 1, Inked = 2, Stroke = 3, Drops = 4, Ink = 5, Dark = 6;
+    public const int DarkCrit = 7;
+
+    // L'encre seule n'a pas de couleur à choisir.
+    public static bool Colored(int style) => style is > 0 and not (Ink or Dark);
+    // « Encre obscure » va avec ses chiffres (Obscure), quelle que soit la police choisie.
+    public static bool Carved(int style) => style is Dark or DarkCrit;
     private static readonly Vector4 Black = new(0.045f, 0.04f, 0.045f, 1);
     private static readonly Vector2 Atlas = new(640, 544);
 
@@ -19,17 +25,53 @@ internal static class Splash
     public static float Stamp(float time) => time < 0.03f ? 0 : 1 + 0.3f * MathF.Max(0, 1 - (time - 0.03f) / 0.13f);
 
     // middle : centre du chiffre ; from : là où il est né, d'où partent les gouttes ; text : sa taille ; time : en secondes ; progress : 0 à 1.
-    public static void Draw(ImDrawListPtr draw, int style, int seed, Vector2 middle, Vector2 from, Vector2 text, Vector4 color, bool big, float time, float progress, float strength)
+    public static void Draw(ImDrawListPtr draw, int style, int seed, Vector2 middle, Vector2 from, Vector2 text, Vector4 color, bool big, float time, float progress, float strength, float black = 1, float red = 1)
     {
-        if (style is < Blot or > Drops || Plugin.Textures.GetFromManifestResource(typeof(Splash).Assembly, "Encre.taches.png").GetWrapOrDefault()?.Handle is not { } image) return;
+        if (style is < Blot or > DarkCrit || Plugin.Textures.GetFromManifestResource(typeof(Splash).Assembly, "Encre.taches.png").GetWrapOrDefault()?.Handle is not { } image) return;
         var dry = progress < 0.45f ? 1 : MathF.Max(0, 1 - (progress - 0.45f) / 0.38f);
         var alpha = dry * Math.Clamp(strength, 0, 1);
         if (alpha <= 0) return;
+        if (style is Ink or Dark) color = Black;
         float Chance(int k) => Noise(seed, k);
         var tall = text.Y;
         var half = new Vector2(text.X * 0.5f + tall * 0.55f, tall * 0.72f) * (big ? 1.12f : 1);
         var tilt = (Chance(1) - 0.5f) * 0.2f;
         uint Tint(Vector4 c) => ImGui.GetColorU32(c with { W = c.W * alpha });
+
+        // « Encre obscure » : une seule bande noire, bien droite, sans gouttes. Un critique agrandi garde à peu près la hauteur de bande d'un coup normal. Il a un second coup de pinceau, de couleur, qui traverse le noir en diagonale et en sort des deux côtés.
+        if (Carved(style))
+        {
+            var cap = tall * Obscure.Cap;
+            var band = new Vector2(text.X * 0.5f + cap * (big ? 1f : 1.29f), cap * (big ? 0.72f : 1.04f));
+            var ink = Black with { W = Black.W * black };
+            Band(ink, time / 0.14f, band, new(0.09f, -0.24f), 0);
+            Band(ink, (time - 0.03f) / 0.14f, band, new(0.15f, 0.2f), 1);
+            if (style == DarkCrit && time > 0.1f && Plugin.Textures.GetFromManifestResource(typeof(Splash).Assembly, "Encre.obscure-trait.png").GetWrapOrDefault()?.Handle is { } stroke)
+            {
+                // Une peinture usée, au grain des chiffres : trois tailles l'une sous l'autre dans l'image. Son gris assombrit la couleur, ravivée d'autant.
+                var wide = new Vector2(band.X * 1.14f, cap * (big ? 0.35f : 0.42f));
+                var reach = wide.X * Ease((time - 0.1f) / 0.14f);
+                var (shrink, top) = wide.Y > 45 ? (1f, 0f) : wide.Y > 22 ? (2f, 128f) : (4f, 192f);
+                Vector2 sheet = new(768, 224), first = new(0.5f, top + 0.5f), last = new(768 / shrink - 0.5f, top + 128 / shrink - 0.5f);
+                // Il monte du bas à gauche vers le haut à droite, de la même hauteur pour un nombre court ou long.
+                var lean = -MathF.Atan(cap * (big ? 0.45f : 0.55f) / band.X);
+                var (right, down) = (new Vector2(MathF.Cos(lean), MathF.Sin(lean)), new Vector2(-MathF.Sin(lean), MathF.Cos(lean)));
+                var begin = middle + new Vector2(band.X * 0.04f, cap * 0.03f) - right * wide.X;
+                var (end, thick) = (begin + right * 2 * reach, down * wide.Y);
+                var (a, b) = (first / sheet, last / sheet);
+                draw.AddImageQuad(stroke, begin - thick, end - thick, end + thick, begin + thick, a, new(b.X, a.Y), b, new(a.X, b.Y), Tint(Vector4.Min(color * 1.12f, Vector4.One) with { W = color.W * red }));
+            }
+
+            return;
+
+            // Tirée de gauche à droite. shift : en demi-tailles de la bande.
+            void Band(Vector4 paint, float t, Vector2 size, Vector2 shift, int which)
+            {
+                if (t <= 0) return;
+                var reach = size.X * Ease(t);
+                Put(draw, image, middle + size * shift + new Vector2(reach - size.X, 0), new(reach, 0), new(0, size.Y), new(which * 320, 320), new(which * 320 + 320, 480), Tint(paint));
+            }
+        }
 
         // Les gouttes : allongées dans leur élan, puis rondes, et elles retombent un peu.
         var count = (big ? 20 : 10) * (style == Drops ? 3 : 2) / 2;
@@ -47,12 +89,13 @@ internal static class Splash
         }
 
         if (style == Drops) return;
-        if (style == Stroke)
+        if (style is Stroke or Ink)
         {
             // Deux gestes qui se croisent un peu : le premier, d'encre seule, vers la droite ; le second revient, et porte la couleur.
             Sweep(Black, time / 0.13f, 1, 1.08f, -0.05f - tilt * 0.5f, new(-0.14f, -0.42f), 0);
             Sweep(Black, (time - 0.08f) / 0.13f, -1, 1.08f, 0.035f - tilt * 0.5f, new(0.05f, 0.14f), 1);
-            Sweep(color, (time - 0.13f) / 0.13f, -1, 0.8f, 0.035f - tilt * 0.5f, new(0.02f, 0.06f), 0);
+            // Noir, puis la couleur, puis le chiffre.
+            if (style == Stroke) Sweep(color, (time - 0.13f) / 0.13f, -1, 0.8f, 0.035f - tilt * 0.5f, new(0.02f, 0.06f), 0);
 
             // way : 1 vers la droite, -1 vers la gauche. shift : en demi-tailles du chiffre.
             void Sweep(Vector4 paint, float t, int way, float fat, float lean, Vector2 shift, int which)

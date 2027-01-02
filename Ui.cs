@@ -105,6 +105,15 @@ internal static partial class Ui
         draw.AddImage(image, min, max, new Vector2(0.5f, 0), Vector2.One, ImGui.GetColorU32(tint));
     }
 
+    // Le mog d'un bouton posé sur l'écran : toujours à la couleur du plugin, même quand le reste suit le thème.
+    public static void Mog(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector4 tint, Vector4 own)
+    {
+        var worn = StripColor;
+        StripColor = own;
+        Neon(draw, "mog", min, max, tint);
+        StripColor = worn;
+    }
+
     // Titre d'un panneau : l'icône du plugin à cheval sur l'angle, puis le nom, comme dans la grande fenêtre. À appeler juste après Begin.
     public static void PanelTitle(string title, string icon)
     {

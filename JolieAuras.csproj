@@ -13,6 +13,8 @@
     <EmbeddedResource Include="images\icon.png" />
     <EmbeddedResource Include="images\mog.png" />
     <EmbeddedResource Include="images\encre\*.*" LogicalName="Encre.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="images\frost\jobs.gz" LogicalName="Frost.jobs.gz" />
+    <None Include="images\frost\LICENCE-frost-ui.txt" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="images\de.png" />
     <EmbeddedResource Include="images\mog_grand.png" />
     <EmbeddedResource Include="images\miroir_*.png" />

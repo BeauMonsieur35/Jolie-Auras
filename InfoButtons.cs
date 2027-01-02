@@ -289,7 +289,7 @@ public sealed partial class Overlay
         switch (id)
         {
             case "b:reglages":
-                Ui.Neon(draw, "mog", min - grow * 0.09f, max + grow * 0.09f, Vector4.One);
+                Ui.Mog(draw, min - grow * 0.09f, max + grow * 0.09f, Vector4.One, Config.StripColor);
                 break;
             case "b:jobs":
                 var job = Jobs.Picture(player.ClassJob.RowId);

@@ -1124,7 +1124,7 @@ public sealed partial class Overlay
             var (left, right) = MapSquare("##jolieaurasbutton", rectMin, size, scale, covers,
                 "Jolie-Auras : clic pour ouvrir ou fermer les réglages\nClic droit : afficher ou cacher le journal de combat",
                 // Un peu plus grand que les symboles de la carte : son halo compte dans l'image.
-                (draw, min, max, tint) => Ui.Neon(draw, "mog", min - (max - min) * 0.09f, max + (max - min) * 0.09f, ImGui.ColorConvertU32ToFloat4(tint)));
+                (draw, min, max, tint) => Ui.Mog(draw, min - (max - min) * 0.09f, max + (max - min) * 0.09f, ImGui.ColorConvertU32ToFloat4(tint), Config.StripColor));
             if (left) plugin.Settings.IsOpen = !plugin.Settings.IsOpen;
             if (right)
             {

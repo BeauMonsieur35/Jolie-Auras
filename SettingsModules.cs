@@ -8,6 +8,7 @@ namespace JolieAuras;
 public sealed partial class SettingsWindow
 {
     private static readonly string[] LeftRight = { "Gauche", "Droite" };
+    private static readonly string[] CrystalTints = { "Bleu et or", "Thème" };
 
     // --- Incantation et GCD : mêmes cartes, plus celles propres à chaque barre.
     private void DrawTimerPage(TimerBarConfig c)
@@ -652,6 +653,7 @@ public sealed partial class SettingsWindow
                 Tog("Chiffres abrégés", Config.FlyShort, v => Config.FlyShort = v, "12,3k");
                 Tog("Marques", Config.FlyMarks, v => Config.FlyMarks = v, "! critique, * coup direct, !! les deux.");
                 Tog("Icône du sort", Config.FlyIcons, v => Config.FlyIcons = v);
+                Pick("Chiffres", Obscure.Names, Config.FlyFace, v => Config.FlyFace = v, "« Obscure » : hauts et étroits, à la peinture usée, à tes couleurs. Les noms des sorts gardent la police choisie.");
                 TogTint("Nom du sort", Config.FlyNames, v => Config.FlyNames = v, Config.FlyNameColor, v => Config.FlyNameColor = v);
                 Ui.EndCard();
                 Ui.SecondColumn();
@@ -670,12 +672,21 @@ public sealed partial class SettingsWindow
                 Ui.EndCard();
                 Ui.Card("Peinture (expérimental)", "Une tache ou des gouttes de peinture giclent derrière le chiffre. Allume « Aperçu », dans la page des dégâts, pour comparer.");
                 Pick("Coups normaux", Splash.Names, Config.FlySplash, v => Config.FlySplash = v, "Aussi les coups directs.");
-                if (Config.FlySplash > 0) One("Couleur des normaux", Config.FlySplashColor, v => Config.FlySplashColor = v);
+                if (Splash.Colored(Config.FlySplash)) One("Couleur des normaux", Config.FlySplashColor, v => Config.FlySplashColor = v);
                 Pick("Coups critiques", Splash.Names, Config.FlySplashCrit, v => Config.FlySplashCrit = v, "Aussi les critiques directs.");
-                if (Config.FlySplashCrit > 0) One("Couleur des critiques", Config.FlySplashCritColor, v => Config.FlySplashCritColor = v);
+                if (Splash.Colored(Config.FlySplashCrit)) One("Couleur des critiques", Config.FlySplashCritColor, v => Config.FlySplashCritColor = v);
                 Pick("Soins", Splash.Names, Config.FlySplashHeal, v => Config.FlySplashHeal = v);
-                if (Config.FlySplashHeal > 0) One("Couleur des soins", Config.FlySplashHealColor, v => Config.FlySplashHealColor = v);
+                if (Splash.Colored(Config.FlySplashHeal)) One("Couleur des soins", Config.FlySplashHealColor, v => Config.FlySplashHealColor = v);
                 Num("Intensité", Config.FlySplashStrength, 20, 100, v => Config.FlySplashStrength = v, format: "%d %%");
+                Ui.EndCard();
+                if (!Splash.Carved(Config.FlySplash) && !Splash.Carved(Config.FlySplashCrit) && !Splash.Carved(Config.FlySplashHeal)) break;
+                Ui.Card("Encre obscure", "Pour les deux styles « Encre obscure ». Les soins gardent leur couleur.");
+                Pick("Police", Obscure.Fonts.Select(f => f.Label).ToArray(), Math.Max(0, Array.FindIndex(Obscure.Fonts, f => f.Name == Config.FlyDarkFont)), v => Config.FlyDarkFont = Obscure.Fonts[v].Name);
+                One("Texte, coups normaux", Config.FlyDarkColor, v => Config.FlyDarkColor = v);
+                One("Texte, critiques", Config.FlyDarkCritColor, v => Config.FlyDarkCritColor = v);
+                Num("Opacité du noir", Config.FlyDarkBlack, 0, 100, v => Config.FlyDarkBlack = v, format: "%d %%");
+                Num("Opacité du rouge", Config.FlyDarkRed, 0, 100, v => Config.FlyDarkRed = v, format: "%d %%");
+                Tog("Critiques agrandis", Config.FlyDarkBig, v => Config.FlyDarkBig = v, "Selon « Taille des critiques ». Éteint : à la taille d'un coup normal.");
                 Ui.EndCard();
                 break;
             default:

@@ -22,15 +22,18 @@ internal static class Looks
     public static readonly string[] Serifs = { "Cambria partout", "Cambria sauf les chiffres" };
     // Les thèmes « voyage » : deux bordures et une texture chacun, à la suite.
     public static readonly string[] Estates = { "Ornée", "Filet" };
+    // « Belle Époque » : les textures de Jolie-Auras, à la suite de toutes les autres.
+    public static readonly string[] Cloths = { "Lisse", "Dégradé", "Satin", "Verre", "Brosse", "Raye", "Grain", "Cristal", "Carbone" };
     public static readonly string[] Weaves = { "Celle du thème", "Lisse, lumineuse" };
     // « Belle Époque » : quatre contours de barres en plus, à la suite de tout le reste.
-    public static readonly string[] Lines = { "Encre aux deux bouts", "Coup de pinceau derrière", "Filet et losanges", "Trait fin", "Peinture discrète", "Peinture et filet doré", "Peinture sauvage", "Aquarelle sur encre", "Aplat net sur encre", "Papier déchiré", "Peinture fondue", "Peinture en biseau", "Peinture en relief", "Peinture fine (petites barres)", "Tache d'encre" };
-    public const int Ends = 27, Stroke = 28, Jewels = 29, Fine = 30, Paint = 31, Gilded = 32, Slim = 40, LastLine = 41;
-    private static readonly string[] Paints = { "doux", "brosse", "sauvage", "aqua", "aplat", "papier", "fondu", "biais", "relief", "fin", "tache" };
+    public static readonly string[] Lines = { "Encre aux deux bouts", "Coup de pinceau derrière", "Filet et losanges", "Trait fin", "Peinture discrète", "Peinture et filet doré", "Peinture sauvage", "Aquarelle sur encre", "Aplat net sur encre", "Papier déchiré", "Peinture fondue", "Peinture en biseau", "Peinture en relief", "Peinture fine (petites barres)", "Tache d'encre", "Peinture discrète, bouts fondus", "Calligraphie", "Sillons", "Deux passages", "Effilochée", "Mèches", "Par touches" };
+    public const int Ends = 27, Stroke = 28, Jewels = 29, Fine = 30, Paint = 31, Gilded = 32, Slim = 40, LastLine = 48;
+    private static readonly string[] Paints = { "doux", "brosse", "sauvage", "aqua", "aplat", "papier", "fondu", "biais", "relief", "fin", "tache", "nette", "plume", "sillons", "passages", "effiloche", "meches", "touches" };
     private const int Estate = 13, LastEdge = 26, Woven = 14, LastCloth = 20;
+    public static int Cloth(int choice) => choice > Textures.Length ? choice - Textures.Length + LastCloth : choice;
     private static Realm Home(int style) => Realm.All[(style - Estate) / 2];
     private const int Bolts = 9, Porthole = 10, Cogs = 11, Hide = 12, Glass = 10, Cloud = 13;
-    private const int Cut = 2, Corners = 3, Torn = 4, Slit = 5, Aim = 6, Chip = 7, Line = 8, Striped = 6, Data = 9;
+    private const int Plain = 1, Cut = 2, Corners = 3, Torn = 4, Slit = 5, Aim = 6, Chip = 7, Line = 8, Striped = 6, Data = 9;
 
     public static int Icons { get; private set; }
     public static int Frames { get; private set; }
@@ -39,7 +42,7 @@ internal static class Looks
     private static Vector4 accent = Vector4.One, second = Vector4.One;
 
     public static void Take((int Icons, int Frames, int Texture, int Text, int Jobs, Vector4 Accent, Vector4 Second) told) =>
-        (Icons, Frames, Texture, Text, accent, second) = (Math.Clamp(told.Icons, 0, LastEdge), Math.Clamp(told.Frames, 0, LastLine), Math.Clamp(told.Texture, 0, LastCloth), Math.Clamp(told.Text, 0, 6), told.Accent, told.Second);
+        (Icons, Frames, Texture, Text, accent, second) = (Math.Clamp(told.Icons, 0, LastEdge), Math.Clamp(told.Frames, 0, LastLine), Math.Clamp(told.Texture, 0, LastCloth + Cloths.Length), Math.Clamp(told.Text, 0, 6), told.Accent, told.Second);
 
     // Les modules de Jolie-Auras qui peuvent avoir leur propre style de cadres et de barres, réglés dans Jolie-UI.
     public static readonly (string Key, string Name)[] Modules =
@@ -52,11 +55,20 @@ internal static class Looks
     private static readonly Dictionary<string, int> apart = new();
 
     // « cible=32;groupe=0 » : les modules absents suivent le style commun.
+    // « fondu », « encre » (rouge, vert et bleu) et « opacite » ne sont pas des modules : ils règlent toutes les barres peintes.
     public static void Divide(string told)
     {
         apart.Clear();
+        (Melt, Ink, Dense) = (false, Black0, 1);
         foreach (var one in told.Split(';', StringSplitOptions.RemoveEmptyEntries))
-            if (one.Split('=') is [var key, var style] && int.TryParse(style, out var number)) apart[key] = Math.Clamp(number, 0, LastLine);
+            if (one.Split('=') is [var key, var style] && int.TryParse(style, out var number))
+                switch (key)
+                {
+                    case "fondu": Melt = number > 0; break;
+                    case "encre": Ink = number & 0xFFFFFF; break;
+                    case "opacite": Dense = Math.Clamp(number, 0, 100) / 100f; break;
+                    default: apart[key] = Math.Clamp(number, 0, LastLine); break;
+                }
     }
 
     // Le style d'un module, le temps de le dessiner : « using var own = Looks.Of("cible"); ».
@@ -87,7 +99,7 @@ internal static class Looks
     public static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? BarTexture(int texture)
     {
         var image = texture > 0 ? Picture("texture" + texture) : null;
-        if (image != null && texture >= Striped) signals[texture] = image.Handle;
+        if (image != null && texture is >= Striped and <= LastCloth) signals[texture] = image.Handle;
         return Weave.Know(image, $"Encre.texture{texture}.png");
     }
 
@@ -100,7 +112,9 @@ internal static class Looks
         var c = ImGui.ColorConvertU32ToFloat4(color);
         var (high, low) = (MathF.Max(c.X, MathF.Max(c.Y, c.Z)), MathF.Min(c.X, MathF.Min(c.Y, c.Z)));
         var own = Math.Clamp(MathF.Max((high - low - 0.02f) / 0.06f, (high - 0.4f) / 0.1f), 0, 1);
-        return ImGui.GetColorU32(Vector4.Lerp(new Vector4(12 / 255f, 11 / 255f, 14 / 255f, 1), c, own) with { W = alpha * Math.Clamp(c.W * 2, 0, 1) });
+        if (Ink != Black0) own = 0; // une couleur choisie dans Jolie-UI passe avant celle du module
+        var ink = new Vector4((Ink >> 16 & 255) / 255f, (Ink >> 8 & 255) / 255f, (Ink & 255) / 255f, 1);
+        return ImGui.GetColorU32(Vector4.Lerp(ink, c, own) with { W = alpha * Dense * Math.Clamp(c.W * 2, 0, 1) });
     }
 
     private static uint Soot(float alpha) => ImGui.GetColorU32(new Vector4(12 / 255f, 11 / 255f, 14 / 255f, alpha));
@@ -141,6 +155,12 @@ internal static class Looks
     public static void Icon(ImDrawListPtr draw, ImTextureID texture, Vector2 min, Vector2 max, Vector2 from, Vector2 to, uint color, int? style = null) => Piece(draw, min, max, min, max, color, texture, from, to, style ?? Icons, true);
 
     // --- Peinture : un coup de pinceau de couleur sur un coup de pinceau d'encre, à la place du fond et du cadre.
+    // Les extrémités de la couleur s'estompent poil par poil, le milieu reste plein ; sinon, elle s'arrête franchement.
+    public static bool Melt { get; set; }
+    // L'encre derrière : sa couleur, 0xRRVVBB, et son opacité.
+    public const int Black0 = 0x0C0B0E;
+    public static int Ink { get; set; } = Black0;
+    public static float Dense { get; set; } = 1;
     public static bool Painting => Frames >= Paint || Soft;
 
     // « Coup de pinceau derrière » : l'encre dessous, et la couleur moins haute qu'elle, fondue aux deux bouts.
@@ -189,6 +209,8 @@ internal static class Looks
         const float parts = 11, half = 0.5f / 352;
         var tall = boxMax.Y - boxMin.Y > (boxMax.X - boxMin.X) * 1.3f; // debout : du bas vers le haut
         var name = $"peint-{Paints[Math.Clamp(style - Paint, 0, Paints.Length - 1)]}-{layer}";
+        var melts = Melt && layer == "c" && style is Paint or > 41;
+        if (melts) name = name[..^1] + "f";
         if ((tall ? max.X - min.X : max.Y - min.Y) < 36) name += "-petit";
         if (Picture(name)?.Handle is not { } image) return;
         if (cloth is { } chosen) image = Weave.Get(name, chosen) ?? image;
@@ -202,10 +224,28 @@ internal static class Looks
         var thin = length < 3; // une tranche d'un dégradé : le corps seul
         var fit = MathF.Min(1, length / (reach * 2));
         var (head, tip) = (starts && !thin ? reach * fit : 0, thin ? 0 : reach * 2 * fit);
-        if (head > 0) Quad(from, from + head, 0, 1);
+        // À sec : un bout plus long, surtout avant la valeur ; un morceau qui en suit un autre commence par ses poils, sur la fin du précédent.
+        if (melts && !thin)
+        {
+            if (!starts && length > reach) (from, head) = (MathF.Max(first, from - reach * 0.7f), reach * 1.5f);
+            tip = MathF.Min(reach * 3, (to - from - head) / 0.64f);
+            if (tip < reach * 0.5f) tip = reach * 2 * fit;
+        }
+
+        var over = tip * (melts ? 0.36f : 0.5f); // ce qui dépasse de la valeur
         // Le corps, à l'aller puis au retour : son dessin est attaché à la boîte, il ne glisse pas quand la barre change.
-        var stop = to - tip * 0.3f; // le bout apparaît en fondu par-dessus
-        var (blend, strong) = (to - tip / 2, (color >> 24) / 255f * 0.99f);
+        var stop = to + over - tip * 0.8f; // le bout apparaît en fondu par-dessus
+        var (blend, strong) = (to + over - tip, (color >> 24) / 255f * 0.99f);
+        if (head > 0) Quad(from, from + head, 0, 1);
+        if (head > 0 && from > first + 1)
+        {
+            // Un morceau au milieu de la barre : le corps apparaît peu à peu sur la fin de l'attaque, sans raccord visible.
+            var (rise, join) = (from + head * 0.45f, from + head);
+            var lap = MathF.Floor(MathF.Max(0, (join - first) / reach - 1) / 8 + 0.0001f);
+            float Spot(float x) => Math.Clamp((x - first) / reach - 1 - lap * 8, 0.06f, 7.94f) is var u && (int)lap % 2 == 0 ? 1 + u : 9 - u;
+            Quad(rise, join, Spot(rise), Spot(join), 0, 1);
+        }
+
         for (var at = from + head; at < stop - 0.01f;)
         {
             var place = MathF.Max(0, (at - first) / reach - 1);
@@ -219,7 +259,7 @@ internal static class Looks
             at = end;
         }
 
-        if (tip > 0) Quad(to - tip / 2, to + tip / 2, 9.04f, 11);
+        if (tip > 0) Quad(to + over - tip, to + over, 9.04f, 11);
 
         // Ce qu'il faut garder du corps pour que le mélange ait partout la même force.
         float Left(float x)
@@ -686,6 +726,11 @@ internal static class Looks
                 if (mark != null) Square(fine, line, Gold(1));
                 break;
 
+            // Une barre : le même trait que « Filet et losanges », sans les losanges.
+            case Plain when !icon:
+                Inked();
+                break;
+
             case >= Paint:
                 Painted();
                 break;
@@ -752,9 +797,9 @@ internal static class Looks
             var thin = MathF.Max(1, Whole(scale));
             if (style != Stroke || !flat) Square(0, thin, Soot(alpha));
             if (mark != null) Square(thin, line, Gold(1));
-            if (style != Jewels) return;
+            if (style is not (Jewels or Plain)) return;
             if (mark == null) Square(-thin, thin, Gold(0.8f));
-            if (!flat) return;
+            if (!flat || style == Plain) return;
             var gem = Math.Clamp(least * 0.2f, 2.5f * scale, 5 * scale);
             foreach (var x in new[] { min.X - thin, max.X + thin })
             {

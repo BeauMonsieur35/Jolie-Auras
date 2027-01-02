@@ -33,6 +33,7 @@ public sealed partial class SettingsWindow
     {
         if (TogCard("Téléportation des quêtes", Config.QuestTeleport, v => Config.QuestTeleport = v, "Bouton à côté des quêtes suivies."))
         {
+            Seg("Cristal", CrystalTints, Config.QuestTeleportThemed ? 1 : 0, v => Config.QuestTeleportThemed = v == 1);
             Num("Taille", Config.QuestTeleportSize, 12, 48, v => Config.QuestTeleportSize = v);
             Num("Décalage X", Config.QuestTeleportX, -300, 300, v => Config.QuestTeleportX = v);
             Num("Décalage Y", -Config.QuestTeleportY, -100, 100, v => Config.QuestTeleportY = -v);
