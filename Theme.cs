@@ -68,16 +68,22 @@ internal static partial class Theme
     {
         Led = theme.Style > 0;
         (accent, back, Second) = (theme.Accent, theme.Back, theme.Second);
+        plainGround = theme.Style == 1 && theme.Back != Ui.BackDefault;
         if (Ink == (theme.Style == 2) && Cyber == (theme.Style == 3) && Steam == (theme.Style == 4) && World == (Realm.At(theme.Style - 4)?.Id ?? 0)) return;
         (Ink, Cyber, Steam, World) = (theme.Style == 2, theme.Style == 3, theme.Style == 4, Realm.At(theme.Style - 4)?.Id ?? 0);
         if (started) Rebuild();
     }
+
+    // Un fond venu de Jolie-UI : celui du thème, ou en « Classique » celui choisi pour toutes les fenêtres.
+    private static bool plainGround;
+    public static bool Grounded => On || plainGround;
 
     // Avant chaque image, après les couleurs choisies dans le plugin.
     public static void Apply()
     {
         Look();
         if (On) (Ui.StripColor, Ui.BackColor) = (accent, back);
+        else if (Grounded) Ui.BackColor = back;
     }
 
     // La fenêtre des réglages garde la couleur du plugin sur le fond du thème ; ce qui s'affiche en jeu prend celle du thème. Jusqu'au prochain Apply.
@@ -412,7 +418,7 @@ internal static partial class Theme
     // Cadre de la fenêtre courante : bords irréguliers et grands coins dorés, angles coupés au néon, ou métal riveté. Rien dans le thème « Classique ».
     // logo : l'icône du plugin occupe déjà le coin du haut à gauche. grand : la fenêtre a la place pour les coins entiers et un titre au milieu.
     // plain : des lignes ou un titre touchent le bord, les coins sont sans losange. first : 1 si un dessin occupe déjà le premier coin.
-    public static void Frame(float alpha = 1, bool logo = false, bool grand = false, bool plain = false, int first = 0, bool corners = true)
+    public static void Frame(float alpha = 1, bool logo = false, bool grand = false, bool plain = false, int first = 0, bool corners = true, bool motif = true, bool torn = true)
     {
         if (!On || alpha <= 0) return;
         var scale = ImGuiHelpers.GlobalScale;
@@ -448,8 +454,8 @@ internal static partial class Theme
         }
 
         draw.PushClipRectFullScreen(); // la fenêtre coupe sinon le motif à sa marge intérieure, loin du bord
-        Motif(draw, min, max, scale, 0.34f * alpha, !logo, key: logo || grand ? 0 : ImGui.GetID("motif"));
-        Edges(draw, min, max, scale, Ui.BackColor with { W = Ui.BackColor.W * alpha });
+        if (motif) Motif(draw, min, max, scale, 0.34f * alpha, !logo, key: logo || grand ? 0 : ImGui.GetID("motif"));
+        if (torn) Edges(draw, min, max, scale, Ui.BackColor with { W = alpha < 1 ? alpha : Ui.BackColor.W });
         // Dans une petite fenêtre, le titre et la croix touchent le bord : coins plus petits.
         for (var i = logo ? 1 : first; i < 4 && corners; i++) Corner(draw, min, max, i, scale, alpha, grand || logo ? 34 : 24, grand || logo ? 5 : 4, !plain && (grand || logo || i != 1));
         draw.PopClipRect();
@@ -494,6 +500,28 @@ internal static partial class Theme
 
     // Un nombre propre à un nom, le même à chaque lancement.
     public static uint Key(string name) => name.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u);
+
+    // Le fond de nos fenêtres, à la taille d'une barre : encre et bords déchirés, ou les bords du thème. Sans thème : arrondi, avec un liseré en haut.
+    public static void Plank(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector4 ink, Vector4 strip)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var least = MathF.Min(max.X - min.X, max.Y - min.Y);
+        if (least <= 0) return;
+        var color = ImGui.GetColorU32(ink);
+        if (Cyber || Steam || World > 0) { Shell(draw, min, max, MathF.Round(4 * scale), scale, 1, false, ink); return; }
+        if (On)
+        {
+            draw.AddRectFilled(min, max, color);
+            Edges(draw, min, max, Math.Clamp(least * 0.024f, 0.4f * scale, scale), ink, pace: scale * 0.8f);
+            return;
+        }
+
+        var round = MathF.Min(MathF.Round(5 * scale), least / 3);
+        draw.AddRectFilled(min, max, color, round);
+        draw.PushClipRect(min, new Vector2(max.X, min.Y + MathF.Max(2, MathF.Round(2 * scale))), true);
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(strip), round);
+        draw.PopClipRect();
+    }
 
     // Le papier d'encre déchiré des info-bulles : de grands bords irréguliers, sans coin doré.
     public static void Scrap()

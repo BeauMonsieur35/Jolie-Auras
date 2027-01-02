@@ -251,7 +251,8 @@ public sealed partial class Overlay
         {
             (new(left, top), new(left + leg, low)), (new(right - leg, top), new(right, low)), (new(left + leg, middle), new(right - leg, middle + bar)),
         };
-        var white = ImGui.GetColorU32(new Vector4(0.96f, 0.96f, 0.96f, alpha));
+        // Aux couleurs des autres icônes.
+        var white = ImGui.GetColorU32((Theme.Led ? MenuArt.Colors(Extras.Signs, 6, Theme.LedColor, Theme.LedAccent).Fill : new Vector4(0.96f)) with { W = alpha });
         foreach (var (min, max) in parts) draw.AddRectFilled(at + min, at + max, white);
     }
 

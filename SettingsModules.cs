@@ -659,10 +659,10 @@ public sealed partial class SettingsWindow
                 Ui.SecondColumn();
                 Ui.Card("Position");
                 Num("Hauteur", Config.FlyHeight, 0, 80, v => Config.FlyHeight = v, "Au-dessus de l'ennemi.");
-                Num("Écart", Config.FlyLaneGap, 0, 150, v => Config.FlyLaneGap = v, "Entre deux chiffres simultanés.");
+                Num("Écart", Config.FlyLaneGap, 0, 300, v => Config.FlyLaneGap = v, "Entre deux chiffres simultanés.");
                 Num("Décalage X", Config.FlyOffsetX, -300, 300, v => Config.FlyOffsetX = v);
                 Num("Décalage Y", -Config.FlyOffsetY, -300, 300, v => Config.FlyOffsetY = -v);
-                Num("Zone aléatoire", Config.FlyRandom, 0, 120, v => Config.FlyRandom = v, "0 : toujours au même endroit.");
+                Num("Zone aléatoire", Config.FlyRandom, 0, 300, v => Config.FlyRandom = v, "0 : toujours au même endroit.");
                 Ui.EndCard();
                 Ui.Card("Animation");
                 Tog("Au moment de l'impact", Config.FlyOnImpact, v => Config.FlyOnImpact = v, "Le chiffre apparaît quand l'animation touche la cible, en même temps que celui du jeu. Éteint : après le délai choisi dessous.");
@@ -678,6 +678,7 @@ public sealed partial class SettingsWindow
                 Pick("Soins", Splash.Names, Config.FlySplashHeal, v => Config.FlySplashHeal = v);
                 if (Splash.Colored(Config.FlySplashHeal)) One("Couleur des soins", Config.FlySplashHealColor, v => Config.FlySplashHealColor = v);
                 Num("Intensité", Config.FlySplashStrength, 20, 100, v => Config.FlySplashStrength = v, format: "%d %%");
+                Num("Largeur", Config.FlySplashWide, 50, 250, v => Config.FlySplashWide = v, "De la peinture, par rapport au chiffre.", "%d %%");
                 Ui.EndCard();
                 if (!Splash.Carved(Config.FlySplash) && !Splash.Carved(Config.FlySplashCrit) && !Splash.Carved(Config.FlySplashHeal)) break;
                 Ui.Card("Encre obscure", "Pour les deux styles « Encre obscure ». Les soins gardent leur couleur.");

@@ -25,7 +25,7 @@ internal static class Splash
     public static float Stamp(float time) => time < 0.03f ? 0 : 1 + 0.3f * MathF.Max(0, 1 - (time - 0.03f) / 0.13f);
 
     // middle : centre du chiffre ; from : là où il est né, d'où partent les gouttes ; text : sa taille ; time : en secondes ; progress : 0 à 1.
-    public static void Draw(ImDrawListPtr draw, int style, int seed, Vector2 middle, Vector2 from, Vector2 text, Vector4 color, bool big, float time, float progress, float strength, float black = 1, float red = 1)
+    public static void Draw(ImDrawListPtr draw, int style, int seed, Vector2 middle, Vector2 from, Vector2 text, Vector4 color, bool big, float time, float progress, float strength, float black = 1, float red = 1, float wide = 1)
     {
         if (style is < Blot or > DarkCrit || Plugin.Textures.GetFromManifestResource(typeof(Splash).Assembly, "Encre.taches.png").GetWrapOrDefault()?.Handle is not { } image) return;
         var dry = progress < 0.45f ? 1 : MathF.Max(0, 1 - (progress - 0.45f) / 0.38f);
@@ -35,6 +35,7 @@ internal static class Splash
         float Chance(int k) => Noise(seed, k);
         var tall = text.Y;
         var half = new Vector2(text.X * 0.5f + tall * 0.55f, tall * 0.72f) * (big ? 1.12f : 1);
+        half.X *= wide;
         var tilt = (Chance(1) - 0.5f) * 0.2f;
         uint Tint(Vector4 c) => ImGui.GetColorU32(c with { W = c.W * alpha });
 
@@ -43,21 +44,22 @@ internal static class Splash
         {
             var cap = tall * Obscure.Cap;
             var band = new Vector2(text.X * 0.5f + cap * (big ? 1f : 1.29f), cap * (big ? 0.72f : 1.04f));
+            band.X *= wide;
             var ink = Black with { W = Black.W * black };
             Band(ink, time / 0.14f, band, new(0.09f, -0.24f), 0);
             Band(ink, (time - 0.03f) / 0.14f, band, new(0.15f, 0.2f), 1);
             if (style == DarkCrit && time > 0.1f && Plugin.Textures.GetFromManifestResource(typeof(Splash).Assembly, "Encre.obscure-trait.png").GetWrapOrDefault()?.Handle is { } stroke)
             {
                 // Une peinture usée, au grain des chiffres : trois tailles l'une sous l'autre dans l'image. Son gris assombrit la couleur, ravivée d'autant.
-                var wide = new Vector2(band.X * 1.14f, cap * (big ? 0.35f : 0.42f));
-                var reach = wide.X * Ease((time - 0.1f) / 0.14f);
-                var (shrink, top) = wide.Y > 45 ? (1f, 0f) : wide.Y > 22 ? (2f, 128f) : (4f, 192f);
+                var span = new Vector2(band.X * 1.14f, cap * (big ? 0.35f : 0.42f));
+                var reach = span.X * Ease((time - 0.1f) / 0.14f);
+                var (shrink, top) = span.Y > 45 ? (1f, 0f) : span.Y > 22 ? (2f, 128f) : (4f, 192f);
                 Vector2 sheet = new(768, 224), first = new(0.5f, top + 0.5f), last = new(768 / shrink - 0.5f, top + 128 / shrink - 0.5f);
                 // Il monte du bas à gauche vers le haut à droite, de la même hauteur pour un nombre court ou long.
                 var lean = -MathF.Atan(cap * (big ? 0.45f : 0.55f) / band.X);
                 var (right, down) = (new Vector2(MathF.Cos(lean), MathF.Sin(lean)), new Vector2(-MathF.Sin(lean), MathF.Cos(lean)));
-                var begin = middle + new Vector2(band.X * 0.04f, cap * 0.03f) - right * wide.X;
-                var (end, thick) = (begin + right * 2 * reach, down * wide.Y);
+                var begin = middle + new Vector2(band.X * 0.04f, cap * 0.03f) - right * span.X;
+                var (end, thick) = (begin + right * 2 * reach, down * span.Y);
                 var (a, b) = (first / sheet, last / sheet);
                 draw.AddImageQuad(stroke, begin - thick, end - thick, end + thick, begin + thick, a, new(b.X, a.Y), b, new(a.X, b.Y), Tint(Vector4.Min(color * 1.12f, Vector4.One) with { W = color.W * red }));
             }

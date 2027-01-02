@@ -53,12 +53,14 @@ internal static class Looks
     };
 
     private static readonly Dictionary<string, int> apart = new();
+    private static readonly Dictionary<string, int> details = new(); // « journal.texture » : ce qu'un module a en plus de son contour
 
     // « cible=32;groupe=0 » : les modules absents suivent le style commun.
     // « fondu », « encre » (rouge, vert et bleu) et « opacite » ne sont pas des modules : ils règlent toutes les barres peintes.
     public static void Divide(string told)
     {
         apart.Clear();
+        details.Clear();
         (Melt, Ink, Dense) = (false, Black0, 1);
         foreach (var one in told.Split(';', StringSplitOptions.RemoveEmptyEntries))
             if (one.Split('=') is [var key, var style] && int.TryParse(style, out var number))
@@ -67,6 +69,7 @@ internal static class Looks
                     case "fondu": Melt = number > 0; break;
                     case "encre": Ink = number & 0xFFFFFF; break;
                     case "opacite": Dense = Math.Clamp(number, 0, 100) / 100f; break;
+                    case var _ when key.Contains('.'): details[key] = number; break;
                     default: apart[key] = Math.Clamp(number, 0, LastLine); break;
                 }
     }
@@ -74,11 +77,29 @@ internal static class Looks
     // Le style d'un module, le temps de le dessiner : « using var own = Looks.Of("cible"); ».
     public static IDisposable? Of(string module)
     {
-        if (!apart.TryGetValue(module, out var style) || style == Frames) return null;
+        var style = apart.GetValueOrDefault(module, Frames);
+        var (texture, text) = (Math.Clamp(Told(module, "texture", Texture), 0, LastCloth + Cloths.Length), Math.Clamp(Told(module, "texte", Text), 0, 6));
+        if (style == Frames && texture == Texture && text == Text) return null;
         var back = new Back(Icons, Frames, Texture, Text);
-        Frames = style;
+        (Frames, Texture, Text) = (style, texture, text);
         return back;
     }
+
+    // Un réglage donné par Jolie-UI pour ce module, sinon le nôtre.
+    public static int Told(string module, string what, int mine) => details.Count == 0 ? mine : details.GetValueOrDefault($"{module}.{what}", mine);
+
+    // Un style de contour précis, le temps d'un dessin ; 0 : aucun.
+    public static IDisposable? As(int style)
+    {
+        if (style == Frames) return null;
+        var back = new Back(Icons, Frames, Texture, Text);
+        Frames = Math.Clamp(style, 0, LastLine);
+        return back;
+    }
+
+    // Les contours encore proposés en « Belle Époque », les mêmes que dans Jolie-UI.
+    public static readonly int[] Offered = { 1, Jewels, Paint, 42, 43, 44, 45, 46, 47, 48 };
+    public static string NameOf(int style) => style >= Ends ? Lines[style - Ends] : Styles[style - 1];
 
     // Sans le thème, le temps d'un module qui garde son allure : « using var plain = Looks.Aside(); ».
     public static IDisposable Aside()
@@ -191,7 +212,16 @@ internal static class Looks
         if (look == Slim) (side, along) = (Math.Clamp(high * 0.16f, 1.2f, 2.5f) * ImGuiHelpers.GlobalScale, 2 * ImGuiHelpers.GlobalScale);
         var more = tall ? new Vector2(side, along) : new Vector2(along, side);
         Widen(draw, min, max, MathF.Max(side, along * 4));
-        Brush(draw, min - more, max + more, min - more, max + more, Dye(color, 1), look, "i");
+        // Bouts fondus : l'encre va un peu plus loin que la couleur, qui y meurt.
+        var (low, end) = (min - more, max + more);
+        if (Melt && look is Paint or > 41)
+        {
+            var longer = Reach(min, max) * (look == Paint ? 0.45f : 0.1f);
+            if (tall) low.Y -= longer;
+            else end.X += longer;
+        }
+
+        Brush(draw, low, end, low, end, Dye(color, 1), look, "i");
         draw.PopClipRect();
     }
 
@@ -233,6 +263,12 @@ internal static class Looks
         }
 
         var over = tip * (melts ? 0.36f : 0.5f); // ce qui dépasse de la valeur
+        // Près de la fin de la barre, les poils raccourcissent peu à peu : pleine, elle finit dans l'encre.
+        if (melts && !thin && Math.Clamp((last - to) / (reach * 3), 0, 1) is var left and < 1)
+        {
+            tip *= 0.4f + 0.6f * left;
+            over = over * left + reach * 0.3f * (1 - left);
+        }
         // Le corps, à l'aller puis au retour : son dessin est attaché à la boîte, il ne glisse pas quand la barre change.
         var stop = to + over - tip * 0.8f; // le bout apparaît en fondu par-dessus
         var (blend, strong) = (to + over - tip, (color >> 24) / 255f * 0.99f);

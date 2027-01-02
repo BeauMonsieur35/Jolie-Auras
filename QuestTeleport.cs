@@ -18,6 +18,15 @@ public sealed partial class Overlay
     // Titre d'une ligne de la liste : le texte et l'icône de la quête qui l'accompagne.
     private readonly record struct ToDoText(string Plain, Vector2 Min, Vector2 Max);
 
+    // Jolie-UI récrit cette liste dans sa police : il dit où se trouve chaque texte.
+    private static readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<Dictionary<nint, Vector4>> Rewritten = Plugin.PluginInterface.GetIpcSubscriber<Dictionary<nint, Vector4>>("JolieUI.Quests");
+
+    private static Vector4? WrittenAt(nint node)
+    {
+        try { return Rewritten.HasFunction && Rewritten.InvokeFunc().TryGetValue(node, out var at) ? at : null; }
+        catch (Dalamud.Plugin.Ipc.Exceptions.IpcError) { return null; } // parti entre-temps
+    }
+
     // Lit les décors du jeu : préparé à part, une seule fois, pour ne pas figer l'image.
     private Task<AetheryteFinder>? finderLoad;
     private List<QuestStop> questStops = new();
@@ -51,8 +60,7 @@ public sealed partial class Overlay
             if (line.Plain == null) continue;
 
             var gap = 4 * scale;
-            // Jolie-UI récrit la liste un peu plus grand, vers la gauche.
-            var left = line.Min.X - gap - size.X - (Theme.Led ? (line.Max.X - line.Min.X) * 0.1f : 0);
+            var left = line.Min.X - gap - size.X;
             var right = line.Max.X + gap;
             // Du côté choisi, sauf si le bouton sortait de l'écran.
             var x = Config.QuestTeleportRight ? right + size.X > viewport.Size.X ? left : right : left < 0 ? right : left;
@@ -168,7 +176,10 @@ public sealed partial class Overlay
                 var room = node->Width * own - drawn;
                 // Alignement du jeu : 0 à 8, trois colonnes (gauche, centre, droite).
                 min.X += ((int)text->AlignmentType % 3) switch { 1 => room / 2, 2 => room, _ => 0 };
-                texts.Add(new ToDoText(plain, min, min + new Vector2(drawn, tall)));
+                // Les lettres minuscules sont un peu plus bas que le milieu de la ligne.
+                texts.Add(WrittenAt((nint)node) is { } at
+                    ? new ToDoText(plain, new Vector2(at.X, at.Y + text->FontSize * own * 0.08f), new Vector2(at.Z, at.W + text->FontSize * own * 0.08f))
+                    : new ToDoText(plain, min, min + new Vector2(drawn, tall)));
             }
             else if (node->Type == NodeType.Image)
             {

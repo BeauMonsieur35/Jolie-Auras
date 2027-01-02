@@ -45,7 +45,7 @@ public sealed partial class Overlay
             if (step.Phrase == null) continue;
 
             var gap = 4 * scale;
-            var left = line.Min.X - gap - size.X - (Theme.Led ? (line.Max.X - line.Min.X) * 0.1f : 0); // comme le bouton de téléportation
+            var left = line.Min.X - gap - size.X;
             var right = line.Max.X + gap;
             var x = Config.QuestSayRight ? right + size.X > viewport.Size.X ? left : right : left < 0 ? right : left;
             var at = viewport.Pos + new Vector2(x, (line.Min.Y + line.Max.Y - size.Y) / 2) + new Vector2(Config.QuestSayX, Config.QuestSayY) * scale;

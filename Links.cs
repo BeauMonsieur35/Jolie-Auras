@@ -218,6 +218,8 @@ public sealed partial class Overlay
         if (id.StartsWith("info:"))
             return Config.InfoBars.Enabled && Config.InfoBars.Bars.FirstOrDefault(b => IdOf(b) == id) is { Enabled: true, Position: { } low } info ? new Piece(Whole((low, InfoSize(info))), low, p => info.Position = p) : null;
 
+        if (id == MapFrame) return GameBox("_NaviMap", MapCorner, MapSides);
+        if (id == MenuId) return GameBox(MenuAddon, MenuCorner, MenuSides);
         foreach (var (key, _, addon) in GamePieces)
             if (key == id) return GamePiece(addon);
 
@@ -285,10 +287,12 @@ public sealed partial class Overlay
         }
     }
 
+    private const string OldMap = "jeucarte"; // la mini-carte avec sa marge vide : remplacée par son cadre (MenuPlace.cs)
+
     // Éléments du jeu où l'on peut s'attacher : ils ne bougent que dans la disposition du jeu.
     private static readonly (string Id, string Name, string Addon)[] GamePieces =
     {
-        ("jeucarte", "Jeu : mini-carte", "_NaviMap"), ("jeuchat", "Jeu : fenêtre de discussion", "ChatLog"), ("jeuquetes", "Jeu : liste des quêtes", "_ToDoList"), ("jeubarre", "Jeu : barre d'action 1", "_ActionBar"),
+        (OldMap, "Jeu : mini-carte", "_NaviMap"), ("jeuchat", "Jeu : fenêtre de discussion", "ChatLog"), ("jeuquetes", "Jeu : liste des quêtes", "_ToDoList"), ("jeubarre", "Jeu : barre d'action 1", "_ActionBar"),
     };
 
     private static unsafe Piece? GamePiece(string addon)
@@ -307,13 +311,13 @@ public sealed partial class Overlay
     // Ce qui se voit d'un élément : quand le fond et le contour du journal sont invisibles, ses barres, sans la marge autour.
     private (Vector2 Pos, Vector2 Size) Seen(string id, (Vector2 Pos, Vector2 Size) box)
     {
-        if (Real(id) != "journal" || Config.MeterOpacity > 5 || Config.MeterWindowBorderColor.W > 0.05f) return box;
+        if (Real(id) != "journal" || Looks.Told("journal", "fond", Config.MeterOpacity) > 5 || Config.MeterWindowBorderColor.W > 0.05f) return box;
         var margin = MeterWindow.Margin * ImGuiHelpers.GlobalScale;
         var (left, right) = (Snap(box.Pos.X + margin), Snap(box.Pos.X + box.Size.X - margin));
         return (box.Pos with { X = left }, box.Size with { X = MathF.Max(1, right - left) });
     }
 
-    internal bool WidthFollows(string id) => Matching(id) != null;
+    internal bool WidthFollows(string id) => id == MenuId ? Config.MenuMatchWidth && Config.Links?.GetValueOrDefault(id) is { Side: Side.Above or Side.Below } : Matching(id) != null;
 
     // Noms des éléments, pour les réglages : seulement ceux qui sont affichés.
     internal List<(string Id, string Name)> Pieces()
@@ -346,7 +350,9 @@ public sealed partial class Overlay
         if (Config.FateList) list.Add(("aleas", "ALÉA de la zone"));
         if (Config.Messages is { Enabled: true, Notice.Move: true }) list.Add(("annonces", "Annonces du jeu"));
         if (Config.Messages is { Enabled: true, Hint.Move: true }) list.Add(("conseils", "Conseils du jeu"));
-        foreach (var (id, name, _) in GamePieces) list.Add((id, name));
+        list.Add((MapFrame, "Jeu : mini-carte"));
+        list.Add((MenuId, "Jeu : menu principal"));
+        foreach (var (id, name, _) in GamePieces) if (id != OldMap) list.Add((id, name));
         return list;
     }
 
@@ -392,6 +398,7 @@ public sealed partial class Overlay
             // Au point lui-même, sauf une barre d'info qui prend la largeur des icônes.
             link.Same = to == JobIcons && Real(JobIcons) == JobIcons && Config.InfoBars.Bars.FirstOrDefault(i => IdOf(i) == id) is not { MatchWidth: true };
             Measure(link, BaseOf(link, other), a);
+            if (id == MenuId || to == MapFrame && Stacks(id)) link = Stack(id, to, mine, other);
         }
 
         (Config.Links ??= new Dictionary<string, Link>())[id] = link;
@@ -405,7 +412,16 @@ public sealed partial class Overlay
         EnsureAnchor();
         KeepCentered(links);
         TimersToPoint();
+        if (links?.ContainsKey(MenuId) != true) RestoreMenu();
         if (links == null || links.Count == 0) return;
+        // La carte avec sa marge : l'attache passe une fois sur son cadre.
+        foreach (var (id, link) in links.Where(l => l.Value.To == OldMap).ToList())
+            if (PieceOf(id) is { } mine && PieceOf(MapFrame) is { } frame)
+            {
+                (link.To, link.FromTop, linkChanged) = (MapFrame, true, true);
+                Measure(link, frame.Box, mine.Box);
+            }
+
         var done = new HashSet<string>();
         foreach (var id in links.Keys.ToList()) Place(id);
         if (!linkChanged || ImGui.IsMouseDown(ImGuiMouseButton.Left)) return;
@@ -417,6 +433,12 @@ public sealed partial class Overlay
             if (!links.TryGetValue(id, out var link) || !done.Add(id)) return;
             var onto = Real(link.To);
             Place(onto);
+            if (id == MenuId)
+            {
+                if (PieceOf(link.To) is { } under) PlaceMenu(link, under);
+                return;
+            }
+
             if (onto == id || PieceOf(id) is not { Move: { } move } mine) return;
             // Absent sur ce job : reste où il est.
             if (PieceOf(link.To) is not { } to) { linkPlaces.Remove(id); return; }

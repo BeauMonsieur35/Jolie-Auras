@@ -45,11 +45,77 @@ public sealed partial class MeterWindow : IDisposable
         : v >= 10_000 ? (v / 1000).ToString("0.0", CultureInfo.InvariantCulture) + "k"
         : Overlay.WholeNumber(v);
 
+    // Ce que Jolie-UI règle par-dessus nos réglages. Le journal détaillé suit le journal, sauf pour ce qu'on lui a donné en propre.
+    private bool detailed;
+    private int Worn(string what, int mine)
+    {
+        mine = Looks.Told("journal", what, mine);
+        return detailed ? Looks.Told("journaldetail", what, mine) : mine;
+    }
+
+    private int BarOpacity => Worn("barres", Config.MeterBarOpacity);
+    private int BackOpacity => Worn("fond", Config.MeterOpacity);
+    private int RowHigh => Worn("ligne", Config.MeterRowHeight);
+    private int RowText => Worn("taille", Config.MeterFontSize);
+    private int RowGap => Worn("ecart", Config.MeterRowGap);
+    // Le texte des lignes. Sans police choisie, il garde celui de la fenêtre, sauf si Jolie-UI donne une taille.
+    private IDisposable? PushRows() => Config.MeterFont.Length > 0 || Worn("taille", -1) >= 0 ? PushText(Config.MeterFont, RowText) : null;
+    private bool Trim(string what, bool mine) => Looks.Told(detailed ? "journaldetail" : "journal", what, mine ? 1 : 0) > 0;
+
+    // Nos valeurs, pour que Jolie-UI parte des mêmes.
+    internal string Say() => $"barres={Config.MeterBarOpacity};fond={Config.MeterOpacity};ligne={Config.MeterRowHeight};taille={Config.MeterFontSize};ecart={Config.MeterRowGap}";
+
+    // L'aperçu de Jolie-UI : trois lignes, dans la fenêtre ImGui en cours.
+    internal void Sample(Vector2 min, Vector2 max, bool detail)
+    {
+        using var common = Looks.Of("journal");
+        detailed = detail;
+        using var own = detail ? Looks.Of("journaldetail") : null;
+        try
+        {
+            var scale = ImGuiHelpers.GlobalScale;
+            var draw = ImGui.GetWindowDrawList();
+            var back = detail ? Math.Max(85, BackOpacity) : BackOpacity;
+            if (detail && Looks.Told("journaldetail", "fond", -1) is >= 0 and var given) back = given;
+            var (low, high) = (min + new Vector2(18, 8) * scale, max - new Vector2(18, 8) * scale);
+            draw.PushClipRect(min, max, true);
+            draw.AddRectFilled(low, high, ImGui.GetColorU32(Ui.Back(back / 100f)));
+            var (at, width) = (low + new Vector2(8 * scale), high.X - low.X - 16 * scale);
+            var gap = (detail ? 1 : Math.Clamp(RowGap, 0, 10)) * scale;
+            using (PushRows() ?? PushText(string.Empty, Config.MeterTitleSize))
+            {
+                var tall = detail ? MathF.Max(Math.Max(RowHigh, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale) : Math.Clamp(RowHigh, 12, 60) * scale;
+                foreach (var c in Preview.Combatants.Take(3))
+                {
+                    if (at.Y + tall > high.Y) break;
+                    DrawBar(draw, at, width, tall, c == Preview.Combatants[0] ? 1 : c == Preview.Combatants[1] ? 0.72f : 0.45f, JobTints.Of(c.Job) ?? Ui.Gold, BarOpacity / 100f);
+                    var y = at.Y + (tall - ImGui.GetTextLineHeight()) / 2;
+                    var side = tall - 2 * scale;
+                    draw.AddImage(Jobs.Picture(JobIcon(c.Job)), at + new Vector2(2 * scale, scale), at + new Vector2(2 * scale + side, scale + side));
+                    Write(draw, new Vector2(at.X + side + 6 * scale, y), c.Name);
+                    var right = $"{Short(c.Damage)}   {Short(c.Dps)}";
+                    Write(draw, new Vector2(at.X + width - 6 * scale - ImGui.CalcTextSize(right).X, y), right);
+                    at.Y += tall + gap;
+                }
+            }
+
+            draw.PopClipRect();
+        }
+        finally { detailed = false; }
+    }
+
     public void Draw(List<(Vector2 Min, Vector2 Max)> covers, bool away)
     {
         using var own = Looks.Of("journal");
         if (!Config.MeterEnabled) return;
-        DrawJournal();
+        detailed = true;
+        try
+        {
+            using var detail = Looks.Of("journaldetail");
+            DrawJournal();
+        }
+        finally { detailed = false; }
+
         WatchZone();
         DrawClearAsk();
         if (Config.MeterHidden)
@@ -92,7 +158,7 @@ public sealed partial class MeterWindow : IDisposable
         var points = Math.Clamp(Config.MeterTitleSize, 10, 40);
         using var pushed = Fonts.Push(Font(points), points * ImGuiHelpers.GlobalScale);
         Ui.PushStyle();
-        ImGui.PushStyleColor(ImGuiCol.WindowBg, Ui.Back(Config.MeterOpacity / 100f));
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, Ui.Back(BackOpacity / 100f));
         ImGui.PushStyleColor(ImGuiCol.Border, Config.MeterWindowBorderColor);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Margin, 6) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6, 4) * scale);
@@ -101,7 +167,7 @@ public sealed partial class MeterWindow : IDisposable
 
         if (ImGui.Begin("Journal de combat###jolieaurasmeter", flags))
         {
-            Ui.Strip(Config.MeterOpacity / 100f, plain: true);
+            Ui.Strip(BackOpacity / 100f, plain: true, corners: Trim("angles", false), motif: Trim("motif", true), torn: Trim("bords", true)); // ses boutons sont dans les angles
             DrawHeader(encounter, history);
             DrawRows(encounter);
 
@@ -228,7 +294,7 @@ public sealed partial class MeterWindow : IDisposable
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + Config.MeterPos + new Vector2(Config.MeterSize.X - square - pad.X * 2, 0), ImGuiCond.Always);
         ImGui.SetNextWindowSize(new Vector2(square) + pad * 2, ImGuiCond.Always);
-        ImGui.PushStyleColor(ImGuiCol.WindowBg, Ui.Back(Config.MeterOpacity / 100f));
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, Ui.Back(BackOpacity / 100f));
         ImGui.PushStyleColor(ImGuiCol.Border, Config.MeterWindowBorderColor);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, pad);
         if (ImGui.Begin("##jolieaurasmetershow", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing))
@@ -262,7 +328,7 @@ public sealed partial class MeterWindow : IDisposable
     private (string Font, int Size, Vector4 Color, bool Outline, int Width, Vector4 Edge) MenuLook =>
         !Config.MeterMenuLikeBars && Config.MeterMenuText is { } own
             ? (own.Font, own.Points, own.Color, own.Outline, own.OutlineWidth, own.OutlineColor)
-            : (Config.MeterFont, Config.MeterFontSize, Config.MeterTextColor, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
+            : (Config.MeterFont, RowText, Config.MeterTextColor, Config.MeterTextOutline, Config.MeterTextOutlineWidth, Config.MeterTextOutlineColor);
 
     private IDisposable? PushMenu() => PushText(MenuLook.Font, MenuLook.Size);
 
@@ -482,8 +548,8 @@ public sealed partial class MeterWindow : IDisposable
 
         var scale = ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetWindowDrawList();
-        var height = Math.Clamp(Config.MeterRowHeight, 12, 60) * scale;
-        var gap = Math.Clamp(Config.MeterRowGap, 0, 10) * scale;
+        var height = Math.Clamp(RowHigh, 12, 60) * scale;
+        var gap = Math.Clamp(RowGap, 0, 10) * scale;
         var top = Value(rows[0]);
         var healTotal = rows.Sum(EffectiveHps);
         var me = Plugin.Objects.LocalPlayer?.Name.TextValue;
@@ -504,7 +570,7 @@ public sealed partial class MeterWindow : IDisposable
 
             var color = JobTints.Of(c.Job) ?? new Vector4(0.6f, 0.6f, 0.6f, 1);
             var value = Value(c);
-            var alpha = Math.Clamp(Config.MeterBarOpacity, 10, 100) / 100f;
+            var alpha = Math.Clamp(BarOpacity, 10, 100) / 100f;
             Looks.Ground(draw, at, at + new Vector2(width, height), ImGui.GetColorU32(Config.MeterRowBg));
             var fillEnd = at + new Vector2(MathF.Round(width * (top > 0 ? value / top : 0)), height);
             // Ton personnage un peu plus vif que les autres.
@@ -520,7 +586,7 @@ public sealed partial class MeterWindow : IDisposable
             }
 
             var left = Config.MeterShowRank ? $"{i + 1}. {c.Name}" : c.Name;
-            using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
+            using (PushRows())
             {
                 var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
                 draw.PushClipRect(at, at + new Vector2(width, height), true);

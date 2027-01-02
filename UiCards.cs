@@ -359,7 +359,7 @@ internal static partial class Ui
         draw.AddText(ImGui.GetFont(), small, middle - new Vector2(width / 2, small / 2), ink, "?");
         helpEnd = middle.X + radius;
         if (!over) return;
-        ImGui.BeginTooltip();
+        BeginTip();
         ImGui.PushTextWrapPos(Em * 24);
         ImGui.TextUnformatted(help);
         ImGui.PopTextWrapPos();

@@ -146,6 +146,8 @@ public sealed partial class SettingsWindow
         Num("Écart", link.Gap, -200, 1000, v => link.Gap = v);
         if (upright && Config.InfoBars.Bars.FirstOrDefault(b => Overlay.IdOf(b) == id) is { } info)
             Tog("Même largeur", info.MatchWidth, v => { if (v) plugin.Display.KeepSame(id, false); info.MatchWidth = v; }, "La barre prend la largeur de cet élément et la suit.");
+        if (upright && id == Overlay.MenuId)
+            Tog("Même largeur", Config.MenuMatchWidth, v => Config.MenuMatchWidth = v, "Le menu s'agrandit ou se réduit pour avoir la largeur de cet élément.");
         if (!plugin.Display.WidthFollows(id)) Num("Décalage", upright ? link.Shift : -link.Shift, -1000, 1000, v => link.Shift = upright ? v : -v, upright ? "Vers la droite." : "Vers le haut.");
     }
 

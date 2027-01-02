@@ -90,7 +90,7 @@ public sealed partial class MeterWindow
         var scale = ImGuiHelpers.GlobalScale;
 
         Ui.PushStyle();
-        ImGui.PushStyleColor(ImGuiCol.WindowBg, Ui.Back(Math.Max(0.85f, Config.MeterOpacity / 100f)));
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, Ui.Back(Looks.Told("journaldetail", "fond", Math.Max(85, BackOpacity)) / 100f));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10, 8) * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 4) * scale);
         ImGuiHelpers.ForceNextWindowMainViewport();
@@ -105,7 +105,7 @@ public sealed partial class MeterWindow
         Escape.Watch("###jolieaurasjournal", () => journalOpen = false);
         if (visible)
         {
-            Ui.Strip(plain: true); // le titre et les listes touchent le bord
+            Ui.Strip(plain: true, corners: Trim("angles", true), motif: Trim("motif", true), torn: Trim("bords", true)); // le titre et les listes touchent le bord
             var menu = PushMenu();
             for (var i = 0; i < Modes.Length; i++)
             {
@@ -201,7 +201,7 @@ public sealed partial class MeterWindow
             }
             else
             {
-                using (Config.MeterFont.Length > 0 ? gameFonts.Push(Config.MeterFont, GameFontFamily.Axis, Math.Clamp(Config.MeterFontSize, 10, 40) * scale, Config.ExpresswayPath) : null)
+                using (PushRows())
                 {
                     var everyone = past != null ? past.Players : book.Players.ToList();
                     if (journalMode == EffectMode && past == null) book.FlushEffects();
@@ -243,14 +243,14 @@ public sealed partial class MeterWindow
         if (!ImGui.BeginChild("##journalplayers", new Vector2(panel, 0), true)) { ImGui.EndChild(); return; }
         var draw = ImGui.GetWindowDrawList();
         var width = ImGui.GetContentRegionAvail().X;
-        var height = MathF.Max(Math.Max(Config.MeterRowHeight, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
+        var height = MathF.Max(Math.Max(RowHigh, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
         var best = Math.Max(1, players.Max(JTotal));
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 2 * scale));
         foreach (var p in players)
         {
             var total = JTotal(p);
             var at = ImGui.GetCursorScreenPos();
-            DrawBar(draw, at, width, height, names ? 1 : (float)(total / best), JobColorOf(p), Config.MeterBarOpacity / 100f);
+            DrawBar(draw, at, width, height, names ? 1 : (float)(total / best), JobColorOf(p), BarOpacity / 100f);
             var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
             var right = Numbers(total);
             // Fenêtre trop étroite : le nom est coupé, il ne passe jamais sous les chiffres.
@@ -340,7 +340,7 @@ public sealed partial class MeterWindow
         }
 
         // Fenêtre étroite : les colonnes se resserrent d'abord ; si ça ne suffit pas, le tableau défile sur le côté. Rien ne se chevauche.
-        var rowHeight = MathF.Max(Math.Max(Config.MeterRowHeight, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
+        var rowHeight = MathF.Max(Math.Max(RowHigh, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
         var longest = skills.Concat(avoided).Select(s => ImGui.CalcTextSize(s.Name).X).Append(ImGui.CalcTextSize("Compétence").X).Max();
         var nameSpace = rowHeight + 8 * scale + Math.Min(longest, ImGui.GetFontSize() * 10);
         var gap = Math.Clamp((fullWidth - nameSpace - widths.Sum()) / widths.Length, 9 * scale, 18 * scale);
@@ -371,7 +371,7 @@ public sealed partial class MeterWindow
             void Row(uint icon, string name, string[] cells, float share, Vector4 barColor, bool bar)
             {
                 var at = ImGui.GetCursorScreenPos();
-                if (bar) DrawBar(draw, at, fullWidth, height, share, barColor, Config.MeterBarOpacity / 100f);
+                if (bar) DrawBar(draw, at, fullWidth, height, share, barColor, BarOpacity / 100f);
                 draw.PushClipRect(at, at + new Vector2(fullWidth, height), true);
                 var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
                 var nameX = at.X + 4 * scale;

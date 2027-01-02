@@ -327,6 +327,7 @@ public sealed class Config : IPluginConfiguration
     public DodgeSoundConfig DodgeSound { get; set; } = new();
     public ExpBarConfig ExpBar { get; set; } = new();
     public InfoBarsConfig InfoBars { get; set; } = new();
+    public bool MenuMatchWidth { get; set; } = true; // le menu du jeu, attaché : à la largeur de ce qu'il suit
     public EnemyListConfig EnemyList { get; set; } = new();
     public PeopleConfig People { get; set; } = new();
     public CastBarConfig CastBar { get; set; } = new();
@@ -440,6 +441,7 @@ public sealed class Config : IPluginConfiguration
     public int FlySplashCrit { get; set; } = 2;
     public int FlySplashHeal { get; set; } = 4;
     public int FlySplashStrength { get; set; } = 90;
+    public int FlySplashWide { get; set; } = 100; // largeur de la peinture, en % de celle qui va avec le chiffre
     public Vector4 FlySplashColor { get; set; } = new(0.25f, 0.46f, 0.57f, 1f);
     public Vector4 FlySplashCritColor { get; set; } = new(0.69f, 0.13f, 0.11f, 1f);
     public Vector4 FlySplashHealColor { get; set; } = new(0.16f, 0.43f, 0.23f, 1f);

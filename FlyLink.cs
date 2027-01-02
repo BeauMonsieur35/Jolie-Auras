@@ -15,7 +15,7 @@ internal sealed class FlyLink : IDisposable
         nameof(Config.FlyCritSize), nameof(Config.FlyShort), nameof(Config.FlyMarks), nameof(Config.FlyIcons), nameof(Config.FlyNames), nameof(Config.FlyNameColor),
         nameof(Config.FlyHeight), nameof(Config.FlyLaneGap), nameof(Config.FlyOffsetX), nameof(Config.FlyOffsetY), nameof(Config.FlyRandom),
         nameof(Config.FlyOnImpact), nameof(Config.FlyDelay), nameof(Config.FlyDuration), nameof(Config.FlyRise), nameof(Config.FlyPreview),
-        nameof(Config.FlyFace), nameof(Config.FlyDarkFont), nameof(Config.FlyDarkColor), nameof(Config.FlyDarkCritColor), nameof(Config.FlyDarkBlack), nameof(Config.FlyDarkRed), nameof(Config.FlyDarkBig), nameof(Config.FlySplash), nameof(Config.FlySplashCrit), nameof(Config.FlySplashHeal), nameof(Config.FlySplashStrength),
+        nameof(Config.FlyFace), nameof(Config.FlyDarkFont), nameof(Config.FlyDarkColor), nameof(Config.FlyDarkCritColor), nameof(Config.FlyDarkBlack), nameof(Config.FlyDarkRed), nameof(Config.FlyDarkBig), nameof(Config.FlySplash), nameof(Config.FlySplashCrit), nameof(Config.FlySplashHeal), nameof(Config.FlySplashStrength), nameof(Config.FlySplashWide),
         nameof(Config.FlySplashColor), nameof(Config.FlySplashCritColor), nameof(Config.FlySplashHealColor),
     }.Select(name => typeof(Config).GetProperty(name)!).ToArray();
 
@@ -23,15 +23,22 @@ internal sealed class FlyLink : IDisposable
     private readonly Action save;
     private readonly ICallGateProvider<string> asked = Plugin.PluginInterface.GetIpcProvider<string>("JolieAuras.Fly");
     private readonly ICallGateProvider<string, string, bool> told = Plugin.PluginInterface.GetIpcProvider<string, string, bool>("JolieAuras.Fly.Set");
+    // Dessine l'aperçu dans la fenêtre ImGui en cours, entre ces deux coins.
+    private readonly ICallGateProvider<Vector2, Vector2, bool> sampled = Plugin.PluginInterface.GetIpcProvider<Vector2, Vector2, bool>("JolieAuras.Fly.Sample");
     private readonly ICallGateSubscriber<string, bool> pages = Plugin.PluginInterface.GetIpcSubscriber<string, bool>("JolieUI.Page");
     private long seen, checkedAt;
     private bool here;
 
-    public FlyLink(Func<Config> config, Action save)
+    public FlyLink(Func<Config> config, Action save, Action<Vector2, Vector2> sample)
     {
         (this.config, this.save) = (config, save);
         asked.RegisterFunc(Say);
         told.RegisterFunc(Set);
+        sampled.RegisterFunc((min, max) =>
+        {
+            sample(min, max);
+            return true;
+        });
     }
 
     // La page est ouverte dans Jolie-UI : l'aperçu se montre aussi.
@@ -89,5 +96,6 @@ internal sealed class FlyLink : IDisposable
     {
         asked.UnregisterFunc();
         told.UnregisterFunc();
+        sampled.UnregisterFunc();
     }
 }

@@ -28,14 +28,14 @@ public sealed partial class MeterWindow
         {
             var draw = ImGui.GetWindowDrawList();
             var width = ImGui.GetContentRegionAvail().X;
-            var height = MathF.Max(Math.Max(Config.MeterRowHeight, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
+            var height = MathF.Max(Math.Max(RowHigh, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 2 * scale));
             for (var i = 0; i < deaths.Count; i++)
             {
                 var d = deaths[i];
                 var at = ImGui.GetCursorScreenPos();
                 var color = players.FirstOrDefault(p => p.Name == d.Name) is { } player ? JobColorOf(player) : Ui.Gold;
-                DrawBar(draw, at, width, height, 1, color, Config.MeterBarOpacity / 100f);
+                DrawBar(draw, at, width, height, 1, color, BarOpacity / 100f);
                 var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
                 var time = When(d);
                 draw.PushClipRect(at, at + new Vector2(Math.Max(0, width - ImGui.CalcTextSize(time).X - 10 * scale), height), true);
@@ -125,7 +125,7 @@ public sealed partial class MeterWindow
             ImGui.Dummy(new Vector2(0, 2 * scale));
             var draw = ImGui.GetWindowDrawList();
             var width = ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ScrollbarSize;
-            var height = MathF.Max(Math.Max(Config.MeterRowHeight, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
+            var height = MathF.Max(Math.Max(RowHigh, 8) * scale, ImGui.GetTextLineHeight() + 6 * scale);
             var headers = new[] { "Actif %", "Temps", "Poses" };
             var column = headers.Max(h => ImGui.CalcTextSize(h).X) + 22 * scale;
             float End(int k) => width - (headers.Length - 1 - k) * column - 4 * scale;
@@ -141,7 +141,7 @@ public sealed partial class MeterWindow
             {
                 var active = Math.Min(e.Active, seconds);
                 var at = ImGui.GetCursorScreenPos();
-                DrawBar(draw, at, width, height, (float)(active / seconds), color, Config.MeterBarOpacity / 100f);
+                DrawBar(draw, at, width, height, (float)(active / seconds), color, BarOpacity / 100f);
                 var textY = at.Y + (height - ImGui.GetTextLineHeight()) / 2;
                 var nameX = at.X + 4 * scale;
                 if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>().TryGetRow(e.Id, out var row) && row.Icon != 0)
@@ -198,7 +198,7 @@ public sealed partial class MeterWindow
         var width = Math.Max(labels + 28 * scale + all.Max(l => ImGui.CalcTextSize(l.Value).X), ImGui.CalcTextSize($"{c.Name}   {c.Job}").X);
 
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 10) * scale);
-        ImGui.BeginTooltip();
+        Ui.BeginTip();
         Ui.Strip();
         var left = ImGui.GetCursorPosX();
         Say(color, c.Name);

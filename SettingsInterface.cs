@@ -255,7 +255,7 @@ public sealed partial class SettingsWindow
     private void DrawMapButtons()
     {
         Ui.Split();
-        Ui.Card("Boutons de la mini-carte", "Ils existent aussi dans les barres d'info : là-bas, choisis un bouton pour une case, puis éteins ici celui des réglages.\nCelui des jobs s'allume et se place dans « Panneau de job » ; il prend la taille choisie ici.");
+        Ui.Card("Boutons de la mini-carte", "Si Jolie-UI les aligne sur le cadre de la carte, leur taille et leur place se règlent chez lui : page « Mini-carte et carte ».\nIls existent aussi dans les barres d'info : là-bas, choisis un bouton pour une case, puis éteins ici celui des réglages.\nCelui des jobs s'allume et se place dans « Panneau de job » ; il prend la taille choisie ici.");
         Tog("Réglages", Config.ShowButton, v => Config.ShowButton = v, "Le bouton Jolie-Auras.");
         Num("Taille", Config.MapButtonSize, 16, 64, v => Config.MapButtonSize = v);
         Num("Décalage X", Config.MapButtonX, -300, 100, v => Config.MapButtonX = v);

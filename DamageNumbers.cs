@@ -857,8 +857,38 @@ public sealed class DamageNumbers : IDisposable
         }
     }
 
+    // L'aperçu de Jolie-UI : un chiffre de chaque sorte, immobile, réduit s'il ne tient pas dans la bande.
+    public void Sample(Vector2 min, Vector2 max)
+    {
+        var (face, largest) = Lettering();
+        biggest = largest;
+        var scale = ImGuiHelpers.GlobalScale;
+        float Px(int own) => Math.Clamp(own > 0 ? own : Config.FlySize, 10, 80) * scale;
+        var fit = MathF.Min(1, (max.Y - min.Y) * 0.5f / largest);
+        var (size, healSize, grown) = (Px(Config.FlyDamageSize) * fit, Px(Config.FlyHealSize) * fit, Math.Clamp(Config.FlyCritSize, 100, 250) / 100f);
+        using var font = fonts.Push(face, GameFontFamily.Axis, largest, Config.ExpresswayPath);
+        var draw = ImGui.GetWindowDrawList();
+        draw.PushClipRect(min, max, true);
+        draw.ChannelsSplit(2);
+        draw.ChannelsSetCurrent(1);
+        try
+        {
+            Vector2 At(int place) => new(MathF.Round(min.X + (max.X - min.X) * (place + 0.5f) / 4), MathF.Round((min.Y + max.Y) / 2));
+            DrawNumber(draw, At(0), Format(12_345, false, false), 0, false, false, 0.3f, size, size * grown, Config.FlyNames ? "Sort" : "", seed: 11, still: true);
+            DrawNumber(draw, At(1), Format(48_210, true, false), 0, true, false, 0.3f, size, size * grown, Config.FlyNames ? "Sort" : "", seed: 23, still: true);
+            DrawNumber(draw, At(2), Format(31_400, false, true), 0, false, true, 0.3f, size, size * grown, Config.FlyNames ? "Sort" : "", seed: 37, still: true);
+            DrawNumber(draw, At(3), "+" + Format(9_800, false, false), 0, false, false, 0.3f, healSize, healSize * grown, heal: true, seed: 53, still: true);
+        }
+        finally
+        {
+            draw.ChannelsMerge();
+            draw.PopClipRect();
+        }
+    }
+
+    // still : posé, la peinture finie.
     // Un chiffre : il monte, grossit un instant au départ (critique), puis s'efface. Nom de la compétence à droite (option).
-    private void DrawNumber(ImDrawListPtr draw, Vector2 at, string text, uint icon, bool crit, bool direct, float progress, float size, float critSize, string name = "", bool heal = false, bool shield = false, string shieldText = "", int seed = 0)
+    private void DrawNumber(ImDrawListPtr draw, Vector2 at, string text, uint icon, bool crit, bool direct, float progress, float size, float critSize, string name = "", bool heal = false, bool shield = false, string shieldText = "", int seed = 0, bool still = false)
     {
         var scale = ImGuiHelpers.GlobalScale;
         progress = Math.Clamp(progress, 0, 1);
@@ -875,7 +905,7 @@ public sealed class DamageNumbers : IDisposable
             if (!Config.FlyDarkBig) (critSize, pop) = (size, 1);
         }
 
-        var time = progress * Math.Clamp(Config.FlyDuration, 3, 40) / 10f;
+        var time = still ? 0.45f : progress * Math.Clamp(Config.FlyDuration, 3, 40) / 10f;
         if (painted) pop = MathF.Max(pop, Splash.Stamp(time));
         var height = (crit ? critSize : size) * pop;
         var obscure = carved ? Config.FlyDarkFont == Obscure.Name : Config.FlyFace > 0;
@@ -883,12 +913,12 @@ public sealed class DamageNumbers : IDisposable
         var font = ImGui.GetFont();
         if (carved && !heal && !shield) color = crit ? Config.FlyDarkCritColor : Config.FlyDarkColor;
         var textSize = obscure ? Obscure.Measure(text, height) : ImGui.CalcTextSize(text) * (height / ImGui.GetFontSize());
-        var rise = Config.FlyRise * scale * EaseOut(progress);
+        var rise = still ? 0 : Config.FlyRise * scale * EaseOut(progress);
         var pos = new Vector2(at.X - textSize.X / 2, at.Y - textSize.Y / 2 - rise);
         if (painted)
         {
             draw.ChannelsSetCurrent(0);
-            Splash.Draw(draw, paint, seed, at - new Vector2(0, rise), at, textSize / pop, tint, crit, time, progress, Config.FlySplashStrength / 100f, Config.FlyDarkBlack / 100f, Config.FlyDarkRed / 100f);
+            Splash.Draw(draw, paint, seed, at - new Vector2(0, rise), at, textSize / pop, tint, crit, time, progress, Config.FlySplashStrength / 100f, Config.FlyDarkBlack / 100f, Config.FlyDarkRed / 100f, Math.Clamp(Config.FlySplashWide, 50, 250) / 100f);
             draw.ChannelsSetCurrent(1);
             if (Splash.Stamp(time) <= 0) return; // la peinture d'abord
         }

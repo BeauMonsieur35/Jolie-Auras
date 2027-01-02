@@ -49,8 +49,13 @@ public sealed partial class Overlay
         for (var i = 0; i < tipFonts.Length; i++) tipFonts[i] = new TipFonts(TipSize(i == 1));
     }
 
+    internal string SayJournal() => meter.Say();
+    internal void SampleJournal(Vector2 min, Vector2 max, bool detail) => meter.Sample(min, max, detail);
+    internal void SampleFly(Vector2 min, Vector2 max) => damageNumbers.Sample(min, max);
+
     public void Dispose()
     {
+        RestoreMenu();
         foreach (var set in tipFonts) set?.Dispose();
         gray.Dispose();
         stackIcons.Dispose();
@@ -1119,6 +1124,14 @@ public sealed partial class Overlay
         var corner = new Vector2(map->X, map->Y) + new Vector2(map->RootNode->Width, map->RootNode->Height) * scale;
         var rectMin = viewport.Pos + corner - size + new Vector2(Config.MapButtonX, Config.MapButtonY) * scale;
 
+        // Jolie-UI range les boutons des trois plugins en colonne, collés au cadre de la carte.
+        var column = MapColumn((Config.ShowButton ? 1 : 0) + (Config.ShowJobButton ? 1 : 0));
+        if (column.W > 0)
+        {
+            size = new Vector2(MathF.Round(column.W * scale));
+            rectMin = viewport.Pos + new Vector2(map->X, map->Y) + new Vector2(column.X * scale - size.X, column.Y * scale - size.Y - column.Z * (size.Y + 2 * scale));
+        }
+
         if (Config.ShowButton)
         {
             var (left, right) = MapSquare("##jolieaurasbutton", rectMin, size, scale, covers,
@@ -1137,7 +1150,7 @@ public sealed partial class Overlay
         if (!Config.ShowJobButton || Plugin.Objects.LocalPlayer is not { } player) return;
         var jobIcon = Jobs.Picture(player.ClassJob.RowId);
         var step = size.X + 2 * scale;
-        var beside = rectMin + Config.JobButtonSide switch
+        var beside = column.W > 0 ? rectMin - new Vector2(0, Config.ShowButton ? step : 0) : rectMin + Config.JobButtonSide switch
         {
             1 => new Vector2(step, 0),
             2 => new Vector2(0, -step),
@@ -1148,6 +1161,15 @@ public sealed partial class Overlay
                 // Le symbole du job n'occupe qu'une partie de son image : agrandie pour l'accorder aux autres boutons.
                 (draw, min, max, tint) => draw.AddImage(jobIcon, min - (max - min) * 0.2f, max + (max - min) * 0.2f, Vector2.Zero, Vector2.One, tint)).Left)
             plugin.ToggleJobPanel();
+    }
+
+    private static readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<string, int, Vector4> Columned = Plugin.PluginInterface.GetIpcSubscriber<string, int, Vector4>("JolieUI.Buttons");
+
+    // La place donnée par Jolie-UI : bord droit, bas, rang, taille. Taille 0 : la nôtre reste.
+    private static Vector4 MapColumn(int count)
+    {
+        try { return Columned.HasFunction ? Columned.InvokeFunc("JolieAuras", count) : default; }
+        catch (Dalamud.Plugin.Ipc.Exceptions.IpcError) { return default; } // parti entre-temps
     }
 
     // Un bouton de la mini-carte : fond, liserés, image et info-bulle. Renvoie les clics gauche et droit.
@@ -1629,7 +1651,7 @@ public sealed partial class Overlay
         var size = made.Size;
         Ui.PushStyle();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(MathF.Round(size * 2 / 3f)) * ImGuiHelpers.GlobalScale);
-        ImGui.BeginTooltip();
+        Ui.BeginTip();
         if (Theme.Ink && Extras.Tips) Theme.Scrap(); else Ui.Strip();
         var text = TipFace(made.Text, size);
 

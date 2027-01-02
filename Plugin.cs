@@ -44,6 +44,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private readonly Warmup warmup = new(); // en premier : prépare le code pendant que le reste se charge
     private bool shown;
     private readonly Overlay overlay;
+    private readonly JournalLink journalLink;
     private readonly Hotbars hotbars = new();
     private readonly GameMessages messages;
     private readonly SelfGlow selfGlow;
@@ -61,7 +62,7 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         Config = LoadConfig();
         Theme.Start(); // avant les polices
-        FlyLink = new FlyLink(() => Config, SaveSoon);
+        FlyLink = new FlyLink(() => Config, SaveSoon, (min, max) => overlay?.SampleFly(min, max));
         foreach (var bar in Config.Profiles.SelectMany(p => p.Bars)) { Gauges.SortCanvases(bar); Gauges.PaintSens(bar); }
         messages = new GameMessages(() => Config);
         selfGlow = new SelfGlow(() => Config.SelfGlow);
@@ -89,6 +90,7 @@ public sealed partial class Plugin : IDalamudPlugin
         {
             Settings = new SettingsWindow(this);
             overlay = new Overlay(this);
+            journalLink = new JournalLink(() => overlay);
             jobPanel = new JobPanel(this);
             Fonts.Start(Config.ExpresswayPath);
         }
@@ -353,6 +355,7 @@ public sealed partial class Plugin : IDalamudPlugin
         Commands.RemoveHandler(Command);
         Commands.RemoveHandler(ShortCommand);
         FlyLink.Dispose();
+        journalLink.Dispose();
         Theme.Stop();
         Jobs.Stop();
         Weave.Stop();

@@ -37,6 +37,10 @@ public sealed class InfoBar
     public int Alpha { get; set; } = 100;
     public string Texture { get; set; } = string.Empty;
     public Vector4 BackColor { get; set; } = new(0.106f, 0.106f, 0.118f, 0.91f);
+    // Allure du fond : 0, celle du thème de Jolie-UI ; Window, comme nos fenêtres ; Mine, texture et couleur d'ici sans le thème ; au-delà, un contour de Looks.
+    public const int Window = -1, Mine = -2;
+    public int Skin { get; set; }
+    public bool SkinFollows { get; set; } = true; // « Window » : couleur et opacité des fenêtres, sinon « BackColor »
     public bool Border { get; set; } = true;
     public int BorderWidth { get; set; } = 1;
     public Vector4 BorderColor { get; set; } = new(0, 0, 0, 1);
@@ -241,6 +245,8 @@ public sealed partial class Overlay
     private void DrawInfoBar(InfoBar c, IPlayerCharacter player, Vector2 at, Vector2 size)
     {
         using var own = Looks.Of("infos");
+        using var skin = c.Skin == 0 || c.Frost ? null : Looks.As(Math.Max(0, c.Skin));
+        var plank = c.Skin == InfoBar.Window && !c.Frost;
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
         ImGuiHelpers.ForceNextWindowMainViewport();
@@ -253,12 +259,15 @@ public sealed partial class Overlay
             var draw = ImGui.GetWindowDrawList();
             var pills = c.Style == InfoStyle.Pills;
             var frost = c.Frost ? FrostLook() : null;
-            if (!pills) PlateFill(frost == null ? c.Texture : string.Empty, at, at + size, 1, frost?.Window ?? c.BackColor, textured: false);
+            void Plank(Vector2 min, Vector2 max) => Theme.Plank(draw, min, max, c.SkinFollows ? Ui.BackColor : c.BackColor, c.Line || !pills ? c.LineColor ?? Theme.Worn : Vector4.Zero);
+            if (plank && !pills) Plank(at, at + size);
+            else if (!pills) PlateFill(frost == null ? c.Texture : string.Empty, at, at + size, 1, frost?.Window ?? c.BackColor, textured: false);
             // Frost UI : bordure et trait prennent leur place, le contenu se centre dans le reste.
             var rim = FrostRim(c);
             var line = FrostHead(c);
             if (line > 0) draw.AddRectFilled(at + new Vector2(rim), at + new Vector2(size.X - rim, rim + line), ImGui.GetColorU32(frost!.Accent));
             var cells = InfoCells(c, at, size);
+            var between = plank ? Theme.Worn with { W = 0.3f } : c.BorderColor; // un trait noir ne se verrait pas sur l'encre
             for (var i = 0; i < cells.Count; i++)
             {
                 var (id, from, box) = cells[i];
@@ -277,6 +286,7 @@ public sealed partial class Overlay
                     from.X += stripe;
                     box.X -= stripe;
                 }
+                else if (pills && plank) Plank(from, from + box);
                 else if (pills)
                 {
                     PlateFill(c.Texture, from, from + box, 1, c.BackColor, textured: false);
@@ -287,10 +297,10 @@ public sealed partial class Overlay
                 {
                     var thick = MathF.Max(1, MathF.Round(frost == null ? c.BorderWidth * scale : rim));
                     var top = Snap(from.Y) - MathF.Floor(thick / 2);
-                    draw.AddRectFilled(new Vector2(at.X, top), new Vector2(at.X + size.X, top + thick), ImGui.GetColorU32(frost?.WindowEdge ?? c.BorderColor));
+                    draw.AddRectFilled(new Vector2(at.X, top), new Vector2(at.X + size.X, top + thick), ImGui.GetColorU32(frost?.WindowEdge ?? between));
                 }
                 else if (c.Style == InfoStyle.Cells && i > 0)
-                    UprightLine(draw, from.X, at.Y + rim + line, at.Y + size.Y, frost == null ? c.BorderWidth * scale : rim, ImGui.GetColorU32(frost?.WindowEdge ?? c.BorderColor));
+                    UprightLine(draw, from.X, at.Y + rim + line, at.Y + size.Y, frost == null ? c.BorderWidth * scale : rim, ImGui.GetColorU32(frost?.WindowEdge ?? between));
 
                 // En colonne, le trait a sa place au-dessus des cases.
                 var head = c.Column ? 0 : line;
@@ -306,7 +316,7 @@ public sealed partial class Overlay
             {
                 if (!Looks.Painting) PlateBorder(at, at + size, rim, frost!.WindowEdge);
             }
-            else if (!pills && c.Border) FrameEdge(true, at, at + size, c.BorderWidth * scale, c.BorderColor);
+            else if (!pills && !plank && c.Border) FrameEdge(true, at, at + size, c.BorderWidth * scale, c.BorderColor);
             ImGui.PopStyleVar();
         }
 
@@ -449,7 +459,7 @@ public sealed partial class Overlay
         var made = TipSet(false);
         Ui.PushStyle();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(MathF.Round(made.Size * 2 / 3f)) * ImGuiHelpers.GlobalScale);
-        ImGui.BeginTooltip();
+        Ui.BeginTip();
         if (Theme.Ink && Extras.Tips) Theme.Scrap(); else Ui.Strip();
         var gold = ImGui.GetColorU32(Ui.Gold);
         using (TipFace(made.Title, made.Big))
@@ -859,19 +869,38 @@ public sealed partial class SettingsWindow
         if (c.Frost || Ui.Collecting) Tog("Trait de couleur", c.FrostLine, v => c.FrostLine = v, "La couleur d'accent de Frost UI : en haut de la barre, ou à gauche de chaque pastille.");
         if (!c.Frost || Ui.Collecting)
         {
-            One("Fond", c.BackColor, v => c.BackColor = v);
-            Texture(c.Texture, v => c.Texture = v);
-            Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
+            string Called(int skin) => skin switch { 0 => "Comme le thème", InfoBar.Window => "Comme les fenêtres", InfoBar.Mine => "Ma texture", _ => Looks.NameOf(skin) };
+            Ui.Row("Style du fond", "Pour cette barre seulement.\nComme le thème : le style choisi dans Jolie-UI.\nComme les fenêtres : leur encre et leurs bords déchirés.\nMa texture : la texture, la couleur et la bordure d'ici, même avec le thème.");
+            Ui.List(Called(c.Skin), () =>
+            {
+                foreach (var skin in new[] { 0, InfoBar.Window, InfoBar.Mine }) Skin(skin);
+                ImGui.Separator();
+                foreach (var skin in Looks.Offered) Skin(skin);
+
+                void Skin(int skin)
+                {
+                    if (ImGui.Selectable(Called(skin), c.Skin == skin)) (c.Skin, touched) = (skin, true);
+                }
+            }, id: "fondbarre");
+            Ui.EndRow();
+            var plank = c.Skin == InfoBar.Window;
+            if (plank || Ui.Collecting) Tog("Couleur des fenêtres", c.SkinFollows, v => c.SkinFollows = v, "Allumé : leur couleur et leur opacité. Éteint : celles que tu choisis ici.");
+            if (!plank || !c.SkinFollows || Ui.Collecting) One("Couleur du fond", c.BackColor, v => c.BackColor = v);
+            if (!plank && c.Skin < Looks.Paint || Ui.Collecting) Texture(c.Texture, v => c.Texture = v);
+            if (!plank && c.Skin <= 0 || Ui.Collecting) Edge("Bordure", c.Border, v => c.Border = v, c.BorderWidth, 6, v => c.BorderWidth = v, c.BorderColor, v => c.BorderColor = v);
         }
 
         if (c.Style == InfoStyle.Pills)
         {
             Num("Écart", c.Gap, 0, 60, v => c.Gap = v);
-            if (!c.Frost || Ui.Collecting) TogTint("Liseré", c.Line, v => c.Line = v, c.LineColor ?? Theme.Worn, v => c.LineColor = v);
+            if (!c.Frost && !(c.Skin == InfoBar.Window && Theme.On) || Ui.Collecting) TogTint("Liseré", c.Line, v => c.Line = v, c.LineColor ?? Theme.Worn, v => c.LineColor = v);
         }
 
         Ui.EndCard();
         PositionCard(Overlay.IdOf(c));
+        Ui.Card("Menu du jeu", "Le menu principal du jeu, avec ses sept boutons. Attaché à la mini-carte, il se pose contre son cadre et prend sa largeur.\nSur « Rien », il reprend la place et la taille de la disposition du jeu.");
+        AttachRows(Overlay.MenuId);
+        Ui.EndCard();
         Ui.SecondColumn();
         Ui.Card("Quand l'afficher");
         VisibleRow(c.CombatOnly, c.HideInCombat, (a, b) => (c.CombatOnly, c.HideInCombat) = (a, b));

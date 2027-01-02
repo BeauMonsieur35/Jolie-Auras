@@ -52,6 +52,14 @@ internal static partial class Ui
         return new Vector4(Math.Clamp(back.X + hue.X * lift, 0, 1), Math.Clamp(back.Y + hue.Y * lift, 0, 1), Math.Clamp(back.Z + hue.Z * lift, 0, 1), a);
     }
 
+    // Infobulle : son fond prend aussi l'opacité venue de Jolie-UI.
+    public static void BeginTip()
+    {
+        if (Theme.Grounded) ImGui.PushStyleColor(ImGuiCol.PopupBg, Back(BackColor.W));
+        ImGui.BeginTooltip();
+        if (Theme.Grounded) ImGui.PopStyleColor();
+    }
+
     public static Vector4 Back(float alpha) => Night(0.065f, alpha);
 
     private static float Round(float points) => MathF.Round(points * ImGuiHelpers.GlobalScale);
@@ -68,10 +76,10 @@ internal static partial class Ui
 
     // Fin liseré tout en haut de la fenêtre courante, coins arrondis compris. À appeler juste après Begin.
     // Une fenêtre transparente (alpha) a un liseré aussi transparent qu'elle.
-    public static void Strip(float alpha = 1, bool plain = false, int first = 0)
+    public static void Strip(float alpha = 1, bool plain = false, int first = 0, bool corners = true, bool motif = true, bool torn = true)
     {
         if (alpha <= 0) return;
-        if (Theme.On) { Theme.Frame(alpha, plain: plain, first: first); return; }
+        if (Theme.On) { Theme.Frame(alpha, plain: plain, first: first, corners: corners, motif: motif, torn: torn); return; }
         var draw = ImGui.GetWindowDrawList();
         var min = ImGui.GetWindowPos();
         var max = min + ImGui.GetWindowSize();
