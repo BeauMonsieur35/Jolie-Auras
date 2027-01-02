@@ -19,11 +19,11 @@ public sealed partial class Overlay
     private static float Blot(Vector2 size) => MathF.Round(MathF.Min(size.Y * 1.05f, size.X * 0.3f));
 
     // Où se dessinent la vie et la mana.
-    private static (Vector2 Min, Vector2 Max, Vector2 ManaMin, Vector2 ManaMax) TrialBars(Trial trial, Vector2 min, Vector2 size, bool mana, float scale)
+    private static (Vector2 Min, Vector2 Max, Vector2 ManaMin, Vector2 ManaMax) TrialBars(Trial trial, Vector2 min, Vector2 size, bool mana, float scale, int manaHeight)
     {
         var (max, gap) = (min + size, MathF.Max(1, MathF.Round(2 * scale)));
         var thin = MathF.Max(3, MathF.Round(trial == Trial.Boss ? MathF.Min(7 * scale, size.Y * 0.25f) : size.Y * (trial == Trial.Me ? 0.24f : 0.17f)));
-        var fine = mana ? MathF.Max(2, MathF.Round(size.Y * (trial == Trial.Me ? 0.17f : 0.08f))) : 0;
+        var fine = mana ? MathF.Max(2, MathF.Round(trial == Trial.Me ? MathF.Min(manaHeight * scale, size.Y * 0.1f) : size.Y * 0.08f)) : 0;
         if (trial == Trial.Boss) return (min, new(max.X, min.Y + thin), new(min.X, min.Y + thin + gap), new(max.X, min.Y + thin + gap + fine));
         var left = min.X + (trial == Trial.Team ? Blot(size) : 0);
         var low = max.Y - (mana ? fine + gap : 0);
@@ -109,7 +109,7 @@ public sealed partial class Overlay
     // L'icône de job en grands chiffres : au début de la ligne, à la hauteur des textes.
     private static (Vector2 At, float Side) TrialIcon(UnitFrameConfig config, Vector2 min, Vector2 size, bool mana, float scale)
     {
-        var zone = TrialBars(Trial.Me, min, size, mana, scale).Min.Y - min.Y;
+        var zone = TrialBars(Trial.Me, min, size, mana, scale, config.ManaHeight).Min.Y - min.Y;
         var side = MathF.Round(MathF.Min(config.JobSize * scale, zone));
         return (new Vector2(min.X + MathF.Round(2 * scale), min.Y + MathF.Round((zone - side) / 2)), side);
     }

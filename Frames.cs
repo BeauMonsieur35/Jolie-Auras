@@ -1160,10 +1160,10 @@ public sealed partial class Overlay
 
         // Une disposition à essayer : vie et mana ont leur propre place, sur un fond d'encre ou sans fond.
         var trial = gone || fallen ? Trial.None : TrialOf(config);
+        var apart = hasMana && config.ManaApart && trial != Trial.Boss; // mana détachée : elle garde la place et la taille des réglages
         if (trial != Trial.None)
         {
-            var apart = hasMana && config.ManaApart && trial == Trial.Team; // posée où l'on veut : elle y reste
-            var bars = TrialBars(trial, min, size, hasMana && !apart, scale);
+            var bars = TrialBars(trial, min, size, hasMana && !apart, scale, config.ManaHeight);
             TrialBack(trial, min, size, unit.Color, scale);
             Looks.Ground(draw, bars.Min, bars.Max, ImGui.GetColorU32(config.Back));
             PlateFill(config.Texture, bars.Min, bars.Max, life, unit.Color);
@@ -1202,14 +1202,24 @@ public sealed partial class Overlay
         else if (safe && config.SafeBorder) FrameEdge(true, min, max, MathF.Max(2, unit.BorderWidth) * scale, config.Safe.Color, true);
         else FrameEdge(true, min, max, unit.BorderWidth * scale, unit.BorderColor, unit.BorderWidth > 0 && unit.BorderColor != config.BorderColor);
         var (manaAt, manaSize) = (new Vector2(min.X, low.Y), new Vector2(size.X, mana));
-        if (hasMana && config.ManaApart && trial is (Trial.None or Trial.Team))
+        if (apart)
         {
             manaSize = new Vector2(MathF.Round(config.ManaWidth * scale), MathF.Max(2, MathF.Round(config.ManaHeight * scale)));
             manaAt = new Vector2(min.X + Snap((size.X - manaSize.X) / 2 + config.ManaX * scale), max.Y + Snap(config.ManaY * scale));
-            Looks.Ground(draw, manaAt, manaAt + manaSize, ImGui.GetColorU32(config.Back));
-            PlateFill(config.Texture, manaAt, manaAt + manaSize, magic, config.ManaColor);
+            if (trial == Trial.Me)
+            {
+                var rim = new Vector2(MathF.Max(1, MathF.Round(1.5f * scale)));
+                draw.AddRectFilled(manaAt - rim, manaAt + manaSize + rim, ImGui.GetColorU32(new Vector4(0.02f, 0.018f, 0.018f, 1)));
+                Ladder(manaAt, manaAt + manaSize, magic, config.ManaColor);
+            }
+            else
+            {
+                Looks.Ground(draw, manaAt, manaAt + manaSize, ImGui.GetColorU32(config.Back));
+                PlateFill(config.Texture, manaAt, manaAt + manaSize, magic, config.ManaColor);
+            }
+
             if (unit.Far && config.RangeDark > 0) Looks.Fill(draw, manaAt, manaAt + manaSize, manaAt, manaAt + manaSize, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
-            FrameEdge(config.ManaBorder, manaAt, manaAt + manaSize, config.ManaBorderWidth * scale, config.ManaBorderColor);
+            if (trial != Trial.Me) FrameEdge(config.ManaBorder, manaAt, manaAt + manaSize, config.ManaBorderWidth * scale, config.ManaBorderColor);
         }
 
         float left = pad, right = pad;
@@ -1218,7 +1228,7 @@ public sealed partial class Overlay
             var side = MathF.Round(config.JobSize * scale);
             var at = Spot(config.JobPlace, config.JobAlign, min, size, new Vector2(side), 3 * scale) + new Vector2(config.JobX, config.JobY) * scale;
             var line = trial == Trial.Me && Within(config.JobPlace);
-            if (line) (at, side) = TrialIcon(config, min, size, hasMana, scale);
+            if (line) (at, side) = TrialIcon(config, min, size, hasMana && !apart, scale);
             var picture = Jobs.Picture(unit.Job, config.JobBare);
             if (unit.Partner && !gone && config is PartyFrameConfig { PartnerPulse: true } dance) Pulse(draw, picture, at, side, dance.PartnerColor);
             else draw.AddImage(picture, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
@@ -1238,7 +1248,7 @@ public sealed partial class Overlay
 
         if (!usual && hasMana && manaSize.Y < 1)
         {
-            var bars = TrialBars(trial, min, size, true, scale);
+            var bars = TrialBars(trial, min, size, true, scale, config.ManaHeight);
             (manaAt, manaSize) = (bars.ManaMin, bars.ManaMax - bars.ManaMin);
         }
 
@@ -1247,14 +1257,14 @@ public sealed partial class Overlay
         if (trial == Trial.Team)
         {
             left = MathF.Max(left, Blot(size) * 1.3f);
-            bottom = max.Y - TrialBars(trial, min, size, hasMana && !config.ManaApart, scale).Min.Y;
+            bottom = max.Y - TrialBars(trial, min, size, hasMana && !apart, scale, config.ManaHeight).Min.Y;
         }
 
         var box = new Vector2(size.X - left - right, size.Y - bottom);
         var origin = new Vector2(min.X + left, min.Y);
         var room = box.X;
         var source = gone ? Source(unit) with { Hp = 0, MaxHp = 0, Mp = 0, MaxMp = 0, Shield = 0, Dead = false } : Source(unit);
-        if (hasMana && config.ShowManaText && trial != Trial.Me) PlateText(config.ManaText, Fill(config.ManaTag ?? "[mana]", source), manaAt, manaSize, 4 * scale, config.ManaAlign, 1, config.ManaText.Color);
+        if (hasMana && config.ShowManaText && (trial != Trial.Me || apart)) PlateText(config.ManaText, Fill(config.ManaTag ?? "[mana]", source), manaAt, manaSize, 4 * scale, config.ManaAlign, 1, config.ManaText.Color);
         // Vie écrite au milieu : elle laisse la place le temps de l'invulnérabilité.
         var hidden = safe && config.HealthAlign == config.SafeAlign && MathF.Abs(config.Health.Y - config.Safe.Y) < config.Health.Points;
         // Ennemi : nom et vie sur la même ligne gardent chacun leur côté du mot.
@@ -1264,7 +1274,7 @@ public sealed partial class Overlay
         var placed = false;
         if (trial is Trial.Boss or Trial.Me)
         {
-            var bars = TrialBars(trial, min, size, hasMana, scale);
+            var bars = TrialBars(trial, min, size, hasMana && !apart, scale, config.ManaHeight);
             var level = trial == Trial.Me && config.Texts?.Find(IsLevel) is { } rank ? Fill(rank.Tag, source) : string.Empty;
             placed = TrialTexts(trial, config, unit, Fill(config.NameShown, source), Fill(config.HealthShown, source), level, left, min, size, bars.Min, bars.Max, hidden, scale);
         }

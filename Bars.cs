@@ -308,14 +308,14 @@ public sealed class BarsOverlay
         if (!own && Looks.Texture > 0) return Looks.BarTexture(Looks.Texture); // le thème passe par-dessus
         if (name.StartsWith("perso:"))
         {
-            try { return Plugin.Textures.GetFromFile(Path.Combine(CustomFolder, name[6..] + ".png")).GetWrapOrDefault(); }
+            try { return Path.Combine(CustomFolder, name[6..] + ".png") is var file ? Weave.Know(Plugin.Textures.GetFromFile(file).GetWrapOrDefault(), file) : null; }
             catch { return null; }
         }
 
         if (!Textures.Contains(name)) return null;
         try
         {
-            return Plugin.Textures.GetFromManifestResource(typeof(BarsOverlay).Assembly, $"JolieAuras.TexturesBarres.{name}.png").GetWrapOrDefault();
+            return Weave.Know(Plugin.Textures.GetFromManifestResource(typeof(BarsOverlay).Assembly, $"JolieAuras.TexturesBarres.{name}.png").GetWrapOrDefault(), $"JolieAuras.TexturesBarres.{name}.png");
         }
         catch
         {
@@ -1077,10 +1077,15 @@ public sealed class BarsOverlay
         {
             // Un seul coup de pinceau, puis chaque sommet prend la couleur de sa place.
             var first = draw.VtxBuffer.Size;
-            Looks.Fill(draw, min, max, box.Min, box.Max, uint.MaxValue);
+            if (texture != null) Looks.Fill(draw, min, max, box.Min, box.Max, uint.MaxValue, texture.Handle, Vector2.Zero, Vector2.One);
+            else Looks.Fill(draw, min, max, box.Min, box.Max, uint.MaxValue);
             unsafe
             {
-                for (var i = first; i < draw.VtxBuffer.Size; i++) draw.VtxBuffer.Data[i].Col = ImGui.GetColorU32(At(draw.VtxBuffer.Data[i].Pos.X));
+                for (var i = first; i < draw.VtxBuffer.Size; i++) 
+                {
+                    var here = At(draw.VtxBuffer.Data[i].Pos.X);
+                    draw.VtxBuffer.Data[i].Col = ImGui.GetColorU32(here with { W = here.W * (draw.VtxBuffer.Data[i].Col >> 24) / 255f }); // un raccord peut être adouci
+                }
             }
 
             return;

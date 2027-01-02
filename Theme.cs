@@ -79,6 +79,11 @@ internal static partial class Theme
         if (On) (Ui.StripColor, Ui.BackColor) = (accent, back);
     }
 
+    // La fenêtre des réglages garde la couleur du plugin sur le fond du thème ; ce qui s'affiche en jeu prend celle du thème. Jusqu'au prochain Apply.
+    public static void Own(Vector4 color) => Ui.StripColor = color;
+    // La couleur de ce qui s'affiche en jeu, même vue depuis les réglages.
+    public static Vector4 Worn => On ? accent with { W = 1 } : Ui.Gold;
+
 
     // --- Police : Palatino, lue dans Windows, ou Pagella, son équivalent libre, si elle est installée. Sans elles, celles du plugin restent.
     // « Cyber » : Bahnschrift. « Vapeur » : Constantia pour les titres, Cambria pour le reste. Toutes livrées avec Windows.
@@ -441,8 +446,8 @@ internal static partial class Theme
             return;
         }
 
+        draw.PushClipRectFullScreen(); // la fenêtre coupe sinon le motif à sa marge intérieure, loin du bord
         Motif(draw, min, max, scale, 0.34f * alpha, !logo, key: logo || grand ? 0 : ImGui.GetID("motif"));
-        draw.PushClipRectFullScreen();
         Edges(draw, min, max, scale, Ui.BackColor with { W = Ui.BackColor.W * alpha });
         // Dans une petite fenêtre, le titre et la croix touchent le bord : coins plus petits.
         for (var i = logo ? 1 : first; i < 4 && corners; i++) Corner(draw, min, max, i, scale, alpha, grand || logo ? 34 : 24, grand || logo ? 5 : 4, !plain && (grand || logo || i != 1));
@@ -507,8 +512,10 @@ internal static partial class Theme
         var color = ImGui.GetColorU32(ink);
         var run = pace ?? unit;
         var (x, y) = (new Vector2(1, 0), new Vector2(0, 1));
-        Side(new Vector2(min.X, min.Y), x, -y, max.X - min.X, 0);
-        Side(new Vector2(min.X, max.Y), x, y, max.X - min.X, 310);
+        // Le haut et le bas dépassent un peu, comme les côtés : les angles se rejoignent sans cran.
+        var join = new Vector2(3 * MathF.Abs(unit), 0);
+        Side(min - join, x, -y, max.X - min.X + join.X * 2, 0);
+        Side(new Vector2(min.X, max.Y) - join, x, y, max.X - min.X + join.X * 2, 310);
         Side(new Vector2(min.X, min.Y), y, -x, max.Y - min.Y, 560);
         Side(new Vector2(max.X, min.Y), y, x, max.Y - min.Y, 130);
 

@@ -183,6 +183,7 @@ public sealed partial class SettingsWindow
     // Bandeau : un reflet qui descend jusqu'au trait de lumière. Le trait, de plus en plus vif vers la droite, y monte en une longue vague.
     private static void Glow(ImDrawListPtr draw, float from, float to, float top, float y)
     {
+        if (Theme.On) return; // un thème a son propre cadre : ni reflet ni trait
         var scale = ImGuiHelpers.GlobalScale;
         var wide = to - from;
         var columns = Math.Clamp((int)(wide / (6 * scale)), 24, 300);

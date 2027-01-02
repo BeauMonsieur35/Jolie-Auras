@@ -88,7 +88,7 @@ internal static class Looks
     {
         var image = texture > 0 ? Picture("texture" + texture) : null;
         if (image != null && texture >= Striped) signals[texture] = image.Handle;
-        return image;
+        return Weave.Know(image, $"Encre.texture{texture}.png");
     }
 
     private static float Whole(float value) => MathF.Floor(value + 0.5f);
@@ -173,12 +173,14 @@ internal static class Looks
 
     // Un morceau de coup de pinceau : l'attaque au début de la boîte, le corps qui se répète sans s'étirer, et le bout irrégulier centré sur la fin du morceau.
     // L'image compte onze parts : une d'attaque, huit de corps, deux de bout.
-    private static void Brush(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector2 boxMin, Vector2 boxMax, uint color, int style, string layer)
+    private static void Brush(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector2 boxMin, Vector2 boxMax, uint color, int style, string layer, ImTextureID? cloth = null)
     {
         const float parts = 11, half = 0.5f / 352;
         var tall = boxMax.Y - boxMin.Y > (boxMax.X - boxMin.X) * 1.3f; // debout : du bas vers le haut
         var name = $"peint-{Paints[Math.Clamp(style - Paint, 0, Paints.Length - 1)]}-{layer}";
-        if (Picture((tall ? max.X - min.X : max.Y - min.Y) < 36 ? name + "-petit" : name)?.Handle is not { } image) return;
+        if ((tall ? max.X - min.X : max.Y - min.Y) < 36) name += "-petit";
+        if (Picture(name)?.Handle is not { } image) return;
+        if (cloth is { } chosen) image = Weave.Get(name, chosen) ?? image;
         var (from, to, first, last) = tall ? (-max.Y, -min.Y, -boxMax.Y, -boxMin.Y) : (min.X, max.X, boxMin.X, boxMax.X);
         // Une barre qui se remplit par la fin : tout est retourné.
         var back = to > last - 1 && from > first + 1;
@@ -192,25 +194,40 @@ internal static class Looks
         if (head > 0) Quad(from, from + head, 0, 1);
         // Le corps, à l'aller puis au retour : son dessin est attaché à la boîte, il ne glisse pas quand la barre change.
         var stop = to - tip * 0.3f; // le bout apparaît en fondu par-dessus
+        var (blend, strong) = (to - tip / 2, (color >> 24) / 255f * 0.99f);
         for (var at = from + head; at < stop - 0.01f;)
         {
             var place = MathF.Max(0, (at - first) / reach - 1);
             var turn = MathF.Floor(place / 8 + 0.0001f);
             var end = MathF.Min(stop, MathF.Min(at + reach * 2, first + reach * (1 + (turn + 1) * 8)));
+            // Sous le bout qui apparaît, le corps s'efface d'autant : sinon une couleur transparente s'y voit en double.
+            if (tip > 0) end = at < blend - 0.01f ? MathF.Min(end, blend) : MathF.Min(end, at + (stop - blend) / 6 + 0.01f);
             if (end <= at + 0.01f) break;
             float Fold(float x) => Math.Clamp(((x - first) / reach - 1) - turn * 8, 0, 7.95f) is var u && (int)turn % 2 == 0 ? 1 + u : 9 - u;
-            Quad(at, end, Fold(at), Fold(end));
+            Quad(at, end, Fold(at), Fold(end), Left(at), Left(end));
             at = end;
         }
 
         if (tip > 0) Quad(to - tip / 2, to + tip / 2, 9, 11);
 
-        void Quad(float a, float b, float u, float v)
+        // Ce qu'il faut garder du corps pour que le mélange ait partout la même force.
+        float Left(float x)
+        {
+            if (tip <= 0 || x <= blend || strong <= 0) return 1;
+            var r = Math.Clamp((x - blend) / (stop - blend), 0, 1);
+            r = r * r * (3 - 2 * r);
+            return Math.Clamp((1 - (1 - strong) / (1 - strong * r)) / strong, 0, 1);
+        }
+
+        void Quad(float a, float b, float u, float v, float near_ = 1, float far_ = 1)
         {
             var (ua, ub) = (Math.Clamp(u / parts, half, 1 - half), Math.Clamp(v / parts, half, 1 - half));
             if (back) (a, b) = (-a, -b);
             if (tall) draw.AddImageQuad(image, new(min.X, -a), new(min.X, -b), new(max.X, -b), new(max.X, -a), new(ua, near), new(ub, near), new(ub, far), new(ua, far), color);
             else draw.AddImageQuad(image, new(a, min.Y), new(b, min.Y), new(b, max.Y), new(a, max.Y), new(ua, near), new(ub, near), new(ub, far), new(ua, far), color);
+            if (near_ >= 1 && far_ >= 1) return;
+            var last_ = draw.VtxBuffer.Size;
+            for (var i = 0; i < 4 && last_ >= 4; i++) draw.VtxBuffer.Ref(last_ - 4 + i).Col = color & 0xFFFFFF | (uint)((color >> 24) * (i is 0 or 3 ? near_ : far_)) << 24;
         }
     }
 
@@ -250,7 +267,7 @@ internal static class Looks
         if (!icon && style >= Paint)
         {
             Widen(draw, boxMin, boxMax, Reach(boxMin, boxMax));
-            Brush(draw, min, max, boxMin, boxMax, color, style, "c");
+            Brush(draw, min, max, boxMin, boxMax, color, style, "c", texture);
             draw.PopClipRect();
             return;
         }
@@ -703,13 +720,9 @@ internal static class Looks
             }
 
             if (style != Gilded || !flat) return;
-            var (fine, gem) = (MathF.Max(1, Whole(scale)), Math.Clamp(least * 0.16f, 2.5f * scale, 5 * scale));
+            var fine = MathF.Max(1, Whole(scale));
             var y = max.Y + MathF.Max(1, Whole(MathF.Min(least * 0.1f, 4 * scale)));
-            var left = min.X - gem;
-            draw.AddRectFilled(new(left, y), new(max.X, y + fine), Gold(0.85f));
-            var at = new Vector2(left, y + fine / 2);
-            draw.AddQuadFilled(at - new Vector2(0, gem + 1), at + new Vector2(gem + 1, 0), at + new Vector2(0, gem + 1), at - new Vector2(gem + 1, 0), Soot(alpha));
-            draw.AddQuadFilled(at - new Vector2(0, gem), at + new Vector2(gem, 0), at + new Vector2(0, gem), at - new Vector2(gem, 0), Gold(1));
+            draw.AddRectFilled(new(min.X, y), new(max.X, y + fine), Gold(0.85f));
         }
 
         // Un trait noir net, et de l'encre seulement autour de la barre : rien ne mord dessus.

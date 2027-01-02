@@ -281,7 +281,7 @@ public sealed partial class Overlay
                 {
                     PlateFill(c.Texture, from, from + box, 1, c.BackColor, textured: false);
                     if (c.Border) FrameEdge(true, from, from + box, c.BorderWidth * scale, c.BorderColor);
-                    if (c.Line) draw.AddRectFilled(from, from + new Vector2(box.X, MathF.Max(1, MathF.Round(2 * scale))), ImGui.GetColorU32(c.LineColor ?? Ui.Gold));
+                    if (c.Line) draw.AddRectFilled(from, from + new Vector2(box.X, MathF.Max(1, MathF.Round(2 * scale))), ImGui.GetColorU32(c.LineColor ?? Theme.Worn));
                 }
                 else if (c.Style == InfoStyle.Cells && i > 0 && c.Column)
                 {
@@ -400,7 +400,7 @@ public sealed partial class Overlay
         if (icon != 0) PaintGameIcon(ImGui.GetWindowDrawList(), icon, new Vector2(start.X - Snap(c.Text.X), at.Y + Snap((box.Y - side) / 2)), side, 1);
         start.X += shift;
         if (before.Length > 0) Outlined(start, before, c.Text.OutlineColor, width, c.Text.Color);
-        Outlined(start with { X = start.X + Snap(first) }, value, c.Text.OutlineColor, width, info.Alert ? c.AlertColor : c.ValueColor ?? Ui.Gold);
+        Outlined(start with { X = start.X + Snap(first) }, value, c.Text.OutlineColor, width, info.Alert ? c.AlertColor : c.ValueColor ?? Theme.Worn);
         if (after.Length > 0) Outlined(start with { X = start.X + Snap(first + middle.X) }, after, c.Text.OutlineColor, width, c.Text.Color);
     }
 
@@ -867,7 +867,7 @@ public sealed partial class SettingsWindow
         if (c.Style == InfoStyle.Pills)
         {
             Num("Écart", c.Gap, 0, 60, v => c.Gap = v);
-            if (!c.Frost || Ui.Collecting) TogTint("Liseré", c.Line, v => c.Line = v, c.LineColor ?? Ui.Gold, v => c.LineColor = v);
+            if (!c.Frost || Ui.Collecting) TogTint("Liseré", c.Line, v => c.Line = v, c.LineColor ?? Theme.Worn, v => c.LineColor = v);
         }
 
         Ui.EndCard();
@@ -879,7 +879,7 @@ public sealed partial class SettingsWindow
         Ui.EndCard();
         Ui.Card("Textes");
         TextRow("Texte", null, null, c.Text, c.TextAlign, v => c.TextAlign = v);
-        One("Couleur des valeurs", c.ValueColor ?? Ui.Gold, v => c.ValueColor = v);
+        One("Couleur des valeurs", c.ValueColor ?? Theme.Worn, v => c.ValueColor = v);
         Ui.EndCard();
         Ui.Card("Infos et boutons", "Choisis ce que montre chaque case, de gauche à droite (ou de haut en bas) : une info, un bouton de la mini-carte ou un menu du jeu.");
         Num("Nombre de cases", c.Slots.Count, 1, 40, v =>

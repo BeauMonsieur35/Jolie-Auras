@@ -49,17 +49,21 @@ internal static class Splash
         if (style == Drops) return;
         if (style == Stroke)
         {
-            var (right, down) = (new Vector2(MathF.Cos(tilt * 0.5f - 0.05f), MathF.Sin(tilt * 0.5f - 0.05f)), new Vector2(-MathF.Sin(tilt * 0.5f - 0.05f), MathF.Cos(tilt * 0.5f - 0.05f)));
-            Sweep(Black, time / 0.16f, 1.25f, 0);
-            Sweep(color, (time - 0.05f) / 0.16f, 1, 1);
+            // Deux gestes qui se croisent un peu : le premier, d'encre seule, vers la droite ; le second revient, et porte la couleur.
+            Sweep(Black, time / 0.13f, 1, 1.08f, -0.05f - tilt * 0.5f, new(-0.14f, -0.42f), 0);
+            Sweep(Black, (time - 0.08f) / 0.13f, -1, 1.08f, 0.035f - tilt * 0.5f, new(0.05f, 0.14f), 1);
+            Sweep(color, (time - 0.13f) / 0.13f, -1, 0.8f, 0.035f - tilt * 0.5f, new(0.02f, 0.06f), 0);
 
-            // Le trait s'allonge depuis la gauche, comme tiré d'un geste.
-            void Sweep(Vector4 paint, float t, float fat, int which)
+            // way : 1 vers la droite, -1 vers la gauche. shift : en demi-tailles du chiffre.
+            void Sweep(Vector4 paint, float t, int way, float fat, float lean, Vector2 shift, int which)
             {
                 if (t <= 0) return;
-                var long_ = half.X * (fat > 1 ? 1.36f : 1.24f) * Ease(t);
-                var left = middle - right * half.X * (fat > 1 ? 1.24f : 1.16f);
-                Put(draw, image, left + right * long_, right * long_, down * half.Y * 1.35f * fat, new(which * 320, 320), new(which * 320 + 320, 480), Tint(paint));
+                var (right, down) = (new Vector2(MathF.Cos(lean), MathF.Sin(lean)), new Vector2(-MathF.Sin(lean), MathF.Cos(lean)));
+                var full = half.X * (fat > 1 ? 1.34f : 1.2f);
+                var long_ = full * Ease(t);
+                // Le dessin finit en pointe : son milieu visible est avant celui de l'image.
+                var start = middle + right * half.X * shift.X + down * half.Y * shift.Y - right * way * full * 0.86f;
+                Put(draw, image, start + right * way * long_, right * way * long_, down * half.Y * 1.3f * fat, new(which * 320, 320), new(which * 320 + 320, 480), Tint(paint));
             }
 
             return;

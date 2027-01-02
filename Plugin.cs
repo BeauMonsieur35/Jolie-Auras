@@ -332,7 +332,9 @@ public sealed partial class Plugin : IDalamudPlugin
             Addons.Forget();
         }
 
+        Theme.Own(Config.StripColor);
         Settings.Draw();
+        Theme.Apply();
         jobPanel.Draw();
         Escape.Draw();
         if (saveAt != 0 && Environment.TickCount64 >= saveAt) Save();
@@ -350,6 +352,7 @@ public sealed partial class Plugin : IDalamudPlugin
         Commands.RemoveHandler(ShortCommand);
         Theme.Stop();
         Jobs.Stop();
+        Weave.Stop();
         Signs.Stop();
         warmup.Dispose();
         FrostInstaller.Stop();
