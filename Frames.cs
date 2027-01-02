@@ -1148,21 +1148,51 @@ public sealed partial class Overlay
             if (hasMana) magic = Glide(config, who, 1, magic);
         }
 
-        Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(gone ? ((PartyFrameConfig)config).AwayColor : fallen ? ((PartyFrameConfig)config).DeadColor : config.Back));
-        if (!gone) PlateFill(config.Texture, min, low, life, unit.Color, (min, max));
-        if (!gone) life = DrawHeals(Shared, unit, min, low, life, max);
-        if (!unit.Dead && !gone) DrawShield(Shared.Shield, Shared.ShieldColor, unit.Shield, life, min, low, scale, max);
+        // Une disposition à essayer : vie et mana ont leur propre place, sur un fond d'encre ou sans fond.
+        var trial = gone || fallen ? Trial.None : TrialOf(config);
+        if (trial != Trial.None)
+        {
+            var apart = hasMana && config.ManaApart && trial == Trial.Team; // posée où l'on veut : elle y reste
+            var bars = TrialBars(trial, min, size, hasMana && !apart, scale);
+            TrialBack(trial, min, size, unit.Color, scale);
+            Looks.Fill(draw, bars.Min, bars.Max, bars.Min, bars.Max, ImGui.GetColorU32(config.Back));
+            PlateFill(config.Texture, bars.Min, bars.Max, life, unit.Color);
+            life = DrawHeals(Shared, unit, bars.Min, bars.Max, life, bars.Max);
+            if (!unit.Dead) DrawShield(Shared.Shield, Shared.ShieldColor, unit.Shield, life, bars.Min, bars.Max, scale, bars.Max);
+            if (hasMana && !apart)
+            {
+                if (trial == Trial.Me) Ladder(bars.ManaMin, bars.ManaMax, magic, config.ManaColor);
+                else
+                {
+                    draw.AddRectFilled(bars.ManaMin, bars.ManaMax, ImGui.GetColorU32(config.Back));
+                    PlateFill(config.Texture, bars.ManaMin, bars.ManaMax, magic, config.ManaColor);
+                }
+            }
+
+            if (trial == Trial.Boss) Filigree(bars.Min, bars.Max, scale);
+            if (unit.Far && config.RangeDark > 0) draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
+            var signal = config.ShowSafe && unit.Safe > 0 && config.SafeBorder ? config.Safe.Color : unit.BorderWidth > 0 && unit.BorderColor != config.BorderColor ? unit.BorderColor : (Vector4?)null;
+            Looks.Frame(draw, bars.Min, bars.Max, signal, Looks.Fine);
+            mana = 0;
+            low = max;
+        }
+        else Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(gone ? ((PartyFrameConfig)config).AwayColor : fallen ? ((PartyFrameConfig)config).DeadColor : config.Back));
+        var usual = trial == Trial.None;
+        if (!gone && usual) PlateFill(config.Texture, min, low, life, unit.Color, (min, max));
+        if (!gone && usual) life = DrawHeals(Shared, unit, min, low, life, max);
+        if (!unit.Dead && !gone && usual) DrawShield(Shared.Shield, Shared.ShieldColor, unit.Shield, life, min, low, scale, max);
 
         if (mana > 0) PlateFill(config.Texture, new Vector2(min.X, low.Y), max, magic, config.ManaColor, (min, max));
-        if (unit.Far && !gone && config.RangeDark > 0) Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
+        if (unit.Far && !gone && usual && config.RangeDark > 0) Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(config.RangeDark, 0, 100) / 100f)));
         var scene = unit.Scene && !gone && !fallen && config is PartyFrameConfig { ShowScene: true } ? (PartyFrameConfig)config : null;
         if (scene is { SceneDark: > 0 }) Looks.Fill(draw, min, max, min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, Math.Clamp(scene.SceneDark, 0, 100) / 100f)));
         if (mana > 0 && config.ManaBorder && Looks.Frames == 0) PlateBorder(new Vector2(min.X, low.Y), max, config.ManaBorderWidth * scale, config.ManaBorderColor);
         var safe = config.ShowSafe && unit.Safe > 0 && !fallen && !gone;
-        if (safe && config.SafeBorder) FrameEdge(true, min, max, MathF.Max(2, unit.BorderWidth) * scale, config.Safe.Color, true);
+        if (!usual) { }
+        else if (safe && config.SafeBorder) FrameEdge(true, min, max, MathF.Max(2, unit.BorderWidth) * scale, config.Safe.Color, true);
         else FrameEdge(true, min, max, unit.BorderWidth * scale, unit.BorderColor, unit.BorderWidth > 0 && unit.BorderColor != config.BorderColor);
         var (manaAt, manaSize) = (new Vector2(min.X, low.Y), new Vector2(size.X, mana));
-        if (hasMana && config.ManaApart)
+        if (hasMana && config.ManaApart && trial is (Trial.None or Trial.Team))
         {
             manaSize = new Vector2(MathF.Round(config.ManaWidth * scale), MathF.Max(2, MathF.Round(config.ManaHeight * scale)));
             manaAt = new Vector2(min.X + Snap((size.X - manaSize.X) / 2 + config.ManaX * scale), max.Y + Snap(config.ManaY * scale));
@@ -1192,7 +1222,21 @@ public sealed partial class Overlay
             draw.AddImage(Plugin.Textures.GetFromGameIcon(new GameIconLookup(61521)).GetWrapOrEmpty().Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One));
         }
 
-        var box = new Vector2(size.X - left - right, size.Y - mana);
+        if (!usual && hasMana && manaSize.Y < 1)
+        {
+            var bars = TrialBars(trial, min, size, true, scale);
+            (manaAt, manaSize) = (bars.ManaMin, bars.ManaMax - bars.ManaMin);
+        }
+
+        // Équipe : les textes commencent après la tache d'encre, au-dessus de la barre.
+        var bottom = mana;
+        if (trial == Trial.Team)
+        {
+            left = MathF.Max(left, Blot(size) * 1.3f);
+            bottom = max.Y - TrialBars(trial, min, size, hasMana && !config.ManaApart, scale).Min.Y;
+        }
+
+        var box = new Vector2(size.X - left - right, size.Y - bottom);
         var origin = new Vector2(min.X + left, min.Y);
         var room = box.X;
         var source = gone ? Source(unit) with { Hp = 0, MaxHp = 0, Mp = 0, MaxMp = 0, Shield = 0, Dead = false } : Source(unit);
@@ -1203,14 +1247,21 @@ public sealed partial class Overlay
         var beside = safe && unit.Hostile && config.SafeAlign == Align.Center ? (box.X - SafeWide(config, unit.Safe, size.X, scale)) / 2 - pad * 2 : float.MaxValue;
         if (config.NameAlign != Align.Center && MathF.Abs(config.Name.Y - config.Safe.Y) < config.Name.Points) room = MathF.Min(room, beside);
         if (beside < float.MaxValue && MathF.Abs(config.Health.Y - config.Safe.Y) < config.Health.Points && TextWidth(config.Health, Fill(config.HealthShown, source), 1) > beside) hidden = true;
-        if (config.ShowHealth && !fallen && !hidden && Fill(config.HealthShown, source) is { Length: > 0 } text)
+        var placed = false;
+        if (trial is Trial.Boss or Trial.Me)
+        {
+            var bars = TrialBars(trial, min, size, hasMana, scale);
+            placed = TrialTexts(trial, config, unit, Fill(config.NameShown, source), Fill(config.HealthShown, source), min, size, bars.Min, bars.Max, hidden, scale);
+        }
+
+        if (!placed && config.ShowHealth && !fallen && !hidden && Fill(config.HealthShown, source) is { Length: > 0 } text)
         {
             var wide = PlateText(config.Health, text, origin, box, 0, config.HealthAlign, 1, config.Health.Color).Width;
             // Sur la même ligne : le nom s'arrête avant la vie.
             if (config.HealthAlign != config.NameAlign && MathF.Abs(config.Health.Y - config.Name.Y) < config.Health.Points) room -= wide + pad;
         }
 
-        if (config.ShowName) PlateText(config.Name, Fill(config.NameShown, source), origin, box, 0, config.NameAlign, 1, unit.NameColor, room);
+        if (!placed && config.ShowName) PlateText(config.Name, Fill(config.NameShown, source), origin, box, 0, config.NameAlign, 1, unit.NameColor, room);
         DrawExtraTexts(config.Texts, source, min, size, origin, box, 0, scale, 1);
 
         if (gone) return;

@@ -15,23 +15,32 @@ internal static partial class Theme
 
     private static readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<(int Style, Vector4 Accent, Vector4 Back, Vector4 Second), object?> Changed = Plugin.PluginInterface.GetIpcSubscriber<(int Style, Vector4 Accent, Vector4 Back, Vector4 Second), object?>("JolieUI.Theme.Change");
     private static readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<(int Icons, int Frames, int Texture, int Text, int Jobs, Vector4 Accent, Vector4 Second), object?> Dressed = Plugin.PluginInterface.GetIpcSubscriber<(int Icons, int Frames, int Texture, int Text, int Jobs, Vector4 Accent, Vector4 Second), object?>("JolieUI.Looks.Change");
+    private static readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<(int Font, int Pick, int Tips, int Boss, int Me, int Team, int Mono), object?> Lettered = Plugin.PluginInterface.GetIpcSubscriber<(int Font, int Pick, int Tips, int Boss, int Me, int Team, int Mono), object?>("JolieUI.Extras.Change");
     private static Vector4 accent, back;
     private static bool started;
 
     // À appeler avant de préparer les polices.
+    // Jolie-UI est là et décide du thème, même « Classique ».
+    public static bool Led { get; private set; }
+    public static Vector4 LedColor => Extras.Mono ? Vector4.One : Ink || Cyber || Steam || World > 0 ? accent with { W = 1 } : Ui.Ink; // « Classique » : crème
+
     public static void Start()
     {
+        try { Letter(Plugin.PluginInterface.GetIpcSubscriber<(int Font, int Pick, int Tips, int Boss, int Me, int Team, int Mono)>("JolieUI.Extras").InvokeFunc()); }
+        catch (Dalamud.Plugin.Ipc.Exceptions.IpcError) { } // absent, ou d'une version sans choix de police : Palatino
         try { Take(Plugin.PluginInterface.GetIpcSubscriber<(int Style, Vector4 Accent, Vector4 Back, Vector4 Second)>("JolieUI.Theme").InvokeFunc()); }
         catch (Dalamud.Plugin.Ipc.Exceptions.IpcError) { } // Jolie-UI absent : il préviendra en arrivant
         try { Wear(Plugin.PluginInterface.GetIpcSubscriber<(int Icons, int Frames, int Texture, int Text, int Jobs, Vector4 Accent, Vector4 Second)>("JolieUI.Looks").InvokeFunc()); }
         catch (Dalamud.Plugin.Ipc.Exceptions.IpcError) { }
         started = true;
+        Lettered.Subscribe(Letter);
         Changed.Subscribe(Take);
         Dressed.Subscribe(Wear);
     }
 
     public static void Stop()
     {
+        Lettered.Unsubscribe(Letter);
         Changed.Unsubscribe(Take);
         Dressed.Unsubscribe(Wear);
     }
@@ -42,9 +51,16 @@ internal static partial class Theme
         Jobs.Take(told.Jobs, told.Accent, told.Second);
     }
 
+    private static void Letter((int Font, int Pick, int Tips, int Boss, int Me, int Team, int Mono) told)
+    {
+        Extras.Take(told);
+        if (Faces.Wear(told.Font) && started) Rebuild();
+    }
+
     // Style 2 : « Belle Époque » ; 3 : « Cyber » ; 4 : « Vapeur » ; à partir de 5 : les thèmes « voyage » (Realm). Tout autre : le plugin garde son allure et sa couleur.
     private static void Take((int Style, Vector4 Accent, Vector4 Back, Vector4 Second) theme)
     {
+        Led = theme.Style > 0;
         (accent, back, Second) = (theme.Accent, theme.Back, theme.Second);
         if (Ink == (theme.Style == 2) && Cyber == (theme.Style == 3) && Steam == (theme.Style == 4) && World == (Realm.At(theme.Style - 4)?.Id ?? 0)) return;
         (Ink, Cyber, Steam, World) = (theme.Style == 2, theme.Style == 3, theme.Style == 4, Realm.At(theme.Style - 4)?.Id ?? 0);
@@ -69,6 +85,8 @@ internal static partial class Theme
         new[] { "cambria.ttc", "cambriab.ttf" }, new[] { "constanb.ttf", "cambriab.ttf" },
     };
 
+    // Jeu de polices livré avec le plugin, pour les fenêtres ; 0 : Font.
+    public static int Face => Ink ? Faces.Worn : 0;
     public static string? Font(bool title) => On ? Find(title, Steam || World > 0 ? Cambria : Cyber ? Bahnschrift : Palatino) : null;
 
     public static string? Find(bool title, int family)
@@ -81,7 +99,7 @@ internal static partial class Theme
     // Installée pendant que le jeu tourne, elle est prise en compte toute seule.
     private static (bool Palatino, bool Bahnschrift, bool Cambria) here = Here();
     private static (bool, bool, bool) Here() => (Find(false, Palatino) != null, Find(false, Bahnschrift) != null, Find(false, Cambria) != null);
-    public static bool HasFont(int family) => family switch { Cambria => here.Cambria, Bahnschrift => here.Bahnschrift, _ => here.Palatino };
+    public static bool HasFont(int family) => family switch { Cambria => here.Cambria, Bahnschrift => here.Bahnschrift, _ => here.Palatino || Faces.Worn > 0 };
     private static long lookAt;
 
     private static void Look()
@@ -118,6 +136,12 @@ internal static partial class Theme
         }
 
         // Le dessin déborde un peu de la ligne, comme un vrai trait.
+        if (Extras.Pick && Picture("brosse2") is { } dark)
+        {
+            draw.AddImage(dark, at - new Vector2(0, size.Y * 0.22f), at + new Vector2(size.X, size.Y * 1.12f));
+            return;
+        }
+
         if (Picture("brosse") is { } brush) draw.AddImage(brush, at - new Vector2(0, size.Y * 0.12f), at + new Vector2(size.X, size.Y * 1.14f));
     }
 
@@ -371,12 +395,13 @@ internal static partial class Theme
         }
     }
 
+    public static ImTextureID? Drawing(string name) => Picture(name);
     private static ImTextureID? Picture(string name) => Plugin.Textures.GetFromManifestResource(typeof(Theme).Assembly, $"Encre.{name}.png").GetWrapOrDefault()?.Handle;
 
     // Cadre de la fenêtre courante : bords irréguliers et grands coins dorés, angles coupés au néon, ou métal riveté. Rien dans le thème « Classique ».
     // logo : l'icône du plugin occupe déjà le coin du haut à gauche. grand : la fenêtre a la place pour les coins entiers et un titre au milieu.
     // plain : des lignes ou un titre touchent le bord, les coins sont sans losange. first : 1 si un dessin occupe déjà le premier coin.
-    public static void Frame(float alpha = 1, bool logo = false, bool grand = false, bool plain = false, int first = 0)
+    public static void Frame(float alpha = 1, bool logo = false, bool grand = false, bool plain = false, int first = 0, bool corners = true)
     {
         if (!On || alpha <= 0) return;
         var scale = ImGuiHelpers.GlobalScale;
@@ -411,10 +436,45 @@ internal static partial class Theme
             return;
         }
 
+        Motif(draw, min, max, scale, 0.34f * alpha, !logo);
         draw.PushClipRectFullScreen();
         Edges(draw, min, max, scale, Ui.BackColor with { W = Ui.BackColor.W * alpha });
         // Dans une petite fenêtre, le titre et la croix touchent le bord : coins plus petits.
-        for (var i = logo ? 1 : first; i < 4; i++) Corner(draw, min, max, i, scale, alpha, grand ? 59 : logo ? 50 : 24, grand ? 12.5f : logo ? 6 : 4, !plain && (grand || logo || i != 1));
+        for (var i = logo ? 1 : first; i < 4 && corners; i++) Corner(draw, min, max, i, scale, alpha, grand || logo ? 34 : 24, grand || logo ? 5 : 4, !plain && (grand || logo || i != 1));
+        draw.PopClipRect();
+    }
+
+    // « Belle Époque » : des losanges qui naissent dans l'angle du bas à droite et, plus petits, en haut à gauche, puis s'effacent.
+    // both : faux si quelque chose occupe déjà le haut. clear : faux là où il ne faut rien dessiner.
+    public static void Motif(ImDrawListPtr draw, Vector2 min, Vector2 max, float scale, float strong, bool both = true, Func<Vector2, bool>? clear = null)
+    {
+        var least = MathF.Min(max.X - min.X, max.Y - min.Y);
+        if (least < 110 * scale || Picture("motif") is not { } image) return;
+        var color = ImGui.GetColorU32(Ui.Gold with { W = strong });
+        From(max, -1, MathF.Min(300 * scale, least * 0.9f));
+        if (both && least > 220 * scale) From(min, 1, MathF.Min(200 * scale, least * 0.5f));
+
+        // Seize carreaux, pour s'arrêter net sous une fenêtre posée par-dessus.
+        void From(Vector2 corner, int way, float side)
+        {
+            for (var i = 0; i < 16; i++)
+            {
+                var (u, v) = (new Vector2(i % 4, i / 4) / 4, new Vector2(i % 4 + 1, i / 4 + 1) / 4);
+                var (a, b) = (corner + u * side * way, corner + v * side * way);
+                if (clear != null && !clear((a + b) / 2)) continue;
+                draw.AddImage(image, a, b, Vector2.One - u, Vector2.One - v, color);
+            }
+        }
+    }
+
+    // Le papier d'encre déchiré des info-bulles : de grands bords irréguliers, sans coin doré.
+    public static void Scrap()
+    {
+        var (draw, min, scale) = (ImGui.GetWindowDrawList(), ImGui.GetWindowPos(), ImGuiHelpers.GlobalScale);
+        var max = min + ImGui.GetWindowSize();
+        Motif(draw, min, max, scale, 0.22f);
+        draw.PushClipRectFullScreen();
+        Edges(draw, min, max, 2.3f * scale, Ui.BackColor, pace: 1.1f * scale);
         draw.PopClipRect();
     }
 
@@ -451,7 +511,7 @@ internal static partial class Theme
     // Un coin Art déco : deux filets parallèles à pan coupé, une diagonale et un losange.
     // which : haut gauche, haut droite, bas gauche, bas droite. unit : taille d'une unité du croquis. Il rapetisse dans une petite fenêtre.
     // gem : sans losange là où se trouve la croix de fermeture.
-    public static void Corner(ImDrawListPtr draw, Vector2 min, Vector2 max, int which, float unit, float alpha, float most = 59, float gap = 12.5f, bool gem = true)
+    public static void Corner(ImDrawListPtr draw, Vector2 min, Vector2 max, int which, float unit, float alpha, float most = 34, float gap = 5, bool gem = true)
     {
         var (right, low) = (which % 2 == 1, which > 1);
         var size = MathF.Min(most * unit, MathF.Min(max.X - min.X, max.Y - min.Y) * 0.32f);

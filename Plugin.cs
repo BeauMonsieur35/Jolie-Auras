@@ -350,6 +350,7 @@ public sealed partial class Plugin : IDalamudPlugin
         Commands.RemoveHandler(ShortCommand);
         Theme.Stop();
         Jobs.Stop();
+        Signs.Stop();
         warmup.Dispose();
         FrostInstaller.Stop();
         overlay.Dispose();

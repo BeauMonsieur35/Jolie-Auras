@@ -11,11 +11,13 @@ public sealed class Fonts
 {
     public const string Expressway = "Expressway";
     private const string Spare = "Overpass";
+    public const string Carved = "Cinzel", Narrow = "Bebas Neue"; // « Belle Époque » : noms gravés et grands chiffres
 
     // Polices libres livrées avec le plugin. Drop : descente du dessin, en part de la taille, pour s'aligner comme Expressway.
     private static readonly Dictionary<string, (string File, float Drop)> Bundled = new()
     {
         [Spare] = ("Overpass-Bold.ttf", 0.11f), ["Barlow"] = ("Barlow-Medium.ttf", -0.01f), ["Urbanist"] = ("Urbanist-ExtraBold.ttf", 0.03f),
+        [Carved] = ("Cinzel-Medium.ttf", 0), [Narrow] = ("BebasNeue-Regular.ttf", 0),
     };
 
     // Choix proposés dans les réglages (nom enregistré, nom affiché).
@@ -31,6 +33,8 @@ public sealed class Fonts
         (Spare, "Overpass"),
         ("Barlow", "Barlow"),
         ("Urbanist", "Urbanist"),
+        (Carved, "Cinzel"),
+        (Narrow, "Bebas Neue"),
     };
 
     // Communes à tous les modules : une même taille n'est chargée qu'une fois.
@@ -284,7 +288,8 @@ public sealed class Fonts
     }
 
     // Avec la police du thème, le nom dit laquelle elle habille : tout (impair) ou tout sauf les chiffres (pair) ; 3 et 4 : celle de « Cyber », 5 et 6 : celle de « Vapeur ».
-    private static string Worn(string font) => Looks.Text > 0 && Theme.HasFont((Looks.Text + 1) / 2) ? $"{Dressed}{Looks.Text}|{font}" : font;
+    // La lettre qui suit dit lequel des jeux de Faces, « a » étant Palatino.
+    private static string Worn(string font) => font is not (Carved or Narrow) && Looks.Text > 0 && Theme.HasFont((Looks.Text + 1) / 2) ? $"{Dressed}{Looks.Text}{(char)('a' + (Looks.Text <= 2 ? Faces.Worn : 0))}|{font}" : font;
     private const string Dressed = "Palatino";
 
     private static (string Font, string? File) Key(string name, GameFontFamily fallback, string customPath)
@@ -327,12 +332,13 @@ public sealed class Fonts
     private static readonly ushort[] Digits = { 0x30, 0x39, 0 };
 
     // La police du thème, complétée par celle choisie dans les réglages : ses signes manquants, et ses chiffres si on les garde.
-    private static ImFontPtr Dress(IFontAtlasBuildToolkitPreBuild tk, string font, string? file, GameFontFamily fallback, int pixels, bool keepDigits, int family)
+    private static ImFontPtr Dress(IFontAtlasBuildToolkitPreBuild tk, string font, string? file, GameFontFamily fallback, int pixels, bool keepDigits, int family, int face)
     {
         var size = font == Default ? pixels * ImGuiHelpers.GlobalScale : pixels;
         // Le premier dessin d'un signe l'emporte ; la ligne d'écriture est celle de la première police.
         var made = keepDigits ? Own(default, Digits) : default;
-        if (Theme.Find(false, family) is { } letters) made = tk.AddFontFromFile(letters, new SafeFontConfig { SizePx = size, GlyphRanges = SettingsWindow.Latin, MergeFont = made });
+        if (face > 0) made = Faces.Make(tk, face, false, size, SettingsWindow.Latin, made);
+        else if (Theme.Find(false, family) is { } letters) made = tk.AddFontFromFile(letters, new SafeFontConfig { SizePx = size, GlyphRanges = SettingsWindow.Latin, MergeFont = made });
         return Own(made, null);
 
         ImFontPtr Own(ImFontPtr into, ushort[]? signs)
@@ -351,7 +357,7 @@ public sealed class Fonts
         var atlas = Plugin.PluginInterface.UiBuilder.FontAtlas;
         IFontHandle handle;
         if (font.StartsWith(Dressed))
-            handle = atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.Font = Dress(tk, font[(Dressed.Length + 2)..], file, fallback, pixels, (font[Dressed.Length] - '0') % 2 == 0, (font[Dressed.Length] - '0' + 1) / 2)));
+            handle = atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.Font = Dress(tk, font[(Dressed.Length + 3)..], file, fallback, pixels, (font[Dressed.Length] - '0') % 2 == 0, (font[Dressed.Length] - '0' + 1) / 2, font[Dressed.Length + 1] - 'a')));
         else if (font == Default)
             handle = atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk => tk.AddDalamudDefaultFont(pixels * ImGuiHelpers.GlobalScale, SettingsWindow.Others)));
         else if (font == Symbols)

@@ -1623,7 +1623,7 @@ public sealed partial class Overlay
         Ui.PushStyle();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(MathF.Round(size * 2 / 3f)) * ImGuiHelpers.GlobalScale);
         ImGui.BeginTooltip();
-        Ui.Strip();
+        if (Theme.Ink && Extras.Tips) Theme.Scrap(); else Ui.Strip();
         var text = TipFace(made.Text, size);
 
         TooltipText.Card(icon == 0 ? null : Plugin.Textures.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty().Handle, tall, name, kind, () => TipFace(made.Title, made.Big), () => TipFace(made.Head, size), facts, description, Config.TipColor,

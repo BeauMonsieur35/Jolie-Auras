@@ -23,6 +23,9 @@ internal static class Looks
     // Les thèmes « voyage » : deux bordures et une texture chacun, à la suite.
     public static readonly string[] Estates = { "Ornée", "Filet" };
     public static readonly string[] Weaves = { "Celle du thème", "Lisse, lumineuse" };
+    // « Belle Époque » : quatre contours de barres en plus, à la suite de tout le reste.
+    public static readonly string[] Lines = { "Encre aux deux bouts", "Coup de pinceau derrière", "Filet et losanges", "Trait fin" };
+    public const int Ends = 27, Stroke = 28, Jewels = 29, Fine = 30;
     private const int Estate = 13, LastEdge = 26, Woven = 14, LastCloth = 20;
     private static Realm Home(int style) => Realm.All[(style - Estate) / 2];
     private const int Bolts = 9, Porthole = 10, Cogs = 11, Hide = 12, Glass = 10, Cloud = 13;
@@ -35,7 +38,7 @@ internal static class Looks
     private static Vector4 accent = Vector4.One, second = Vector4.One;
 
     public static void Take((int Icons, int Frames, int Texture, int Text, int Jobs, Vector4 Accent, Vector4 Second) told) =>
-        (Icons, Frames, Texture, Text, accent, second) = (Math.Clamp(told.Icons, 0, LastEdge), Math.Clamp(told.Frames, 0, LastEdge), Math.Clamp(told.Texture, 0, LastCloth), Math.Clamp(told.Text, 0, 6), told.Accent, told.Second);
+        (Icons, Frames, Texture, Text, accent, second) = (Math.Clamp(told.Icons, 0, LastEdge), Math.Clamp(told.Frames, 0, Fine), Math.Clamp(told.Texture, 0, LastCloth), Math.Clamp(told.Text, 0, 6), told.Accent, told.Second);
 
     // Sans le thème, le temps d'un module qui garde son allure : « using var plain = Looks.Aside(); ».
     public static IDisposable Aside()
@@ -314,7 +317,7 @@ internal static class Looks
         Around(draw, min, max, look, true, 0.8f + 0.2f * wave, tint, true);
     }
 
-    // « Encre » : le bord noir mange la lueur, et le trait de pinceau seul est trop mince. Halo franc autour de l'encre, trait plein
+    // « Encre » : le bord noir mange la lueur, et le trait de pinceau seul est trop mince. Halo franc autour de l'encre, trait fin
     // à l'intérieur, et une lumière qui entre dans l'icône. Le noir reste entre les deux : c'est lui qui fait ressortir la lumière.
     private static void Blaze(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector4 tint, float wave, float unit)
     {
@@ -334,44 +337,40 @@ internal static class Looks
         // La lumière entre par les quatre côtés.
         var into = new Vector2(Whole(4 * unit));
         var (a, b) = (min + into, max - into);
-        var (deep, lit, none) = (13 * unit, Shade(0.4f + 0.25f * wave), Shade(0));
+        var (deep, lit, none) = (13 * unit, Shade(0.3f + 0.2f * wave), Shade(0));
         draw.AddRectFilledMultiColor(a, new(b.X, a.Y + deep), lit, lit, none, none);
         draw.AddRectFilledMultiColor(new(a.X, b.Y - deep), b, none, none, lit, lit);
         draw.AddRectFilledMultiColor(a, new(a.X + deep, b.Y), lit, none, none, lit);
         draw.AddRectFilledMultiColor(new(b.X - deep, a.Y), b, none, lit, lit, none);
 
-        // Le trait : plein, avec un cœur plus clair qui bat.
-        var line = MathF.Max(2, Whole(3.2f * unit));
-        draw.AddRect(a, b, Shade(1), 0, ImDrawFlags.None, line);
-        draw.AddRect(a, b, ImGui.GetColorU32(Vector4.Lerp(tint, Vector4.One, 0.65f) with { W = tint.W * (0.4f + 0.6f * wave) }), 0, ImDrawFlags.None, MathF.Max(1, line * 0.4f));
-        Chase(draw, min + new Vector2(1.2f * unit), max - new Vector2(1.2f * unit), tint, MathF.Max(2, 3 * unit), unit);
+        // Le trait, fin : c'est le halo qui appelle l'œil.
+        draw.AddRect(a, b, Shade(0.75f), 0, ImDrawFlags.None, MathF.Max(1, Whole(1.3f * unit)));
+        Chase(draw, min + new Vector2(1.2f * unit), max - new Vector2(1.2f * unit), tint, MathF.Max(1, 1.3f * unit), unit);
     }
 
-    // Deux traits de lumière qui font le tour de la bordure, face à face : tête claire, traîne qui s'éteint.
+    // Un trait de lumière fin et doux qui fait le tour de la bordure : tête claire, traîne qui s'éteint.
     private static void Chase(ImDrawListPtr draw, Vector2 min, Vector2 max, Vector4 tint, float thick, float unit)
     {
-        const float turn = 1.8f; // secondes par tour
+        const float turn = 2.4f; // secondes par tour
         const int steps = 16;
         var size = max - min;
         var around = 2 * (size.X + size.Y);
         Span<float> bends = stackalloc float[] { 0, size.X, size.X + size.Y, 2 * size.X + size.Y, around };
         var (piece, start) = (around * 0.3f / steps, (float)(ImGui.GetTime() % turn) / turn * around);
         Widen(draw, min, max, 5 * unit);
-        for (var half = 0; half < 2; half++)
-            for (var i = 0; i < steps; i++)
-            {
-                var near = 1 - (i + 0.5f) / steps; // 1 à la tête
-                var to = (start + half * around / 2 - i * piece + 2 * around) % around;
-                var from = to - piece;
-                var color = Vector4.Lerp(tint, Vector4.One, near * near) with { W = tint.W * MathF.Pow(near, 0.7f) };
-                // À cheval sur un angle : en deux morceaux.
-                if (from < 0) { Part(from + around, around); from = 0; }
-                for (var k = 1; k < 4; k++) if (from < bends[k] && to > bends[k]) { Part(from, bends[k]); from = bends[k]; }
-                Part(from, to);
-                if (i == 0) draw.AddCircleFilled(At(to), thick * 0.8f, ImGui.GetColorU32(Vector4.Lerp(tint, Vector4.One, 0.8f) with { W = tint.W }));
+        for (var i = 0; i < steps; i++)
+        {
+            var near = 1 - (i + 0.5f) / steps; // 1 à la tête
+            var to = (start - i * piece + 2 * around) % around;
+            var from = to - piece;
+            var color = Vector4.Lerp(tint, Vector4.One, 0.5f * near * near) with { W = tint.W * 0.7f * near };
+            // À cheval sur un angle : en deux morceaux.
+            if (from < 0) { Part(from + around, around); from = 0; }
+            for (var k = 1; k < 4; k++) if (from < bends[k] && to > bends[k]) { Part(from, bends[k]); from = bends[k]; }
+            Part(from, to);
 
-                void Part(float a, float b) => draw.AddLine(At(a), At(b), ImGui.GetColorU32(color), thick);
-            }
+            void Part(float a, float b) => draw.AddLine(At(a), At(b), ImGui.GetColorU32(color), thick);
+        }
 
         draw.PopClipRect();
 
@@ -487,6 +486,10 @@ internal static class Looks
                 if (mark != null) Square(fine, line, Gold(1));
                 break;
 
+            case >= Ends:
+                Inked();
+                break;
+
             case >= Estate:
                 Wall();
                 break;
@@ -506,6 +509,38 @@ internal static class Looks
         }
 
         draw.PopClipRect();
+
+        // Un trait noir net, et de l'encre seulement autour de la barre : rien ne mord dessus.
+        void Inked()
+        {
+            var flat = size.X >= size.Y * 1.5f;
+            if (style is Ends or Stroke && flat && Picture("bout")?.Handle is { } end)
+            {
+                var (out_, tall) = (MathF.Min(least * (style == Stroke ? 0.75f : 0.6f), 18 * scale), MathF.Min(least * 0.14f, 4 * scale));
+                Vector2 low = new(0.1f, 0.02f), high = new(0.72f, 0.98f);
+                draw.AddImage(end, new(min.X - out_, min.Y - tall), new(min.X, max.Y + tall), low, high, Soot(alpha));
+                draw.AddImage(end, new(max.X, min.Y - tall), new(max.X + out_, max.Y + tall), new(high.X, high.Y), new(low.X, low.Y), Soot(alpha)); // retourné
+                if (style == Stroke && Picture("encre1")?.Handle is { } brush)
+                {
+                    draw.AddImage(brush, new(min.X, min.Y - tall * 1.2f), new(max.X, min.Y), new(0.06f, 0.1f), new(0.94f, 0.34f), Soot(alpha));
+                    draw.AddImage(brush, new(min.X, max.Y), new(max.X, max.Y + tall * 2), new(0.06f, 0.78f), new(0.94f, 1), Soot(alpha));
+                }
+            }
+
+            var thin = MathF.Max(1, Whole(scale));
+            if (style != Stroke || !flat) Square(0, thin, Soot(alpha));
+            if (mark != null) Square(thin, line, Gold(1));
+            if (style != Jewels) return;
+            if (mark == null) Square(-thin, thin, Gold(0.8f));
+            if (!flat) return;
+            var gem = Math.Clamp(least * 0.2f, 2.5f * scale, 5 * scale);
+            foreach (var x in new[] { min.X - thin, max.X + thin })
+            {
+                var at = new Vector2(x, (min.Y + max.Y) / 2);
+                draw.AddQuadFilled(at - new Vector2(0, gem + thin), at + new Vector2(gem + thin, 0), at + new Vector2(0, gem + thin), at - new Vector2(gem + thin, 0), Soot(alpha));
+                draw.AddQuadFilled(at - new Vector2(0, gem), at + new Vector2(gem, 0), at + new Vector2(0, gem), at - new Vector2(gem, 0), Gold(1));
+            }
+        }
 
         // Les thèmes « voyage » : la case de leur image, ou un filet aux angles marqués.
         void Wall()

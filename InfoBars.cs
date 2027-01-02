@@ -445,7 +445,7 @@ public sealed partial class Overlay
         Ui.PushStyle();
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(MathF.Round(made.Size * 2 / 3f)) * ImGuiHelpers.GlobalScale);
         ImGui.BeginTooltip();
-        Ui.Strip();
+        if (Theme.Ink && Extras.Tips) Theme.Scrap(); else Ui.Strip();
         var gold = ImGui.GetColorU32(Ui.Gold);
         using (TipFace(made.Title, made.Big))
         {
